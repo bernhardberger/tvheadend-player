@@ -103,8 +103,27 @@ internal fun HomeScreen(
     val nowSec = rememberCurrentEpochSeconds()()
     val playing = playingRecordingId?.let(HomePlaying::Recording)
         ?: playingChannelId?.let(HomePlaying::LiveChannel)
-    val alignedInput = remember(scope, observation, recents, recentRecordings, playing, nowSec) {
-        homeInput(scope, observation, recents, playing, nowSec)?.copy(recentRecordingIds = recentRecordings)
+    val alignedInput = if (scope.observation?.currentSession === observation.currentSession) {
+        val channels = scope.scope.visibleChannels
+        val epg = observation.epgSnapshotForDisplay
+        val dvr = observation.dvrSnapshotForDisplay
+        val currentEvents = remember(channels, epg, nowSec) { homeCurrentEvents(channels, observation, nowSec) }
+        val upcomingEvents = remember(epg) { guideDisplayEvents(epg) }
+        val dvrEntries = remember(dvr) { dvr?.entries.orEmpty().filterNot(::recordingWasRemoved) }
+        // SDK admission for an entry depends only on the recording progress capability.
+        val admission = remember(dvrEntries, observation.recordingProgressCapability) {
+            val admissions = dvrEntries.associateWith(observation::recordingPlaybackAdmission)
+            val lookup: (DvrEntry) -> RecordingPlaybackAdmission? = admissions::get
+            lookup
+        }
+        remember(
+            channels, currentEvents, upcomingEvents, recents, dvrEntries, admission, playing, nowSec, recentRecordings,
+        ) {
+            HomeInput(channels, currentEvents, upcomingEvents, recents, dvrEntries, admission, playing, nowSec,
+                recentRecordingIds = recentRecordings)
+        }
+    } else {
+        null
     }
     // Retain the input together with both observations: programme pictures and saved channel
     // logos must keep the authority of the same aligned frame while the two flows catch up.
@@ -125,7 +144,10 @@ internal fun HomeScreen(
     }
     CompositionLocalProvider(LocalTabOwner provides owner) {
         ProvideArtworkSession(frame.second.currentSession, frame.third) {
-        HomeScreenContent(frame.first.copy(hiddenSections = loadedSettings.hiddenHomeSections), frame.second, contentPadding, initialFocusEnabled,
+        val displayInput = remember(frame.first, loadedSettings.hiddenHomeSections) {
+            frame.first.copy(hiddenSections = loadedSettings.hiddenHomeSections)
+        }
+        HomeScreenContent(displayInput, frame.second, contentPadding, initialFocusEnabled,
             mutationInFlight = recordInFlight,
             onRecordKey = { channelId -> if (current(channelId)) recordMutations.recordChannelProgramme(channelId,
                 { recordSession.observation.value }, { System.currentTimeMillis() / 1000L },
@@ -148,7 +170,7 @@ internal fun HomeScreen(
             modifier = modifier.onGloballyPositioned { laidOut = true }, connectionUiState = connectionUiState, connectionFailure = connectionFailure,
             onRetry = onRetry, onOpenConnectionSettings = onOpenConnectionSettings,
             onBrowseChannels = { if (current()) onBrowseChannels() },
-            groups = channelsGroups(scope.scope), activeTagId = scope.scope.activeTagId,
+            groups = remember(scope.scope) { channelsGroups(scope.scope) }, activeTagId = scope.scope.activeTagId,
             onSelectTag = { if (owner.isCurrent) channelsVm.selectTag(it) },
             onSectionVisibleChange = { section, visible -> if (owner.isCurrent) saveScope.launch { settingsStore.setHomeSectionVisible(section, visible) } },
             catalogCurrent = scope.channelCatalogCurrent && scope.settingsLoaded,
@@ -169,9 +191,7 @@ internal fun homeInput(
     val channels = scope.scope.visibleChannels
     return HomeInput(
         channels = channels,
-        currentEvents = channels.mapNotNull { channel ->
-            observation.eventAt(channel.id, Instant.fromEpochSeconds(nowSec))?.let { channel.id to it }
-        }.toMap(),
+        currentEvents = homeCurrentEvents(channels, observation, nowSec),
         upcomingEvents = guideDisplayEvents(observation.epgSnapshotForDisplay),
         recentChannelIds = recents,
         dvrEntries = observation.dvrSnapshotForDisplay?.entries.orEmpty().filterNot(::recordingWasRemoved),
@@ -179,6 +199,17 @@ internal fun homeInput(
         playing = playing,
         nowSec = nowSec,
     )
+}
+
+private fun homeCurrentEvents(
+    channels: List<Channel>,
+    observation: SessionObservation,
+    nowSec: Long,
+): Map<ChannelId, EpgEvent> {
+    val now = Instant.fromEpochSeconds(nowSec)
+    return channels.mapNotNull { channel ->
+        observation.eventAt(channel.id, now)?.let { channel.id to it }
+    }.toMap()
 }
 
 @Composable
@@ -218,7 +249,28 @@ internal fun HomeScreenContent(
     val detailsLayering = LocalBrowseContentLayering.current
     val owner = LocalTabOwner.current
     val playingRecordingId = (input.playing as? HomePlaying.Recording)?.entryId
-    val sections = remember(input, observation) { homeSections(input, observation) }
+    // The only observation-dependent policy is the running recording linked to live playback.
+    val liveEvent = (input.playing as? HomePlaying.LiveChannel)?.channelId?.let(input.currentEvents::get)
+    val linkedRecordingId = remember(liveEvent, observation) {
+        observation.runningRecordingForEvent(liveEvent)?.id
+    }
+    val genres = remember(input.channels, input.currentEvents, input.upcomingEvents, nowSec) {
+        genresSection(input)
+    }
+    val recordings = remember(
+        input.dvrEntries, input.admission, input.recentRecordingIds, input.hiddenSections, nowSec,
+    ) {
+        homeRecordingSections(input)
+    }
+    val calculatedSections = remember(input, linkedRecordingId, genres, recordings) {
+        homeSections(input, linkedRecordingId, genres, recordings)
+    }
+    // Strong skipping compares these ordinary lists by identity. Keep equal shelves even if
+    // another shelf arrived or disappeared ahead of them.
+    val retainedSections = calculatedSections.map { section ->
+        key(section.kind) { remember(section) { section } }
+    }
+    val sections = remember(retainedSections) { retainedSections }
     var focused by focusMemory
     // Startup priority applies until a card lands; later metadata must not replace that card.
     var followInitialFocus by remember { mutableStateOf(focused == null) }
@@ -298,6 +350,7 @@ internal fun HomeScreenContent(
             null -> Unit
         }
     }
+    val latestActivate by rememberUpdatedState(activate)
     val error = if (sections.isEmpty()) connectionFailure?.browseAppError()
         ?: connectionUiState.browseAppError(noChannels = catalogCurrent && input.channels.isEmpty() && !hasChannelsOutsideScope)
             .takeIf { connectionUiState == ConnectionUiState.Ready }
@@ -389,8 +442,8 @@ internal fun HomeScreenContent(
         },
         observation = observation,
         input = input,
-        onActivate = { activate(it, false) },
-        onContextMenu = { activate(it, true) },
+        onActivate = { latestActivate(it, false) },
+        onContextMenu = { latestActivate(it, true) },
     )
     if (options) {
         val openingOwner = remember { owner }

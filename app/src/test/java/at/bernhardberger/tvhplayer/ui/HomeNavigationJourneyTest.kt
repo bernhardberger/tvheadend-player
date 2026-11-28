@@ -428,4 +428,21 @@ class HomeNavigationJourneyTest {
         fixture.key(Key.DirectionRight)
         compose.onNodeWithTag("home-all-scheduled").assertIsFocused()
     }
+
+    @Test fun dvrOnlyUpdateReachesHomeWithoutRecomposingAppRoot() {
+        fixture.app()
+        fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
+        fixture.settle()
+        compose.onNodeWithTag("home-upcoming-0").assertDoesNotExist()
+        val reports = compose.runOnIdle { fixture.playerVisibilityReports }
+
+        compose.mainClock.autoAdvance = false
+        fixture.publishRecordings(listOf(DvrEntry.create(DvrEntryId(1), title = "Scheduled programme",
+            state = DvrEntryState.SCHEDULED, start = Instant.fromEpochSeconds(1_900_000_000),
+            stop = Instant.fromEpochSeconds(1_900_001_800))))
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithTag("home-upcoming-0").assertExists()
+        compose.runOnIdle { assertEquals(reports, fixture.playerVisibilityReports) }
+    }
 }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import at.bernhardberger.tvheadend.sdk.core.Channel
+import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
@@ -101,12 +103,14 @@ import at.bernhardberger.tvhplayer.core.activeRecordingChannelIds
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.HomeFocusKey
+import at.bernhardberger.tvhplayer.core.CurrentActivityItem
 import at.bernhardberger.tvhplayer.core.recordingArtwork
 import at.bernhardberger.tvhplayer.core.HomeInput
 import at.bernhardberger.tvhplayer.core.HomePlaying
 import at.bernhardberger.tvhplayer.core.HomeSection
 import at.bernhardberger.tvhplayer.core.HomeSectionKind
 import at.bernhardberger.tvhplayer.core.OnNowItem
+import at.bernhardberger.tvhplayer.core.RecordingItem
 import at.bernhardberger.tvhplayer.core.RecordingWatchState
 import at.bernhardberger.tvhplayer.core.homeInitialFocus
 import at.bernhardberger.tvhplayer.core.homeRestoreFocus
@@ -130,6 +134,7 @@ import at.bernhardberger.tvhplayer.ui.TvTextSecondaryAlpha
 import at.bernhardberger.tvhplayer.ui.components.RecordingStatusIndicator
 import at.bernhardberger.tvhplayer.ui.TvSurfaceColors
 import at.bernhardberger.tvhplayer.ui.common.formatClock
+import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.ui.common.formatRecordedDuration
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingExpiry
@@ -409,9 +414,13 @@ internal fun HomeContent(
         "Ag", style = MaterialTheme.typography.headlineMedium, maxLines = 1).size.height
     val headingGrowth = with(density) { (headingHeight - (headingHeight * (18f / 28f)).roundToInt()).toDp() }
     val ordinarySlot = HomeTopSlot + headingGrowth
-    val zone = remember { ZoneId.systemDefault() }
+    val systemZone = ZoneId.systemDefault()
+    val zone = remember { systemZone }
     val clock = rememberCurrentEpochSeconds()
     val nowSec = input?.nowSec ?: clock()
+    val shelfClock = rememberUpdatedState(nowSec)
+    val latestObservation = rememberUpdatedState(observation)
+    val latestSections by rememberUpdatedState(sections)
     // The rail target changes on each step; keep shelves skippable and resolve it during focus search.
     val rail = rememberUpdatedState(LocalBrowseNavigationFocus.current ?: FocusRequester.Default)
     val drawerState = LocalBrowseDrawerState.current
@@ -565,9 +574,10 @@ internal fun HomeContent(
         val cardWidth = homeRowCardWidth(maxWidth - keyline - endMargin, 4, TvGridGutter)
         val recentWidth = homeRowCardWidth(maxWidth - keyline - endMargin, 6, HomeRecentGap)
         val emptyHeight = (maxHeight - HomeTopSlot).coerceAtLeast(0.dp)
-        val recordingChannelIds = remember(input?.dvrEntries, nowSec) {
+        val activeRecordingIds = remember(input?.dvrEntries, nowSec) {
             activeRecordingChannelIds(input?.dvrEntries.orEmpty(), nowSec)
         }
+        val recordingChannelIds = remember(activeRecordingIds) { activeRecordingIds }
         val onNow = renderedSections.filterIsInstance<HomeSection.OnNow>().firstOrNull()
         if (observation != null && onNow != null) {
             // The backdrop runs under the rail, so the fade's layer has to reach the screen edge too.
@@ -673,7 +683,7 @@ internal fun HomeContent(
                     val onNowSection = section as? HomeSection.OnNow
                     val onSectionFocus = {
                         if (focusedSection != kind) {
-                            focusedPrecedingSections = sections.takeWhile { it.kind != kind }.map { it.kind }
+                            focusedPrecedingSections = latestSections.takeWhile { it.kind != kind }.map { it.kind }
                             focusedSection = kind
                             if (kind == HomeSectionKind.ON_NOW) {
                                 focusedOnNow = onNowSection?.items?.firstOrNull()?.channel?.id
@@ -743,7 +753,7 @@ internal fun HomeContent(
                         }
                         when (section) {
                             is HomeSection.CurrentActivity -> HomeActivityRow(
-                                items = section.items,
+                                items = activityCards(section.items, input),
                                 width = halfWidth,
                                 keyline = keyline,
                                 emphasis = emphasis,
@@ -753,7 +763,6 @@ internal fun HomeContent(
                                 rail = rail,
                                 ltr = ltr,
                                 nowSec = nowSec,
-                                input = input,
                                 onCardFocus = onCardFocus,
                                 onActivate = activate,
                                 onContextMenu = contextMenu,
@@ -778,7 +787,7 @@ internal fun HomeContent(
 
                             is HomeSection.OnNow -> HomeOnNowRow(
                                 items = section.items,
-                                observation = observation,
+                                observation = latestObservation,
                                 width = cardWidth,
                                 keyline = keyline,
                                 emphasis = emphasis,
@@ -813,7 +822,7 @@ internal fun HomeContent(
                             )
 
                             is HomeSection.ContinueWatching -> HomeShelfRow(
-                                items = section.items,
+                                items = recordingShelfCards(section.items, input),
                                 width = cardWidth,
                                 continueWatching = true,
                                 keyline = keyline,
@@ -824,16 +833,16 @@ internal fun HomeContent(
                                 followInitialFocus = followInitialFocus && focusEnabled,
                                 rail = rail,
                                 ltr = ltr,
-                                nowSec = nowSec,
+                                clock = shelfClock,
+                                systemZone = systemZone,
                                 locale = locale,
-                                input = input,
                                 onCardFocus = onCardFocus,
                                 onActivate = activate,
                                 onContextMenu = contextMenu,
                             )
 
                             is HomeSection.ExpiringSoon, is HomeSection.RecentlyRecorded -> HomeShelfRow(
-                                items = section.recordingShelfItems(),
+                                items = recordingShelfCards(section.recordingShelfItems(), input),
                                 width = cardWidth,
                                 continueWatching = false,
                                 keyline = keyline,
@@ -844,9 +853,9 @@ internal fun HomeContent(
                                 followInitialFocus = followInitialFocus && focusEnabled,
                                 rail = rail,
                                 ltr = ltr,
-                                nowSec = nowSec,
+                                clock = shelfClock,
+                                systemZone = systemZone,
                                 locale = locale,
-                                input = input,
                                 onCardFocus = onCardFocus,
                                 onActivate = activate,
                                 onContextMenu = contextMenu,
@@ -859,8 +868,9 @@ internal fun HomeContent(
                                 entry = entry,
                                 entryIndex = entryIndex,
                                 followInitialFocus = followInitialFocus && focusEnabled,
-                                nowSec = nowSec,
+                                clock = shelfClock,
                                 zone = zone,
+                                systemZone = systemZone,
                                 locale = locale,
                                 rail = rail,
                                 ltr = ltr,
@@ -1106,9 +1116,31 @@ private fun <T> HomeCardRow(
     }
 }
 
+private data class ActivityCard(
+    val item: CurrentActivityItem,
+    val recording: DvrEntry?,
+    val channel: Channel?,
+    val event: EpgEvent?,
+)
+
+@Composable
+private fun activityCards(items: List<CurrentActivityItem>, input: HomeInput?): List<ActivityCard> {
+    val cards = remember(items, input?.channels, input?.currentEvents, input?.dvrEntries) {
+        items.map { item ->
+            val liveId = (item.playing as? HomePlaying.LiveChannel)?.channelId
+            val recording = item.recording ?: (item.playing as? HomePlaying.Recording)?.entryId
+                ?.let { id -> input?.dvrEntries?.firstOrNull { it.id == id } }
+            val channelId = liveId ?: recording?.channelId
+            ActivityCard(item, recording, input?.channels?.firstOrNull { it.id == channelId },
+                liveId?.let { input?.currentEvents?.get(it) })
+        }
+    }
+    return remember(cards) { cards }
+}
+
 @Composable
 private fun HomeActivityRow(
-    items: List<at.bernhardberger.tvhplayer.core.CurrentActivityItem>,
+    items: List<ActivityCard>,
     width: Dp,
     keyline: Dp,
     emphasis: () -> Float,
@@ -1118,14 +1150,13 @@ private fun HomeActivityRow(
     rail: State<FocusRequester>,
     ltr: Boolean,
     nowSec: Long,
-    input: HomeInput?,
     onCardFocus: (Int, String) -> Unit,
     onActivate: (Int, String) -> Unit,
     onContextMenu: (Int, String) -> Unit,
 ) {
     HomeCardRow(
         items = items,
-        itemKey = ::activityKey,
+        itemKey = { activityKey(it.item) },
         keyline = keyline,
         gap = TvGridGutter,
         emphasis = emphasis,
@@ -1134,18 +1165,10 @@ private fun HomeActivityRow(
         followInitialFocus = followInitialFocus,
         rail = rail,
         ltr = ltr,
-    ) { index, item, itemModifier ->
+    ) { index, card, itemModifier ->
+        val (item, runningRecording, channel) = card
+        val event = card.event
         val playing = item.playing
-        val runningRecording = item.recording ?: (playing as? HomePlaying.Recording)?.entryId
-            ?.let { id -> input?.dvrEntries?.firstOrNull { it.id == id } }
-        val channel = when (playing) {
-            is HomePlaying.LiveChannel -> input?.channels?.firstOrNull { it.id == playing.channelId }
-            else -> runningRecording?.channelId?.let { id ->
-                input?.channels?.firstOrNull { it.id == id }
-            }
-        }
-        val event = (playing as? HomePlaying.LiveChannel)?.channelId
-            ?.let { input?.currentEvents?.get(it) }
         val recordingLabel = item.recording?.let { recordingStatusSpoken(it.state, it.rule) }
         val title = event?.title?.takeIf(String::isNotBlank)
             ?: runningRecording?.title?.takeIf(String::isNotBlank)
@@ -1234,7 +1257,7 @@ private fun HomeRecentRow(
 @Composable
 private fun HomeOnNowRow(
     items: List<at.bernhardberger.tvhplayer.core.OnNowItem>,
-    observation: SessionObservation?,
+    observation: State<SessionObservation?>,
     width: Dp,
     keyline: Dp,
     emphasis: () -> Float,
@@ -1270,13 +1293,16 @@ private fun HomeOnNowRow(
         },
         onHold = onHold,
     ) { index, item, itemModifier ->
+        val programmeRecording by remember(item.event, observation) {
+            derivedStateOf(structuralEqualityPolicy()) { observation.value?.runningRecordingForEvent(item.event) }
+        }
         ChannelsRowCard(
             channel = item.channel,
             event = item.event,
             nowSec = nowSec,
             playbackIndicator = watchingIndicator(item.event, nowSec),
             channelRecording = item.channel.id in recordingChannelIds,
-            programmeRecording = observation?.runningRecordingForEvent(item.event),
+            programmeRecording = programmeRecording,
             onClick = { onActivate(index, "onnow:${item.channel.id.value}") },
             onLongClick = { onContextMenu(index, "onnow:${item.channel.id.value}") },
             programmeLoading = false,
@@ -1428,15 +1454,32 @@ private fun HomeGenreRow(
     }
 }
 
-private fun HomeSection.recordingShelfItems(): List<at.bernhardberger.tvhplayer.core.RecordingItem> = when (this) {
+private fun HomeSection.recordingShelfItems(): List<RecordingItem> = when (this) {
     is HomeSection.ExpiringSoon -> items
     is HomeSection.RecentlyRecorded -> items
     else -> emptyList()
 }
 
+private data class RecordingShelfCard(
+    val entry: DvrEntry,
+    val picon: ChannelIcon?,
+    val admission: RecordingPlaybackAdmission?,
+)
+
+@Composable
+private fun recordingShelfCards(items: List<RecordingItem>, input: HomeInput?): List<RecordingShelfCard> {
+    val cards = remember(items, input?.channels, input?.admission) {
+        items.map { (entry) ->
+            val picon = entry.channelId?.let { id -> input?.channels?.firstOrNull { it.id == id }?.icon }
+            RecordingShelfCard(entry, picon, input?.admission?.invoke(entry))
+        }
+    }
+    return remember(cards) { cards }
+}
+
 @Composable
 private fun HomeShelfRow(
-    items: List<at.bernhardberger.tvhplayer.core.RecordingItem>,
+    items: List<RecordingShelfCard>,
     width: Dp,
     continueWatching: Boolean,
     keyline: Dp,
@@ -1447,20 +1490,23 @@ private fun HomeShelfRow(
     followInitialFocus: Boolean,
     rail: State<FocusRequester>,
     ltr: Boolean,
-    nowSec: Long,
+    clock: State<Long>,
+    systemZone: ZoneId,
     locale: Locale,
-    input: HomeInput?,
     onCardFocus: (Int, String) -> Unit,
     onActivate: (Int, String) -> Unit,
     onContextMenu: (Int, String) -> Unit,
 ) {
     // The All recordings end card is part of the row: a null item marks it.
-    val rowItems: List<at.bernhardberger.tvhplayer.core.RecordingItem?> = items + listOf(null)
+    val rowItems = remember(items) { items + listOf(null) }
     val resources = LocalContext.current.resources
     val untitled = stringResource(R.string.no_epg)
-    val captions = items.map { item ->
-        val title = item.entry.title?.takeIf(String::isNotBlank) ?: untitled
-        title to item.entry.homeEpisodeLine(title, resources)
+    val configuration = LocalConfiguration.current
+    val captions = remember(items, untitled, resources, configuration) {
+        items.map { item ->
+            val title = item.entry.title?.takeIf(String::isNotBlank) ?: untitled
+            title to item.entry.homeEpisodeLine(title, resources)
+        }
     }
     val reserveEpisodeLine = captions.any { (_, episodeLine) -> episodeLine != null }
     HomeCardRow(
@@ -1487,28 +1533,31 @@ private fun HomeShelfRow(
                     },
             )
         } else {
-            val recording = item.entry
-            val expiry = recordingExpiryTimeLeft(recordingExpiryTime(recording, nowSec), nowSec)
+            val (recording, picon, admission) = item
+            val expiry by remember(recording, clock) {
+                derivedStateOf(structuralEqualityPolicy()) {
+                    val nowSec = clock.value
+                    recordingExpiryTimeLeft(recordingExpiryTime(recording, nowSec), nowSec)
+                }
+            }
             val expiryDescription = expiry?.let {
                 resources.getString(R.string.recording_expires_in, formatRecordingExpiry(it, resources))
             }
-            val channel = recording.channelId?.let { id ->
-                input?.channels?.firstOrNull { it.id == id }
+            val resume = offeredResumePosition(admission)
+            val progress by remember(recording, resume, clock) {
+                derivedStateOf(structuralEqualityPolicy()) {
+                    (recordingWatchState(recording, resume, clock.value) as? RecordingWatchState.PartlyWatched)
+                        ?.fraction?.toFloat()
+                }
             }
-            val admission = input?.admission?.invoke(recording)
-            val progress = (recordingWatchState(
-                recording,
-                offeredResumePosition(admission),
-                nowSec,
-            ) as? RecordingWatchState.PartlyWatched)?.fraction?.toFloat()
             val (title, episodeLine) = captions[index]
             val contextMenu = rememberBrowseContextMenuTrigger(
                 onOpen = { onContextMenu(index, "recording:${recording.id.value}") },
             )
             val subtitle = if (continueWatching) {
-                continueSubtitle(recording, admission, nowSec, locale)
+                continueSubtitle(recording, admission, clock, systemZone, locale)
             } else {
-                recordedSubtitle(recording, nowSec, locale)
+                recordedSubtitle(recording, clock, systemZone, locale)
             }
             StandardProgrammeCard(
                 width = width,
@@ -1527,7 +1576,7 @@ private fun HomeShelfRow(
                         }
                     },
                 art = recordingArtwork(recording),
-                picon = channel?.icon,
+                picon = picon,
                 title = {
                     AnimatedVisibility(
                         visible = textShown,
@@ -1574,7 +1623,7 @@ private fun HomeShelfRow(
                     val runningState = recording.state?.takeIf { recordingIsRunning(recording) }
                     ProgrammeArtwork(
                         image = recordingArtwork(recording),
-                        channelIcon = channel?.icon,
+                        channelIcon = picon,
                         progress = progress,
                         modifier = Modifier.fillMaxSize(),
                         progressColor = progressColor(watching = true),
@@ -1619,8 +1668,9 @@ private fun HomeUpcomingRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    nowSec: Long,
+    clock: State<Long>,
     zone: ZoneId,
+    systemZone: ZoneId,
     locale: Locale,
     rail: State<FocusRequester>,
     ltr: Boolean,
@@ -1646,7 +1696,9 @@ private fun HomeUpcomingRow(
             }) else {
             val next = item.entry
             val title = next.title?.takeIf(String::isNotBlank) ?: stringResource(R.string.no_epg)
-            val whenText = next.start?.let { relativeDayTime(it.epochSeconds, nowSec, zone, locale) }.orEmpty()
+            val whenText = next.start?.let {
+                relativeDayTime(it.epochSeconds, clock, zone, systemZone, locale)
+            }.orEmpty()
             HomeTextCard(title, onClick = { onActivate(index, "recording:${next.id.value}") },
                 height = HomeUpcomingCardHeight,
                 containerColor = TvSurfaceColors.containerHigh,
@@ -1713,13 +1765,12 @@ private fun HomeSection.focusOverflow(halfActivityWidth: Dp): Dp {
 private fun continueSubtitle(
     entry: DvrEntry,
     admission: RecordingPlaybackAdmission?,
-    nowSec: Long,
+    clock: State<Long>,
+    systemZone: ZoneId,
     locale: Locale,
 ): String {
     val resources = LocalContext.current.resources
-    val date = entry.start?.let {
-        formatRecordingDate(it.epochSeconds, dateOnly = true, locale = locale, nowSec = nowSec)
-    }
+    val date = entry.start?.let { shelfRecordingDate(it.epochSeconds, clock, systemZone, locale) }
     val left = recordingTimeLeft(entry, admission)?.inWholeSeconds?.let {
         stringResource(R.string.player_minutes_left, formatRecordedDuration(it, resources))
     }
@@ -1727,32 +1778,53 @@ private fun continueSubtitle(
 }
 
 @Composable
-private fun recordedSubtitle(entry: DvrEntry, nowSec: Long, locale: Locale): String {
+private fun recordedSubtitle(entry: DvrEntry, clock: State<Long>, systemZone: ZoneId, locale: Locale): String {
     val resources = LocalContext.current.resources
-    val whenText = entry.start?.let {
-        relativeDayTime(it.epochSeconds, nowSec, ZoneId.systemDefault(), locale)
+    val whenText = entry.start?.let { relativeDayTime(it.epochSeconds, clock, systemZone, systemZone, locale) }
+    val lengthSec by remember(entry, clock) {
+        derivedStateOf(structuralEqualityPolicy()) { recordingLengthSeconds(entry, clock.value) }
     }
-    val length = recordingLengthSeconds(entry, nowSec)?.let {
+    val length = lengthSec?.let {
         formatRecordedDuration(it, resources)
     }
     return listOfNotNull(whenText, length).joinToString(" • ")
 }
 
+@Composable
+private fun shelfRecordingDate(startSec: Long, clock: State<Long>, systemZone: ZoneId, locale: Locale): String {
+    val yearStart by remember(clock, systemZone) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            Instant.ofEpochSecond(clock.value).atZone(systemZone).toLocalDate().withDayOfYear(1)
+                .atStartOfDay(systemZone).toEpochSecond()
+        }
+    }
+    // The common date-only formatter looks at now only to decide whether to include the year.
+    return remember(startSec, systemZone, yearStart, locale) {
+        formatRecordingDate(startSec, dateOnly = true, locale = locale, nowSec = yearStart, uses24Hour = false)
+    }
+}
+
 /** "Today 18:00" / "Tomorrow 09:30", otherwise the calendar date and the clock. */
 @Composable
-private fun relativeDayTime(startSec: Long, nowSec: Long, zone: ZoneId, locale: Locale): String {
-    val start = Instant.ofEpochSecond(startSec).atZone(zone)
-    val today = Instant.ofEpochSecond(nowSec).atZone(zone).toLocalDate()
+private fun relativeDayTime(
+    startSec: Long,
+    clock: State<Long>,
+    zone: ZoneId,
+    systemZone: ZoneId,
+    locale: Locale,
+): String {
+    val day by remember(clock, zone) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            Instant.ofEpochSecond(clock.value).atZone(zone).toLocalDate()
+        }
+    }
+    val start = remember(startSec, zone) { Instant.ofEpochSecond(startSec).atZone(zone) }
     val prefix = when (start.toLocalDate()) {
-        today -> stringResource(R.string.today)
-        today.plusDays(1) -> stringResource(R.string.tomorrow)
+        day -> stringResource(R.string.today)
+        day.plusDays(1) -> stringResource(R.string.tomorrow)
         else -> null
     }
-    val clockText = formatClock(start, locale)
-    return if (prefix != null) {
-        "$prefix $clockText"
-    } else {
-        formatRecordingDate(startSec, dateOnly = true, locale = locale, nowSec = nowSec) +
-            " " + clockText
-    }
+    val uses24Hour = AppClock.uses24Hour
+    val clockText = remember(start, locale, uses24Hour) { formatClock(start, locale, uses24Hour) }
+    return "${prefix ?: shelfRecordingDate(startSec, clock, systemZone, locale)} $clockText"
 }

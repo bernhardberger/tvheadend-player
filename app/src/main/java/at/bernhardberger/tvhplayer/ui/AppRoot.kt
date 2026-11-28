@@ -34,10 +34,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.structuralEqualityPolicy
 import kotlinx.coroutines.delay
 import at.bernhardberger.tvhplayer.core.CHANNEL_START_CONNECTION_GRACE_MILLIS
 import androidx.compose.runtime.setValue
@@ -624,12 +627,18 @@ fun AppRoot(
     val activeRecordingId = (activeTarget as? AppPlaybackTarget.Recording)?.recordingId
     val recordingSelection by playbackRuntime.recordingSelection.collectAsStateWithLifecycle()
     val playbackObservation by tvheadendSession.observation.collectAsStateWithLifecycle()
-    val warmRecordingId = warmRecordingId(browsePlaying, recordingSelection, playbackObservation.currentSession)
-    val playingNow = { playingIds(playbackRuntime.activeTarget.value, playbackRuntime.state.value) }
-    // Created once here: the surface and both player screens read this one value.
-    val targetAspect = rememberTargetAspect(activeTarget, playerSettingsStore) {
-        playbackObservation.dvrEntry(it)?.channelId
+    val playbackSession by remember(tvheadendSession) {
+        derivedStateOf(referentialEqualityPolicy()) { playbackObservation.currentSession }
     }
+    val warmRecordingId = warmRecordingId(browsePlaying, recordingSelection, playbackSession)
+    val playingNow = { playingIds(playbackRuntime.activeTarget.value, playbackRuntime.state.value) }
+    val recordingChannel by remember(tvheadendSession, activeRecordingId) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            activeRecordingId?.let { playbackObservation.dvrEntry(it)?.channelId }
+        }
+    }
+    // Created once here: the surface and both player screens read this one value.
+    val targetAspect = rememberTargetAspect(activeTarget, playerSettingsStore) { recordingChannel }
     val uiSettingsStore: UiSettingsStore = koinInject()
     val context = LocalContext.current
     val uiSettings by uiSettingsStore.settings.collectAsStateWithLifecycle(initialValue = UiSettings())
@@ -1484,6 +1493,10 @@ fun AppRoot(
     val returningToPlayback = mainStartupReturningToPlayback(
         priorLiveChannelId, enteringLaunchTarget ?: revealingTarget,
     )
+    val startupChannelId = (enteringLaunchTarget ?: revealingTarget)?.channelId
+    val startupChannel by remember(tvheadendSession, startupChannelId) {
+        derivedStateOf(structuralEqualityPolicy()) { startupChannelId?.let { playbackObservation.channel(it) } }
+    }
     // Logos and programme pictures load with the latest current session; the provider recomposes
     // nothing for guide or recording updates.
     ProvideAppArtwork(tvheadendSession) {
@@ -1543,8 +1556,8 @@ fun AppRoot(
             hideBranding = !freshStart,
         ),
         loadingTiming = startupLoadingTiming,
-        startupChannel = (enteringLaunchTarget ?: revealingTarget)?.let { playbackObservation.channel(it.channelId) },
-        startupConnected = playbackObservation.currentSession != null,
+        startupChannel = startupChannel,
+        startupConnected = playbackSession != null,
         onBack = if (coldStartVisible) onRequestExit else startupBack,
         onAction = if (coldStartVisible) { action ->
             performMainStartupAction(
@@ -1602,8 +1615,20 @@ fun AppRoot(
                 rail = {
                     val railBackStack = rememberShellBackStack(backStack, playerShell = false)
                     // Hidden from the moment browse stops playback, not only once the stop completes.
-                    val nowPlaying = railNowPlaying(activeTarget, playbackState, playbackObservation, warmRecordingId,
-                        stopWhileBrowsing = shouldStopPlaybackWhileBrowsing(isPlayerRoute = false, mode = warmPlaybackMode))
+                    val stopWhileBrowsing = shouldStopPlaybackWhileBrowsing(
+                        isPlayerRoute = false, mode = warmPlaybackMode,
+                    )
+                    val railTarget = activeTarget
+                    val railPlaybackState = playbackState
+                    val nowPlaying by remember(
+                        tvheadendSession, railTarget, railPlaybackState, warmRecordingId, stopWhileBrowsing,
+                    ) {
+                        derivedStateOf(structuralEqualityPolicy()) {
+                            railNowPlaying(
+                                railTarget, railPlaybackState, playbackObservation, warmRecordingId, stopWhileBrowsing,
+                            )
+                        }
+                    }
                     PlayerEntryOverlays(playerEntry,
                         playerShown = { !shouldShowMainNavigationRail(backStack.lastOrNull(), navigationStartDestination) }) {
                     ProvideWatchingProgress(playbackRuntime) {

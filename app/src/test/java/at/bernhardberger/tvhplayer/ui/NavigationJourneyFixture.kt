@@ -67,6 +67,8 @@ internal class NavigationJourneyFixture(
     val guidePosition = GuidePositionStore()
     var playerVisible = false
         private set
+    var playerVisibilityReports = 0
+        private set
     var startupKeyMode: MainStartupKeyMode = MainStartupKeyMode.Inactive
         private set
     val launchRequests = ApplianceLaunchRequests()
@@ -180,7 +182,7 @@ internal class NavigationJourneyFixture(
                         back = requireNotNull(androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
                         AppRoot(startupState = MainStartupState.Ready(server, autoStartPlayback = autoStartPlayback),
                             runtimeServerSettings = server, applianceLaunchRequests = launchRequests,
-                            onPlayerVisibilityChanged = { playerVisible = it }, onRequestExit = {},
+                            onPlayerVisibilityChanged = { playerVisible = it; playerVisibilityReports++ }, onRequestExit = {},
                             registerActivityKeyContract = { contract ->
                                 startupKeyMode = contract.mode
                                 {}
