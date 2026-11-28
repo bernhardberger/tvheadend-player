@@ -291,9 +291,19 @@ class PlayerChannelBrowserTest {
 
     @Test fun withoutProgrammeHoldIsHandledButShortClickStillTunes() {
         screen(events = false)
-        compose.onRoot().performKeyInput { withKeyDown(Key.Enter) { advanceEventTime(1_200) } }; compose.settleFrames(1, frameMillis = 600)
+        compose.onRoot().performKeyInput { keyDown(Key.Enter); advanceEventTime(1_200) }
+        compose.settleFrames(1, frameMillis = 600)
+        compose.pressKey(Key.DirectionRight, settleFrames = 1, frameMillis = 600)
+        focused(2)
+        compose.pressKey(Key.DirectionLeft, settleFrames = 1, frameMillis = 600)
+        focused(1)
+        compose.runOnIdle { state = PlayerChannelBrowserState() }
+        compose.settleFrames(1, frameMillis = 600)
+        focused(1)
+        compose.onRoot().performKeyInput { keyUp(Key.Enter) }
+        compose.settleFrames(1, frameMillis = 600)
         assertTrue(details.isEmpty())
-        assertTrue(picks.isEmpty())
+        assertTrue("releasing the original Enter after a focus round trip and session change must not tune", picks.isEmpty())
         compose.pressKey(Key.Enter, settleFrames = 1, frameMillis = 600)
         assertEquals(listOf(ChannelId(1)), picks)
     }

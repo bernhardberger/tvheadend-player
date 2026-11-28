@@ -365,6 +365,12 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             compose.onNodeWithTag("player-pause").assertIsFocused()
             assertEquals("Up reveals controls without activating Pause", changes, pauses)
             assertTrue("the tracer sees the controls scope on reveal", controlsCompositions > 0)
+
+            // Opening the prebuilt rows must not invalidate the screen scope.
+            screenCompositions = 0
+            press(Key.DirectionDown)
+            assertTrue(railOpen())
+            assertEquals("opening rows must skip the live player screen", 0, screenCompositions)
         } finally {
             Composer.setTracer(null)
         }
@@ -458,6 +464,9 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         screen()
         key(Key.DirectionDown)
         assertEquals(listOf("player-pause"), focused())
+        fun firstCardContentId() =
+            compose.onNodeWithTag("player-channel-1-picon", useUnmergedTree = true).fetchSemanticsNode().id
+        val peekedCardContent = firstCardContentId()
         for ((close, origin) in listOf(Key.DirectionUp to "player-settings", Key.Back to "player-record")) {
             key(Key.DirectionRight)
             key(Key.DirectionRight)
@@ -466,6 +475,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             assertEquals(listOf(origin), focused())
             key(Key.DirectionDown)
             assertEquals("browser opens on the playing channel", listOf("player-channel-card-1"), focused())
+            assertEquals("opening retains the peeked card content", peekedCardContent, firstCardContentId())
             assertTrue("the now-playing strip stands above the rows", exists("player-now-playing"))
             compose.onNode(hasTestTag("channel-playing-indicator") and hasAnyAncestor(hasTestTag("player-now-playing")),
                 useUnmergedTree = true).assertExists("the strip carries the playback marker")
@@ -478,6 +488,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             }
             key(close)
             assertFalse(railOpen())
+            assertEquals("closing retains the peeked card content", peekedCardContent, firstCardContentId())
             assertEquals(listOf(origin), focused())
             if (origin == "player-settings") repeat(3) { key(Key.DirectionLeft) }
             assertEquals(listOf("player-record"), focused())
@@ -491,27 +502,39 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         screen()
         publishRailProgrammes()
         key(Key.DirectionDown)
-        key(Key.DirectionDown)
-        assertEquals(listOf("player-channel-card-1"), focused())
-        key(Key.DirectionRight)
-        assertEquals(listOf("player-channel-card-2"), focused())
-        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(1_200); keyUp(Key.DirectionCenter) }
-        settle()
-        assertTrue("the programme's shared details open", exists("programme-details-page"))
-        assertEquals("nothing tunes", AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
-        val action = focused()
-        key(Key.DirectionUp)
-        assertTrue("Up does not close details", exists("programme-details-page"))
-        assertEquals(action, focused())
-        key(Key.Back)
-        assertFalse(exists("programme-details-page"))
-        assertEquals("one Back returns to the invoking card", listOf("player-channel-card-2"), focused())
-        assertTrue(railOpen())
-        key(Key.DirectionCenter)
-        assertEquals("the first short OK after closing tunes channel 2", AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
-        key(Key.Back)
-        assertFalse(railOpen())
-        assertEquals("subsequent Back from the rail returns to Pause", listOf("player-pause"), focused())
+        fun releaseOk() {
+            compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+            settle()
+        }
+        for (releaseInDetails in listOf(true, false)) {
+            key(Key.DirectionDown)
+            // The second opening remembers the card used on the first pass.
+            if (releaseInDetails) key(Key.DirectionRight)
+            assertEquals(listOf("player-channel-card-2"), focused())
+            compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(1_200) }
+            settle()
+            assertTrue("the programme's shared details open", exists("programme-details-page"))
+            if (releaseInDetails) releaseOk()
+            val action = focused()
+            key(Key.DirectionUp)
+            assertTrue("Up does not close details", exists("programme-details-page"))
+            assertEquals(action, focused())
+            key(Key.Back)
+            assertFalse(exists("programme-details-page"))
+            assertEquals("one Back returns to the invoking card", listOf("player-channel-card-2"), focused())
+            if (!releaseInDetails) releaseOk()
+            assertEquals("releasing the opening OK does not tune", AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+            assertTrue("releasing the opening OK does not reopen Details", railOpen())
+            key(Key.DirectionCenter)
+            assertEquals("the first short OK after closing tunes channel 2", AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+            key(Key.Back)
+            assertFalse(railOpen())
+            assertEquals("subsequent Back from the rail returns to Pause", listOf("player-pause"), focused())
+            if (releaseInDetails) {
+                key(Key.ChannelDown)
+                assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+            }
+        }
     }
 
     @Test fun accessibilityLongClickAfterCompletedOkDoesNotSwallowFirstDetailsOk() {

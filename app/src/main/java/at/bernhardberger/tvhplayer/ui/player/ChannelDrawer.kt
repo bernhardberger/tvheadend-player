@@ -25,6 +25,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,6 +40,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -89,6 +92,7 @@ fun ChannelDrawer(
     onFocusChannel: (ChannelId) -> Unit,
     onPickChannel: (Channel) -> Unit,
     onCloseDrawer: (Int?) -> Unit,
+    retiredActivationKeys: MutableSet<Key>? = null,
     onLongClickChannel: ((Channel, EpgEvent) -> Unit)? = null,
     browserState: PlayerChannelCollectionState? = null,
     runningRecordingForEvent: (EpgEvent) -> DvrEntry? = { null },
@@ -132,6 +136,7 @@ fun ChannelDrawer(
     val attached = remember { booleanArrayOf(true) }
     DisposableEffect(Unit) { onDispose { attached[0] = false } }
     fun ownsInput() = attached[0] && currentActive && currentPageActive && tabOwner?.isCurrent != false
+    val retiredKeys = retiredActivationKeys ?: remember { mutableSetOf<Key>() }
     LaunchedEffect(ids, active, playingChannelId, pageActive, browserState) {
         if (!ownsInput()) {
             entered = false
@@ -204,6 +209,9 @@ fun ChannelDrawer(
             .testTag("player-channel-shelf")
             .onPreviewKeyEvent { event ->
                 if (!ownsInput()) return@onPreviewKeyEvent true
+                if (retiredActivationKeys == null && retiredKeys.consumeRetiredActivation(event)) {
+                    return@onPreviewKeyEvent true
+                }
                 val channelStep = ChannelNavigation.directionForKeyCode(event.nativeKeyEvent.keyCode)
                     .takeIf { active }
                 when {
@@ -242,9 +250,24 @@ fun ChannelDrawer(
             horizontalArrangement = Arrangement.spacedBy(CompactZapCardGap),
         ) {
             items(channels, key = { it.id.value }) { channel ->
-                // Details consume the opening release. Retire the native Card's held-click state
-                // when input ownership leaves, without replacing the remembered row or viewport.
-                androidx.compose.runtime.key(ownsInput()) {
+                var pressEpoch by remember { mutableIntStateOf(0) }
+                key(pressEpoch) {
+                val heldActivationKeys = remember { mutableSetOf<Key>() }
+                fun retireActivationKeys() {
+                    if (heldActivationKeys.isNotEmpty()) {
+                        retiredKeys.addAll(heldActivationKeys)
+                        heldActivationKeys.clear()
+                    }
+                }
+                DisposableEffect(Unit) {
+                    onDispose { retireActivationKeys() }
+                }
+                fun retireHeldPress() {
+                    if (heldActivationKeys.isNotEmpty()) {
+                        retireActivationKeys()
+                        pressEpoch++
+                    }
+                }
                 val event = remember(nowEvent, channel.id) {
                     derivedStateOf(structuralEqualityPolicy()) { nowEvent(channel.id) }
                 }.value
@@ -270,7 +293,11 @@ fun ChannelDrawer(
                             val now = nowSec()
                             nowEvent(channel.id)?.takeIf {
                                 it.start.epochSeconds <= now && now < it.stop.epochSeconds
-                            }?.let { open(channel, it) }
+                            }?.let {
+                                // Details takes the release, so retire the native hold before the handoff.
+                                retireHeldPress()
+                                open(channel, it)
+                            }
                         }
                     } },
                     modifier = Modifier
@@ -278,7 +305,20 @@ fun ChannelDrawer(
                         .focusProperties { canFocus = ownsInput() }
                         .testTag("player-channel-card-${channel.id.value}")
                         .focusRequester(requesters.getValue(channel.id))
+                        .onPreviewKeyEvent { event ->
+                            val activation = event.key
+                            if (activation == Key.DirectionCenter || activation == Key.Enter || activation == Key.NumPadEnter) {
+                                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                    heldActivationKeys.add(activation)
+                                } else if (event.type == KeyEventType.KeyUp) {
+                                    heldActivationKeys.remove(activation)
+                                }
+                            }
+                            false
+                        }
                         .onFocusChanged {
+                            // A card that gives up focus can no longer receive the release.
+                            if (!it.isFocused) retireHeldPress()
                             if (it.isFocused && ownsInput() && (focusedCatalog.isEmpty() || focusedCatalog == ids)) {
                                 profileTrace("P44:focus:rail") {
                                     focusedId = channel.id
@@ -293,4 +333,12 @@ fun ChannelDrawer(
         }
         }
     }
+}
+
+/** The tail of a retired press must not reach a replacement card; a fresh press may. */
+internal fun MutableSet<Key>.consumeRetiredActivation(event: KeyEvent): Boolean {
+    if (event.key !in this) return false
+    val freshDown = event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0
+    if (freshDown || event.type == KeyEventType.KeyUp) remove(event.key)
+    return !freshDown
 }

@@ -1294,36 +1294,42 @@ fun VideoPlayerScreen(
             layerState.onChannelUnavailable()
         }
     }
-    fun currentPlayerForegroundContext() =
+    // Read the layer at the effect, key handler, or rendered content that needs it, not
+    // at the screen root: controls and the channel rows hand off within the same player.
+    val currentPlayerForegroundContext = {
         layerState.foregroundContext(
             numberEntryVisible = remoteKeys.channelNumberInput.isNotEmpty(),
             recoveryVisible = recoveryVisible,
             terminalErrorVisible = false,
             seekPreviewPhase = timelineState.seekPreviewPhase(layerState.core.chrome.controlsVisible),
         )
-    val foregroundContext = currentPlayerForegroundContext()
-    val confirmationVisible = foregroundContext.confirmationVisible
+    }
+    fun currentForegroundLayer() = playerForegroundLayer(currentPlayerForegroundContext())
+    val confirmationVisible = layerState.recordingConfirmationVisible
     val validRecordConfirmation = programmeActions.confirmation
         ?.takeIf { recordingConfirmationIsCurrent(it, observation) }
     LaunchedEffect(confirmationVisible, validRecordConfirmation) {
         if (confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
         else if (!confirmationVisible) programmeActions.confirmation = null
     }
-    val infoVisible = foregroundContext.infoVisible
-    val seekPreviewPhase = foregroundContext.seekPreviewPhase
-    val foregroundLayer = playerForegroundLayer(foregroundContext)
-    LaunchedEffect(guideEntryRequestId) {
-        if (guideEntryRequestId != null && consumeGuideEntry()) {
-            layerState.toggleSchedule(foregroundLayer, prepare = ::prepareSchedule)
+    val guideEntry: @Composable () -> Unit = {
+        val requestLayer = guideEntryRequestId?.let { currentForegroundLayer() }
+        LaunchedEffect(guideEntryRequestId) {
+            if (requestLayer != null && consumeGuideEntry()) {
+                layerState.toggleSchedule(requestLayer, prepare = ::prepareSchedule)
+            }
         }
     }
-    val numberEntryUp = foregroundLayer == PlayerForegroundLayer.NUMBER_ENTRY
-    LaunchedEffect(numberEntryUp, layerState.core.chrome.controlsVisible) {
-        if (!layerState.core.chrome.controlsVisible) remoteKeys.numberEntryReturnAction = null
-        else if (numberEntryUp) remoteKeys.numberEntryReturnAction = remoteKeys.lastChromeControl
+    guideEntry()
+    val numberEntryFocus: @Composable () -> Unit = {
+        val numberEntryUp = currentForegroundLayer() == PlayerForegroundLayer.NUMBER_ENTRY
+        LaunchedEffect(numberEntryUp, layerState.core.chrome.controlsVisible) {
+            if (!layerState.core.chrome.controlsVisible) remoteKeys.numberEntryReturnAction = null
+            else if (numberEntryUp) remoteKeys.numberEntryReturnAction = remoteKeys.lastChromeControl
+        }
     }
-    @Composable
-    fun AutoHideEligibility() {
+    numberEntryFocus()
+    val autoHideEligibility: @Composable () -> Unit = {
     val autoHideEligible = playerControlsAutoHideEligible(
         PlayerAutoHideContext(
             controlsVisible = layerState.core.chrome.controlsVisible,
@@ -1335,8 +1341,8 @@ fun VideoPlayerScreen(
             seekPending = timelineState.seekPending,
             modalVisible = layerState.core.optionsPage != null ||
                 layerState.core.infoOpen ||
-                foregroundContext.confirmationVisible ||
-                foregroundContext.channelDrawerVisible ||
+                confirmationVisible ||
+                currentPlayerForegroundContext().channelDrawerVisible ||
                 remoteKeys.channelNumberInput.isNotEmpty(),
             recoveryVisible = recoveryVisible,
             actionableErrorVisible = connState is ConnectionState.Error ||
@@ -1347,7 +1353,7 @@ fun VideoPlayerScreen(
         layerState.core.chrome.updateAutoHideEligibility(autoHideEligible)
     }
     }
-    AutoHideEligibility()
+    autoHideEligibility()
     @Composable
     fun StartupOutcome() {
     val initialPresentation = if (startupTarget == null) null else initialPlayback.selection?.let {
@@ -1415,9 +1421,9 @@ fun VideoPlayerScreen(
     return busyStatus
     }
     val busyStatus = rememberBusyStatus()
-    @Composable
-    fun ProgrammeChangeBanner() {
+    val programmeChangeBanner: @Composable () -> Unit = {
     val airingEventId = nowEvent?.id?.value
+    val chromeHidden = currentForegroundLayer() == PlayerForegroundLayer.NONE
     var watchedProgramme by remember { mutableStateOf<Pair<ChannelId, Long?>?>(null) }
     LaunchedEffect(currentChannelId, airingEventId) {
         val previous = watchedProgramme
@@ -1430,14 +1436,14 @@ fun VideoPlayerScreen(
         if (at.bernhardberger.tvhplayer.core.programmeChangeBannerDue(
                 previousEventId = previous.second,
                 currentEventId = airingEventId,
-                chromeHidden = foregroundLayer == PlayerForegroundLayer.NONE,
+                chromeHidden = chromeHidden,
                 atLiveEdge = atLiveEdge,
                 seekPreview = visibleSeekPreview != null,
             )
         ) layerState.onProgrammeChanged()
     }
     }
-    ProgrammeChangeBanner()
+    programmeChangeBanner()
 
     /**
      * Retunes the last live channel. While the session has the channel on screen, its failed
@@ -1520,10 +1526,12 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Playback/recovery effects above stay mounted. No chrome exists under startup until its first
-    // picture is delivered; the passive Banner then shows while the startup screen fades, as on an
-    // ordinary entry. Focus and Back wait for the reveal to end; startup consumes its keys.
-    if (contentAllowed) PlayerRootFocusEffect(foregroundLayer, rootFocus)
+    // No chrome exists under startup until its first picture is delivered.
+    // Focus and Back wait for the reveal to end; startup consumes its keys.
+    val rootFocusEffect: @Composable () -> Unit = {
+        PlayerRootFocusEffect(currentForegroundLayer(), rootFocus)
+    }
+    if (contentAllowed) rootFocusEffect()
 
     val handlePlaybackBack: () -> Unit = handle@{
         if (serverWait.presentation is MainStartupPresentation.Passive) {
@@ -1564,6 +1572,8 @@ fun VideoPlayerScreen(
                 if (serverWait.presentation is MainStartupPresentation.Passive &&
                     at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(event.nativeKeyEvent.keyCode)
                 ) return@onPreviewKeyEvent false
+                val foregroundContext = currentPlayerForegroundContext()
+                val foregroundLayer = playerForegroundLayer(foregroundContext)
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) layerState.core.onKeyDown()
                 if (backCycle.intercept(event,
                         holdAllowed = contentAllowed &&
@@ -1862,10 +1872,9 @@ fun VideoPlayerScreen(
     val onPickChannel: (Channel) -> Boolean = { tuneChannel(it, 0L) }
     val onTogglePause = { dispatchPlaybackAction(MediaPlaybackAction.TOGGLE) }
     val onRecoveryRetry: (PlaybackRetryCommand) -> Unit = { dispatchRecoveryRetry(it) }
-    val chromeLayer = playerChromeLayer(foregroundContext)
     // The digits shown in the top identity's place; empty while another layer covers the entry.
     val numberEntry = remoteKeys.channelNumberInput
-        .takeIf { foregroundLayer == PlayerForegroundLayer.NUMBER_ENTRY }.orEmpty()
+        .takeIf { it.isNotEmpty() && currentForegroundLayer() == PlayerForegroundLayer.NUMBER_ENTRY }.orEmpty()
     val compactTuning = busyStatus == PlayerBusyStatus.TUNING && statusPresentation == PlaybackStatusPresentation.COMPACT_TUNING
     val dvrEntries = observation.dvrEntries()
     val recordingChannelIds = remember(dvrEntries, nowSec) { activeRecordingChannelIds(dvrEntries, nowSec) }
@@ -1911,6 +1920,9 @@ fun VideoPlayerScreen(
     )
     }
     Box(modifier = rootModifier) { ProvideArtworkSession(currentSession, observation) {
+        val foregroundContext = currentPlayerForegroundContext()
+        val foregroundLayer = playerForegroundLayer(foregroundContext)
+        val chromeLayer = playerChromeLayer(foregroundContext)
         // A quick step's preview plays inside the Banner; the pending or dispatched seek is its own layer.
         val bannerSeekPreview = visibleSeekPreview?.takeIf {
             foregroundLayer == PlayerForegroundLayer.PENDING_SEEK_PREVIEW ||
@@ -1954,7 +1966,7 @@ fun VideoPlayerScreen(
         // closing returns to the action it came from.
         val openRailFromActions: () -> Unit = {
             layerState.core.beginOpeningKeyCycle(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
-            if (foregroundLayer != PlayerForegroundLayer.CHANNEL_DRAWER) openChannelDrawer()
+            if (currentForegroundLayer() != PlayerForegroundLayer.CHANNEL_DRAWER) openChannelDrawer()
         }
         // The page's strip and the detached rail outlive the controls' exit.
         val quickZap = rememberQuickZapRail(expanded = layerState.channelRailPresented, detached = true)
