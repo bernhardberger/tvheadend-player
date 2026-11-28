@@ -171,7 +171,10 @@ import at.bernhardberger.tvhplayer.ui.components.rememberProgrammeImageRequest
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
 import at.bernhardberger.tvhplayer.core.programmeArtwork
 import at.bernhardberger.tvhplayer.core.programmeArtworkModel
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
+import at.bernhardberger.tvhplayer.core.ProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.rememberPictureLoad
+import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.ChannelAccentFill
 import at.bernhardberger.tvhplayer.ui.components.channelAccentGround
 import at.bernhardberger.tvhplayer.ui.components.PiconBox
@@ -241,8 +244,8 @@ internal fun ChannelsImmersiveBackground(
     endInset: Dp,
     modifier: Modifier = Modifier,
     programArt: Boolean = true,
-    picture: (ChannelId) -> ChannelIcon? = {
-        observation.eventAt(it, Instant.fromEpochSeconds(nowSec()))?.let(::programmeArtwork)
+    picture: (ChannelId) -> ProgrammePicture? = {
+        observation.eventAt(it, Instant.fromEpochSeconds(nowSec()))?.let(::programmeBackdrop)
     },
     pictureHeight: Dp? = null,
     logoMaxHeight: Dp = Dp.Infinity,
@@ -254,7 +257,7 @@ internal fun ChannelsImmersiveBackground(
     val session = observation.currentSession != null
     val artwork = LocalArtworkContext.current
     var revealed by remember { mutableStateOf<ChannelBackdrop?>(null) }
-    var failedPictures by remember(artwork.currentSession, observation) { mutableStateOf(emptySet<ChannelIcon>()) }
+    var failedPictures by remember(artwork.currentSession, observation) { mutableStateOf(emptySet<ProgrammePicture>()) }
     fun backdropOf(id: ChannelId?): ChannelBackdrop {
         val art = id?.takeIf { programArt && session }?.let(picture)
         val channel = channels.firstOrNull { it.id == id }
@@ -282,7 +285,8 @@ internal fun ChannelsImmersiveBackground(
             LaunchedEffect(Unit) { onReady() }
             return@FocusBackdrop
         }
-        val art = shown.art?.takeUnless { it in failedPictures }
+        val selection = rememberProgrammePicture(shown.art?.takeUnless { it in failedPictures })
+        val art = selection.image
         if (art == null) {
             // The logo's colour glows from the top right, as on the details page, under the sharp
             // logo. Shown once the glow is baked and the logo loaded, so the logo comes with it.
@@ -294,16 +298,16 @@ internal fun ChannelsImmersiveBackground(
             return@FocusBackdrop
         }
         // Shown once both its colour and its picture are known, so no step of either is seen.
-        var tintSettled by remember { mutableStateOf(false) }
-        var pictureSettled by remember { mutableStateOf(false) }
+        var tintSettled by remember(art) { mutableStateOf(false) }
+        var pictureSettled by remember(art) { mutableStateOf(false) }
         if (tintSettled && pictureSettled) LaunchedEffect(Unit) { onReady() }
         Box(Modifier.fillMaxSize()) {
             // The picture's colour fills the screen, as on the details page.
             val tint = rememberDetailsTint(art, shown.icon, onSettled = { tintSettled = true })
             Box(Modifier.fillMaxSize().drawBehind { drawRect(tint.value) }.testTag("channels-backdrop"))
             DetailsHero(art, Modifier.align(Alignment.TopEnd).testTag("channels-immersive-art"),
-                onSettled = { pictureSettled = true }, height = pictureHeight,
-                onError = { failedPictures = failedPictures + art })
+                onSettled = { if (selection.image == art) pictureSettled = true }, height = pictureHeight,
+                onError = { if (!selection.advance(art)) shown.art?.let { failedPictures = failedPictures + it } })
         }
     }
     // The sharp logo belongs to the content: it moves with it as the drawer opens, while the
@@ -327,7 +331,7 @@ internal fun ChannelsImmersiveBackground(
  * [logo], there with the session or before it as a saved copy or remote URL. It carries the channel's [icon], so
  * a backdrop fading out still draws after its channel has left the list.
  */
-private data class ChannelBackdrop(val channel: ChannelId?, val art: ChannelIcon?, val icon: ChannelIcon?, val logo: Boolean)
+private data class ChannelBackdrop(val channel: ChannelId?, val art: ProgrammePicture?, val icon: ChannelIcon?, val logo: Boolean)
 
 /** What the immersive list's cards need from the screen. */
 internal class ChannelsImmersiveCards(

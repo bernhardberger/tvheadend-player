@@ -48,6 +48,7 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeSessionObservation
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.ProgrammeAction
+import at.bernhardberger.tvhplayer.core.ProgrammePicture
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.testutil.pressKey
@@ -274,7 +275,7 @@ class ConfirmationDialogCaptureTest {
 
     private fun programme(name: String, art: String, number: Long, channelName: String, picon: String, airTime: String,
         progress: Float? = null, target: String? = null) = ConfirmationSubject.Programme(
-        name = name, image = ChannelIcon.ImageCache(ArtworkId(ART.getValue(art))),
+        name = name, image = ProgrammePicture(ChannelIcon.ImageCache(ArtworkId(ART.getValue(art)))),
         channelIcon = ChannelIcon.ImageCache(ArtworkId(PICONS.getValue(picon))), channelNumber = number,
         channelName = channelName, airTime = airTime, progress = progress, target = target)
 

@@ -6,6 +6,7 @@ import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.ProgrammeImage
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
@@ -36,6 +37,36 @@ fun programmeArtwork(event: EpgEvent): ChannelIcon? =
 fun recordingArtwork(entry: DvrEntry): ChannelIcon? =
     (entry.image ?: entry.fanartImage)?.let(ChannelIcon::ImageCache)
         ?: ChannelIcon.parse((entry.remoteImage ?: entry.remoteFanartImage)?.url)
+
+/** The typed picture, if any, followed by the distinct legacy picture on load failure. */
+data class ProgrammePicture(val preferred: ChannelIcon, val fallback: ChannelIcon? = null) {
+    override fun toString(): String = "ProgrammePicture"
+}
+
+fun programmeBackdrop(event: EpgEvent): ProgrammePicture? =
+    programmePicture(event.backdropImage, programmeArtwork(event))
+
+fun programmeStill(event: EpgEvent): ProgrammePicture? =
+    programmePicture(event.stillImage, programmeArtwork(event))
+
+fun recordingBackdrop(entry: DvrEntry): ProgrammePicture? =
+    programmePicture(entry.backdropImage, recordingArtwork(entry))
+
+fun recordingStill(entry: DvrEntry): ProgrammePicture? =
+    programmePicture(entry.stillImage, recordingArtwork(entry))
+
+private fun programmePicture(typed: ProgrammeImage?, legacy: ChannelIcon?): ProgrammePicture? {
+    val preferred = typed.toChannelIcon() ?: return legacy?.let { ProgrammePicture(it) }
+    return ProgrammePicture(preferred, legacy?.takeUnless {
+        programmeArtworkModel(it, null) == programmeArtworkModel(preferred, null)
+    })
+}
+
+private fun ProgrammeImage?.toChannelIcon(): ChannelIcon? = when (this) {
+    is ProgrammeImage.ImageCache -> ChannelIcon.ImageCache(artworkId)
+    is ProgrammeImage.Remote -> ChannelIcon.parse(url.url)
+    null -> null
+}
 
 /** Remote pictures follow the same unauthenticated Coil path as remote channel logos. */
 fun programmeArtworkModel(art: ChannelIcon, session: CurrentSessionObservation?): Any =

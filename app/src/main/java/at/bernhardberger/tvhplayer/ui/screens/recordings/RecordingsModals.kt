@@ -13,7 +13,7 @@ import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.deleteRemovesEntryOnly
-import at.bernhardberger.tvhplayer.core.recordingArtwork
+import at.bernhardberger.tvhplayer.core.recordingStill
 import at.bernhardberger.tvhplayer.core.recordingElapsedProgress
 import at.bernhardberger.tvhplayer.core.recordingIsRunning
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingSchedule
@@ -76,7 +76,7 @@ internal fun RecordingConfirmationDialog(
 private fun recordingConfirmationSubject(entry: DvrEntry, channel: Channel?, nowSec: Long) =
     ConfirmationSubject.Programme(
         name = entry.title.orEmpty(),
-        image = recordingArtwork(entry),
+        image = recordingStill(entry),
         channelIcon = channel?.icon,
         channelNumber = channel?.number,
         channelName = channel?.name ?: entry.channelName.orEmpty(),

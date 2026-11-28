@@ -20,7 +20,7 @@ import at.bernhardberger.tvhplayer.ui.common.formatFileSize
 import at.bernhardberger.tvhplayer.core.DvrProblemClearTargets
 import at.bernhardberger.tvhplayer.core.dvrProblemClearTargets
 import at.bernhardberger.tvhplayer.core.summarizeDvrFolder
-import at.bernhardberger.tvhplayer.core.recordingArtwork
+import at.bernhardberger.tvhplayer.core.recordingStill
 import at.bernhardberger.tvhplayer.core.runningRecordings
 import at.bernhardberger.tvhplayer.core.folderContextActions
 import at.bernhardberger.tvhplayer.core.folderActionTargets
@@ -51,6 +51,7 @@ import at.bernhardberger.tvhplayer.ui.components.recordingRule
 import at.bernhardberger.tvhplayer.core.deleteRemovesEntryOnly
 import at.bernhardberger.tvhplayer.ui.components.BrowseContextMenu
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeArtwork
+import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
 import at.bernhardberger.tvhplayer.ui.common.programmeEpisodeLine
 
@@ -1455,16 +1456,18 @@ internal fun RecordingsScreenContent(
                 }
             },
             artwork = {
-                val artwork = recordingArtwork(opened)?.takeIf { selectedCapability != null }
                 ProvideArtworkSession(selectedCapability, observation) {
+                    val artwork = rememberProgrammePicture(
+                        recordingStill(opened)?.takeIf { selectedCapability != null })
                     val viewerFraction = recordingViewerPosition(opened.id)?.fraction
                     val running = recordingIsRunning(opened)
-                    ProgrammeArtwork(artwork, opened.channelId?.let(channelsById::get)?.icon,
+                    ProgrammeArtwork(artwork.image, opened.channelId?.let(channelsById::get)?.icon,
                         viewerFraction ?: recordingElapsedProgress(opened, nowSec).takeIf { running },
-                        Modifier.fillMaxSize().testTag(if (artwork != null)
+                        Modifier.fillMaxSize().testTag(if (artwork.image != null)
                             "browse-context-artwork" else "browse-context-picon"),
                         plateModifier = Modifier.testTag("browse-context-plate"),
-                        progressModifier = Modifier.testTag("browse-context-progress"), progressColor = progressColor(viewerFraction != null, running))
+                        progressModifier = Modifier.testTag("browse-context-progress"),
+                        progressColor = progressColor(viewerFraction != null, running), pictureLoad = artwork)
                 }
             },
         )
