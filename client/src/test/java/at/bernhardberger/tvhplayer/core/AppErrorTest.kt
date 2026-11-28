@@ -378,6 +378,12 @@ class AppErrorTest {
             "DECODER_INIT_FAILED (4001)",
             failed.copy(deviceFault = true, playerErrorNumber = 4001).deviceFaultDetail(),
         )
+        val classification = "CodecException • MediaCodec.native_dequeueOutputBuffer:-2"
+        assertEquals(
+            "DECODER_INIT_FAILED (4001) · $classification",
+            failed.copy(deviceFault = true, playerErrorNumber = 4001, playerErrorClassification = classification)
+                .deviceFaultDetail(),
+        )
         assertNull(failed.deviceFaultDetail())
         assertNull(AppPlaybackState.Failed(AppPlaybackFailureReason.OTHER, deviceFault = true).deviceFaultDetail())
         assertNull(AppPlaybackState.Playing.deviceFaultDetail())

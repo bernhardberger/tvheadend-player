@@ -93,8 +93,9 @@ class DvrMutationActionsTest {
         val rows = noSearch.load(series, captured, session.observation.value, AutorecRuleId("own"), now, zone, series)
         assertEquals(0, (rows as AutorecPreviewState.Matches).matchCount)
         val existing = draft.copy(pattern = RecordingPattern("news"))
-        publishAutomaticEntries(session, listOf(DvrEntry.create(DvrEntryId(9),
-            autorecRuleId = AutorecRuleId("own"), start = Instant.fromEpochSeconds(200))))
+        publishAutomaticEntries(session, listOf(DvrEntry.create(DvrEntryId(9), eventId = EventId(9),
+            autorecRuleId = AutorecRuleId("own"), start = Instant.fromEpochSeconds(200),
+            state = DvrEntryState.SCHEDULED)))
         for (edit in listOf(existing, existing.copy(removal = DvrRemoval.Forever), existing.copy(enabled = false))) {
             val preview = noSearch.load(edit, captured, session.observation.value, AutorecRuleId("own"),
                 now, zone, baseline = existing) as AutorecPreviewState.Matches
