@@ -11,6 +11,7 @@ package at.bernhardberger.tvhplayer.playback
 import android.app.Application
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Format
@@ -246,6 +247,7 @@ internal open class AudioInterruptionFixture {
         val recoveries = mutableListOf<PlaybackRecoveryReason>()
         /** Fails the SDK's next prepare, after it set the new source: it restores the previous one. */
         var failNextPrepare = false
+        private var afterCoordinatorPrepare: () -> Unit = {}
         var failCoordinatorStop = false
         var coordinatorStops = 0
         var failCoordinatorRemoval = false
@@ -271,6 +273,7 @@ internal open class AudioInterruptionFixture {
                 // Match Media3's error reset on preparation after a source failure.
                 reportedPlayerError = null
                 player.prepare()
+                afterCoordinatorPrepare()
             }
         }
         val coordinator = createTvheadendPlaybackCoordinator(coordinatorPlayer, recoveryPolicy = recoveryPolicy, onRecoveryRequired = {
@@ -452,6 +455,8 @@ internal open class AudioInterruptionFixture {
 
         fun markReady() { playerListeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_READY) } }
 
+        fun signalFirstFrame() { playerListeners.toList().forEach { it.onRenderedFirstFrame() } }
+
         fun signalIsPlaying() { playerListeners.toList().forEach { it.onIsPlayingChanged(true) } }
 
         fun reportStreamError() {
@@ -459,6 +464,20 @@ internal open class AudioInterruptionFixture {
                 IOException("stream ended"), PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
             )
             dispatchPlayerError(runtimePlayer, playerListeners, error) { reportedPlayerError = it }
+        }
+
+        fun reportRendererErrorOnNextPrepare(code: Int, trackType: Int): Deferred<MediaItem> {
+            val failingItem = CompletableDeferred<MediaItem>()
+            val rendererIndex = (0 until player.rendererCount).first { player.getRendererType(it) == trackType }
+            afterCoordinatorPrepare = {
+                afterCoordinatorPrepare = {}
+                val error = ExoPlaybackException.createForRenderer(
+                    IllegalStateException(), "renderer", rendererIndex, null, C.FORMAT_HANDLED, false, code,
+                )
+                failingItem.complete(checkNotNull(player.currentMediaItem))
+                dispatchPlayerError(runtimePlayer, playerListeners, error) { reportedPlayerError = it }
+            }
+            return failingItem
         }
 
         fun suppress(suppressed: Boolean) {
@@ -543,6 +562,18 @@ internal fun ExoPlayer.failAudioTrackInitialization() {
         throw ExoPlaybackException.createForRenderer(
             UnsupportedOperationException("Builder.build"), "audio", 0, null,
             C.FORMAT_HANDLED, false, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+        )
+    }.send()
+}
+
+internal fun ExoPlayer.failVideoDecoder(
+    code: Int = PlaybackException.ERROR_CODE_DECODING_FAILED,
+    trackType: Int = C.TRACK_TYPE_VIDEO,
+) {
+    val rendererIndex = (0 until rendererCount).first { getRendererType(it) == trackType }
+    createMessage { _, _ ->
+        throw ExoPlaybackException.createForRenderer(
+            IllegalStateException(), "decoder", rendererIndex, null, C.FORMAT_HANDLED, false, code,
         )
     }.send()
 }
