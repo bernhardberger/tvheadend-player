@@ -53,6 +53,21 @@ JOURNEYS = {
     # The first Down soon after a tune, as after autostart: during the banner, and just after it.
     "tune-down-4": [("DPAD_CENTER", 4.0), ("DPAD_DOWN", 4.0), ("BACK", 2.0)],
     "tune-down-8": [("DPAD_CENTER", 8.0), ("DPAD_DOWN", 4.0), ("BACK", 2.0)],
+    # App-wide survey: each starts on Home after a fresh launch has settled.
+    "home-idle": [("UNKNOWN", 8.0)],
+    "home-browse": [("DPAD_DOWN", 0.8)] * 3 + [("DPAD_RIGHT", 0.6)] * 6
+    + [("DPAD_LEFT", 0.6)] * 6 + [("DPAD_UP", 0.8)] * 3,
+    "rail-tour": [("DPAD_LEFT", 2.0)] + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4
+    + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4,
+    "channels-browse": [("DPAD_LEFT", 1.5), ("DPAD_DOWN", 3.0), ("DPAD_RIGHT", 2.0)]
+    + [("DPAD_RIGHT", 0.5)] * 10 + [("DPAD_LEFT", 0.5)] * 10 + [("DPAD_DOWN", 0.8)] * 3
+    + [("DPAD_UP", 0.8)] * 3,
+    "guide-browse": [("DPAD_LEFT", 1.5)] + [("DPAD_DOWN", 3.0)] * 2 + [("DPAD_RIGHT", 2.5)]
+    + [("DPAD_DOWN", 0.5)] * 8 + [("DPAD_RIGHT", 0.5)] * 6 + [("DPAD_LEFT", 0.5)] * 6
+    + [("DPAD_UP", 0.5)] * 8,
+    "recordings-folder": [("DPAD_LEFT", 1.5)] + [("DPAD_DOWN", 3.0)] * 3
+    + [("DPAD_RIGHT", 2.5), ("DPAD_DOWN", 1.0), ("DPAD_CENTER", 3.0)]
+    + [("DPAD_DOWN", 0.4)] * 15 + [("DPAD_UP", 0.4)] * 15 + [("BACK", 2.0)],
 }
 
 PRECONDITIONS = {
@@ -82,6 +97,12 @@ PRECONDITIONS = {
     "tune-open": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
     "tune-down-4": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
     "tune-down-8": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
+    "home-idle": "Fresh process on Home, untouched since launch; records the idle redraw.",
+    "home-browse": "Fresh process on Home, first Recent channels card focused; rows long enough to move six cards.",
+    "rail-tour": "Fresh process on Home, first Recent channels card focused; rail order Home, Channels, Guide, Recordings, Settings.",
+    "channels-browse": "Fresh process on Home, first Recent channels card focused; Channels opens on its card row.",
+    "guide-browse": "Fresh process on Home, first Recent channels card focused; Guide has more than eight channels.",
+    "recordings-folder": "Fresh process on Home, first Recent channels card focused; Recordings opens on Folders with a large second folder (opened, never played).",
 }
 
 
