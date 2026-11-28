@@ -7,17 +7,24 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
 import kotlinx.coroutines.test.StandardTestDispatcher
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.ui.BrowseMotionPolicy
 import at.bernhardberger.tvheadend.sdk.core.*
 import at.bernhardberger.tvhplayer.core.*
@@ -290,18 +297,28 @@ class HomeActionsTest {
     private fun updateHintPaths(rtl: Boolean) {
         leaveTouchMode()
         var shown by mutableStateOf(true)
-        val rail = androidx.compose.ui.focus.FocusRequester()
+        val firstRail = FocusRequester()
+        val nextRail = FocusRequester()
+        var rail by mutableStateOf<FocusRequester?>(firstRail)
+        val sections = onNowSections()
         val leading = if (rtl) Key.DirectionRight else Key.DirectionLeft
         val trailing = if (rtl) Key.DirectionLeft else Key.DirectionRight
         compose.setContent { TVHeadendPlayerTheme {
             CompositionLocalProvider(LocalBrowseNavigationFocus provides rail,
                 androidx.compose.ui.platform.LocalLayoutDirection provides
                     if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                androidx.compose.foundation.layout.Box {
-                    HomeContent(onNowSections(), PaddingValues(), homeInitialFocus(onNowSections()), {},
+                Box {
+                    HomeContent(sections, PaddingValues(start = 160.dp), homeInitialFocus(sections), {},
                         updateHintShown = shown)
-                    androidx.tv.material3.Button({}, modifier = androidx.compose.ui.Modifier.focusRequester(rail)
-                        .testTag("test-rail")) { androidx.tv.material3.Text("Home") }
+                    // Only this button is geometrically ahead of the leading edge.
+                    androidx.tv.material3.Button({}, modifier = Modifier.align(Alignment.CenterStart)
+                        .fillMaxHeight().testTag("fallback")) { androidx.tv.material3.Text("Fallback") }
+                    Column(Modifier.align(Alignment.CenterEnd)) {
+                        androidx.tv.material3.Button({}, modifier = Modifier.focusRequester(firstRail)
+                            .testTag("test-rail")) { androidx.tv.material3.Text("Home") }
+                        androidx.tv.material3.Button({}, modifier = Modifier.focusRequester(nextRail)
+                            .testTag("next-rail")) { androidx.tv.material3.Text("Guide") }
+                    }
                 }
             }
         } }
@@ -316,12 +333,21 @@ class HomeActionsTest {
         press("home-tags-button", leading)
         press("home-update-hint", leading)
         compose.onNodeWithTag("test-rail").assertIsFocused()
-        compose.runOnIdle { shown = false }
+        compose.runOnIdle {
+            shown = false
+            rail = nextRail
+        }
         compose.onNodeWithTag("home-update-hint").assertDoesNotExist()
-        compose.onNodeWithTag("home-onnow-0").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        press("home-onnow-0", Key.DirectionUp)
-        press("home-tags-button", leading)
-        compose.onNodeWithTag("test-rail").assertIsFocused()
+        fun assertLeadingExitLandsOn(target: String) {
+            for (source in listOf("home-onnow-0", "home-tags-button")) {
+                compose.onNodeWithTag(source).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+                press(source, leading)
+                compose.onNodeWithTag(target).assertIsFocused()
+            }
+        }
+        assertLeadingExitLandsOn("next-rail")
+        compose.runOnIdle { rail = null }
+        assertLeadingExitLandsOn("fallback")
     }
 
     @Test fun openingUpdateHintMarksSeenAndBackRestoresTags() {

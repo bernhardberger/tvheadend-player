@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -411,7 +412,8 @@ internal fun HomeContent(
     val zone = remember { ZoneId.systemDefault() }
     val clock = rememberCurrentEpochSeconds()
     val nowSec = input?.nowSec ?: clock()
-    val rail = LocalBrowseNavigationFocus.current ?: FocusRequester.Default
+    // The rail target changes on each step; keep shelves skippable and resolve it during focus search.
+    val rail = rememberUpdatedState(LocalBrowseNavigationFocus.current ?: FocusRequester.Default)
     val drawerState = LocalBrowseDrawerState.current
     val firstSection = sections.firstOrNull()?.kind
     val initialKey = remember(sections, initialFocus) { initialFocus ?: homeInitialFocus(sections) }
@@ -921,7 +923,7 @@ private fun HomeHeader(
     endMargin: Dp,
     viewRequester: FocusRequester,
     firstSectionRequester: FocusRequester?,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     onFocused: () -> Unit,
     onViewOptions: () -> Unit,
@@ -960,7 +962,13 @@ private fun HomeHeader(
                     modifier = Modifier.onFocusChanged { onHintFocusChanged(it.isFocused) }.focusProperties {
                         up = FocusRequester.Cancel
                         down = firstSectionRequester ?: FocusRequester.Cancel
-                        if (ltr) { left = rail; right = tagsRequester } else { right = rail; left = tagsRequester }
+                        if (ltr) {
+                            left = rail.value
+                            right = tagsRequester
+                        } else {
+                            right = rail.value
+                            left = tagsRequester
+                        }
                     }.testTag("home-update-hint"),
                 )
             }
@@ -970,7 +978,7 @@ private fun HomeHeader(
                 modifier = Modifier.focusProperties {
                     up = FocusRequester.Cancel
                     down = firstSectionRequester ?: FocusRequester.Cancel
-                    val leading = if (updateHintShown) hintRequester else rail
+                    val leading = if (updateHintShown) hintRequester else rail.value
                     if (ltr) { left = leading; right = viewRequester } else { right = leading; left = viewRequester }
                 }.testTag("home-tags-button"))
             RoundIconButton(
@@ -1014,7 +1022,7 @@ private fun <T> HomeCardRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     modifier: Modifier = Modifier,
     onHold: (Boolean) -> Unit = {},
@@ -1083,7 +1091,7 @@ private fun <T> HomeCardRow(
                     .then(
                         if (index == 0) {
                             Modifier.focusProperties {
-                                if (ltr) left = rail else right = rail
+                                if (ltr) left = rail.value else right = rail.value
                             }
                         } else {
                             Modifier
@@ -1107,7 +1115,7 @@ private fun HomeActivityRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     nowSec: Long,
     input: HomeInput?,
@@ -1180,7 +1188,7 @@ private fun HomeRecentRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     onCardFocus: (Int, String) -> Unit,
     onActivate: (Int, String) -> Unit,
@@ -1233,7 +1241,7 @@ private fun HomeOnNowRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     nowSec: Long,
     recordingChannelIds: Set<ChannelId>,
@@ -1391,7 +1399,7 @@ private fun HomeGenreRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     onCardFocus: (Int, String) -> Unit,
     onActivate: (Int, String) -> Unit,
@@ -1437,7 +1445,7 @@ private fun HomeShelfRow(
     entry: FocusRequester,
     entryIndex: Int,
     followInitialFocus: Boolean,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     nowSec: Long,
     locale: Locale,
@@ -1614,7 +1622,7 @@ private fun HomeUpcomingRow(
     nowSec: Long,
     zone: ZoneId,
     locale: Locale,
-    rail: FocusRequester,
+    rail: State<FocusRequester>,
     ltr: Boolean,
     onCardFocus: (Int, String) -> Unit,
     onActivate: (Int, String) -> Unit,
