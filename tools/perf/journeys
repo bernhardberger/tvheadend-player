@@ -59,6 +59,7 @@ JOURNEYS = {
     + [("DPAD_LEFT", 0.6)] * 6 + [("DPAD_UP", 0.8)] * 3,
     "rail-tour": [("DPAD_LEFT", 2.0)] + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4
     + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4,
+    "rail-step": [("DPAD_DOWN", 3.0)],
     "channels-browse": [("DPAD_LEFT", 1.5), ("DPAD_DOWN", 3.0), ("DPAD_RIGHT", 2.0)]
     + [("DPAD_RIGHT", 0.5)] * 10 + [("DPAD_LEFT", 0.5)] * 10 + [("DPAD_DOWN", 0.8)] * 3
     + [("DPAD_UP", 0.8)] * 3,
@@ -100,6 +101,7 @@ PRECONDITIONS = {
     "home-idle": "Fresh process on Home, untouched since launch; records the idle redraw.",
     "home-browse": "Fresh process on Home, first Recent channels card focused; rows long enough to move six cards.",
     "rail-tour": "Fresh process on Home, first Recent channels card focused; rail order Home, Channels, Guide, Recordings, Settings.",
+    "rail-step": "Side rail open with focus on the item above the screen to measure.",
     "channels-browse": "Fresh process on Home, first Recent channels card focused; Channels opens on its card row.",
     "guide-browse": "Fresh process on Home, first Recent channels card focused; Guide has more than eight channels.",
     "recordings-folder": "Fresh process on Home, first Recent channels card focused; Recordings opens on Folders with a large second folder (opened, never played).",
