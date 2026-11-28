@@ -3,6 +3,7 @@ package at.bernhardberger.tvhplayer.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -39,6 +40,7 @@ fun ProgrammeHero(
     picon: ChannelIcon?,
     modifier: Modifier = Modifier,
     recordingBadge: Boolean = false,
+    onPictureError: (() -> Unit)? = null,
 ) {
     val currentSession = LocalArtworkContext.current.currentSession
     val ground = channelFallbackGround(picon, channelId)
@@ -70,13 +72,21 @@ fun ProgrammeHero(
             }
         }
         if (artwork != null && currentSession != null) {
+            val model = programmeArtworkModel(artwork, currentSession)
             val request = rememberProgrammeImageRequest(
-                programmeArtworkModel(artwork, currentSession), ProgrammeArtworkMode.BOX,
+                model, ProgrammeArtworkMode.BOX,
                 ratio = (PlayerChromeTokens.heroWidth / PlayerChromeTokens.heroHeight).toDouble())
             SubcomposeAsyncImage(request, null,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 loading = { fallback() },
-                error = { fallback() })
+                error = { state ->
+                    // Replay a retained error for new fallbacks, not for a replacement picture.
+                    val failedData = state.result.request.data
+                    LaunchedEffect(request, failedData, onPictureError) {
+                        onPictureError.takeIf { failedData == model }?.invoke()
+                    }
+                    fallback()
+                })
         } else fallback()
     }
 }

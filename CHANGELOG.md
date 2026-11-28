@@ -2,6 +2,10 @@
 
 ## 0.5.6
 
+### Program pictures
+
+- With Tvheadend versions that send separate backdrop and episode pictures, details pages, the Guide's top area, the Home and Channels backgrounds and the cards at the top of Home show the program's artwork without its title lettering, beside our own title. Other airings, schedule rows, menus, confirmations and the automatic recording editor show a picture from the episode. On-now cards, the player's info, quick zap and the play and record choices keep their picture. Programs without these pictures look as before.
+
 ### Recordings
 
 - Program details say *Broadcast: Repeat* only when the guide marks the program as a repeat. Before, every program not marked new counted as a repeat. With no mark either way, the line is left out.

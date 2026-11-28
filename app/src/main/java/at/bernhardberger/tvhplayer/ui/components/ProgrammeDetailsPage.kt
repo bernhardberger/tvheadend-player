@@ -312,8 +312,11 @@ internal fun ProgrammeDetailsPage(
         if (it) 1f else 0f
     }
     val warmPlayback = LocalWarmPlayback.current
-    val picture = (event?.let(::programmeArtwork) ?: recording?.let(::recordingArtwork)).takeUnless { warmPlayback }
-    var pictureFailed by remember(picture, LocalArtworkContext.current.currentSession) { mutableStateOf(false) }
+    val artwork = rememberProgrammePicture(event?.let(::programmeBackdrop) ?: recording?.let(::recordingBackdrop))
+    val picture = artwork.image.takeUnless { warmPlayback }
+    val pictureSession = LocalArtworkContext.current.currentSession
+    var pictureFailed by remember(picture, pictureSession) { mutableStateOf(false) }
+    if (pictureFailed) LaunchedEffect(picture, artwork) { artwork.advance(picture) }
     val art = picture.takeUnless { pictureFailed }
     val picon = channel?.icon.takeUnless { warmPlayback }
     // The picture's colour, or the logo's should the picture fail. Without a picture the logo's
@@ -420,7 +423,7 @@ internal fun ProgrammeDetailsPage(
             if (art != null) DetailsBackdrop(art, background, backdrop, reading = { readingProgress.value },
                 textAreas = textAreas.values.toList(), scrolledTextTop = headingKeyline.toFloat() / viewport.coerceAtLeast(1),
                 readingTextTop = with(density) { DetailsSafeEdge.toPx() } / viewport.coerceAtLeast(1),
-                onError = { pictureFailed = true })
+                onError = { if (!artwork.advance(art)) pictureFailed = true })
             else if (glowChannel != null) {
                 ChannelLogoGlow(picon, glowChannel, Modifier.testTag("details-logo-glow"), scrolled = backdrop)
                 DetailsHeroLogo(picon,
@@ -473,12 +476,17 @@ internal fun ProgrammeDetailsPage(
                             contentAlignment = Alignment.BottomStart) {
                         framedChannel?.let { framed ->
                             // The rail preview's hero, the picture or the channel's colour with its logo.
-                            ProgrammeHero(event?.let(::programmeArtwork) ?: recording?.let(::recordingArtwork),
+                            val framedPicture = artwork.image
+                            val onPictureError: () -> Unit = remember(artwork, framedPicture) {
+                                { artwork.advance(framedPicture) }
+                            }
+                            ProgrammeHero(framedPicture,
                                 framed.id,
                                 framed.number?.toString().orEmpty(), framed.icon,
                                 Modifier.align(Alignment.BottomEnd)
                                     .size(PlayerChromeTokens.channelCardWidth, PlayerChromeTokens.channelCardHeight)
-                                    .clip(PlayerChromeTokens.heroShape).testTag("details-framed-art"))
+                                    .clip(PlayerChromeTokens.heroShape).testTag("details-framed-art"),
+                                onPictureError = onPictureError)
                         }
                         DetailsInformation(event, recording, recordingAdmission, channel, nowSec, recordingKind,
                             corner = when {
@@ -946,17 +954,18 @@ private fun AiringCard(
     val resources = LocalContext.current.resources
     val spokenEpisode = if (episode == episodeLabel(item.episode, resources))
         episodeLabel(item.episode, resources, spoken = true) else episode
+    val still = rememberProgrammePicture(programmeStill(item))
     StandardProgrammeCard(
         width = AiringCardWidth,
         onClick = onClick,
         onLongClick = contextMenu.onLongClick,
         modifier = modifier.then(contextMenu.modifier)
             .semantics { contentDescription = listOfNotNull(time, spokenEpisode, channelName).joinToString(", ") },
-        art = programmeArtwork(item),
+        art = still.image,
         picon = channel?.icon,
         picture = {
             val markState = recording?.state
-            ProgrammeArtwork(programmeArtwork(item), channel?.icon, item.progress(nowSec).takeIf { running },
+            ProgrammeArtwork(still.image, channel?.icon, item.progress(nowSec).takeIf { running },
                 Modifier.fillMaxSize(),
                 plateModifier = Modifier.testTag("details-card-plate-${item.id.value}"),
                 progressModifier = Modifier.testTag("details-card-progress-${item.id.value}"),
@@ -964,7 +973,7 @@ private fun AiringCard(
                 takenCorners = setOfNotNull(ArtworkLogoCorner.TOP_END.takeIf {
                     markState == DvrEntryState.RECORDING || markState == DvrEntryState.RECORDING_ERROR ||
                         markState == DvrEntryState.SCHEDULED
-                }))
+                }), pictureLoad = still)
             // A recording airing carries the REC badge in the embed corner, as the zap cards do;
             // a scheduled one the Home shelf's mark.
             if (markState == DvrEntryState.RECORDING || markState == DvrEntryState.RECORDING_ERROR) RecordingBadge(markState,
@@ -1598,8 +1607,9 @@ private fun DetailsMoreMenu(
         keepUntilSupport = recording?.let { formatRecordingKeepUntil(it, nowSec, resources, locale) },
         nowSec = nowSec,
         artwork = {
-            ProgrammeArtwork(event?.let(::programmeArtwork) ?: recording?.let(::recordingArtwork), channel?.icon,
-                event?.let { programmeProgress(it, nowSec) }, Modifier.fillMaxSize())
+            val still = rememberProgrammePicture(event?.let(::programmeStill) ?: recording?.let(::recordingStill))
+            ProgrammeArtwork(still.image, channel?.icon, event?.let { programmeProgress(it, nowSec) },
+                Modifier.fillMaxSize(), pictureLoad = still)
         },
     )
 }

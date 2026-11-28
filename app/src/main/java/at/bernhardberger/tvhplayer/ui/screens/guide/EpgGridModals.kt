@@ -14,7 +14,7 @@ import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.ProgrammeAction
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeStill
 import at.bernhardberger.tvhplayer.core.recordingElapsedProgress
 import at.bernhardberger.tvhplayer.ui.components.ConfirmationChoice
 import at.bernhardberger.tvhplayer.ui.components.ConfirmationDialog
@@ -59,7 +59,7 @@ internal fun ConfirmProgrammeActionDialog(
                 if (stopping) R.string.stop_recording_confirm_title else R.string.cancel_recording_confirm_title,
             ),
             subject = ConfirmationSubject.Programme(
-                name = event.title.orEmpty(), image = programmeArtwork(event),
+                name = event.title.orEmpty(), image = programmeStill(event),
                 channelIcon = channel?.icon, channelNumber = channel?.number, channelName = channel?.name.orEmpty(),
                 airTime = recordingConfirmationAirTime(event.start.epochSeconds, event.stop.epochSeconds, nowSec),
                 progress = if (stopping) entries?.selected?.let { recordingElapsedProgress(it, nowSec) }

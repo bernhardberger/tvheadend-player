@@ -20,6 +20,7 @@ import at.bernhardberger.tvhplayer.ui.components.LocalWatchingTarget
 import at.bernhardberger.tvhplayer.ui.components.LocalRecordingPlaybackSelection
 import at.bernhardberger.tvhplayer.ui.components.RecordingKeepUntilLevel
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeArtwork
+import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.channelTitleText
 import at.bernhardberger.tvhplayer.ui.components.recordingRule
 import at.bernhardberger.tvhplayer.ui.common.programmeEpisodeLine
@@ -232,7 +233,9 @@ internal fun RecordingDetailsHost(
                         }
                     },
                     artwork = {
-                        ProgrammeArtwork(recordingArtwork(opened), channel?.icon, null, Modifier.fillMaxSize())
+                        val artwork = rememberProgrammePicture(recordingStill(opened))
+                        ProgrammeArtwork(artwork.image, channel?.icon, null,
+                            Modifier.fillMaxSize(), pictureLoad = artwork)
                     },
                 )
             }

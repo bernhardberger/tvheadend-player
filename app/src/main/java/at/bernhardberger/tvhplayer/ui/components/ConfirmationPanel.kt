@@ -42,8 +42,9 @@ import at.bernhardberger.tvhplayer.ui.TvTextColors
 
 @Composable
 internal fun ConfirmationPanel(subject: ConfirmationSubject, styles: ConfirmationStyles) {
+    val artwork = rememberProgrammePicture((subject as? ConfirmationSubject.Programme)?.image)
     val glow = when (subject) {
-        is ConfirmationSubject.Programme -> rememberDetailsTint(subject.image, subject.channelIcon,
+        is ConfirmationSubject.Programme -> rememberDetailsTint(artwork.image, subject.channelIcon,
             tintRgb = { seed -> if (isUsableAccent(seed)) normalizeAccentRgb(seed) else null },
             neutral = Color.Transparent).value
         else -> Color.Transparent
@@ -55,7 +56,7 @@ internal fun ConfirmationPanel(subject: ConfirmationSubject, styles: Confirmatio
         .testTag("confirmation-subject"),
         verticalAlignment = Alignment.CenterVertically) {
         when (subject) {
-            is ConfirmationSubject.Programme -> ProgrammeLead(subject)
+            is ConfirmationSubject.Programme -> ProgrammeLead(subject, artwork)
             is ConfirmationSubject.Folder -> ObjectLead(R.drawable.ic_folder)
             is ConfirmationSubject.Rule -> ObjectLead(subject.icon)
             is ConfirmationSubject.Server -> ServerAvatar(subject.look, ObjectLeadSize)
@@ -90,9 +91,10 @@ private fun DrawScope.drawLeadGlow(color: Color, centreX: Float) {
 }
 
 @Composable
-private fun ProgrammeLead(subject: ConfirmationSubject.Programme) {
+private fun ProgrammeLead(subject: ConfirmationSubject.Programme, artwork: ProgrammePictureLoad) {
     val slot = Modifier.size(ProgrammeSlotWidth, ProgrammeSlotHeight)
-    if (subject.image == null && subject.channelIcon == null) {
+    val image = artwork.image
+    if (image == null && subject.channelIcon == null) {
         Box(slot.clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest),
             contentAlignment = Alignment.Center) {
             channelTitleNumber(subject.channelNumber, subject.channelName)?.let {
@@ -106,8 +108,8 @@ private fun ProgrammeLead(subject: ConfirmationSubject.Programme) {
         }
     } else {
         // A picture leaves the logo to the channel line, so the slot keeps no corner plate.
-        ProgrammeArtwork(subject.image, subject.channelIcon.takeIf { subject.image == null }, subject.progress,
-            slot, progressColor = recordingMarkColor(focused = false))
+        ProgrammeArtwork(image, subject.channelIcon.takeIf { image == null }, subject.progress,
+            slot, progressColor = recordingMarkColor(focused = false), pictureLoad = artwork)
     }
 }
 
