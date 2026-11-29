@@ -26,10 +26,8 @@ const onNow = [
 const first = onNow[0];
 
 type Shot = { label?: string; src: string; alt: string };
-// The app's rail icons (app/src/main/res/drawable). On top sits the playing channel's logo plate with its progress
-// strip, as in the app's rail while something plays (Ridge Light, 20:00–21:00 at 20:15, as in the player screenshot).
+// The app's rail icons (app/src/main/res/drawable), one per section of the app.
 const icons: Record<string, string> = {
-  player: 'M320,687L320,273Q320,256 332,244.5Q344,233 360,233Q365,233 370.5,234.5Q376,236 381,239L707,446Q716,452 720.5,461Q725,470 725,480Q725,490 720.5,499Q716,508 707,514L381,721Q376,724 370.5,725.5Q365,727 360,727Q344,727 332,715.5Q320,704 320,687Z',
   home: 'M160,760L160,400Q160,381 168.5,364Q177,347 192,336L432,156Q453,140 480,140Q507,140 528,156L768,336Q783,347 791.5,364Q800,381 800,400L800,760Q800,793 776.5,816.5Q753,840 720,840L600,840Q583,840 571.5,828.5Q560,817 560,800L560,600Q560,583 548.5,571.5Q537,560 520,560L440,560Q423,560 411.5,571.5Q400,583 400,600L400,800Q400,817 388.5,828.5Q377,840 360,840L240,840Q207,840 183.5,816.5Q160,793 160,760Z',
   channels: 'M320,360Q303,360 291.5,348.5Q280,337 280,320Q280,303 291.5,291.5Q303,280 320,280L800,280Q817,280 828.5,291.5Q840,303 840,320Q840,337 828.5,348.5Q817,360 800,360L320,360ZM320,520Q303,520 291.5,508.5Q280,497 280,480Q280,463 291.5,451.5Q303,440 320,440L800,440Q817,440 828.5,451.5Q840,463 840,480Q840,497 828.5,508.5Q817,520 800,520L320,520ZM320,680Q303,680 291.5,668.5Q280,657 280,640Q280,623 291.5,611.5Q303,600 320,600L800,600Q817,600 828.5,611.5Q840,623 840,640Q840,657 828.5,668.5Q817,680 800,680L320,680ZM160,360Q143,360 131.5,348.5Q120,337 120,320Q120,303 131.5,291.5Q143,280 160,280Q177,280 188.5,291.5Q200,303 200,320Q200,337 188.5,348.5Q177,360 160,360ZM160,520Q143,520 131.5,508.5Q120,497 120,480Q120,463 131.5,451.5Q143,440 160,440Q177,440 188.5,451.5Q200,463 200,480Q200,497 188.5,508.5Q177,520 160,520ZM160,680Q143,680 131.5,668.5Q120,657 120,640Q120,623 131.5,611.5Q143,600 160,600Q177,600 188.5,611.5Q200,623 200,640Q200,657 188.5,668.5Q177,680 160,680Z',
   guide: 'M580,720Q538,720 509,691Q480,662 480,620Q480,578 509,549Q538,520 580,520Q622,520 651,549Q680,578 680,620Q680,662 651,691Q622,720 580,720ZM200,880Q167,880 143.5,856.5Q120,833 120,800L120,240Q120,207 143.5,183.5Q167,160 200,160L240,160L240,120Q240,103 251.5,91.5Q263,80 280,80Q297,80 308.5,91.5Q320,103 320,120L320,160L640,160L640,120Q640,103 651.5,91.5Q663,80 680,80Q697,80 708.5,91.5Q720,103 720,120L720,160L760,160Q793,160 816.5,183.5Q840,207 840,240L840,800Q840,833 816.5,856.5Q793,880 760,880L200,880ZM200,800L760,800L760,400L200,400L200,800Z',
@@ -107,6 +105,22 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
     <link rel="preload" as="image" href={`/video/bg/${first.slug}.webp`} />
   </Fragment>
   <main id="main" class="landing">
+    <div class="shell" data-shell>
+    <!-- The app's side rail: it starts beside the hero and stays while the tour plays, as on the TV -->
+    <div class="app-rail-track" data-theme="dark">
+      <nav class="app-rail" aria-label="A look around" hidden>
+        <ul>
+          {tour.map((item, n) => n > 0 && (
+            <li>
+              <button type="button" data-go={n} aria-controls={`scene-${item.id}`}>
+                <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
+                <span>{item.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
     <div class="stage" data-theme="dark">
       <section class="hero-stage" aria-labelledby="hero-h">
         <div class="hero-media" aria-hidden="true">
@@ -164,25 +178,6 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
         <div class="wrap tour-head">
           <h2 id="tour-h">A look around</h2>
         </div>
-        <nav class="tour-rail" aria-label="A look around" hidden>
-          <ul>
-            {tour.map((item, n) => (
-              <li class:list={[{ 'rail-now': n === 0 }]}>
-                {n === 0 ? (
-                  <button type="button" data-go={n} aria-current="step" aria-controls={`scene-${item.id}`} aria-label={item.title}>
-                    <span class="rail-plate" aria-hidden="true"><img src="/art/logo-ridge-earth.webp" alt="" /><i style="--p: 25%"></i></span>
-                    <span class="rail-label"><strong>Ridge Light</strong><small>1 Ridge Earth</small></span>
-                  </button>
-                ) : (
-                  <button type="button" data-go={n} aria-controls={`scene-${item.id}`}>
-                    <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
-                    <span>{item.title}</span>
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </nav>
         <div class="tour-scenes">
           {tour.map((item, n) => (
             <article class:list={['scene', { 'scene--flip': n % 2 === 1, 'is-active': n === 0 }]} id={`scene-${item.id}`} aria-labelledby={`${item.id}-h`} data-scene>
@@ -269,18 +264,21 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
         </ul>
       </div>
     </section>
+    </div>
   </main>
 </Base>
 
 <script>
   // The tour. On a wide screen it pins into one stage: each screen height of scrolling shows the
-  // next part of the app, and the rail jumps there (Up and Down move along it, as on the TV).
-  // Elsewhere the scenes stack and rise into place once as they scroll in. Reduced motion keeps
-  // the pinned stage but drops the movement.
+  // next part of the app. The app's side rail starts beside the hero and stays while the tour plays:
+  // it steps aside for the player, which fills the screen as on the TV, and marks the part on show
+  // after that. Its buttons jump there (Up and Down move along it). Elsewhere the scenes stack and
+  // rise into place once as they scroll in. Reduced motion keeps the pinned stage without movement.
   const tour = document.querySelector<HTMLElement>('[data-tour]');
-  if (tour) {
+  const shell = document.querySelector<HTMLElement>('[data-shell]');
+  if (tour && shell) {
     const scenes = [...tour.querySelectorAll<HTMLElement>('[data-scene]')];
-    const rail = tour.querySelector<HTMLElement>('.tour-rail')!;
+    const rail = shell.querySelector<HTMLElement>('.app-rail')!;
     const buttons = [...rail.querySelectorAll<HTMLButtonElement>('button')];
     const backdrops = [...tour.querySelectorAll<HTMLImageElement>('.tour-backdrop img')];
     const wide = matchMedia('(min-width: 1100px) and (min-height: 620px)');
@@ -293,13 +291,21 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       active = i;
       scenes.forEach((s, n) => s.classList.toggle('is-active', n === i));
       backdrops.forEach((b, n) => b.classList.toggle('is-active', n === i));
-      buttons.forEach((b, n) => (n === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+    };
+    // -1 while the hero is on screen: the rail shows, nothing marked
+    const mark = (i: number) => {
+      buttons.forEach((b) => (Number(b.dataset.go) === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+      const away = i === 0;
+      rail.classList.toggle('is-away', away);
+      if (away && rail.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     };
     const top = () => tour.getBoundingClientRect().top + window.scrollY;
     const onScroll = () => {
       if (!pinned) return;
       const step = (window.scrollY - top()) / window.innerHeight;
-      show(Math.max(0, Math.min(scenes.length - 1, Math.round(step))));
+      const i = Math.max(0, Math.min(scenes.length - 1, Math.round(step)));
+      show(i);
+      mark(step < -0.5 ? -1 : i);
     };
     let queued = false;
     window.addEventListener('scroll', () => {
@@ -310,13 +316,13 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
 
     const go = (i: number) => window.scrollTo({ top: top() + i * window.innerHeight, behavior: reduce.matches ? 'auto' : 'smooth' });
     buttons.forEach((b, n) => {
-      b.addEventListener('click', () => go(n));
+      b.addEventListener('click', () => go(Number(b.dataset.go)));
       b.addEventListener('keydown', (e) => {
         const to = e.key === 'ArrowDown' ? n + 1 : e.key === 'ArrowUp' ? n - 1 : -1;
         if (to < 0 || to >= buttons.length) return;
         e.preventDefault();
         buttons[to].focus();
-        go(to);
+        go(Number(buttons[to].dataset.go));
       });
     });
 
@@ -328,6 +334,7 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
     const layout = () => {
       pinned = wide.matches;
       tour.classList.toggle('is-pinned', pinned);
+      shell.classList.toggle('has-rail', pinned);
       rail.hidden = !pinned;
       scenes.forEach((s) => {
         s.classList.remove('will-rise', 'is-in');
@@ -338,6 +345,27 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
     };
     wide.addEventListener('change', layout);
     layout();
+  }
+
+  // Parallax in the hero: scrolling away, the picture stays behind and the copy rises and fades
+  // ahead of the On now row. Not with reduced motion.
+  const hero = document.querySelector<HTMLElement>('.hero-stage');
+  const heroMedia = hero?.querySelector<HTMLElement>('.hero-media');
+  const heroCopy = hero?.querySelector<HTMLElement>('.hero-copy');
+  if (hero && heroMedia && heroCopy) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let queued = false;
+    const apply = () => {
+      queued = false;
+      const h = hero.offsetHeight;
+      const y = still.matches ? 0 : Math.min(Math.max(0, window.scrollY), h);
+      heroMedia.style.translate = y ? `0 ${(y * 0.5).toFixed(1)}px` : '';
+      heroCopy.style.translate = y ? `0 ${(-y * 0.25).toFixed(1)}px` : '';
+      heroCopy.style.opacity = y ? String(Math.max(0, 1 - y / (h * 0.55))) : '';
+    };
+    window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(apply); } }, { passive: true });
+    still.addEventListener('change', apply);
+    apply();
   }
 </script>
 

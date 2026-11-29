@@ -329,17 +329,8 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
     linear-gradient(180deg, rgba(15,16,20,.6) 0%, rgba(15,16,20,0) 20%, rgba(15,16,20,0) 42%, rgba(15,16,20,.92) 80%, #0F1014 100%);
 }
 .hero-stage .wrap { width: 100%; }
-/* Scrolling away, the picture stays behind a little and the copy drifts up and fades: CSS scroll timelines
-   where the browser has them, nothing otherwise and nothing with reduced motion */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .hero-stage { view-timeline: --hero block; }
-    .hero-media { animation: hero-media-away linear both; animation-timeline: --hero; animation-range: exit 0% exit 100%; }
-    .hero-copy { animation: hero-copy-away linear both; animation-timeline: --hero; animation-range: exit 0% exit 70%; }
-  }
-}
-@keyframes hero-media-away { to { translate: 0 35%; scale: 1.06; } }
-@keyframes hero-copy-away { to { translate: 0 -12vh; opacity: 0; } }
+/* The script moves the picture and the copy at their own speeds while the hero scrolls away */
+.hero-media, .hero-copy { will-change: translate; }
 .hero-copy > * { max-width: 40rem; }
 .kicker {
   display: flex; align-items: center; gap: 10px; margin: 0 0 18px;
@@ -363,19 +354,19 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .motion-toggle.is-paused .when-paused { display: block; }
 
 /* On now: a row of channel cards, as on the app's Home */
-.onnow { margin-top: clamp(28px, 5vh, 56px); --edge: max(var(--stage-gutter), calc((100vw - var(--stage-max)) / 2 + var(--stage-gutter))); }
+.onnow { margin-top: clamp(28px, 5vh, 56px); --edge: max(var(--stage-gutter), calc((100vw - var(--stage-max)) / 2 + var(--stage-gutter))); --row-start: var(--edge); }
 .row-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .row-title { font-family: var(--font-brand); font-weight: 500; font-size: 1.25rem; margin: 0; }
 .cards-scroller {
   overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
-  padding: 16px 0 14px; scroll-padding-inline: var(--edge);
+  padding: 16px 0 14px; scroll-padding-inline: var(--row-start) var(--edge);
 }
 .cards-scroller::-webkit-scrollbar { display: none; }
 /* With Embla the row sits between the keylines; cards beyond them stay visible up to the screen
    edges, as in the app. At the end the last card stops at the right keyline, so its focus ring
    and lift stay on screen. */
 .cards-scroller.is-embla {
-  overflow: visible; scroll-snap-type: none; margin-inline: var(--edge);
+  overflow: visible; scroll-snap-type: none; margin-inline: var(--row-start) var(--edge);
   cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none;
 }
 .cards-scroller.is-embla:active { cursor: grabbing; }
@@ -384,7 +375,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .cards-scroller.is-embla img { -webkit-user-drag: none; }
 .cards {
   list-style: none; margin: 0; display: flex; gap: clamp(14px, 1.6vw, 22px); width: max-content;
-  padding-inline: var(--edge);
+  padding-inline: var(--row-start) var(--edge);
 }
 .ch-card { width: clamp(210px, 21vw, 290px); scroll-snap-align: start; }
 .ch-media {
@@ -493,9 +484,8 @@ kbd {
 .tour.is-pinned { height: calc(var(--stops) * 100vh); }
 .tour.is-pinned .tour-sticky {
   position: sticky; top: 0; height: 100vh; overflow: hidden; isolation: isolate;
-  display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: clamp(32px, 3.5vw, 56px); align-items: center;
-  --tour-pad: max(var(--stage-gutter), calc((100vw - var(--media-max)) / 2 + var(--stage-gutter)));
-  padding-inline: var(--tour-pad);
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: center;
+  padding-inline: var(--content-x, var(--stage-gutter)) var(--stage-gutter);  /* the screen may run on to the outer margin */
 }
 .tour.is-pinned .tour-backdrop { display: block; position: absolute; z-index: -1; inset: 0; background: var(--bg); }
 .tour-backdrop img {
@@ -527,45 +517,53 @@ kbd {
   .tour.is-pinned .scene-screen, .tour.is-pinned .scene-copy { transform: none; transition: none; }
 }
 
-/* The side rail, as in the app: icons only, the playing channel on top, then the sections.
-   Pointing at it or moving focus into it opens it over the stage with the labels. */
-.tour-rail { position: relative; z-index: 3; width: 56px; }
-.tour-rail ul {
-  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 56px;
+/* The app's side rail beside the hero and the tour: icons only, opening with labels over a dark
+   panel when pointed at or reached with the keyboard. It steps aside for the full-screen player. */
+.shell {
+  position: relative;
+  --edge: max(var(--stage-gutter), calc((100vw - var(--stage-max)) / 2 + var(--stage-gutter)));
+  --rail-x: calc(var(--edge) - 12px);   /* icons on the axis of the header's logo, as in the app's drawer */
+  --content-x: calc(var(--rail-x) + 56px + clamp(28px, 3vw, 48px));
+}
+.app-rail-track { display: none; }
+.shell.has-rail .app-rail-track {
+  display: block; position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--rail-x); width: 56px; pointer-events: none;
+}
+.app-rail {
+  position: sticky; top: 0; height: 100vh; display: flex; align-items: center; pointer-events: auto; color: var(--text);
+  transition: opacity var(--dur-m) var(--ease-std), translate var(--dur-l) var(--ease-emph), visibility 0s;
+}
+.app-rail.is-away { opacity: 0; translate: -32px 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--dur-m) var(--ease-std), translate var(--dur-l) var(--ease-emph), visibility 0s linear var(--dur-m); }
+.app-rail::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(-1 * var(--rail-x)); width: calc(var(--rail-x) + 820px);
+  background: linear-gradient(90deg, #0F1014 0, #0F1014 calc(var(--rail-x) + 500px), rgba(15,16,20,0) 100%);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-m) var(--ease-std);
+}
+.app-rail:hover::before, .app-rail:has(:focus-visible)::before { opacity: 1; }
+.app-rail ul {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 56px; flex: none;
   transition: width var(--dur-m) var(--ease-emph);
 }
-.tour-rail li { min-width: 0; }
-.tour-rail:hover ul, .tour-rail:has(:focus-visible) ul { width: 232px; }
-.tour-rail button > span:not(.rail-plate) { white-space: nowrap; opacity: 0; transition: opacity var(--dur-s) var(--ease-std); }
-.tour-rail:hover button > span, .tour-rail:has(:focus-visible) button > span { opacity: 1; }
-.tour-sticky::after {
-  content: ""; position: absolute; z-index: 2; inset: 0; pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, #0F1014 0, #0F1014 calc(var(--tour-pad) + 540px), rgba(15,16,20,0) calc(var(--tour-pad) + 820px));
-  transition: opacity var(--dur-m) var(--ease-std);
-}
-.tour-sticky:has(.tour-rail:hover, .tour-rail :focus-visible)::after { opacity: 1; }
-.tour-rail .rail-now { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(227,227,232,.12); }
-.tour-rail button {
+.app-rail li { min-width: 0; }
+.app-rail:hover ul, .app-rail:has(:focus-visible) ul { width: 232px; }
+.app-rail button {
   display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 0 20px 0 16px; overflow: hidden;
   border: 0; border-radius: var(--shape-full); background: transparent; color: var(--muted); cursor: pointer;
   font: 500 1rem/1.2 var(--font-body); text-align: left;
   transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std), transform var(--dur-m) var(--ease-emph);
 }
-.tour-rail svg { width: 24px; height: 24px; flex: none; }
-/* The playing channel: its logo on the app's 48 x 27 plate, the watched part of the program along the bottom */
-.tour-rail .rail-now button { padding-left: 4px; gap: 12px; min-height: 56px; }
-.rail-plate { position: relative; flex: none; width: 48px; height: 27px; border-radius: 4px; overflow: hidden; background: #0B0C0F; }
-.rail-plate img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; }
-.rail-plate i { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--p); background: var(--accent); }
-.rail-label { display: grid; min-width: 0; line-height: 1.25; }
-.rail-label strong { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
-.rail-label small { font-size: .8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.tour-rail button:hover { background: rgba(227,227,232,.08); color: var(--text); }
-.tour-rail button[aria-current] { background: rgba(227,227,232,.16); color: var(--text); }
+.app-rail svg { width: 24px; height: 24px; flex: none; }
+.app-rail span { white-space: nowrap; opacity: 0; transition: opacity var(--dur-s) var(--ease-std); }
+.app-rail:hover span, .app-rail:has(:focus-visible) span { opacity: 1; }
+.app-rail button:hover { background: rgba(227,227,232,.08); color: var(--text); }
+.app-rail button[aria-current] { background: rgba(227,227,232,.16); color: var(--text); }
 /* Focus like Material for TV: the item turns light and grows a little */
-.tour-rail button:focus-visible { outline: none; background: #E3E3E8; color: #0F1014; transform: scale(1.04); }
-.tour-rail button:focus-visible svg { color: currentColor; }
-.tour-rail button:focus-visible .rail-label strong, .tour-rail button:focus-visible .rail-label small { color: currentColor; }
+.app-rail button:focus-visible { outline: none; background: #E3E3E8; color: #0F1014; transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .app-rail, .app-rail.is-away { transition: none; translate: none; } }
+/* With the rail, the hero and the tour start after it */
+.shell.has-rail .hero-stage .wrap { max-width: none; padding-inline: var(--content-x) var(--edge); }
+.shell.has-rail .onnow { --row-start: var(--content-x); }
 
 /* Get it: a dark band with the mark, large */
 .get-band { position: relative; overflow: hidden; isolation: isolate; border-top: 0; }
