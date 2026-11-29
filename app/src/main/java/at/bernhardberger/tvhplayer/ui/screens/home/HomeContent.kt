@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
@@ -204,6 +206,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 
 internal val HomeEndCardKeys = setOf("all-recordings", "all-channels", "all-scheduled")
 private val HomeActivationKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+private val HomeRecordKey = Key(android.view.KeyEvent.KEYCODE_MEDIA_RECORD)
 
 /** An ordinary focused row's heading sits at this offset from the page's top edge. */
 private val HomeTopSlot = 76.dp
@@ -341,6 +344,37 @@ internal fun rememberHomePageMotion(
     return motion
 }
 
+private fun List<HomeSection>.hasStrictShelfOrder(): Boolean =
+    indices.all { it == 0 || this[it - 1].kind < this[it].kind }
+
+private fun stepHomeSections(displayed: List<HomeSection>, target: List<HomeSection>): List<HomeSection> {
+    if (!target.hasStrictShelfOrder() || !displayed.hasStrictShelfOrder()) return target
+    val index = displayed.indices.firstOrNull { displayed[it] != target.getOrNull(it) } ?: displayed.size
+    val old = displayed.getOrNull(index)
+    val next = target.getOrNull(index)
+    return if (old == null) {
+        next?.let { displayed + it } ?: displayed
+    } else {
+        val stepped = displayed.toMutableList()
+        when {
+            next == null -> stepped.removeAt(index)
+            old.kind == next.kind -> stepped[index] = next
+            old.kind > next.kind -> stepped.add(index, next)
+            displayed.size > 1 -> stepped.removeAt(index)
+            // Attach the successor before removing Home's last row.
+            else -> stepped.add(next)
+        }
+        stepped
+    }
+}
+
+private class HomeShelfSample(
+    val input: HomeInput?,
+    val observation: SessionObservation?,
+    val nowSec: Long,
+    val recordingChannelIds: Set<ChannelId>,
+)
+
 /**
  * Home's approved page: the scroll-away header first, then the spec-order sections drawn from the
  * policy's [sections]. Opening cards and loading data remain the caller's responsibility, so card
@@ -367,8 +401,8 @@ internal fun HomeContent(
     followInitialFocus: Boolean = false,
     observation: SessionObservation? = null,
     input: HomeInput? = null,
-    onActivate: (HomeFocusKey) -> Unit = {},
-    onContextMenu: (HomeFocusKey) -> Unit = {},
+    onActivate: (HomeSection, HomeFocusKey) -> Unit = { _, _ -> },
+    onContextMenu: (HomeSection, HomeFocusKey) -> Unit = { _, _ -> },
     viewRequester: FocusRequester = remember { FocusRequester() },
     onViewOptions: () -> Unit = {},
     tagsRequester: FocusRequester = remember { FocusRequester() },
@@ -382,6 +416,8 @@ internal fun HomeContent(
     updateHintShown: Boolean = false,
     onWhatsNewOpened: () -> Unit = {},
     liveNowSec: Long? = null,
+    rememberedFocus: HomeFocusKey? = null,
+    onRecordKey: (HomeSection, HomeFocusKey) -> Unit = { _, _ -> },
 ) {
     var readingWhatsNew by remember { mutableStateOf(false) }
     var hintFocused by remember { mutableStateOf(false) }
@@ -419,34 +455,90 @@ internal fun HomeContent(
     val zone = remember { systemZone }
     val clock = rememberCurrentEpochSeconds()
     val nowSec = input?.nowSec ?: clock()
-    val shelfClock = rememberUpdatedState(nowSec)
     val labelNowSec = liveNowSec ?: nowSec
     val labelClock = rememberUpdatedState(labelNowSec)
-    val latestObservation = rememberUpdatedState(observation)
-    val latestSections by rememberUpdatedState(sections)
     // The rail target changes on each step; keep shelves skippable and resolve it during focus search.
     val rail = rememberUpdatedState(LocalBrowseNavigationFocus.current ?: FocusRequester.Default)
     val drawerState = LocalBrowseDrawerState.current
-    val firstSection = sections.firstOrNull()?.kind
-    val initialKey = remember(sections, initialFocus) { initialFocus ?: homeInitialFocus(sections) }
     var revealedSections by remember { mutableIntStateOf(1) }
-    val sectionCount by rememberUpdatedState(sections.size)
+    val latestTarget by rememberUpdatedState(sections)
     LaunchedEffect(sections.isNotEmpty()) {
         if (sections.isEmpty() || revealedSections == Int.MAX_VALUE) return@LaunchedEffect
-        while (revealedSections < sectionCount) {
+        while (revealedSections < latestTarget.size) {
             withFrameNanos { }
             revealedSections++
         }
         revealedSections = Int.MAX_VALUE
     }
-    val renderedSections = sections.take(maxOf(revealedSections,
-        1 + sections.indexOfFirst { it.kind == initialKey?.section }))
+    val revealFinished = revealedSections == Int.MAX_VALUE
+    val displayed = remember {
+        object {
+            var sections = emptyList<HomeSection>()
+            var samples = emptyMap<HomeSectionKind, HomeShelfSample>()
+            var observation: SessionObservation? = null
+            var frame = 0
+            var revealFinished = false
+        }
+    }
+    var sectionFrame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(revealFinished, sections) {
+        if (!revealFinished) return@LaunchedEffect
+        while (displayed.sections != latestTarget) {
+            withFrameNanos { if (displayed.sections != latestTarget) sectionFrame++ }
+        }
+    }
+    // Frame callbacks precede recomposition. Use the target passed to this composition, not
+    // the previously composed target, if a new publication and a frame arrive together.
+    val frame = sectionFrame
+    val sessionChanged = displayed.observation?.currentSession !== observation?.currentSession
+    val pageSections = when {
+        !displayed.revealFinished || sessionChanged -> sections
+        frame == displayed.frame -> displayed.sections
+        else -> stepHomeSections(displayed.sections, sections)
+    }
+    val activeRecordingIds = remember(input?.dvrEntries, nowSec) {
+        activeRecordingChannelIds(input?.dvrEntries.orEmpty(), nowSec)
+    }
+    val recordingChannelIds = remember(activeRecordingIds) { activeRecordingIds }
+    val targetSample = remember(input, observation, nowSec, recordingChannelIds) {
+        HomeShelfSample(input, observation, nowSec, recordingChannelIds)
+    }
+    val targetByKind = remember(sections) { sections.associateBy { it.kind } }
+    val samples = pageSections.associate { section ->
+        // A queued row still uses the input and admission that produced its displayed cards.
+        val oldSample = displayed.samples[section.kind]
+        val sample = if (!sessionChanged && section != targetByKind[section.kind]) oldSample else null
+        section.kind to (sample ?: targetSample)
+    }
+    SideEffect {
+        displayed.sections = pageSections
+        displayed.samples = samples
+        displayed.observation = observation
+        displayed.frame = frame
+        displayed.revealFinished = revealFinished
+    }
+    val initialKey = remember(pageSections, initialFocus, rememberedFocus, followInitialFocus) {
+        initialFocus ?: rememberedFocus?.takeUnless { followInitialFocus }?.let { previous ->
+            if (previous.item in HomeEndCardKeys && pageSections.any { it.kind == previous.section }) previous
+            else homeRestoreFocus(pageSections, previous)
+        } ?: homeInitialFocus(pageSections)
+    }
+    val renderedSections = if (revealFinished) pageSections else pageSections.take(maxOf(revealedSections,
+        1 + pageSections.indexOfFirst { it.kind == initialKey?.section }))
+    val hasSections = renderedSections.isNotEmpty()
+    val latestSections by rememberUpdatedState(renderedSections)
+    val onNow = renderedSections.filterIsInstance<HomeSection.OnNow>().firstOrNull()
+    val onNowSample = samples[HomeSectionKind.ON_NOW] ?: targetSample
+    val onNowObservation = onNowSample.observation
+    val onNowSec = onNowSample.nowSec
+    val latestOnNowObservation = rememberUpdatedState(onNowObservation)
+    val firstSection = renderedSections.firstOrNull()?.kind
     val requesters = remember {
         HomeSectionKind.entries.associateWith { FocusRequester() }
     }
     var focusedSection by remember { mutableStateOf(initialKey?.section.takeUnless { restoreHeader }) }
     var focusedPrecedingSections by remember {
-        mutableStateOf(sections.takeWhile { it.kind != focusedSection }.map { it.kind })
+        mutableStateOf(renderedSections.takeWhile { it.kind != focusedSection }.map { it.kind })
     }
     var hasHomeFocus by remember { mutableStateOf(false) }
     var entryFocusApplied by remember { mutableStateOf(false) }
@@ -455,8 +547,8 @@ internal fun HomeContent(
     var focusedCard by remember { mutableStateOf<HomeFocusKey?>(null) }
     var focusedOnNow by remember { mutableStateOf<ChannelId?>(null) }
     // On a return the rail can keep focus, so no card reports itself; the remembered one still shows.
-    val restoredOnNow = remember(sections, initialKey) {
-        val items = sections.filterIsInstance<HomeSection.OnNow>().firstOrNull()?.items.orEmpty()
+    val restoredOnNow = remember(renderedSections, initialKey) {
+        val items = renderedSections.filterIsInstance<HomeSection.OnNow>().firstOrNull()?.items.orEmpty()
         initialKey?.takeIf { it.section == HomeSectionKind.ON_NOW }
             ?.let { items.getOrNull(it.position.coerceAtMost(items.lastIndex)) }?.channel?.id
     }
@@ -470,7 +562,7 @@ internal fun HomeContent(
 
     val insertedAboveFocus: (HomeSectionKind?) -> Boolean = { kind ->
         kind != null && kind == focusedSection &&
-            sections.takeWhile { it.kind != kind }.any { it.kind !in focusedPrecedingSections }
+            renderedSections.takeWhile { it.kind != kind }.any { it.kind !in focusedPrecedingSections }
     }
     val scrollTarget: (HomeSectionKind?) -> Float = { kind ->
         val viewport = viewportHeight.toFloat()
@@ -489,8 +581,9 @@ internal fun HomeContent(
         } else {
             null
         }
-        if (renderedSections.size >= sections.size) minOf(desired, (heldOffset ?: (contentEnd - viewport)).coerceAtLeast(0f))
-        else desired
+        if (renderedSections.size >= pageSections.size) {
+            minOf(desired, (heldOffset ?: (contentEnd - viewport)).coerceAtLeast(0f))
+        } else desired
     }
     val currentScrollTarget by rememberUpdatedState(scrollTarget)
     val currentInsertedAboveFocus by rememberUpdatedState(insertedAboveFocus)
@@ -514,21 +607,24 @@ internal fun HomeContent(
 
     // Metadata ticks and ordinary D-pad moves must not replay entry focus. Request it on entry,
     // after the first rows arrive, or when the destination regains ownership after a dialog.
-    LaunchedEffect(focusEnabled, sections.isEmpty(), emptyFocus, initialKey, followInitialFocus) {
+    val pendingPriority = followInitialFocus && homeInitialFocus(sections) != homeInitialFocus(renderedSections)
+    LaunchedEffect(focusEnabled, hasSections, emptyFocus, initialKey, followInitialFocus, pendingPriority) {
         val regainingOwnership = focusEnabled && !previousFocusEnabled
         previousFocusEnabled = focusEnabled
-        if (!focusEnabled) return@LaunchedEffect
+        if (!focusEnabled || pendingPriority) return@LaunchedEffect
+        fun keepCurrentFocus(): Boolean {
+            val settled = entryFocusApplied && !emptyHasFocus && !restoreHeader && !followInitialFocus
+            return settled && (hasHomeFocus || (hasSections && !regainingOwnership))
+        }
         // Widget focus changes precede composition's drawerActive feedback: never take focus back
         // from an opening drawer.
         withFrameNanos { }
         if (drawerState?.currentValue == DrawerValue.Open) return@LaunchedEffect
-        if (entryFocusApplied && !emptyHasFocus && !restoreHeader && !followInitialFocus &&
-            (hasHomeFocus || (sections.isNotEmpty() && !regainingOwnership))) return@LaunchedEffect
+        if (keepCurrentFocus()) return@LaunchedEffect
         val target = if (restoreHeader) (if (restoreTags) tagsRequester else viewRequester) else initialKey?.let { requesters[it.section] } ?: emptyFocus ?: viewRequester
         repeat(60) {
             if (drawerState?.currentValue == DrawerValue.Open) return@LaunchedEffect
-            if (entryFocusApplied && !emptyHasFocus && !restoreHeader && !followInitialFocus &&
-                (hasHomeFocus || (sections.isNotEmpty() && !regainingOwnership))) return@LaunchedEffect
+            if (keepCurrentFocus()) return@LaunchedEffect
             // A lazy row may still be composing its newly scrolled-to initial card.
             if (runCatching { target.requestFocus() }.getOrDefault(false)) {
                 entryFocusApplied = true
@@ -537,17 +633,18 @@ internal fun HomeContent(
             withFrameNanos { }
         }
         // Never strand focus on the invisible action: the header takes over, else the slot goes.
-        if (sections.isNotEmpty() && emptyHasFocus && !runCatching { viewRequester.requestFocus() }.getOrDefault(false)) {
+        if (hasSections && emptyHasFocus && !runCatching { viewRequester.requestFocus() }.getOrDefault(false)) {
             emptyHasFocus = false
         }
     }
 
-    LaunchedEffect(sections, focusEnabled, revealedSections) {
+    LaunchedEffect(pageSections, focusEnabled, revealedSections) {
         if (!focusEnabled || followInitialFocus) return@LaunchedEffect
         val previous = focusedCard ?: return@LaunchedEffect
         if (!focusEnabled || drawerState?.currentValue == DrawerValue.Open) return@LaunchedEffect
-        if (previous.item in HomeEndCardKeys && sections.any { it.kind == previous.section }) return@LaunchedEffect
-        val restored = homeRestoreFocus(sections, previous)
+        val previousShelfVisible = renderedSections.any { it.kind == previous.section }
+        if (previous.item in HomeEndCardKeys && previousShelfVisible) return@LaunchedEffect
+        val restored = homeRestoreFocus(pageSections, previous)
         if (restored != null && renderedSections.none { it.kind == restored.section }) return@LaunchedEffect
         if (restored?.section == previous.section && restored.item == previous.item) return@LaunchedEffect
         withFrameNanos { }
@@ -557,6 +654,7 @@ internal fun HomeContent(
 
     BoxWithConstraints(
         modifier.fillMaxSize().onGloballyPositioned { viewportHeight = it.size.height }
+            .onKeyEvent { it.key == HomeRecordKey }
             .onFocusChanged { hasHomeFocus = it.hasFocus }
             .focusProperties {
                 onEnter = {
@@ -577,12 +675,7 @@ internal fun HomeContent(
         val cardWidth = homeRowCardWidth(maxWidth - keyline - endMargin, 4, TvGridGutter)
         val recentWidth = homeRowCardWidth(maxWidth - keyline - endMargin, 6, HomeRecentGap)
         val emptyHeight = (maxHeight - HomeTopSlot).coerceAtLeast(0.dp)
-        val activeRecordingIds = remember(input?.dvrEntries, nowSec) {
-            activeRecordingChannelIds(input?.dvrEntries.orEmpty(), nowSec)
-        }
-        val recordingChannelIds = remember(activeRecordingIds) { activeRecordingIds }
-        val onNow = renderedSections.filterIsInstance<HomeSection.OnNow>().firstOrNull()
-        if (observation != null && onNow != null) {
+        if (onNowObservation != null && onNow != null) {
             // The backdrop runs under the rail, so the fade's layer has to reach the screen edge too.
             Box(
                 Modifier.fillMaxSize().browseScreenBackdrop().testTag("home-immersive-background")
@@ -593,8 +686,8 @@ internal fun HomeContent(
                     order = onNow.items.map { it.channel.id },
                     channelId = { focusedOnNow ?: restoredOnNow },
                     held = { onNowHeld },
-                    observation = observation,
-                    nowSec = { nowSec },
+                    observation = onNowObservation,
+                    nowSec = { onNowSec },
                     logoTop = contentPadding.calculateTopPadding() + TvBrowseHeaderHeight,
                     endInset = endMargin,
                     modifier = Modifier.fillMaxSize(),
@@ -647,12 +740,12 @@ internal fun HomeContent(
                         alpha = motion.above.value
                     },
                 )
-                Spacer(Modifier.height(((if (sections.firstOrNull()?.headingTitle() != null) ordinarySlot else HomeTopSlot) -
-                    TvGridVerticalMargin - TvBrowseHeaderHeight).coerceAtLeast(0.dp)))
+                val topSlot = if (renderedSections.firstOrNull()?.headingTitle() != null) ordinarySlot else HomeTopSlot
+                Spacer(Modifier.height((topSlot - TvGridVerticalMargin - TvBrowseHeaderHeight).coerceAtLeast(0.dp)))
                 // Keep the focused action attached until the first card accepts focus. Removing
                 // it first lets non-touch-mode focus search escape to the navigation rail.
-                if (sections.isEmpty() || emptyHasFocus) {
-                    val handingOff = sections.isNotEmpty()
+                if (!hasSections || emptyHasFocus) {
+                    val handingOff = hasSections
                     Box(Modifier
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
@@ -669,6 +762,8 @@ internal fun HomeContent(
                 }
                 renderedSections.forEach { section -> key(section.kind) {
                     val kind = section.kind
+                    val sample = requireNotNull(samples[kind])
+                    val shelfClock = rememberUpdatedState(sample.nowSec)
                     val focused = focusedSection == kind
                     val emphasisState = animateFloatAsState(if (focused) 1f else 0f, RowChangeMotion, label = "home-row-emphasis")
                     val emphasis = { emphasisState.value }
@@ -696,13 +791,17 @@ internal fun HomeContent(
                     val onCardFocus: (Int, String) -> Unit = { index, key ->
                         onSectionFocus()
                         focusedCard = HomeFocusKey(kind, key, index)
-                        onFocused(HomeFocusKey(kind, key, index))
+                        if (!pendingPriority) onFocused(HomeFocusKey(kind, key, index))
                     }
                     val activate: (Int, String) -> Unit = { index, key ->
-                        onActivate(HomeFocusKey(kind, key, index))
+                        latestSections.firstOrNull { it.kind == kind }?.let {
+                            onActivate(it, HomeFocusKey(kind, key, index))
+                        }
                     }
                     val contextMenu: (Int, String) -> Unit = { index, key ->
-                        onContextMenu(HomeFocusKey(kind, key, index))
+                        latestSections.firstOrNull { it.kind == kind }?.let {
+                            onContextMenu(it, HomeFocusKey(kind, key, index))
+                        }
                     }
                     Column(
                         Modifier
@@ -721,7 +820,17 @@ internal fun HomeContent(
                                 tops[kind] = it.positionInParent().y -
                                     if (kind.ordinal < HomeSectionKind.ON_NOW.ordinal) motion.aboveShift.value else 0f
                             }
-                            .onFocusChanged { if (it.hasFocus) onSectionFocus() },
+                            .onFocusChanged { if (it.hasFocus) onSectionFocus() }
+                            .onPreviewKeyEvent { event ->
+                                if (event.key != HomeRecordKey) return@onPreviewKeyEvent false
+                                // Only a card inside this row can send an event through here.
+                                if (focusEnabled && event.type == KeyEventType.KeyDown &&
+                                    event.nativeKeyEvent.repeatCount == 0
+                                ) {
+                                    focusedCard?.takeIf { it.section == kind }?.let { onRecordKey(section, it) }
+                                }
+                                true
+                            },
                     ) {
                         val headingTitle = section.headingTitle()
                         Box(Modifier.fillMaxWidth()) {
@@ -737,16 +846,16 @@ internal fun HomeContent(
                                         section.focusOverflow(halfWidth) - 1.dp,
                                 )
                             }
-                            if (onNowSection != null && observation != null) {
+                            if (onNowSection != null && onNowObservation != null) {
                                 val item = onNowSection.items.firstOrNull { it.channel.id == (focusedOnNow ?: restoredOnNow) }
                                     ?: onNowSection.items.firstOrNull()
                                 if (item != null) {
                                     HomeOnNowDetails(
                                         item = item,
                                         held = onNowHeld,
-                                        observation = observation,
-                                        recordingChannelIds = recordingChannelIds,
-                                        nowSec = nowSec,
+                                        observation = onNowObservation,
+                                        recordingChannelIds = sample.recordingChannelIds,
+                                        nowSec = onNowSec,
                                         keyline = keyline,
                                         motion = motion,
                                         modifier = Modifier.align(Alignment.BottomStart),
@@ -756,7 +865,7 @@ internal fun HomeContent(
                         }
                         when (section) {
                             is HomeSection.CurrentActivity -> HomeActivityRow(
-                                items = activityCards(section.items, input),
+                                items = activityCards(section.items, sample.input),
                                 width = halfWidth,
                                 keyline = keyline,
                                 emphasis = emphasis,
@@ -765,7 +874,7 @@ internal fun HomeContent(
                                 followInitialFocus = followInitialFocus && focusEnabled,
                                 rail = rail,
                                 ltr = ltr,
-                                nowSec = nowSec,
+                                nowSec = sample.nowSec,
                                 onCardFocus = onCardFocus,
                                 onActivate = activate,
                                 onContextMenu = contextMenu,
@@ -773,7 +882,7 @@ internal fun HomeContent(
 
                             is HomeSection.RecentChannels -> HomeRecentRow(
                                 items = section.items,
-                                recordingChannelIds = recordingChannelIds,
+                                recordingChannelIds = sample.recordingChannelIds,
                                 width = recentWidth,
                                 keyline = keyline,
                                 emphasis = emphasis,
@@ -790,7 +899,7 @@ internal fun HomeContent(
 
                             is HomeSection.OnNow -> HomeOnNowRow(
                                 items = section.items,
-                                observation = latestObservation,
+                                observation = latestOnNowObservation,
                                 width = cardWidth,
                                 keyline = keyline,
                                 emphasis = emphasis,
@@ -799,8 +908,8 @@ internal fun HomeContent(
                                 followInitialFocus = followInitialFocus && focusEnabled,
                                 rail = rail,
                                 ltr = ltr,
-                                nowSec = nowSec,
-                                recordingChannelIds = recordingChannelIds,
+                                nowSec = onNowSec,
+                                recordingChannelIds = sample.recordingChannelIds,
                                 onActivate = activate,
                                 onContextMenu = contextMenu,
                                 onCardFocus = { index, channelId ->
@@ -825,7 +934,7 @@ internal fun HomeContent(
                             )
 
                             is HomeSection.ContinueWatching -> HomeShelfRow(
-                                items = recordingShelfCards(section.items, input),
+                                items = recordingShelfCards(section.items, sample.input),
                                 width = cardWidth,
                                 continueWatching = true,
                                 keyline = keyline,
@@ -846,7 +955,7 @@ internal fun HomeContent(
                             )
 
                             is HomeSection.ExpiringSoon, is HomeSection.RecentlyRecorded -> HomeShelfRow(
-                                items = recordingShelfCards(section.recordingShelfItems(), input),
+                                items = recordingShelfCards(section.recordingShelfItems(), sample.input),
                                 width = cardWidth,
                                 continueWatching = false,
                                 keyline = keyline,

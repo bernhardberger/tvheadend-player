@@ -727,7 +727,8 @@ class HomeActionsTest {
         compose.runOnIdle { assertEquals(ChannelTagId(8), selected) }
     }
 
-    @Test fun entryRevealsOneSectionPerFrameAndLateSectionsAppearImmediately() {
+    @OptIn(TvheadendTestingApi::class, at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
+    @Test fun entryAndLateUpdatesShowOneSectionChangePerFrameAndRetargetInPlace() {
         val event = EpgEvent.create(EventId(1), channel.id, Instant.fromEpochSeconds(now - 60),
             Instant.fromEpochSeconds(now + 600), title = "Programme")
         var sections by mutableStateOf(listOf<HomeSection>(
@@ -736,9 +737,11 @@ class HomeActionsTest {
             HomeSection.Upcoming(listOf(UpcomingItem(DvrEntry.create(DvrEntryId(1), title = "Scheduled",
                 state = DvrEntryState.SCHEDULED, start = Instant.fromEpochSeconds(now + 600),
                 stop = Instant.fromEpochSeconds(now + 1200)))))))
+        var renderingInput by mutableStateOf<HomeInput?>(null)
         compose.mainClock.autoAdvance = false
         compose.setContent { TVHeadendPlayerTheme {
-            HomeContent(sections, PaddingValues(), homeInitialFocus(sections), {})
+            HomeContent(sections, PaddingValues(), homeInitialFocus(sections), {}, input = renderingInput,
+                emptyContent = { androidx.tv.material3.Text("Empty Home", Modifier.testTag("empty-action")) })
         } }
         compose.onNodeWithTag("home-section-RECENT_CHANNELS").assertExists()
         compose.onNodeWithTag("home-section-ON_NOW").assertDoesNotExist()
@@ -758,9 +761,111 @@ class HomeActionsTest {
         compose.mainClock.advanceTimeBy(600)
         compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("home-section-RECENT_CHANNELS") or
             hasTestTag("home-section-ON_NOW") or hasTestTag("home-section-UPCOMING"))).assertCountEquals(1)
-        compose.runOnIdle { sections = sections + HomeSection.Genres(listOf(GenreItem(ProgrammeCategory.ALL))) }
-        compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithTag("home-section-GENRES").assertExists()
+        repeat(2) { compose.pressKey(Key.DirectionUp) }
+        val recent = compose.onNodeWithTag("home-recent-0").assertIsFocused()
+        val onNow = compose.onNodeWithTag("home-section-ON_NOW")
+        val genres = compose.onNodeWithTag("home-section-GENRES")
+        val upcoming = compose.onNodeWithTag("home-section-UPCOMING")
+        val second = Channel.create(ChannelId(2), name = "Another channel")
+        val newRecent = HomeSection.RecentChannels(listOf(RecentChannelItem(channel), RecentChannelItem(second)))
+        val oldGenres = HomeSection.Genres(listOf(GenreItem(ProgrammeCategory.ALL)))
+        val newGenres = HomeSection.Genres(listOf(GenreItem(ProgrammeCategory.ALL), GenreItem(ProgrammeCategory.SPORT)))
+        val sport = compose.onNodeWithTag("home-genre-1")
+        val addedRecent = compose.onNodeWithTag("home-recent-1")
+        val oldUpcoming = sections.last()
+        fun advanceTo(condition: () -> Boolean) {
+            repeat(3) {
+                compose.settleFrames(1, 16)
+                if (condition()) return
+            }
+            fail("Home did not reach the expected state within three frames")
+        }
+        fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        fun assertRetargetedShelves() {
+            compose.onAllNodes(SemanticsMatcher("Home shelf") {
+                SemanticsProperties.TestTag in it.config &&
+                    it.config[SemanticsProperties.TestTag].startsWith("home-section-")
+            }).assertCountEquals(3)
+            addedRecent.assertExists()
+            genres.assertExists()
+            sport.assertExists()
+            upcoming.assertExists()
+            recent.assertIsFocused()
+        }
+        compose.runOnIdle { sections = listOf(newRecent, oldGenres) }
+        advanceTo { exists("home-recent-1") }
+        recent.assertIsFocused()
+        onNow.assertExists()
+        genres.assertDoesNotExist()
+        upcoming.assertExists()
+
+        // Retarget both work still queued: Genres gets the new item and Upcoming stays mounted.
+        compose.runOnIdle { sections = listOf(newRecent, newGenres, oldUpcoming) }
+        advanceTo { !exists("home-section-ON_NOW") }
+        genres.assertDoesNotExist()
+        upcoming.assertExists()
+        advanceTo { exists("home-genre-1") }
+        assertRetargetedShelves()
+        compose.settleFrames(1, 16)
+        assertRetargetedShelves()
+
+        val start = Instant.fromEpochSeconds(now - 1800)
+        val stop = Instant.fromEpochSeconds(now)
+        fun recording(title: String) = DvrEntry.create(
+            DvrEntryId(2), channelId = channel.id, title = title, state = DvrEntryState.COMPLETED,
+            start = start, stop = stop, playPosition = 120.seconds,
+            files = listOf(TvheadendTestResultFactory.recordingFile(serverPath = "recording.ts", start = start, stop = stop)),
+        )
+        val previous = recording("First recording")
+        val updated = recording("Updated recording")
+
+        // A one-row Home must not mount its recovery UI while replacing that last row.
+        compose.runOnIdle {
+            val playing = HomePlaying.LiveChannel(channel.id)
+            renderingInput = homeInput(listOf(channel), now, playing = playing)
+            sections = listOf(HomeSection.CurrentActivity(listOf(CurrentActivityItem(playing, null))))
+        }
+        compose.settleFrames(5, 16)
+        val activity = compose.onNodeWithTag("home-section-CURRENT_ACTIVITY").assertExists()
+        val empty = compose.onNodeWithTag("empty-action")
+        empty.assertDoesNotExist()
+        compose.runOnIdle { sections = listOf(HomeSection.RecentlyRecorded(listOf(RecordingItem(updated)))) }
+        advanceTo {
+            empty.assertDoesNotExist()
+            !exists("home-section-CURRENT_ACTIVITY")
+        }
+        activity.assertDoesNotExist()
+        compose.onNodeWithTag("home-section-RECENTLY_RECORDED").assertExists()
+
+        fun sample(entry: DvrEntry): HomeInput {
+            val recordingObservation = SessionObservation.create(
+                sessionState = SessionState.Ready(ServerCapabilities.create(
+                    streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED,
+                )),
+                dvrState = DvrRepositoryState.Current(DvrSnapshot.create(listOf(entry))),
+                recordingProgressCapability = RecordingProgressCapability.SUPPORTED,
+            )
+            return homeInput(listOf(channel), now, dvrEntries = listOf(entry),
+                admission = { if (it == entry) recordingObservation.recordingPlaybackAdmission(it) else null })
+        }
+        fun watching(entry: DvrEntry) = HomeSection.ContinueWatching(listOf(RecordingItem(entry)))
+        compose.runOnIdle {
+            renderingInput = sample(previous)
+            sections = listOf(newRecent, watching(previous))
+        }
+        compose.settleFrames(5, 16)
+        val shelf = compose.onNodeWithTag("home-shelf-0")
+        val caption = shelf.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertTrue(caption, caption.contains("left"))
+        compose.runOnIdle {
+            renderingInput = sample(updated)
+            sections = listOf(newRecent, newGenres, watching(updated))
+        }
+        advanceTo { exists("home-genre-1") }
+        shelf.assert(hasContentDescription(caption))
+        compose.settleFrames(1, 16)
+        shelf.assert(hasContentDescription("Updated recording", substring = true))
+
     }
 
     @Test fun upcomingDayLabelRollsOverOnTheFirstFrameAfterANewClockSample() {

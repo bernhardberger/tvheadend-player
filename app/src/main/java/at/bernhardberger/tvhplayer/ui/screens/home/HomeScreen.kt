@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.type
 import at.bernhardberger.tvhplayer.ui.screens.DvrMutationActions
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.ui.screens.recordChannelProgramme
@@ -371,7 +369,6 @@ internal fun HomeScreenContent(
     var channelMenu by remember { mutableStateOf<ChannelId?>(null) }
     var channelDetails by remember { mutableStateOf(false) }
     var recordInitialAction by remember { mutableStateOf<BrowseContextAction?>(null) }
-    var cardFocused by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<DvrEntry?>(null) }
     var recordingMenu by remember { mutableStateOf(false) }
     val mutationScope = rememberCoroutineScope()
@@ -403,9 +400,8 @@ internal fun HomeScreenContent(
                 if (action == RecordingOpenAction.RESUME) RecordingPlaybackStart.RESUME else RecordingPlaybackStart.START_OVER)
         } else { recordingMenu = menu; recording = entry }
     }
-    val activate: (HomeFocusKey, Boolean) -> Unit = activate@{ key, menu ->
+    val activate: (HomeSection, HomeFocusKey, Boolean) -> Unit = activate@{ section, key, menu ->
         if (owner?.isCurrent == false) return@activate
-        val section = sections.firstOrNull { it.kind == key.section } ?: return@activate
         val position = section.itemKeys().indexOf(key.item)
         fun activateChannel(id: ChannelId) {
             val channel = latestChannel(id) ?: return
@@ -480,36 +476,27 @@ internal fun HomeScreenContent(
         onWhatsNewOpened = onWhatsNewOpened,
         sections = sections,
         contentPadding = contentPadding,
-        initialFocus = if (followInitialFocus) homeInitialFocus(sections) else focused?.let { previous ->
-            if (previous.item in HomeEndCardKeys && sections.any { it.kind == previous.section }) previous
-            else homeRestoreFocus(sections, previous)
-        } ?: homeInitialFocus(sections),
-        onFocused = { focused = it; cardFocused = true; followInitialFocus = false; restoreHeader = false },
+        initialFocus = null,
+        rememberedFocus = focused,
+        onFocused = { focused = it; followInitialFocus = false; restoreHeader = false },
         modifier = modifier.graphicsLayer {
             alpha = 1f - (detailsLayering?.detailsAlpha() ?: 0f)
-        }.onPreviewKeyEvent { key ->
+        }.onPreviewKeyEvent {
             // Drawer entry may deliver only the release to Home; it is still viewer input.
             followInitialFocus = false
-            if (key.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_RECORD) false
-            else {
-                val initialPress = key.type == KeyEventType.KeyDown && key.nativeKeyEvent.repeatCount == 0
-                val contentOwnsRecord = contentFocusEnabled && cardFocused && owner?.isCurrent != false
-                if (initialPress && contentOwnsRecord) {
-                    val focus = focused
-                    val section = sections.firstOrNull { it.kind == focus?.section }
-                    val position = section?.itemKeys()?.indexOf(focus?.item) ?: -1
-                    val channelId = when (section) {
-                        is HomeSection.CurrentActivity ->
-                            (section.items.getOrNull(position)?.playing as? HomePlaying.LiveChannel)
-                                ?.channelId
-                        is HomeSection.RecentChannels -> section.items.getOrNull(position)?.channel?.id
-                        is HomeSection.OnNow -> section.items.getOrNull(position)?.channel?.id
-                        else -> null
-                    }
-                    if (channelId != null && latestChannel(channelId) != null) recordFocusedProgramme(channelId)
-                }
-                true
+            false
+        },
+        onRecordKey = record@{ section, card ->
+            if (owner?.isCurrent == false) return@record
+            val position = section.itemKeys().indexOf(card.item)
+            val channelId = when (section) {
+                is HomeSection.CurrentActivity ->
+                    (section.items.getOrNull(position)?.playing as? HomePlaying.LiveChannel)?.channelId
+                is HomeSection.RecentChannels -> section.items.getOrNull(position)?.channel?.id
+                is HomeSection.OnNow -> section.items.getOrNull(position)?.channel?.id
+                else -> null
             }
+            if (channelId != null && latestChannel(channelId) != null) recordFocusedProgramme(channelId)
         },
         followInitialFocus = followInitialFocus && sections.isNotEmpty(),
         focusEnabled = contentFocusEnabled,
@@ -518,7 +505,7 @@ internal fun HomeScreenContent(
         onTags = { if (owner?.isCurrent != false) { restoreTagHeader = true; restoreHeader = true; tags = true } },
         restoreTags = restoreTagHeader,
         viewRequester = viewFocus, restoreHeader = restoreHeader,
-        onHeaderFocused = { cardFocused = false; restoreHeader = false },
+        onHeaderFocused = { restoreHeader = false },
         emptyFocus = errorFocus.takeUnless { loading && !loadingDelayed },
         onViewOptions = openOptions,
         emptyContent = {
@@ -537,8 +524,8 @@ internal fun HomeScreenContent(
         observation = observation,
         input = input,
         liveNowSec = liveNowSec,
-        onActivate = { latestActivate(it, false) },
-        onContextMenu = { latestActivate(it, true) },
+        onActivate = { section, card -> latestActivate(section, card, false) },
+        onContextMenu = { section, card -> latestActivate(section, card, true) },
     )
     if (options) {
         val openingOwner = remember { owner }
