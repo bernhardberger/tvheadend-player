@@ -72,6 +72,10 @@ Done once, before the first deploy:
   lists their sources and checksums.
 - Font: `public/fonts/outfit-latin.woff2` is Outfit (SIL Open Font License,
   `public/fonts/OFL.txt`), subset to Latin from `../artwork/fonts/Outfit-variable.ttf`.
+  `public/fonts/badge-sans*.woff2` are GitHub's Mona Sans 2.0.27 (Display SemiBold and
+  Medium, SIL Open Font License, `public/fonts/OFL-badge-sans.txt`), cut down to the
+  letters on the GitHub button. The licence reserves the name "Mona" for unmodified
+  fonts, so the cuts are named Badge Sans.
 - Google Play badge: `public/badges/google-play.svg` is Google's unmodified
   "Get it on Google Play" badge (English, digital, full color) from the Partner
   Marketing Hub. Google's badge guidelines apply: don't edit or recolor it, keep

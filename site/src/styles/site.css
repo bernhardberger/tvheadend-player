@@ -8,6 +8,21 @@
   font-weight: 100 900;
   font-display: swap;
 }
+/* "GitHub" on the GitHub button: Mona Sans Display SemiBold, GitHub's typeface, cut down to
+   those six letters, and Mona Sans Medium for "GET IT ON". The licence reserves the name
+   "Mona", so the cuts carry another one. */
+@font-face {
+  font-family: "Badge Sans";
+  src: url("/fonts/badge-sans.woff2") format("woff2");
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: "Badge Sans";
+  src: url("/fonts/badge-sans-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: block;
+}
 
 /* ---------- Tokens ----------
    Material 3 color roles, seeded from the brand cyan, on the brand field #0F1014.
@@ -734,11 +749,11 @@ kbd {
 .store--github {
   gap: 10px; min-height: 56px; padding: 0 22px 0 14px; border-radius: 7px;
   background: #000; border: 1px solid #A6A6A6; color: #fff;
-  font-family: var(--font-brand); font-weight: 500; font-size: 1.5rem; letter-spacing: -.01em; line-height: 1;
+  font-family: "Badge Sans", var(--font-brand); font-weight: 600; font-size: 1.5rem; letter-spacing: -.01em; line-height: 1;
 }
 .store--github .icon { width: 30px; height: 30px; color: #fff; }
 .store--github small {
-  font-family: var(--font-body); font-weight: 500; font-size: .6875rem; letter-spacing: .06em;
+  font-family: "Badge Sans", var(--font-body); font-weight: 500; font-size: .6875rem; letter-spacing: .06em;
   text-transform: uppercase; color: #fff; margin-bottom: 3px;
 }
 .store--github:hover { background: #000; color: #fff; border-color: #fff; }
