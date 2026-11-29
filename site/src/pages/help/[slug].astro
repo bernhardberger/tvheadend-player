@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import Manual from '../../layouts/Manual.astro';
+import { lastModified, manualGraph, siteUrl } from '../../seo';
 
 export async function getStaticPaths() {
   const pages = await getCollection('help');
@@ -9,7 +10,13 @@ export async function getStaticPaths() {
 
 const { page } = Astro.props;
 const { Content, headings } = await render(page);
+const jsonLd = manualGraph({
+  url: `${siteUrl}/help/${page.id}/`,
+  title: page.data.title,
+  description: page.data.description,
+  modified: lastModified(`src/content/help/${page.id}.md`),
+});
 ---
-<Manual title={page.data.title} description={page.data.description} headings={headings} current={page.id}>
+<Manual title={page.data.title} description={page.data.description} headings={headings} current={page.id} jsonLd={jsonLd}>
   <Content />
 </Manual>

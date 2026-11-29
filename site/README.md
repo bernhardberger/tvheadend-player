@@ -11,7 +11,7 @@ npm run dev               # http://localhost:4321, without search
 npm run build             # dist/, with the Pagefind search index
 npm run build:cloudflare  # the same, with the analytics consent card
 npm run check             # type-checks the consent code
-npm run test:consent      # Playwright tests against a local Pages + D1 setup
+npm test                  # Playwright: consent, accessibility (axe) on every page, SEO files
 ```
 
 Astro needs Node.js 22.23.4 or newer.

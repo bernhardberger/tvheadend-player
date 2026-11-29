@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
 import StoreButtons from '../components/StoreButtons.astro';
+import { landingGraph } from '../seo';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
 
@@ -95,12 +96,14 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
 ];
 const tourOrder = ['player', 'home', 'channels', 'guide', 'recordings'];
 const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
+const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
 ---
 <Base
   title="Tvheadend Player: a Tvheadend client for Android TV"
   fullTitle
   description="A Tvheadend client for Android TV, built around the remote. Live TV, the program guide and recordings from your own Tvheadend server."
   overlay
+  jsonLd={jsonLd}
 >
   <Fragment slot="head">
     <link rel="preload" as="image" href={`/video/bg/${first.slug}.webp`} />

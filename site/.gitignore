@@ -6,3 +6,5 @@ public/art/
 .wrangler/
 test-results/
 playwright-report/
+public/og.png
+public/apple-touch-icon.png

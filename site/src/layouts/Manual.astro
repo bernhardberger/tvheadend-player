@@ -12,9 +12,11 @@ interface Props {
   current?: string;
   /** Shown above the title instead of the link back to the manual. */
   showBreadcrumb?: boolean;
+  /** Structured data (schema.org) for this page. */
+  jsonLd?: object;
 }
 
-const { title, description, headings, current, showBreadcrumb = true } = Astro.props;
+const { title, description, headings, current, showBreadcrumb = true, jsonLd } = Astro.props;
 const pages = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
 const sections = headings.filter((h) => h.depth === 2);
 
@@ -26,7 +28,7 @@ const index = current ? sequence.findIndex((p) => p.href === `/help/${current}/`
 const prev = index > 0 ? sequence[index - 1] : undefined;
 const next = index >= 0 ? sequence[index + 1] : undefined;
 ---
-<Base title={title} description={description} search inManual>
+<Base title={title} description={description} jsonLd={jsonLd} search inManual>
   <div class="wrap manual">
     <main id="main" class="doc" data-pagefind-body>
       <header class="doc-header">

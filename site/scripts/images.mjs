@@ -51,5 +51,17 @@ for (const name of picons) {
 for (const name of await readdir(onnow)) {
   if (name.endsWith('.webp')) jobs.push(copyFile(path(new URL(name, onnow)), path(new URL(name, artOut))));
 }
+// Link previews use the repo's social preview; home-screen icons get the symbol on the dark surface.
+const artwork = new URL('../../artwork/', import.meta.url);
+const publicDir = new URL('../public/', import.meta.url);
+jobs.push(copyFile(path(new URL('github-social-preview.png', artwork)), path(new URL('og.png', publicDir))));
+jobs.push(
+  sharp(path(new URL('tvheadend-player-symbol.svg', artwork)), { density: 300 })
+    .resize({ width: 140, height: 140, fit: 'contain', background: '#0F1014' })
+    .extend({ top: 20, bottom: 20, left: 20, right: 20, background: '#0F1014' })
+    .flatten({ background: '#0F1014' })
+    .png()
+    .toFile(path(new URL('apple-touch-icon.png', publicDir))),
+);
 await Promise.all(jobs);
 console.log(`images: ${jobs.length} files in public/screenshots/ and public/art/`);

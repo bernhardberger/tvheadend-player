@@ -3,10 +3,12 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Search from '../../components/Search.astro';
 import { issues } from '../../site';
+import { manualIndexGraph, siteUrl } from '../../seo';
 
 const pages = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
+const jsonLd = manualIndexGraph(pages.map((p) => ({ url: `${siteUrl}/help/${p.id}/`, title: p.data.title })));
 ---
-<Base title="Manual" description="How to set up and use Tvheadend Player, a Tvheadend client for Android TV." inManual>
+<Base title="Manual" description="How to set up and use Tvheadend Player, a Tvheadend client for Android TV." jsonLd={jsonLd} inManual>
   <main id="main">
     <div class="wrap help-wrap">
       <section class="help-hero" aria-labelledby="help-h">
