@@ -36,6 +36,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
+    @Test fun liveStartHandlesADecoderErrorReportedBeforeTheInstallCommits() = exercise {
+        settings.setTimeshiftEnabled(false)
+        val failedItem = reportRendererErrorOnNextPrepare(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, C.TRACK_TYPE_VIDEO)
+        val selection = requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(1)))
+        val start = scope.async { runtime.playLive(selection) }
+        await { start.isCompleted }
+        settle()
+        assertNotSame("the startup error must restart the installed item", failedItem.await(), player.currentMediaItem)
+    }
+
     @Test fun firstDecoderFailureAfterAZapRestartsTheSameChannelWithoutExposingFailure() = exercise {
         settings.setTunnelingEnabled(true)
         live(timeshift = false)
@@ -72,12 +82,11 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
     @Test fun aDecoderFailureOnTheRetryShowsTheDeviceError() = exercise {
         live(timeshift = false, firstPicture = false)
         val failedItem = reportRendererErrorOnNextPrepare(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
-        player.failVideoDecoder(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)
-        await("second decoder failure") { runtime.state.value is AppPlaybackState.Failed }
+        reportRendererError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, C.TRACK_TYPE_VIDEO)
         settle()
-        val failed = runtime.state.value as AppPlaybackState.Failed
-        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED, failed.playerErrorNumber)
-        assertTrue(failed.deviceFaultDetail().orEmpty().startsWith("DECODING_FAILED (4003)"))
+        val failed = runtime.state.value as? AppPlaybackState.Failed
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED, failed?.playerErrorNumber)
+        assertTrue(failed?.deviceFaultDetail().orEmpty().startsWith("DECODING_FAILED (4003)"))
         assertSame(failedItem.await(), player.currentMediaItem)
         assertEquals(2, connection.subscribeCount)
     }
@@ -108,6 +117,21 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
             (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
         assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun aRecoveryRetuneAfterTheFirstPictureShowsTheDecoderErrorWithoutAnotherRetry() = exercise {
+        live(timeshift = false, firstPicture = false)
+        signalFirstFrame()
+        runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
+        await { connection.subscribeCount == 2 }
+        startSubscription(connection.awaitCollectionRegistered())
+        settle()
+        reportRendererError(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+        await("decoder retry or published failure") {
+            connection.subscribeCount > 2 || runtime.state.value is AppPlaybackState.Failed
+        }
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
     }
 
     @Test fun aViewerStopDuringDecoderRetryPreventsRestartingTheTarget() = exercise {
@@ -174,6 +198,40 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         assertSame(originalItem, player.currentMediaItem)
         assertFalse(player.playWhenReady)
         assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun aPreviouslyDeclinedSessionStopDoesNotBlockDecoderRetry() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val stopping = runtime.stopFromSession { false }
+        await { stopping.isCompleted }
+        player.failVideoDecoder()
+        await { connection.subscribeCount == 2 || runtime.state.value is AppPlaybackState.Failed }
+        assertEquals("a completed Stop no longer blocks retry", 2, connection.subscribeCount)
+    }
+
+    @Test fun backgroundArrivalDuringDecoderRetrySettingsReadPreventsBinding() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        beforeSettingsRead = { entered.complete(Unit); release.await() }
+        var bindings = 0
+        beforeLiveBinding = { bindings++ }
+        player.failVideoDecoder()
+        await { entered.isCompleted }
+        runtime.onAppBackgrounded()
+        release.complete(Unit)
+        await { runtime.activeTarget.value == null }
+        assertEquals("backgrounding must abort the retry before requesting a live binding", 0, bindings)
+    }
+
+    @Test fun clearedDecoderErrorDuringInstallSetupPreventsBinding() = exercise {
+        live(timeshift = false, firstPicture = false)
+        outputs.beforeOutputRead = { clearReportedPlayerError() }
+        var bindings = 0
+        beforeLiveBinding = { bindings++ }
+        reportRendererError(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+        settle()
+        assertEquals("a cleared decoder error must not replace the live source", 0, bindings)
     }
 
     @Test fun aDeclinedSessionStopDuringDecoderRetryInstallDoesNotLeaveAPausedReplacement() = exercise {
@@ -286,6 +344,21 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         await { player.trackSelectionParameters.tunnelingRequested }
         assertEquals(AppTunnelingState.REQUESTED_NOT_ACTIVE, runtime.diagnostics.value.tunneling)
         observing.cancelAndJoin()
+    }
+
+    @OptIn(ExperimentalTvheadendApi::class)
+    @Test fun aTunnelingRefusalEndsAnInFlightPausedSeekRefresh() = exercise {
+        settings.setTunnelingEnabled(true)
+        live(timeshift = true)
+        player.pause()
+        settle()
+        runtime.nudgePausedSeek(confirmation = PausedSeekConfirmation.KEY_FRAME_QUEUED)
+        await { runtime.livePause.value.pausedSeekRefresh }
+        reportRendererError(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, C.TRACK_TYPE_AUDIO)
+        // The cleared error must not mask whether fallback superseded the refresh.
+        clearReportedPlayerError()
+        advanceRecoveryTime(MOTION_POLL_MILLIS)
+        assertFalse("tunneling refusal must interrupt the paused-seek refresh", runtime.livePause.value.pausedSeekRefresh)
     }
 
     @Test fun anAudioInitializationFailureWithoutTunnelingDoesNotRetryAgain() = exercise {

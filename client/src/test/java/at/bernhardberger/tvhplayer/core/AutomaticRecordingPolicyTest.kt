@@ -20,6 +20,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -201,6 +202,11 @@ class AutomaticRecordingPolicyTest {
         assertEquals(mapOf(DvrEntryId(1) to AutorecEpisodeState.REMOVED,
             DvrEntryId(3) to AutorecEpisodeState.REMOVED), textResult.rows.associate { it.recordingId to it.state })
         assertEquals(0, textResult.willRecordCount)
+        val matchingEpisode = EpgEvent.create(EventId(1), ChannelId(1), start, stop, isRepeat = true)
+        val verifiedRepeat = draft.copy(broadcastType = BroadcastType.REPEAT)
+            .previewMatches(listOf(matchingEpisode), listOf(entry), ruleId, now, zone, draft)
+        assertFalse("A kept scheduled episode with a known guide repeat flag needs no warning",
+            verifiedRepeat.broadcastFilterUnavailable)
 
         val series = draft.copy(kind = AutomaticRecordingKind.SERIES, channel = RecordingRuleChannel.AllChannels,
             seriesLinkUri = "series")
