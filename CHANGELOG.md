@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.8
+
+### Player
+
+- While you just watch, the live player does far less work: the clock, the timeshift position and guide updates no longer redraw the whole screen.
+- After the connection to the server comes back, Record and Info no longer act on what was playing before.
+
+### Recordings
+
+- When a recording ends, a full-screen page shows what's up next: the next part of a match on the same channel, which continues exactly where the recording ended, or the next episode. Below it are more recordings from the channel, and the channel live when something is on now. Back returns to where you came from.
+- Near the end of a recording, a button in the corner offers the next part or episode early. OK continues, Back hides it.
+- Playback settings has a new switch, *Continue automatically*. When it's on, the end screen starts the next recording after a short countdown. It's off by default.
+
 ## 0.5.7
 
 ### Player
