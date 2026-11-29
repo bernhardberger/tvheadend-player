@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.7
+
+### Player
+
+- Right after the app starts, Home no longer stalls for up to a second while the guide and program pictures arrive. Its rows fill in one after another from the top.
+
 ## 0.5.6
 
 ### Player
