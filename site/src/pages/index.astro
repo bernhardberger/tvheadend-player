@@ -26,11 +26,21 @@ const onNow = [
 const first = onNow[0];
 
 type Shot = { label?: string; src: string; alt: string };
-const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
+// The app's rail icons (app/src/main/res/drawable): the playing channel sits at the top, then the four sections.
+const icons: Record<string, string> = {
+  player: 'M320,687L320,273Q320,256 332,244.5Q344,233 360,233Q365,233 370.5,234.5Q376,236 381,239L707,446Q716,452 720.5,461Q725,470 725,480Q725,490 720.5,499Q716,508 707,514L381,721Q376,724 370.5,725.5Q365,727 360,727Q344,727 332,715.5Q320,704 320,687Z',
+  home: 'M160,760L160,400Q160,381 168.5,364Q177,347 192,336L432,156Q453,140 480,140Q507,140 528,156L768,336Q783,347 791.5,364Q800,381 800,400L800,760Q800,793 776.5,816.5Q753,840 720,840L600,840Q583,840 571.5,828.5Q560,817 560,800L560,600Q560,583 548.5,571.5Q537,560 520,560L440,560Q423,560 411.5,571.5Q400,583 400,600L400,800Q400,817 388.5,828.5Q377,840 360,840L240,840Q207,840 183.5,816.5Q160,793 160,760Z',
+  channels: 'M320,360Q303,360 291.5,348.5Q280,337 280,320Q280,303 291.5,291.5Q303,280 320,280L800,280Q817,280 828.5,291.5Q840,303 840,320Q840,337 828.5,348.5Q817,360 800,360L320,360ZM320,520Q303,520 291.5,508.5Q280,497 280,480Q280,463 291.5,451.5Q303,440 320,440L800,440Q817,440 828.5,451.5Q840,463 840,480Q840,497 828.5,508.5Q817,520 800,520L320,520ZM320,680Q303,680 291.5,668.5Q280,657 280,640Q280,623 291.5,611.5Q303,600 320,600L800,600Q817,600 828.5,611.5Q840,623 840,640Q840,657 828.5,668.5Q817,680 800,680L320,680ZM160,360Q143,360 131.5,348.5Q120,337 120,320Q120,303 131.5,291.5Q143,280 160,280Q177,280 188.5,291.5Q200,303 200,320Q200,337 188.5,348.5Q177,360 160,360ZM160,520Q143,520 131.5,508.5Q120,497 120,480Q120,463 131.5,451.5Q143,440 160,440Q177,440 188.5,451.5Q200,463 200,480Q200,497 188.5,508.5Q177,520 160,520ZM160,680Q143,680 131.5,668.5Q120,657 120,640Q120,623 131.5,611.5Q143,600 160,600Q177,600 188.5,611.5Q200,623 200,640Q200,657 188.5,668.5Q177,680 160,680Z',
+  guide: 'M580,720Q538,720 509,691Q480,662 480,620Q480,578 509,549Q538,520 580,520Q622,520 651,549Q680,578 680,620Q680,662 651,691Q622,720 580,720ZM200,880Q167,880 143.5,856.5Q120,833 120,800L120,240Q120,207 143.5,183.5Q167,160 200,160L240,160L240,120Q240,103 251.5,91.5Q263,80 280,80Q297,80 308.5,91.5Q320,103 320,120L320,160L640,160L640,120Q640,103 651.5,91.5Q663,80 680,80Q697,80 708.5,91.5Q720,103 720,120L720,160L760,160Q793,160 816.5,183.5Q840,207 840,240L840,800Q840,833 816.5,856.5Q793,880 760,880L200,880ZM200,800L760,800L760,400L200,400L200,800Z',
+  recordings: 'M701,425Q715,416 715,400Q715,384 701,375L506,250Q491,240 475.5,248.5Q460,257 460,275L460,525Q460,543 475.5,551.5Q491,560 506,550L701,425ZM320,720Q287,720 263.5,696.5Q240,673 240,640L240,160Q240,127 263.5,103.5Q287,80 320,80L800,80Q833,80 856.5,103.5Q880,127 880,160L880,640Q880,673 856.5,696.5Q833,720 800,720L320,720ZM160,880Q127,880 103.5,856.5Q80,833 80,800L80,280Q80,263 91.5,251.5Q103,240 120,240Q137,240 148.5,251.5Q160,263 160,280L160,800L680,800Q697,800 708.5,811.5Q720,823 720,840Q720,857 708.5,868.5Q697,880 680,880L160,880Z',
+};
+
+const tourUnordered: { id: string; title: string; headline: string; text: string; shots: Shot[] }[] = [
   {
     id: 'home',
     title: 'Home',
-    text: "Home opens on what's on right now and the channels you watched last. Further down are everything on now, programs by genre and your recordings. OK on a card starts the channel or plays the recording, and the side menu keeps what's playing in reach.",
+    headline: "Feels like Android TV.",
+    text: "Built from Google's Material Design for TV components. Home opens on what's on now and your last channels, and what's playing keeps running behind the menus.",
     shots: [
       { label: 'Right now', src: 'home', alt: 'Home with two programs under Right now and a row of recent channels' },
       { label: 'On now', src: 'home-on-now', alt: "Home scrolled down: the focused program's details above a row of what's on now and a row of genres" },
@@ -40,7 +50,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   {
     id: 'channels',
     title: 'Channels',
-    text: "All your channels with what's on now. Immersive is the default layout; Grid and List show more channels at once, and every layout can show program pictures or channel logos. The Tags button switches between all channels and your own tags, like a favorites list.",
+    headline: "Rich program art.",
+    text: "Program pictures and channel logos from your server, in Immersive, Grid or List. When Tvheadend sends separate backdrops, big backgrounds show the artwork without its title lettering.",
     shots: [
       { label: 'Immersive', src: 'channels', alt: "Channels in the Immersive layout: the focused program's picture and details above a row of channels" },
       { label: 'Logos', src: 'channels-logos', alt: 'Channels in the Immersive layout with channel logos instead of program pictures' },
@@ -51,7 +62,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   {
     id: 'guide',
     title: 'Guide',
-    text: 'A channel-by-time grid, colored by genre, with a filter for the genres you care about. Left and Right move through time, and Record schedules a program. OK opens its details, with Watch, Record and its other airings.',
+    headline: "D-pad, OK, Back.",
+    text: "That's all the Guide needs: the arrows move through a genre-colored grid, OK opens the details and Record records. The other keys are shortcuts.",
     shots: [
       { label: 'Guide', src: 'guide', alt: 'Guide grid with channels down the side and a time line across the top' },
       { label: 'Details', src: 'details', alt: 'Program details with Watch, Record and Show in Guide, and other airings below' },
@@ -60,7 +72,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   {
     id: 'player',
     title: 'Watching TV',
-    text: "Pause and rewind live TV with Tvheadend's timeshift, flip channels with CH+ and CH−, or type a channel number. The channel list and this channel's schedule open over the picture without stopping it.",
+    headline: "The TV does the picture.",
+    text: "Video goes to the TV's own decoder and display, at the channel's frame rate, with surround sound passed through. Pause and rewind live TV with your server's timeshift.",
     shots: [
       { label: 'Controls', src: 'player', alt: 'Live TV with the player controls: program title, time bar and buttons' },
       { label: 'Channel list', src: 'player-rail', alt: 'Live TV with the channel list open over the picture' },
@@ -70,7 +83,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   {
     id: 'recordings',
     title: 'Recordings',
-    text: "Browse recordings by folder, channel or genre and watch them while they're still recording. Ad breaks and cuts marked by Comskip or an EDL file show on the timeline, and the app skips them or asks first.",
+    headline: "Skip ad breaks with one press.",
+    text: "Watch a recording while it's still recording. Ad breaks marked by Comskip or an EDL file show on the timeline, and the app skips them or asks first.",
     shots: [
       { label: 'Folders', src: 'recordings-folders', alt: 'Recordings sorted into folders, with one recording in progress' },
       { label: 'Details', src: 'recordings', alt: 'A folder of documentaries with the details of the focused recording' },
@@ -79,6 +93,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
     ],
   },
 ];
+const tourOrder = ['player', 'home', 'channels', 'guide', 'recordings'];
+const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
 ---
 <Base
   title="Tvheadend Player: a Tvheadend client for Android TV"
@@ -139,85 +155,56 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       </section>
     </div>
 
-    <section class="section section--tonal" id="focus" aria-labelledby="focus-h">
-      <div class="wrap">
-        <div class="focus-head">
-          <h2 id="focus-h">Feels like part of your TV</h2>
-          <p class="lede">I want a live TV app you don't have to learn. It looks like the rest of Android TV, each screen keeps to what you need, and the picture goes through the TV's own hardware.</p>
+    <section class="tour" id="tour" aria-labelledby="tour-h" data-theme="dark" data-tour style={`--stops: ${tour.length}`}>
+      <div class="tour-sticky">
+        <div class="tour-backdrop" aria-hidden="true">
+          {tour.map((item, n) => <img class:list={[{ 'is-active': n === 0 }]} data-for={item.id} src={`/screenshots/${item.shots[0].src}.webp`} width="1280" height="720" alt="" loading="lazy" />)}
         </div>
-        <ul class="pillars">
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="3.5"></rect></svg>
-            <h3>At home on Android TV</h3>
-            <p>The screens are built from Google's Material Design for TV components, so the app looks and behaves like the rest of Android TV and Google TV.</p>
-          </li>
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle><path d="M12 4.8v1.6M12 17.6v1.6M4.8 12h1.6M17.6 12h1.6"></path></svg>
-            <h3>Clear and easy to follow</h3>
-            <p>Every screen works with the D-pad, OK and Back, and Back always leads you toward Home. The other keys on the remote are shortcuts.</p>
-          </li>
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"></rect><path d="M8 21h8M12 17v4"></path><path d="m10 8 4.5 2.5L10 13z"></path></svg>
-            <h3>The TV does the picture</h3>
-            <p>Video goes to the TV's own decoder and display, which deinterlace and scale it. The app switches the TV to the channel's frame rate, 50 Hz for 1080i, and sends surround sound to your soundbar unchanged.</p>
-          </li>
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1.6"></circle><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"></path></svg>
-            <h3>Built on Tvheadend</h3>
-            <p>Pausing live TV uses your server's timeshift. When channels, the guide or recordings change on the server, the screens update on their own.</p>
-          </li>
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><circle cx="9" cy="9.5" r="1.8"></circle><path d="m21 15.5-4.5-4.5L7 20"></path></svg>
-            <h3>Rich program art</h3>
-            <p>Home, Channels and the Guide show program pictures and channel logos from your server. When Tvheadend sends separate backdrop and episode pictures, big backgrounds show the artwork without its title lettering, beside the app's own title.</p>
-          </li>
-          <li class="pillar">
-            <svg class="pillar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="6.5" y="3" width="14.5" height="10.5" rx="2"></rect><path d="M3 9v9a2 2 0 0 0 2 2h11"></path></svg>
-            <h3>TV behind the menus</h3>
-            <p>Live TV keeps playing while you browse Channels, the Guide or Recordings, with the picture or just the sound. In the player, the channel list shows what's on everywhere else.</p>
-          </li>
-        </ul>
-        <ul class="extras" aria-label="Also in the app">
-          <li><span><strong>SD in the right shape.</strong> Auto shows SD channels at exactly 16:9 or 4:3, and you can set one channel to either.</span></li>
-          <li><span><strong>Your languages.</strong> Up to three audio languages, Dolby or stereo first, audio description, and DVB or teletext subtitles in your language.</span></li>
-          <li><span><strong>Recordings in progress.</strong> Watch a recording while it's still recording.</span></li>
-          <li><span><strong>Ad breaks.</strong> Marks from Comskip or an EDL file, skipped for you or offered first.</span></li>
-          <li><span><strong>Record from anywhere.</strong> The Record key works in the Guide, on Home, in Channels and on the details page.</span></li>
-          <li><span><strong>Tunneled playback.</strong> An experimental setting that sends video straight from the decoder to the display.</span></li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="scenes" id="tour" aria-labelledby="tour-h" data-theme="dark">
-      <div class="wrap scenes-head">
-        <h2 id="tour-h">A look around</h2>
-      </div>
-      {tour.map((item, n) => (
-        <article class:list={['scene', { 'scene--flip': n % 2 === 1 }]} aria-labelledby={`${item.id}-h`} data-scene>
-          {item.shots.map((_, i) => (
-            <input class="visually-hidden" type="radio" name={`${item.id}-view`} id={`${item.id}-v${i}`} checked={i === 0} aria-label={item.shots[i].label ?? item.title} />
-          ))}
-          <div class="scene-media">
-            <div class="scene-glow" aria-hidden="true">
-              {item.shots.map((shot, i) => <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt="" loading="lazy" />)}
-            </div>
-            <figure class="scene-screen">
-              {item.shots.map((shot, i) => (
-                <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt={shot.alt} loading="lazy" />
+        <div class="wrap tour-head">
+          <h2 id="tour-h">A look around</h2>
+        </div>
+        <nav class="tour-rail" aria-label="A look around" hidden>
+          <ul>
+            {tour.map((item, n) => (
+              <li class:list={[{ 'rail-now': n === 0 }]}>
+                <button type="button" data-go={n} aria-current={n === 0 ? 'step' : undefined} aria-controls={`scene-${item.id}`}>
+                  <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
+                  <span>{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div class="tour-scenes">
+          {tour.map((item, n) => (
+            <article class:list={['scene', { 'scene--flip': n % 2 === 1, 'is-active': n === 0 }]} id={`scene-${item.id}`} aria-labelledby={`${item.id}-h`} data-scene>
+              {item.shots.map((_, i) => (
+                <input class="visually-hidden" type="radio" name={`${item.id}-view`} id={`${item.id}-v${i}`} checked={i === 0} aria-label={item.shots[i].label ?? item.title} />
               ))}
-            </figure>
-          </div>
-          <div class="scene-copy">
-            <h3 id={`${item.id}-h`}>{item.title}</h3>
-            <p>{item.text}</p>
-            {item.shots.length > 1 && (
-              <div class="chips" role="group" aria-label={`${item.title}: show`}>
-                {item.shots.map((shot, i) => <label for={`${item.id}-v${i}`}>{shot.label}</label>)}
+              <div class="scene-media">
+                <div class="scene-glow" aria-hidden="true">
+                  {item.shots.map((shot, i) => <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt="" loading="lazy" />)}
+                </div>
+                <figure class="scene-screen">
+                  {item.shots.map((shot, i) => (
+                    <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt={shot.alt} loading="lazy" />
+                  ))}
+                </figure>
               </div>
-            )}
-          </div>
-        </article>
-      ))}
+              <div class="scene-copy">
+                <p class="scene-kicker">{item.title}</p>
+                <h3 id={`${item.id}-h`}>{item.headline}</h3>
+                <p class="scene-text">{item.text}</p>
+                {item.shots.length > 1 && (
+                  <div class="chips" role="group" aria-label={`${item.title}: show`}>
+                    {item.shots.map((shot, i) => <label for={`${item.id}-v${i}`}>{shot.label}</label>)}
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
     </section>
 
     <section class="section" aria-labelledby="need-h">
@@ -278,13 +265,71 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
 </Base>
 
 <script>
-  // Tour scenes rise into place as they scroll in; with reduced motion they are simply there.
-  const scenes = document.querySelectorAll<HTMLElement>('[data-scene]');
-  if (scenes.length && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-    }, { rootMargin: '0px 0px -12% 0px' });
-    scenes.forEach((el) => { el.classList.add('will-rise'); io.observe(el); });
+  // The tour. On a wide screen it pins into one stage: each screen height of scrolling shows the
+  // next part of the app, and the rail jumps there (Up and Down move along it, as on the TV).
+  // Elsewhere the scenes stack and rise into place once as they scroll in. Reduced motion keeps
+  // the pinned stage but drops the movement.
+  const tour = document.querySelector<HTMLElement>('[data-tour]');
+  if (tour) {
+    const scenes = [...tour.querySelectorAll<HTMLElement>('[data-scene]')];
+    const rail = tour.querySelector<HTMLElement>('.tour-rail')!;
+    const buttons = [...rail.querySelectorAll<HTMLButtonElement>('button')];
+    const backdrops = [...tour.querySelectorAll<HTMLImageElement>('.tour-backdrop img')];
+    const wide = matchMedia('(min-width: 1100px) and (min-height: 620px)');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let active = 0;
+    let pinned = false;
+
+    const show = (i: number) => {
+      if (i === active) return;
+      active = i;
+      scenes.forEach((s, n) => s.classList.toggle('is-active', n === i));
+      backdrops.forEach((b, n) => b.classList.toggle('is-active', n === i));
+      buttons.forEach((b, n) => (n === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+    };
+    const top = () => tour.getBoundingClientRect().top + window.scrollY;
+    const onScroll = () => {
+      if (!pinned) return;
+      const step = (window.scrollY - top()) / window.innerHeight;
+      show(Math.max(0, Math.min(scenes.length - 1, Math.round(step))));
+    };
+    let queued = false;
+    window.addEventListener('scroll', () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; onScroll(); });
+    }, { passive: true });
+
+    const go = (i: number) => window.scrollTo({ top: top() + i * window.innerHeight, behavior: reduce.matches ? 'auto' : 'smooth' });
+    buttons.forEach((b, n) => {
+      b.addEventListener('click', () => go(n));
+      b.addEventListener('keydown', (e) => {
+        const to = e.key === 'ArrowDown' ? n + 1 : e.key === 'ArrowUp' ? n - 1 : -1;
+        if (to < 0 || to >= buttons.length) return;
+        e.preventDefault();
+        buttons[to].focus();
+        go(to);
+      });
+    });
+
+    const reveal = 'IntersectionObserver' in window
+      ? new IntersectionObserver((entries) => {
+          for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); reveal!.unobserve(e.target); }
+        }, { rootMargin: '0px 0px -12% 0px' })
+      : null;
+    const layout = () => {
+      pinned = wide.matches;
+      tour.classList.toggle('is-pinned', pinned);
+      rail.hidden = !pinned;
+      scenes.forEach((s) => {
+        s.classList.remove('will-rise', 'is-in');
+        reveal?.unobserve(s);
+        if (!pinned && reveal && !reduce.matches) { s.classList.add('will-rise'); reveal.observe(s); }
+      });
+      onScroll();
+    };
+    wide.addEventListener('change', layout);
+    layout();
   }
 </script>
 
