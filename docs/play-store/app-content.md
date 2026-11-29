@@ -120,8 +120,8 @@ What the app does (evidence: `privacy-policy.md`, the merged manifest,
   itself, to the server the user configured, over HTSP, which is unencrypted
   TCP.
 - It searches the local network with mDNS during setup.
-- It loads channel and tag logos that the server lists as web addresses from
-  those hosts, which see the TV's IP address and the app's name and version.
+- It loads channel logos, tag logos and programme pictures that the server lists
+  as web addresses from those hosts, which see the TV's IP address and the app's name and version.
   The app doesn't use or keep those IP addresses, and Google says to declare IP
   addresses by how they're used (FAQ on the same page), so this adds no data
   type.

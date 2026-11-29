@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-11-05
+Last updated: 2026-11-29
 
 This policy describes Tvheadend Player, an independent open-source Android TV
 client for Tvheadend servers. It is not an official Tvheadend application.
@@ -25,8 +25,8 @@ unreachable:
 - A copy of the channel list and the programme guide, kept for up to 7 days
 - Channel logos and programme pictures from the server's image cache, kept for
   up to 30 days and up to 64 MiB
-- Channel and tag logos loaded from web addresses, in a separate cache of up to
-  16 MiB, kept until evicted, the cache is cleared, or the server profile changes
+- Channel logos, tag logos and programme pictures loaded from web addresses, in a
+  separate cache of up to 64 MiB, kept until evicted or the cache is cleared
 
 Android may remove cache contents at any time; the app fetches them again from
 their original addresses or the server. Decoded images are also held in memory
@@ -41,10 +41,11 @@ The app connects to the Tvheadend server configured by the user. It sends
 the username and HTSP challenge-response authentication data needed to connect,
 and receives channel, guide, icon, and media data from that server.
 
-When the server lists channel or tag logos as web addresses, the TV loads them
-directly from those addresses, without sending Tvheadend credentials or cookies.
+When the server lists channel logos, tag logos or programme pictures as web
+addresses, the TV loads them directly from those addresses, without sending
+Tvheadend credentials or cookies.
 These connections use HTTP or HTTPS as specified by the address.
-The logo host sees the TV's network address and the app's name and version; over
+The image host sees the TV's network address and the app's name and version; over
 plain HTTP, the request and image are not encrypted.
 
 During setup, the app searches your local network for Tvheadend servers with
@@ -66,7 +67,7 @@ project maintainers.
 
 The app uses open-source libraries bundled into the application. Those
 libraries process data locally except when participating in the configured
-Tvheadend connection or loading those logos.
+Tvheadend connection or loading those logos and pictures.
 
 ## Appliance companion
 
