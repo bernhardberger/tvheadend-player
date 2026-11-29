@@ -117,6 +117,38 @@ internal class LiveTimelinePresentationState(
         sourceGeneration.seekWake.trySend(Unit)
     }
 
+    fun advanceScrubFrame(
+        state: AppTimeshiftState,
+        speed: Int,
+        deltaMs: Long,
+        queueSeek: (AppTimeshiftState, Long) -> Unit,
+        resumeAfterSeek: () -> Unit,
+    ): Boolean {
+        if (!state.available) {
+            cancelPendingSeek()
+            return false
+        }
+        // A frame can see the new sample before the timeline collector does.
+        val hadPreview = preview != null
+        updateTimeline(state.timeline)
+        val currentPreview = preview
+        val cancelled = scrubSpeed != speed || (hadPreview && currentPreview == null)
+        return if (cancelled) {
+            false
+        } else {
+            // Fast-forward pressed at live can start without a preview and resume at the edge.
+            val target = currentPreview?.decision?.targetMs ?: state.positionMs
+            val start = (state.bufferStartMs + 1_000L).coerceAtMost(state.liveEdgeMs)
+            val next = (target + deltaMs).coerceIn(start, state.liveEdgeMs)
+            queueSeek(state, next - target)
+            val reachedStart = speed < 0 && next <= start
+            val reachedLiveEdge = speed > 0 && next >= state.liveEdgeMs
+            val reachedEdge = reachedStart || reachedLiveEdge
+            if (reachedEdge) commitPendingSeek(resumeAfterSeek)
+            !reachedEdge
+        }
+    }
+
     var nowEpochSec by mutableLongStateOf(currentEpochMillis() / 1_000L)
         private set
     var playbackProgressing by mutableStateOf(false)

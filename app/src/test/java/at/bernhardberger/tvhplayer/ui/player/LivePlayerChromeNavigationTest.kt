@@ -27,8 +27,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
+import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.testutil.pressBack
 import at.bernhardberger.tvhplayer.testutil.settleFrames
+import at.bernhardberger.tvhplayer.testutil.tagExists
 import androidx.media3.common.Tracks
 import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
 import at.bernhardberger.tvheadend.sdk.core.Channel
@@ -330,41 +333,58 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
 
     @OptIn(InternalComposeTracingApi::class)
     @Test fun autoHideFromTheActionRowReturnsToTheRootAndConsumesTheNextUp() = timeshiftPlaying(mapPosition = true) { pauses ->
+        runTest(subscriptionDispatcher) {
+            timeshiftConnection.emit(SubscriptionEvent.Timeshift(0L, 10_000_000L, 0L, 60_000_000L, null))
+        }
+        compose.settleFrames(1, frameMillis = 300)
         key(Key.DirectionDown)
         compose.onNodeWithTag("player-pause").assertIsFocused()
+        assertTrue("the initial position is behind live", texts("player-distance").isNotBlank())
         compose.mainClock.advanceTimeBy(5_000L)
         settle()
         assertFalse(exists("player-pause"))
+        assertTrue("hidden Play/Pause stays mounted", compose.tagExists("player-pause", useUnmergedTree = true))
         compose.onNode(isFocused() and hasContentDescription(liveTvSurface), useUnmergedTree = true)
             .assertExists("auto-hide returns focus to the bare player")
 
         var screenCompositions = 0
         var controlsCompositions = 0
+        val chromeCompositions = mutableSetOf<String>()
         Composer.setTracer(object : CompositionTracer {
             override fun isTraceInProgress() = true
             override fun traceEventEnd() = Unit
             override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-                when (info.substringBefore(" (").substringAfterLast('.')) {
+                when (val scope = info.substringBefore(" (").substringAfterLast('.')) {
                     "VideoPlayerScreen" -> screenCompositions++
                     "PlayerChromeControls" -> controlsCompositions++
+                    "PlayerContent", "PlayerChrome" -> chromeCompositions += scope
                 }
             }
         })
         try {
-            val before = sampleTimeshift()
+            val hiddenDistanceMs = 15_000L
             runTest(subscriptionDispatcher) {
-                timeshiftConnection.emit(SubscriptionEvent.Timeshift(61_000_000L, 0L, 0L, 61_000_000L, null, null))
+                timeshiftConnection.emit(SubscriptionEvent.Timeshift(0L, hiddenDistanceMs * 1_000, 0L, 60_000_000L, null))
             }
             compose.settleFrames(1, frameMillis = 300)
-            assertTrue("the fixture supplies a changed timeshift sample", before != sampleTimeshift())
-            assertTrue("the sample reaches the screen", screenCompositions > 0)
+            assertEquals(hiddenDistanceMs, sampleTimeshift().serverBehindLiveMs)
+            assertEquals("a hidden timeshift sample must skip the screen scope", 0, screenCompositions)
+            assertTrue("a hidden timeshift sample recomposed $chromeCompositions", chromeCompositions.isEmpty())
             assertEquals("a hidden timeshift tick must skip the controls scope", 0, controlsCompositions)
 
+            // A subsequent sample would show 20 seconds, not the 15 seconds cached while hidden.
+            runTest(subscriptionDispatcher) {
+                timeshiftConnection.emit(SubscriptionEvent.Timeshift(0L, 20_000_000L, 0L, 60_000_000L, null))
+            }
+            assertEquals(20_000L, sampleTimeshift().serverBehindLiveMs)
             val changes = pauses.toList()
-            key(Key.DirectionUp)
+            press(Key.DirectionUp)
             compose.onNodeWithTag("player-pause").assertIsFocused()
             assertEquals("Up reveals controls without activating Pause", changes, pauses)
             assertTrue("the tracer sees the controls scope on reveal", controlsCompositions > 0)
+            assertEquals("the first revealed frame shows the hidden sample",
+                context.getString(R.string.timeshift_behind_live, formatPlaybackDuration(hiddenDistanceMs)),
+                texts("player-distance"))
 
             // Opening the prebuilt rows must not invalidate the screen scope.
             screenCompositions = 0
