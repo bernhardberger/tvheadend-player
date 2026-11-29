@@ -80,11 +80,12 @@
   /* Roboto is the system font on Android; elsewhere the platform's own UI font */
   --font-body: Roboto, system-ui, -apple-system, "Segoe UI", "Noto Sans", Ubuntu, sans-serif;
   --font-mono: "Roboto Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
-  --page-max: 1200px;
-  --stage-max: 1600px;  /* the landing hero: wider than the page column, text from its left edge */
-  --media-max: 1920px;  /* its picture; past this it fades into the page */
+  /* One page width everywhere, so the header, the landing page and the manual share their edges */
+  --stage-max: 1600px;
+  --media-max: 1920px;  /* the hero picture; past this it fades into the page */
   --stage-gutter: clamp(16px, 5vw, 96px);
-  --gutter: clamp(16px, 4vw, 40px);
+  --page-max: var(--stage-max);
+  --gutter: var(--stage-gutter);
   /* Material 3 shape scale */
   --shape-xs: 4px; --shape-s: 8px; --shape-m: 12px; --shape-l: 16px; --shape-xl: 28px; --shape-full: 999px;
   --radius: var(--shape-m);
@@ -97,7 +98,7 @@
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 24px; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-offset, 0px) + 24px); }
 body {
   margin: 0;
   background: var(--bg);
@@ -138,7 +139,13 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .brand .wordmark { font-size: 1.2rem; }
 
 /* ---------- Header ---------- */
-.site-header { border-bottom: 1px solid var(--border); background: var(--bg); }
+/* The header leaves when you scroll down and comes back as soon as you scroll up */
+.site-header {
+  position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--bg);
+  transition: transform var(--dur-m) var(--ease-std), background-color var(--dur-m) var(--ease-std);
+}
+.site-header.is-hidden { transform: translateY(-100%); }
+@media (prefers-reduced-motion: reduce) { .site-header { transition: none; } }
 .site-header .wrap {
   min-height: var(--header-h);
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px;
@@ -292,10 +299,13 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* ---------- Landing stage: always dark, built like the app's own screens ---------- */
 .stage { background: var(--bg); color: var(--text); }
 /* Every landing section shares the hero's left edge */
-.landing .wrap { max-width: var(--stage-max); padding-inline: var(--stage-gutter); }
 .get-band { background: var(--md-surface-container-low); color: var(--text); }
-.site-header--overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: transparent; border-bottom: 0; }
-.site-header--overlay .wrap { max-width: var(--stage-max); padding-inline: var(--stage-gutter); }
+/* Over the hero the header has no bar; once the page moves it gets one */
+.site-header--overlay { position: fixed; left: 0; right: 0; background: transparent; border-bottom: 0; }
+.site-header--overlay.is-scrolled {
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+}
 
 .hero-stage {
   position: relative; isolation: isolate; overflow: hidden; overflow: clip;  /* clip: focus can't scroll it sideways */
@@ -318,7 +328,18 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
     linear-gradient(90deg, rgba(15,16,20,.94) 0%, rgba(15,16,20,.78) 34%, rgba(15,16,20,.25) 68%, rgba(15,16,20,.3) 100%),
     linear-gradient(180deg, rgba(15,16,20,.6) 0%, rgba(15,16,20,0) 20%, rgba(15,16,20,0) 42%, rgba(15,16,20,.92) 80%, #0F1014 100%);
 }
-.hero-stage .wrap { width: 100%; max-width: var(--stage-max); padding-inline: var(--stage-gutter); }
+.hero-stage .wrap { width: 100%; }
+/* Scrolling away, the picture stays behind a little and the copy drifts up and fades: CSS scroll timelines
+   where the browser has them, nothing otherwise and nothing with reduced motion */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-stage { view-timeline: --hero block; }
+    .hero-media { animation: hero-media-away linear both; animation-timeline: --hero; animation-range: exit 0% exit 100%; }
+    .hero-copy { animation: hero-copy-away linear both; animation-timeline: --hero; animation-range: exit 0% exit 70%; }
+  }
+}
+@keyframes hero-media-away { to { translate: 0 35%; scale: 1.06; } }
+@keyframes hero-copy-away { to { translate: 0 -12vh; opacity: 0; } }
 .hero-copy > * { max-width: 40rem; }
 .kicker {
   display: flex; align-items: center; gap: 10px; margin: 0 0 18px;
@@ -602,7 +623,7 @@ kbd {
 .manual-nav a[aria-current="page"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
 .manual-nav .nav-extra { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 @media (min-width: 960px) {
-  .manual-nav > div, .toc-side > div { position: sticky; top: 24px; }
+  .manual-nav > div, .toc-side > div { position: sticky; top: calc(var(--header-offset, 0px) + 24px); transition: top var(--dur-m) var(--ease-std); }
 }
 @media (max-width: 959px) {
   .manual-nav { border-top: 1px solid var(--border); padding-top: 28px; }
@@ -711,7 +732,7 @@ kbd {
 }
 
 /* ---------- /help/ overview: search, then one plain list ---------- */
-.help-wrap { max-width: 52rem; }
+.help-wrap > * { max-width: 52rem; }
 .help-list { list-style: none; margin: clamp(32px, 5vw, 48px) 0 0; padding: 0; border-top: 1px solid var(--border); }
 .help-list li { border-bottom: 1px solid var(--border); }
 .help-list a {

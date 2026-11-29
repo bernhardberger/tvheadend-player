@@ -111,6 +111,41 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
     </footer>
     {consent && <AnalyticsConsent />}
     <script>
+      // The header hides while you scroll down and comes back as soon as you scroll up. It stays while
+      // something in it has focus or its theme menu or search results are open. On the landing page it
+      // sits over the hero without a bar and gets one, in the page's theme, once the page has moved.
+      const header = document.querySelector<HTMLElement>('.site-header');
+      if (header) {
+        const overlay = header.classList.contains('site-header--overlay');
+        const root = document.documentElement;
+        let last = scrollY;
+        let queued = false;
+        const busy = () => header.contains(document.activeElement) || !!header.querySelector(':popover-open, .search-results:not([hidden])');
+        const show = (on: boolean) => {
+          header.classList.toggle('is-hidden', !on);
+          root.style.setProperty('--header-offset', on ? `${header.offsetHeight}px` : '0px');
+        };
+        const update = () => {
+          queued = false;
+          const y = Math.max(0, scrollY);
+          const scrolled = y > 8;
+          header.classList.toggle('is-scrolled', scrolled);
+          if (overlay) {
+            if (scrolled) delete header.dataset.theme;
+            else header.dataset.theme = 'dark';
+          }
+          const moved = y - last;
+          if (Math.abs(moved) < 6) return;
+          if (moved > 0 && y > header.offsetHeight && !busy()) show(false);
+          else if (moved < 0) show(true);
+          last = y;
+        };
+        addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+        header.addEventListener('focusin', () => show(true));
+        show(true);
+        update();
+      }
+
       // Theme menu: a popover under its button. Without JavaScript the site stays dark and the button stays hidden.
       const pick = document.querySelector<HTMLElement>('.theme-pick');
       const menu = document.querySelector<HTMLElement>('#theme-menu');
