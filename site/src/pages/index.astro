@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
+import Icon from '../components/Icon.astro';
 import StoreButtons from '../components/StoreButtons.astro';
 import { landingGraph } from '../seo';
 
@@ -116,7 +117,7 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
           <video class="hero-video" muted loop playsinline preload="none"></video>
         </div>
         <div class="wrap hero-copy">
-          <p class="kicker"><span class="kicker-mark" aria-hidden="true"></span>For Android TV and Google TV</p>
+          <p class="kicker"><Icon name="tv" />For Android TV and Google TV</p>
           <h1 id="hero-h" class="wordmark">Tvheadend <span class="p">Player</span></h1>
           <p class="tagline">A Tvheadend client for Android TV, built around the remote.</p>
           <p class="intro">Live TV, the program guide and recordings from your own Tvheadend server. Everything works with the D-pad, OK and Back.</p>
