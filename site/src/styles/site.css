@@ -463,6 +463,10 @@ kbd {
 .site-footer .brand svg { width: 24px; height: 24px; }
 .site-footer .brand .wordmark { font-size: 1rem; }
 
+/* Imprint: one short column */
+.legal { padding-block: clamp(24px, 4vw, 48px) 64px; }
+.legal .doc { max-width: 46rem; }
+
 /* ---------- Manual shell ---------- */
 .manual { display: grid; gap: 40px; padding-block: clamp(24px, 4vw, 48px) 64px; }
 .manual > * { min-width: 0; }
