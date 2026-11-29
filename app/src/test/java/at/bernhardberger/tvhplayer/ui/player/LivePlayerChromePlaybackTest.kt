@@ -15,6 +15,9 @@ import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.datastore.preferences.core.edit
@@ -272,6 +275,7 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
     }
 
     // Instrumented, the player's System.currentTimeMillis reads the Robolectric clock pinned below.
+    @OptIn(InternalComposeTracingApi::class)
     @Test @org.robolectric.annotation.Config(instrumentedPackages = ["at.bernhardberger.tvhplayer.ui.player.LiveTimelinePresentationState"])
     fun playerEntersWithAPassiveBannerAndDownLandsOnTheControls() {
         // Pinned inside a minute, the clock shows that minute.
@@ -314,6 +318,35 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("player-top-cluster")) or
                 (hasTestTag("player-top-cluster") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)))
                 .fetchSemanticsNodes().size)
+
+        key(Key.Back)
+        assertFalse(exists("player-top-cluster"))
+        val recomposed = mutableSetOf<String>()
+        val observed = setOf("VideoPlayerScreen", "PlayerContent", "PlayerChrome", "PlayerChromeControls")
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventEnd() = Unit
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                val name = info.substringBefore(" (").substringAfterLast('.')
+                if (name in observed) recomposed += name
+            }
+        })
+        try {
+            assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 65) * 1_000L))
+            compose.settleFrames(1, frameMillis = 1_032)
+            assertTrue("a hidden clock tick recomposed $recomposed", recomposed.isEmpty())
+            assertTrue("hidden Play/Pause stays mounted", exists("player-pause", useUnmergedTree = true))
+
+            key(Key.DirectionUp)
+            assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 60)))
+            recomposed.clear()
+            assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 125) * 1_000L))
+            compose.settleFrames(1, frameMillis = 1_032)
+            assertTrue("the tracer detects a visible clock tick: $recomposed", "PlayerChrome" in recomposed)
+            assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 120)))
+        } finally {
+            Composer.setTracer(null)
+        }
     }
 
     @Test fun theAudioButtonStandsBesideInfoOnlyWithAChoiceAndReturnsFocusFromItsList() = timeshiftPlaying {
