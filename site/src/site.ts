@@ -16,3 +16,12 @@ export const playStore = 'https://play.google.com/store/apps/details?id=at.bernh
 export const playBadge = existsSync(resolve('public/badges/google-play.svg'))
   ? '/badges/google-play.svg'
   : undefined;
+
+/**
+ * Whether the app is published on Google Play. Until then the store page only opens for
+ * testers, and Google allows its badge only for apps available there, so the site shows a
+ * "Join the beta" button instead of the badge and leaves the store link out. On the store
+ * release: set this to true and rewrite "Install the app" in src/content/help/get-started.md.
+ */
+export const onPlay = false;
+export const joinBeta = '/help/get-started/#join-the-beta';

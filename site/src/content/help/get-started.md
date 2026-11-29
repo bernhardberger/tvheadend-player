@@ -20,9 +20,22 @@ server is, sign in, and start watching.
 
 ## Install the app
 
-Install [Tvheadend Player from Google Play](https://play.google.com/store/apps/details?id=at.bernhardberger.tvhplayer).
-On a phone or computer, choose your TV as the device to install on, or search
-for it in the Play Store on the TV.
+Tvheadend Player is in beta on Google Play until it's published there, and
+anyone can join.
+
+### Join the beta
+
+1. Join the [tvheadend-player-testers group](https://groups.google.com/g/tvheadend-player-testers)
+   with the Google account that's signed in on your TV.
+2. On a phone or computer signed in with that account, open the
+   [beta page on Google Play](https://play.google.com/apps/testing/at.bernhardberger.tvhplayer)
+   and select *Become a tester*.
+3. Follow the Google Play link on that page, select *Install* and pick your TV.
+   The app doesn't show up when you search Play on the TV yet.
+
+Leaving the group also takes you out of the beta.
+
+### From GitHub
 
 Every version is also on [GitHub](https://github.com/bernhardberger/tvheadend-player/releases/latest)
 as an APK. Take the file ending in `-play.apk`. To install it, allow installs

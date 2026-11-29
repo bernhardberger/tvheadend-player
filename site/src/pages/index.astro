@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
 import Icon from '../components/Icon.astro';
 import StoreButtons from '../components/StoreButtons.astro';
+import { onPlay } from '../site';
 import { landingGraph } from '../seo';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
@@ -249,7 +250,7 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
       <div class="wrap get">
         <div>
           <h2 id="get-h">Get it</h2>
-          <p class="lede">Install it from Google Play on the TV, or download the APK from the GitHub releases.</p>
+          <p class="lede">{onPlay ? 'Install it from Google Play on the TV, or download the APK from the GitHub releases.' : 'Join the beta on Google Play, or download the APK from the GitHub releases.'}</p>
           <StoreButtons />
           <p class="fine">The GitHub releases also have the optional <a href="/help/appliance/">appliance companion</a>, which isn't on Google Play.</p>
         </div>

@@ -4,7 +4,7 @@ import Icon from '../components/Icon.astro';
 import Mark from '../components/Mark.astro';
 import Search from '../components/Search.astro';
 import AnalyticsConsent from '../components/AnalyticsConsent.astro';
-import { github, issues, playBadge, releases } from '../site';
+import { github, issues, onPlay, playBadge, releases } from '../site';
 
 interface Props {
   /** Page name; " · Tvheadend Player" is added unless [fullTitle] is set. */
@@ -120,7 +120,7 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
           </ul>
         </nav>
         <p>Tvheadend Player is free software under the GPLv3. It is not part of the Tvheadend project.</p>
-        {playBadge && <p>Google Play and the Google Play logo are trademarks of Google LLC.</p>}
+        {onPlay && playBadge && <p>Google Play and the Google Play logo are trademarks of Google LLC.</p>}
       </div>
     </footer>
     {consent && <AnalyticsConsent />}

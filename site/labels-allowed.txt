@@ -68,3 +68,7 @@ TV or streaming device
 Picons
 One icon per channel
 watching that channel
+
+# Google Play's beta page
+Become a tester
+Install

@@ -1,11 +1,13 @@
 ---
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
-import { playBadge, playStore, releases } from '../site';
+import { joinBeta, onPlay, playBadge, playStore, releases } from '../site';
 
 ---
 <div class="stores">
-  {playBadge ? (
+  {!onPlay ? (
+    <a class="store store--beta" href={joinBeta}><Mark class="store-mark" /><span><small>Coming to Google Play</small>Join the beta</span></a>
+  ) : playBadge ? (
     <a class="store store--badge" href={playStore} target="_blank" rel="noopener"><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
   ) : (
     <a class="store store--play" href={playStore} target="_blank" rel="noopener"><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>

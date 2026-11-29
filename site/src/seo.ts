@@ -1,7 +1,7 @@
 // What search engines and AI crawlers read about the site: page dates and structured data.
 // Builds run with site/ as the working directory.
 import { execFileSync } from 'node:child_process';
-import { github, playStore, releases } from './site';
+import { github, onPlay, playStore, releases } from './site';
 
 export const siteUrl = 'https://tvhplayer.bernhardberger.at';
 export const appName = 'Tvheadend Player';
@@ -59,12 +59,12 @@ export function landingGraph(screenshots: string[]) {
         softwareRequirements: 'A Tvheadend server, version 4.3 or newer (HTSP 36 or newer)',
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
-        installUrl: playStore,
+        ...(onPlay ? { installUrl: playStore } : {}),
         downloadUrl: releases,
         license: 'https://www.gnu.org/licenses/gpl-3.0.html',
         author: { '@id': ids.author },
         screenshot: screenshots.map((s) => `${siteUrl}/screenshots/${s}.webp`),
-        sameAs: [github, playStore],
+        sameAs: onPlay ? [github, playStore] : [github],
       },
     ],
   };
