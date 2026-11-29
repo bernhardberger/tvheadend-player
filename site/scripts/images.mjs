@@ -1,6 +1,6 @@
 // Writes the site's WebP images into public/screenshots/ and public/art/ from the repo's own
 // sources, so the site never carries a second copy of a screenshot.
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
@@ -12,7 +12,10 @@ const screenshots = new URL('../../artwork/screenshots/', import.meta.url);
 const fixtures = new URL('../../app/src/test/resources/fixture-art/', import.meta.url);
 const artOut = new URL('../public/art/', import.meta.url);
 const art = ['ridge-light', 'harbor-kickoff', 'paper-kite-tales', 'ion-wake', 'harbor-lights-live'];
-const picons = ['ridge-earth', 'harbor-sport', 'kite-kids', 'ion-frame', 'harbor-lights'];
+const picons = ['ridge-earth', 'harbor-sport', 'kite-kids', 'ion-frame', 'harbor-lights', 'foundry-docs'];
+// The rest of the row comes from the same creative-assets batch but isn't in the fixture pack;
+// assets/onnow/ holds those, already sized (see video-sources.json).
+const onnow = new URL('../assets/onnow/', import.meta.url);
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -44,6 +47,9 @@ for (const name of picons) {
       .webp({ quality: 90 })
       .toFile(path(new URL(`logo-${name}.webp`, artOut))),
   );
+}
+for (const name of await readdir(onnow)) {
+  if (name.endsWith('.webp')) jobs.push(copyFile(path(new URL(name, onnow)), path(new URL(name, artOut))));
 }
 await Promise.all(jobs);
 console.log(`images: ${jobs.length} files in public/screenshots/ and public/art/`);

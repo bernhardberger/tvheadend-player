@@ -393,7 +393,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   list-style: none; margin: 0; display: flex; gap: clamp(14px, 1.6vw, 22px); width: max-content;
   padding-inline: var(--edge);
 }
-.ch-card { width: clamp(210px, 21vw, 340px); scroll-snap-align: start; }
+.ch-card { width: clamp(210px, 21vw, 290px); scroll-snap-align: start; }
 .ch-media {
   position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; cursor: pointer;
   border-radius: 12px; overflow: hidden; background: #1E2129; color: inherit;
@@ -405,6 +405,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* The app's card marks: a soft shade, the channel logo bottom left, the progress line along the bottom */
 .ch-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(20deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 45%); pointer-events: none; }
 .ch-logo { position: absolute; z-index: 1; left: 6%; bottom: 9%; width: 28%; height: auto; }
+.ch-logo--plate { background: rgba(227,227,232,.92); border-radius: 4px; padding: 2px 4px; }
 .ch-progress, .ch-timer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 4px; }
 .ch-progress { background: rgba(227,227,232,.25); }
 .ch-progress > span { display: block; height: 100%; background: #00BCFA; }

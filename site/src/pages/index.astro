@@ -6,14 +6,22 @@ import StoreButtons from '../components/StoreButtons.astro';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
 
-// Made-up channels from the capture fixtures, as if it were 20:15 (the line-up of
-// PlayerChromeCaptureTest). progress: share of the program already on air.
+// Made-up channels as if it were 20:15: the first five are the line-up of PlayerChromeCaptureTest,
+// the rest come from the same creative-assets batch (numbers from its picon.json; Ridge Cycle's 4
+// clashes with Kite Kids, so 9). progress: share of the program already on air. plate: a dark mark
+// that needs a light plate.
 const onNow = [
   { slug: 'ridge-light', no: 1, channel: 'Ridge Earth', logo: 'ridge-earth', title: 'Ridge Light', time: '20:00 – 21:00', progress: 25 },
   { slug: 'harbor-kickoff', no: 2, channel: 'Harbor Sport', logo: 'harbor-sport', title: 'Harbor Kickoff', time: '19:30 – 21:45', progress: 33 },
   { slug: 'paper-kite-tales', no: 4, channel: 'Kite Kids', logo: 'kite-kids', title: 'Paper Kite Tales', time: '20:05 – 20:50', progress: 22 },
   { slug: 'ion-wake', no: 5, channel: 'Ion Frame', logo: 'ion-frame', title: 'Ion Wake', time: '19:20 – 20:25', progress: 85 },
   { slug: 'harbor-lights-live', no: 7, channel: 'Harbor Lights', logo: 'harbor-lights', title: 'Harbor Lights Live', time: '19:00 – 22:00', progress: 42 },
+  { slug: 'ridge-peloton', no: 9, channel: 'Ridge Cycle', logo: 'ridge-cycle', title: 'Ridge Peloton', time: '19:45 – 21:00', progress: 40 },
+  { slug: 'bright-ring-quiz', no: 15, channel: 'Bright Ring', logo: 'bright-ring', title: 'Bright Ring Quiz', time: '20:00 – 20:35', progress: 43 },
+  { slug: 'tide-watch', no: 18, channel: 'Tide Watch', logo: 'tide-watch', title: 'Tide Watch', time: '19:50 – 20:40', progress: 50 },
+  { slug: 'foundry-hours', no: 20, channel: 'Foundry Docs', logo: 'foundry-docs', title: 'Foundry Hours', time: '20:10 – 21:00', progress: 10, plate: true },
+  { slug: 'maker-table', no: 22, channel: 'Kite Junior', logo: 'kite-junior', title: 'Maker Table', time: '20:05 – 20:25', progress: 50 },
+  { slug: 'second-kettle', no: 27, channel: 'Second Kettle', logo: 'second-kettle', title: 'The Second Kettle', time: '20:00 – 20:24', progress: 63 },
 ];
 const first = onNow[0];
 
@@ -108,7 +116,7 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
                       <source src={`/video/${c.slug}.webm`} type="video/webm" />
                       <source src={`/video/${c.slug}.mp4`} type="video/mp4" />
                     </video>
-                    <img class="ch-logo" src={`/art/logo-${c.logo}.webp`} width="200" height="120" alt="" loading="lazy" />
+                    <img class:list={['ch-logo', { 'ch-logo--plate': c.plate }]} src={`/art/logo-${c.logo}.webp`} width="200" height="120" alt="" loading="lazy" />
                     <span class="ch-progress" aria-hidden="true"><span style={`width: ${c.progress}%`}></span></span>
                     <span class="ch-timer" aria-hidden="true"><span></span></span>
                   </button>
@@ -254,6 +262,16 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       playBg();
     };
     bg.addEventListener('playing', () => bg.classList.add('is-on'));
+    // Auto-advance scrolls the row, never the page, so the next card is in view.
+    const scroller = root.querySelector<HTMLElement>('.cards-scroller')!;
+    const reveal = (i: number) => {
+      const box = scroller.getBoundingClientRect();
+      const card = cards[i].getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(scroller).scrollPaddingLeft) || 0;
+      if (i === 0) scroller.scrollTo({ left: 0, behavior: 'smooth' });
+      else if (card.right > box.right || card.left < box.left + pad)
+        scroller.scrollBy({ left: card.left - box.left - pad, behavior: 'smooth' });
+    };
 
     const preview = (c: HTMLButtonElement, on: boolean) => {
       const v = c.querySelector('video')!;
@@ -295,7 +313,10 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       last = t;
       if (!paused && !holding && onScreen && !document.hidden && bg.classList.contains('is-on')) {
         elapsed += dt;
-        if (elapsed >= DWELL) select((selected + 1) % cards.length);
+        if (elapsed >= DWELL) {
+          select((selected + 1) % cards.length);
+          reveal(selected);
+        }
         else timer(selected).style.width = `${(elapsed / DWELL) * 100}%`;
       }
       requestAnimationFrame(tick);

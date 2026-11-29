@@ -24,7 +24,8 @@ Astro needs Node.js 22.23.4 or newer.
 - Screenshots: `npm run images` converts `../artwork/screenshots/*.png` to WebP
   in `public/screenshots/` (ignored by Git). It also writes the On now cards'
   key art and channel logos to `public/art/` from the fictional capture fixtures
-  in `../app/src/test/resources/fixture-art/`.
+  in `../app/src/test/resources/fixture-art/`. Channels outside the fixture pack
+  have their art and logos ready-sized in `assets/onnow/`, copied as they are.
 - Video: the card previews in `public/video/` and the 1280×720 backgrounds in
   `public/video/bg/` (each with its first frame as a WebP still) are cut from
   fictional programmes generated for the capture fixtures. `video-sources.json`

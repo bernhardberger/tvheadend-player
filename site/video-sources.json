@@ -74,6 +74,96 @@
       "source_start_s": 1,
       "generator": "grok-imagine-video-1.5",
       "length_s": 3.917
+    },
+    {
+      "slug": "tide-watch",
+      "title": "Tide Watch",
+      "channel": "Tide Watch",
+      "genre": "Nature",
+      "files": {
+        "webm": "tide-watch.webm",
+        "mp4": "tide-watch.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-tide-watch/video/clip.mp4",
+      "source_sha256": "cbd066adb7ad1c1cab6b4bd872ef791358ed9cf9bdc549a21bd0d38d46e8a5ca",
+      "source_start_s": 2,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "ridge-peloton",
+      "title": "Ridge Peloton",
+      "channel": "Ridge Cycle",
+      "genre": "Sport",
+      "files": {
+        "webm": "ridge-peloton.webm",
+        "mp4": "ridge-peloton.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/sport-ridge-peloton/video/clip.mp4",
+      "source_sha256": "238b449cc087cac74124a9a9a43ff494c39c787559c93fe37415f3b34912696f",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "bright-ring-quiz",
+      "title": "Bright Ring Quiz",
+      "channel": "Bright Ring",
+      "genre": "Entertainment",
+      "files": {
+        "webm": "bright-ring-quiz.webm",
+        "mp4": "bright-ring-quiz.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/live-bright-ring/video/clip.mp4",
+      "source_sha256": "355cc8cc670b896a309fdbce3fa7ea17e5f3633cb3c4e776f4c90e69f07961fa",
+      "source_start_s": 1,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "foundry-hours",
+      "title": "Foundry Hours",
+      "channel": "Foundry Docs",
+      "genre": "Documentary",
+      "files": {
+        "webm": "foundry-hours.webm",
+        "mp4": "foundry-hours.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-foundry-hours/video/clip.mp4",
+      "source_sha256": "5d80698ac222707a5a34dcf4fd940d13d5ec5a69ed67d7a3d898b4ca1aaf1bb4",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "maker-table",
+      "title": "Maker Table",
+      "channel": "Kite Junior",
+      "genre": "Kids",
+      "files": {
+        "webm": "maker-table.webm",
+        "mp4": "maker-table.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/kids-maker-table/video/clip.mp4",
+      "source_sha256": "dcc55f3dc0da68f11cd2c1fbd53ae578e777a331e92b200d489e4d084e884171",
+      "source_start_s": 1,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "second-kettle",
+      "title": "The Second Kettle",
+      "channel": "Second Kettle",
+      "genre": "Animation",
+      "files": {
+        "webm": "second-kettle.webm",
+        "mp4": "second-kettle.mp4"
+      },
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/anime-second-kettle/video/clip.mp4",
+      "source_sha256": "6aa448c6515485559d365fea02f962c90e291b14bf3ae0d983506f6092282c79",
+      "source_start_s": 1,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
     }
   ],
   "backgrounds": [
@@ -146,6 +236,158 @@
       "source_start_s": 0.5,
       "generator": "grok-imagine-video-1.5",
       "length_s": 6.917
+    },
+    {
+      "slug": "tide-watch",
+      "files": {
+        "webm": "bg/tide-watch.webm",
+        "mp4": "bg/tide-watch.mp4"
+      },
+      "poster": "bg/tide-watch.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-tide-watch/video/clip.mp4",
+      "source_sha256": "cbd066adb7ad1c1cab6b4bd872ef791358ed9cf9bdc549a21bd0d38d46e8a5ca",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.917
+    },
+    {
+      "slug": "ridge-peloton",
+      "files": {
+        "webm": "bg/ridge-peloton.webm",
+        "mp4": "bg/ridge-peloton.mp4"
+      },
+      "poster": "bg/ridge-peloton.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/sport-ridge-peloton/video/clip.mp4",
+      "source_sha256": "238b449cc087cac74124a9a9a43ff494c39c787559c93fe37415f3b34912696f",
+      "source_start_s": 0.3,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.958
+    },
+    {
+      "slug": "bright-ring-quiz",
+      "files": {
+        "webm": "bg/bright-ring-quiz.webm",
+        "mp4": "bg/bright-ring-quiz.mp4"
+      },
+      "poster": "bg/bright-ring-quiz.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/live-bright-ring/video/clip.mp4",
+      "source_sha256": "355cc8cc670b896a309fdbce3fa7ea17e5f3633cb3c4e776f4c90e69f07961fa",
+      "source_start_s": 0.3,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.958
+    },
+    {
+      "slug": "foundry-hours",
+      "files": {
+        "webm": "bg/foundry-hours.webm",
+        "mp4": "bg/foundry-hours.mp4"
+      },
+      "poster": "bg/foundry-hours.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-foundry-hours/video/clip.mp4",
+      "source_sha256": "5d80698ac222707a5a34dcf4fd940d13d5ec5a69ed67d7a3d898b4ca1aaf1bb4",
+      "source_start_s": 0.3,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.958
+    },
+    {
+      "slug": "maker-table",
+      "files": {
+        "webm": "bg/maker-table.webm",
+        "mp4": "bg/maker-table.mp4"
+      },
+      "poster": "bg/maker-table.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/kids-maker-table/video/clip.mp4",
+      "source_sha256": "dcc55f3dc0da68f11cd2c1fbd53ae578e777a331e92b200d489e4d084e884171",
+      "source_start_s": 0.3,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.958
+    },
+    {
+      "slug": "second-kettle",
+      "files": {
+        "webm": "bg/second-kettle.webm",
+        "mp4": "bg/second-kettle.mp4"
+      },
+      "poster": "bg/second-kettle.webp",
+      "size": "1280x720",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/anime-second-kettle/video/clip.mp4",
+      "source_sha256": "6aa448c6515485559d365fea02f962c90e291b14bf3ae0d983506f6092282c79",
+      "source_start_s": 0.3,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 6.958
+    }
+  ],
+  "onnow_art": [
+    {
+      "file": "assets/onnow/tide-watch.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-tide-watch/stills/01.png",
+      "source_sha256": "fbecedef93e3acdf52252cf0369bcb56c21132d6300e65a1ba99905d97665a80",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/ridge-peloton.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/sport-ridge-peloton/stills/01.png",
+      "source_sha256": "f0be763af7cb8471209f8a6874f798e577536d67b5a20138b81077e0024286c3",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/bright-ring-quiz.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/live-bright-ring/stills/01.png",
+      "source_sha256": "a58f26cc8ac9c346c48c3717e539a9d8aa741de37323fabbdd27c1560398c7a1",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/foundry-hours.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-foundry-hours/stills/01.png",
+      "source_sha256": "8f1f58bca3402888b0c2f415520b51fb9b430dce573696d0b96a743b7a823392",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/maker-table.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/kids-maker-table/stills/01.png",
+      "source_sha256": "e982003609de78d1364aa4c7cc20d0ad2407d73cf0173413f95eaf04344393a6",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/second-kettle.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/anime-second-kettle/stills/01.png",
+      "source_sha256": "a6ba1f2ae7e8b8516f71de97f4b8978537021235c2677b1756864ccc5b62484b",
+      "resize": "640x360 cover"
+    },
+    {
+      "file": "assets/onnow/logo-tide-watch.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/channels/ch-tide-watch/picon/picon-400x240.png",
+      "source_sha256": "1e99e7d6e6ebfe7dcde0fa47f457a93b58dcd9b9a3c312624b2b4de5f940d0c0",
+      "resize": "200 wide"
+    },
+    {
+      "file": "assets/onnow/logo-ridge-cycle.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/channels/ch-ridge-cycle/picon/picon-400x240.png",
+      "source_sha256": "e60d758289ee123e0a7c6e51080d299d5db6444d7f52817b84122ccd7e1603da",
+      "resize": "200 wide"
+    },
+    {
+      "file": "assets/onnow/logo-bright-ring.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/channels/ch-bright-ring/picon/picon-400x240.png",
+      "source_sha256": "046958fa127204790201344fb9cfb20eafdec546ec3c9442474e64602fd0dcd0",
+      "resize": "200 wide"
+    },
+    {
+      "file": "assets/onnow/logo-kite-junior.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/channels/ch-kite-junior/picon/picon-400x240.png",
+      "source_sha256": "34909b3f9bc1d5de834dea271184ca5f069450c1d96fd3f41eea08a60948f4ec",
+      "resize": "200 wide"
+    },
+    {
+      "file": "assets/onnow/logo-second-kettle.webp",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/channels/ch-second-kettle/picon/picon-400x240.png",
+      "source_sha256": "f9418f2ee2f16abd6c3d917188ce13750a16e9ec3020242ed36a6b18db69d81a",
+      "resize": "200 wide"
     }
   ]
 }
