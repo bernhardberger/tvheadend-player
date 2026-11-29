@@ -108,7 +108,6 @@ internal fun PhoneChannelSheet(
     modifier: Modifier,
     minimumPeek: Dp,
     sheetOpen: Boolean = false,
-    inDetails: Boolean = false,
     onHandleHeight: (Int) -> Unit,
     header: @Composable (Modifier) -> Unit,
     schedule: @Composable (Modifier) -> Unit,
@@ -124,7 +123,7 @@ internal fun PhoneChannelSheet(
         val geometry = rememberPhoneSheetGeometry(
             constraints.maxHeight, maxHeight, minimumPeek, handleHeight, headingHeight, headerHeight,
         )
-        SyncPhoneSheetAnchors(dragState, geometry, inDetails, spatialSpec)
+        SyncPhoneSheetAnchors(dragState, geometry)
         val currentOffset = {
             dragState.offset.takeIf { !it.isNaN() } ?: geometry.defaultOffset
         }
@@ -191,8 +190,6 @@ private fun rememberPhoneSheetGeometry(
 private fun SyncPhoneSheetAnchors(
     dragState: AnchoredDraggableState<PhoneSheetDetent>,
     geometry: PhoneSheetGeometry,
-    inDetails: Boolean,
-    spatialSpec: FiniteAnimationSpec<Float>,
 ) {
     val anchors = remember(geometry.canShowSchedule, geometry.midOffset, geometry.peekOffset) {
         DraggableAnchors {
@@ -207,11 +204,6 @@ private fun SyncPhoneSheetAnchors(
         else -> PhoneSheetDetent.Peek
     }
     SideEffect { dragState.updateAnchors(anchors, target) }
-    LaunchedEffect(inDetails, geometry.canShowSchedule) {
-        if (inDetails && geometry.canShowSchedule && dragState.targetValue != PhoneSheetDetent.Peek) {
-            dragState.animateTo(PhoneSheetDetent.Peek, spatialSpec)
-        }
-    }
 }
 
 @Composable

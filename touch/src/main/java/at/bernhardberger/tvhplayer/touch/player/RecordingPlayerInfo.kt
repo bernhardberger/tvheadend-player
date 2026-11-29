@@ -1,12 +1,17 @@
 package at.bernhardberger.tvhplayer.touch.player
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -14,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.touch.guide.FactKey
 import at.bernhardberger.tvhplayer.touch.guide.GuideActions
@@ -48,18 +54,25 @@ internal fun ColumnScope.RecordingInfo(
                     onWatch = null, onRecord = null, onRecordOptions = null,
                     onDay = {}, onJump = {}, onTag = {}, onShowInGuide = null, onAiring = openAiring,
                 ),
-                body.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                body.verticalScroll(rememberScrollState()),
                 inPlayer = true,
             )
         }
-    } else {
-        Column(body.verticalScroll(rootScroll).padding(horizontal = 16.dp).testTag("recording-info")) {
+        return
+    }
+    BoxWithConstraints(body.verticalScroll(rootScroll).testTag("recording-info")) {
+        val wide = maxWidth >= WIDE_RECORDING_INFO_WIDTH
+        val columns = if (wide) 2 else 1
+        val keyWidth = if (wide) WIDE_KEY_WIDTH else NARROW_KEY_WIDTH
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 16.dp)) {
             RecordingDetailsBody(
                 details.item, recordingInfoWhenLine(details),
-                afterSynopsis = { RecordingInfoSections(details, openAiring) },
+                afterSynopsis = { RecordingInfoSections(details, openAiring, columns, keyWidth) },
                 programmeFacts = details.program?.facts.orEmpty()
                     .filterNot { it.key == FactKey.Genre && details.item.details.genre != null }
                     .map { stringResource(it.key.label) to it.value },
+                factsColumns = columns,
+                factsKeyWidth = keyWidth,
             )
         }
     }
@@ -67,15 +80,26 @@ internal fun ColumnScope.RecordingInfo(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RecordingInfoSections(details: RecordingPlayerInfo, openAiring: (String) -> Unit) {
+private fun RecordingInfoSections(
+    details: RecordingPlayerInfo,
+    openAiring: (String) -> Unit,
+    columns: Int,
+    keyWidth: Dp,
+) {
     val program = details.program
     if (program != null && program.otherAirings.isNotEmpty()) {
         DetailsSectionTitle(stringResource(SharedR.string.details_other_airings, details.item.title))
-        program.otherAirings.forEach { airing ->
-            ListItem(
-                onClick = { openAiring(airing.id) },
-                supportingContent = { Text(joinParts(airing.line)) },
-            ) { Text(airing.time) }
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            program.otherAirings.forEachIndexed { index, airing ->
+                ListItem(
+                    onClick = { openAiring(airing.id) },
+                    supportingContent = { Text(joinParts(airing.line)) },
+                    shapes = ListItemDefaults.segmentedShapes(index, program.otherAirings.size),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ) { Text(airing.time) }
+            }
         }
     }
     DetailsFacts(
@@ -84,7 +108,7 @@ private fun RecordingInfoSections(details: RecordingPlayerInfo, openAiring: (Str
             program?.credits.orEmpty().map {
                 pluralStringResource(it.role.label, it.names.size) to it.names.joinToString(", ")
             },
-        columns = 1, keyWidth = 116.dp,
+        columns = columns, keyWidth = keyWidth,
     )
 }
 
@@ -101,3 +125,7 @@ private fun recordingInfoWhenLine(details: RecordingPlayerInfo): String {
             .orEmpty()
     }
 }
+
+private val WIDE_RECORDING_INFO_WIDTH = 560.dp
+private val WIDE_KEY_WIDTH = 132.dp
+private val NARROW_KEY_WIDTH = 116.dp

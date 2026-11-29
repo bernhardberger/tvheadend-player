@@ -1267,11 +1267,11 @@ class PlayerScreenTest {
             compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
             compose.onNodeWithText("Northline World").assertDoesNotExist()
         }
-        back()
+        compose.onNode(
+            hasContentDescription(compose.activity.getString(SharedR.string.channel_schedule)) and
+                hasAnyAncestor(hasTestTag("player-info-dialog")),
+        ).performClick()
         tag("player-info-dialog").assertDoesNotExist()
-        tag("player-transport").assertIsDisplayed()
-
-        button(SharedR.string.channel_schedule).performClick()
         compose.onNode(
             hasClickAction() and hasText(compose.activity.getString(R.string.channels_record)) and
                 !hasAnyAncestor(hasTestTag("player-actions")),
@@ -1314,23 +1314,28 @@ class PlayerScreenTest {
         text(R.string.channels_watch).assertDoesNotExist()
         if (details) {
             button(R.string.channels_details).performClick()
-            tag("player-inline-info").assertIsDisplayed()
+            if (canvas == TouchCanvas.TABLET_UPRIGHT) {
+                tag("player-info-dialog").assertIsDisplayed()
+            }
             compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
-            button(R.string.channels_details).assertDoesNotExist()
             text(R.string.channels_watch).assertDoesNotExist()
             text(R.string.channels_show_in_guide).assertDoesNotExist()
             compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
-            capture("$prefix-info-details", canvas)
+            captureWindows("$prefix-info-details", canvas)
             compose.onNodeWithText("Sun 4:00 PM").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(PlayerChoice.Details(RIDGE_LIGHT_REPEAT_ID), choices.last()) }
             compose.onNodeWithText("Today 8:00 PM").assertExists()
             compose.onNodeWithText("Northline World").assertIsDisplayed()
-            capture("$prefix-info-airing", canvas)
+            captureWindows("$prefix-info-airing", canvas)
             back()
             compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
             compose.onNodeWithText("Northline World").assertDoesNotExist()
             back()
-            assertInlineScheduleVisible()
+            tag("player-info-dialog").assertDoesNotExist()
+            compose.onNodeWithText("Tomorrow 2:00 AM").assertDoesNotExist()
+            if (canvas == TouchCanvas.TABLET_UPRIGHT) {
+                assertInlineScheduleVisible()
+            }
             button(R.string.channels_details).assertIsDisplayed()
         }
     }

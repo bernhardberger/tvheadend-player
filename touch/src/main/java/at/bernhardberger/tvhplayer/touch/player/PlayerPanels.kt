@@ -189,10 +189,22 @@ internal fun PlayerSheets(
 ) {
     if (panel == null || panel.atButton(layout)) return
     val close = { onDismissSession(sheetSession) }
+    val inlineInfo = hasInlineInfo(state, layout)
     val (title, leading) = sheetHead(panel, state, info)
-    val back = sheetBack(panel, info, onPanel)
+    val back = sheetBack(panel, info, onPanel, inlineInfo)
     val done: () -> Unit = if (panel.optionsPage) ({ onPanel(PlayerPanel.Options) }) else close
     val pageKey = pageKeyFor(panel, info)
+    val scheduleAction: (@Composable () -> Unit)? =
+        if (panel == PlayerPanel.Info && state is LivePlayerState && !inlineInfo) {
+            {
+                IconButton(onClick = { onPanel(PlayerPanel.Schedule) }) {
+                    Icon(
+                        painterResource(R.drawable.calendar_month_outline),
+                        stringResource(SharedR.string.channel_schedule),
+                    )
+                }
+            }
+        } else null
     val body: @Composable ColumnScope.(SheetPageKey) -> Unit = { shown ->
         SheetBody(shown.panel, state, onPanel, onAction, onChoice, onChannel, info, done, onSeek, shown.detailId)
     }
@@ -201,7 +213,8 @@ internal fun PlayerSheets(
             SheetTransition(pageKey, Modifier.weight(1f, fill = false).fillMaxWidth(), fullHeight = false, body)
         }
         panel.isDialogPanel -> PlayerInfoDialog(
-            title = title, layout = layout, back = back, leading = leading, onDismiss = close,
+            title = title, layout = layout, back = back, leading = leading, trailing = scheduleAction,
+            onDismiss = close,
         ) {
             SheetTransition(pageKey, Modifier.weight(1f).fillMaxWidth(), fullHeight = true, body)
         }
@@ -214,8 +227,17 @@ internal fun PlayerSheets(
 private val PlayerPanel.isDialogPanel: Boolean
     get() = this == PlayerPanel.Info || this == PlayerPanel.InfoDetails
 
-private fun sheetBack(panel: PlayerPanel, info: InfoPage, onPanel: (PlayerPanel?) -> Unit): (() -> Unit)? =
-    if (panel == PlayerPanel.InfoDetails) ({ info.back(onPanel) }) else panel.parent?.let { p -> { onPanel(p) } }
+private fun sheetBack(
+    panel: PlayerPanel,
+    info: InfoPage,
+    onPanel: (PlayerPanel?) -> Unit,
+    inlineInfo: Boolean,
+): (() -> Unit)? = when {
+    panel == PlayerPanel.InfoDetails && inlineInfo ->
+        if (info.stack.details.size > 1) ({ info.back(onPanel) }) else null
+    panel == PlayerPanel.InfoDetails -> ({ info.back(onPanel) })
+    else -> panel.parent?.let { p -> { onPanel(p) } }
+}
 
 @Composable
 private fun PlayerDockedSheet(
@@ -257,12 +279,13 @@ private fun PlayerInfoDialog(
     layout: PlayerLayout,
     back: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val closeLabel = stringResource(R.string.side_sheet_close)
     val colors = MaterialTheme.colorScheme
-    val heightFraction = if (layout == PlayerLayout.Tablet) TABLET_INFO_HEIGHT_FRACTION else 1f
+    val heightFraction = if (layout == PlayerLayout.PhoneLandscape) 1f else TABLET_INFO_HEIGHT_FRACTION
     BackHandler { (back ?: onDismiss)() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
@@ -279,6 +302,7 @@ private fun PlayerInfoDialog(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .widthIn(max = InfoDialogMaxWidth)
+                .heightIn(max = InfoDialogMaxHeight)
                 .fillMaxWidth()
                 .fillMaxHeight(heightFraction)
                 .testTag("player-info-dialog")
@@ -299,7 +323,7 @@ private fun PlayerInfoDialog(
             shadowElevation = InfoDialogElevation,
         ) {
             Column(Modifier.fillMaxSize()) {
-                PlayerInfoDialogHead(title, back, leading, closeLabel, onDismiss)
+                PlayerInfoDialogHead(title, back, leading, trailing, closeLabel, onDismiss)
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = INFO_DIALOG_BORDER_ALPHA))
                 content()
             }
@@ -312,6 +336,7 @@ private fun PlayerInfoDialogHead(
     title: String,
     back: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
     closeLabel: String,
     onClose: () -> Unit,
 ) {
@@ -337,6 +362,7 @@ private fun PlayerInfoDialogHead(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        trailing?.invoke()
         IconButton(onClick = onClose) {
             Icon(painterResource(R.drawable.connect_close_outline), closeLabel)
         }
@@ -610,6 +636,7 @@ private const val INFO_DIALOG_SCRIM_ALPHA = 0.65f
 private const val INFO_DIALOG_BORDER_ALPHA = 0.55f
 private const val TABLET_INFO_HEIGHT_FRACTION = 0.86f
 private val InfoDialogMaxWidth = 760.dp
+private val InfoDialogMaxHeight = 820.dp
 private val InfoDialogElevation = 12.dp
 private const val SLIDE_IN_DIVISOR = 4
 private const val SLIDE_OUT_DIVISOR = 8

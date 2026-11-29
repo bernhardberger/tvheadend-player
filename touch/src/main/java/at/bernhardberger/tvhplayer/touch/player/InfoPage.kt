@@ -5,7 +5,6 @@ package at.bernhardberger.tvhplayer.touch.player
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.ui.ProgramRecordControl
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,8 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +79,13 @@ internal class InfoPage(val stack: InfoStack, val onStack: (InfoStack) -> Unit) 
         onChoice(PlayerChoice.Details(id))
     }
 
+    /** Details of [id] as the root page inside a sheet or dialog from upright inline controls. */
+    fun openFreshDetails(id: String, onPanel: (PlayerPanel?) -> Unit, onChoice: (PlayerChoice) -> Unit) {
+        onStack(InfoStack(details = listOf(id), followWatching = false))
+        onPanel(PlayerPanel.InfoDetails)
+        onChoice(PlayerChoice.Details(id))
+    }
+
     /** One page back: the previous Details, or the root page after the first. */
     fun back(onPanel: (PlayerPanel?) -> Unit) {
         val previous = stack.back()
@@ -91,55 +94,20 @@ internal class InfoPage(val stack: InfoStack, val onStack: (InfoStack) -> Unit) 
     }
 }
 
-/** Inline channel schedule & drill-in details rendered beneath the upright live player. */
+/** Inline channel schedule rendered beneath the upright live player. */
 @Composable
 internal fun InlineChannelInfo(
     state: LivePlayerState,
     info: InfoPage,
+    onPanel: (PlayerPanel?) -> Unit,
     onChoice: (PlayerChoice) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val detailId = info.stack.shown
-    val inDetails = detailId != null
-    BackHandler(enabled = inDetails) { info.back {} }
     Column(modifier.fillMaxWidth().testTag("player-inline-info")) {
-        if (inDetails) {
-            InlineDetailsHeader(state, detailId) { info.back {} }
-            key(state.channel.id) {
-                InfoBody(PlayerPanel.InfoDetails, state.schedule, info, {}, onChoice, detailId, onRetry)
-            }
-        } else {
-            key(state.channel.id) {
-                InlineScheduleBody(state.schedule, info, onChoice, onRetry)
-            }
+        key(state.channel.id) {
+            InlineScheduleBody(state.schedule, info, onPanel, onChoice, onRetry)
         }
-    }
-}
-
-@Composable
-private fun InlineDetailsHeader(state: LivePlayerState, detailId: String, onBack: () -> Unit) {
-    val shown = state.schedule?.details?.invoke(detailId)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(painterResource(R.drawable.connect_back_outline), stringResource(R.string.side_sheet_back))
-        }
-        if (shown != null && shown.channel != state.channel.name) {
-            infoLogoSlot(shown.channelLogo, shown.logoTint, shown.channelLogoModel)?.let { logo ->
-                Column(Modifier.padding(end = 10.dp)) { logo() }
-            }
-        }
-        Text(
-            shown?.channel ?: state.channel.name,
-            Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -147,6 +115,7 @@ private fun InlineDetailsHeader(state: LivePlayerState, detailId: String, onBack
 private fun ColumnScope.InlineScheduleBody(
     schedule: ChannelSchedule?,
     info: InfoPage,
+    onPanel: (PlayerPanel?) -> Unit,
     onChoice: (PlayerChoice) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -161,7 +130,7 @@ private fun ColumnScope.InlineScheduleBody(
         GuideAvailability.Offline, GuideAvailability.Current -> {
             if (availability == GuideAvailability.Offline) GuideOfflineBanner(GuideLayout.Phone, onSettings = null)
             InlineDayTabs(schedule.days, schedule.selectedDay) { onChoice(PlayerChoice.Day(it)) }
-            InlineScheduleRows(schedule) { info.openDetails(it, {}, onChoice) }
+            InlineScheduleRows(schedule) { info.openFreshDetails(it, onPanel, onChoice) }
         }
     }
 }
@@ -342,7 +311,7 @@ private fun ColumnScope.InfoProgramDetails(details: ProgramDetails?, actions: Gu
     key(details.id) {
         ProgramDetailsColumn(
             details, actions,
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
             inPlayer = true,
         )
     }

@@ -162,10 +162,12 @@ internal fun ProgramDetailsColumn(
         return
     }
     BoxWithConstraints(modifier) {
-        if (maxWidth >= 560.dp) {
-            InPlayerWideDetails(details, actions, Modifier.fillMaxWidth())
+        val wide = maxWidth >= 560.dp
+        val padded = Modifier.fillMaxWidth().padding(horizontal = if (wide) 24.dp else 16.dp)
+        if (wide) {
+            InPlayerWideDetails(details, actions, padded)
         } else {
-            SingleColumnDetails(details, actions, Modifier.fillMaxWidth(), inPlayer = true)
+            SingleColumnDetails(details, actions, padded, inPlayer = true)
         }
     }
 }

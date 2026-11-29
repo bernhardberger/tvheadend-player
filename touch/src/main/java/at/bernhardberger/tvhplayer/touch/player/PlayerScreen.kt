@@ -125,7 +125,9 @@ private fun PlayerFace(
         mutableStateOf(InfoStack(followWatching = true))
     }
     val showPanel: (PlayerPanel?) -> Unit = {
-        if (it == PlayerPanel.Info && panelsState.panel?.button != it) {
+        if (it == null && panelsState.panel == PlayerPanel.InfoDetails) {
+            infoStack = InfoStack(followWatching = true)
+        } else if (it == PlayerPanel.Info && panelsState.panel?.button != it) {
             infoStack = InfoStack(followWatching = true, fromSchedule = false)
         } else if (it == PlayerPanel.Schedule && panelsState.panel != it) {
             infoStack = InfoStack(followWatching = true, fromSchedule = true)
@@ -188,7 +190,10 @@ private fun PlayerSheetHost(
         InfoPage(infoStack, onInfoStack), belowPicture, onSeek,
         sheetSession = activeSession,
         onClosing = { panelsState.markClosing(activeSession) },
-        onDismissSession = panelsState::dismiss,
+        onDismissSession = { session ->
+            if (panelsState.panel == PlayerPanel.InfoDetails) onInfoStack(InfoStack(followWatching = true))
+            panelsState.dismiss(session)
+        },
     )
 }
 
@@ -212,7 +217,7 @@ private fun resolveActivePanel(
 ): PlayerPanel? {
     val panelGone = panelGone(panelsState.panel, state, inWindow, layout)
     LaunchedEffect(panelGone) { if (panelGone) panelsState.openOrClose(null) }
-    val activePanel = panelsState.panel.takeUnless { panelGone }.infoPanel(infoStack)
+    val activePanel = panelsState.panel.takeUnless { panelGone }.infoPanel(infoStack, hasInlineInfo(state, layout))
     val latestInfoShown by rememberUpdatedState(onInfoShown)
     val infoShown = (!inWindow && hasInlineInfo(state, layout)) || activePanel.isInfoOrSchedule
     LaunchedEffect(infoShown) { latestInfoShown(infoShown) }
@@ -294,10 +299,12 @@ private fun BoxScope.LandscapePlayer(
 private fun PlayerFaceState.shouldShade(hasVideo: Boolean): Boolean =
     status == LivePlayerStatus.Playing && (hasVideo || frame != null)
 
-private fun PlayerPanel?.infoPanel(stack: InfoStack): PlayerPanel? =
-    if (this == PlayerPanel.InfoDetails && stack.shown == null) {
-        if (stack.fromSchedule) PlayerPanel.Schedule else PlayerPanel.Info
-    } else this
+private fun PlayerPanel?.infoPanel(stack: InfoStack, inlineInfo: Boolean): PlayerPanel? = when {
+    this != PlayerPanel.InfoDetails || stack.shown != null -> this
+    inlineInfo -> null
+    stack.fromSchedule -> PlayerPanel.Schedule
+    else -> PlayerPanel.Info
+}
 
 internal fun hasInlineInfo(state: PlayerFaceState, layout: PlayerLayout): Boolean =
     layout.upright && state is LivePlayerState
@@ -305,10 +312,13 @@ internal fun hasInlineInfo(state: PlayerFaceState, layout: PlayerLayout): Boolea
 private val PlayerPanel?.isInfoOrSchedule: Boolean
     get() = this?.button == PlayerPanel.Info || this == PlayerPanel.Schedule
 
+private val PlayerPanel?.isInlineReplaced: Boolean
+    get() = this == PlayerPanel.Info || this == PlayerPanel.Schedule
+
 private fun panelGone(panel: PlayerPanel?, state: PlayerFaceState, inWindow: Boolean, layout: PlayerLayout) = when {
     inWindow -> true
     panel == PlayerPanel.Channels && layout.upright -> true
-    panel.isInfoOrSchedule && hasInlineInfo(state, layout) -> true
+    panel.isInlineReplaced && hasInlineInfo(state, layout) -> true
     panel == PlayerPanel.Schedule -> state !is LivePlayerState || PlayerControl.Info !in state.offered
     panel == PlayerPanel.Markers -> layout.upright || (state as? RecordingPlayerState)?.hasMarkers != true
     panel == PlayerPanel.AdBreaks && state is RecordingPlayerState -> !state.hasAdBreakOptions

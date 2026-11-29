@@ -209,6 +209,8 @@ internal fun RecordingDetailsBody(
     beforeSynopsis: (@Composable () -> Unit)? = null,
     afterSynopsis: (@Composable () -> Unit)? = null,
     programmeFacts: List<Pair<String, String>> = emptyList(),
+    factsColumns: Int = 1,
+    factsKeyWidth: Dp = 116.dp,
 ) {
     Text(
         whenLine, whenModifier,
@@ -220,7 +222,7 @@ internal fun RecordingDetailsBody(
     beforeSynopsis?.invoke()
     DetailsSynopsis(item.details.synopsis, Modifier.padding(top = 20.dp))
     afterSynopsis?.invoke()
-    Facts(item.details, columns = 1, keyWidth = 116.dp, programmeFacts = programmeFacts)
+    Facts(item.details, columns = factsColumns, keyWidth = factsKeyWidth, programmeFacts = programmeFacts)
     Spacer(Modifier.height(24.dp))
 }
 

@@ -264,7 +264,7 @@ internal fun UprightPlayerContent(
         PhoneChannelSheet(
             state.channels, panels.onChoice, onChannel, { onAction(PlayerAction.RetryChannels) },
             Modifier.fillMaxSize(), minimumPeek, panels.panel != null,
-            inDetails = info.stack.shown != null, onHandleHeight = onHandleHeight,
+            onHandleHeight = onHandleHeight,
             header = { modifier ->
                 UprightProgramActions(
                     state, layout, dragging, panels, modifier, info = info,
@@ -273,7 +273,9 @@ internal fun UprightPlayerContent(
             },
             schedule = { modifier ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-                InlineChannelInfo(state, info, panels.onChoice, { onAction(PlayerAction.RetryChannels) }, modifier)
+                InlineChannelInfo(
+                    state, info, panels.onPanel, panels.onChoice, { onAction(PlayerAction.RetryChannels) }, modifier,
+                )
             },
         )
         return
@@ -307,7 +309,7 @@ private fun UprightLiveSplitBody(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             InlineChannelInfo(
-                state, info, panels.onChoice, retry,
+                state, info, panels.onPanel, panels.onChoice, retry,
                 Modifier.weight(1.05f).fillMaxHeight().windowInsetsPadding(WindowInsets.navigationBars),
             )
             UprightChannelList(
@@ -330,7 +332,7 @@ private fun UprightProgramActions(
 ) {
     val inset = if (layout == PlayerLayout.Phone) CompactBrowseMargin else WideBrowseMargin
     val inlineInfo = hasInlineInfo(state, layout)
-    val teaser = inlineHeaderProgram(state, inlineInfo, info)
+    val teaser = inlineHeaderProgram(state, inlineInfo)
     Column(modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = inset)
@@ -349,13 +351,8 @@ private fun UprightProgramActions(
     }
 }
 
-private fun inlineHeaderProgram(
-    state: PlayerFaceState,
-    inlineInfo: Boolean,
-    info: InfoPage?,
-) = if (inlineInfo && info != null && info.stack.shown == null) {
-    (state as? LivePlayerState)?.schedule?.programs?.firstOrNull { it.watching }
-} else null
+private fun inlineHeaderProgram(state: PlayerFaceState, inlineInfo: Boolean) =
+    if (inlineInfo) (state as? LivePlayerState)?.schedule?.programs?.firstOrNull { it.watching } else null
 
 @Composable
 private fun UprightProgramMeta(
@@ -376,7 +373,7 @@ private fun UprightProgramMeta(
             color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val time = if (state is RecordingPlayerState) {
-            stringResource(SharedR.string.player_recorded_on, state.recordedOn)
+            recordedDate(state)
         } else channel.now?.timeRange
         time?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
     }
@@ -386,7 +383,7 @@ private fun UprightProgramMeta(
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         ProgramTitle(title, layout, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         if (teaser != null && info != null) {
-            InlineProgramDetailsButton { info.openDetails(teaser.id, {}, panels.onChoice) }
+            InlineProgramDetailsButton { info.openFreshDetails(teaser.id, panels.onPanel, panels.onChoice) }
         }
     }
     episode?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
