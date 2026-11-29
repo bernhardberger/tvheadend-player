@@ -336,7 +336,8 @@ internal fun settingsPlayerLevel(
                 else stringResource(R.string.keep_channel_needs_timeshift, stringResource(R.string.timeshift_setting)),
             child = KEEP_CHANNEL_LEVEL.takeIf { ui.timeshiftEnabled }, enabled = ui.timeshiftEnabled),
         settingsRow("continue-automatically", stringResource(R.string.continue_automatically),
-            supporting = stringResource(R.string.continue_automatically_description), checked = ui.continueAutomatically,
+            supporting = stringResource(R.string.continue_automatically_description),
+            checked = ui.continueAutomatically,
             onClick = { onContinueAutomaticallyChanged(!ui.continueAutomatically) }),
     ) + settingsRecordingMarksRows(ui, onSkipCutsChanged, onOfferProgramStartChanged) + listOf(
         settingsRow(STREAM_PROFILE_LEVEL, stringResource(R.string.profile),

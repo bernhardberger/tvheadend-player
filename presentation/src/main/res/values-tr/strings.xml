@@ -774,6 +774,11 @@
     <string name="recording_play_from_beginning">Baştan oynat</string>
     <string name="recording_still_recording">Hâlâ kaydediliyor</string>
     <string name="recording_duration_unavailable">Süre kullanılamıyor</string>
+    <string name="recording_playback_start_failed">Sıradaki kayıt oynatılamadı</string>
+    <string name="recording_continue_with">Devam et: %1$s</string>
+    <string name="recording_play_next_episode">Sonraki bölümü oynat</string>
+    <string name="recording_title_ends_in">%1$s, %2$s sonra bitiyor</string>
+    <string name="recording_episode_ends_in">Bölüm %1$s sonra bitiyor</string>
     <string name="recording_timeline_status_description">Geçen süre %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, hedef %2$s. %3$s.</string>
     <string name="recording_known_duration">Toplam %1$s</string>
@@ -792,6 +797,8 @@
     <string name="skip_ad_break">Reklam arasını atla</string>
     <string name="skip_to_program_start">Programın başına atla</string>
     <string name="skip_to_program_start_description">Kayıt programdan önce başladığında videonun üzerinde bir atlama düğmesi gösterir</string>
+    <string name="continue_automatically">Otomatik devam et</string>
+    <string name="continue_automatically_description">Kayıt bitince sonraki kısmı veya bölümü oynatır</string>
     <string name="settings_section_recording_marks">Kayıt işaretleri</string>
     <string name="ad_breaks_setting">Reklam araları</string>
     <string name="ad_breaks_ask">Sor</string>
@@ -1089,6 +1096,21 @@
     <string name="channel_schedule_loading_more">Sonraki günler yükleniyor</string>
     <string name="recording_choice_play">Kaydı oynat</string>
     <string name="context_resume_from">%1$s konumundan</string>
+    <string name="recording_end_continue_at">Saat %1$s itibarıyla kesintisiz devam eder</string>
+    <string name="recording_end_resume_at">%1$s konumundan devam eder</string>
+    <string name="recording_end_continue">Devam et</string>
+    <string name="recording_end_play">Oynat</string>
+    <string name="recording_end_continue_in">%1$d saniye sonra devam</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">Oynatma %1$d saniye sonra devam edecek</item>
+        <item quantity="other">Oynatma %1$d saniye sonra devam edecek</item>
+    </plurals>
+    <string name="recording_end_recorded">Kayıt: %1$s · %2$s</string>
+    <string name="recording_end_on_now">Şimdi %1$s kanalında</string>
+    <string name="recording_end_live_badge">CANLI</string>
+    <string name="recording_end_more_on">%1$s kanalında daha fazlası</string>
+    <string name="recording_end_more_to_watch">İzlenecek daha çok içerik</string>
+    <string name="recording_up_next">Sıradaki</string>
     <string name="home_all_scheduled">Tüm planlananlar</string>
     <string name="nav_home">Ana sayfa</string>
     <string name="home_now_playing">Şu anda</string>

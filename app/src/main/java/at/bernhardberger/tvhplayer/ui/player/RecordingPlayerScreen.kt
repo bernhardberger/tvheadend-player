@@ -253,7 +253,8 @@ fun RecordingPlayerScreen(
         mutableStateOf<RecordingEndOffer.Recording?>(null)
     }
     LaunchedEffect(playNextPolicy, playNextTrigger, playNextEligible, durationMs, timelineState, retainedSelection) {
-        if (!playNextEligible || playNextTrigger == null || playNextPolicy == null || retainedSelection == null) {
+        if (!playNextEligible) return@LaunchedEffect
+        if (playNextTrigger == null || playNextPolicy == null || retainedSelection == null) {
             return@LaunchedEffect
         }
         // DVR refreshes and sampled positions are collected here, not read by the screen.
@@ -281,10 +282,12 @@ fun RecordingPlayerScreen(
     }
     fun playNextNow() {
         if (playNextPending) return
-        val selection = retainedSelection ?: return
-        val shown = playNextPrompt ?: return
-        val press = session.captureRecordingPlayNextPress(selection, shown) ?: return
-        onPlayNext(press) { playNextWithdrawn = true }
+        val selection = retainedSelection
+        val shown = playNextPrompt
+        if (selection == null || shown == null) return
+        session.captureRecordingPlayNextPress(selection, shown)?.let { press ->
+            onPlayNext(press) { playNextWithdrawn = true }
+        }
     }
     val lastPlayedStore: LastPlayedChannelStore = koinInject()
     val playingRecording by rememberUpdatedState(isPlaying && activeTarget == AppPlaybackTarget.Recording(recordingId))

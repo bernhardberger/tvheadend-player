@@ -425,7 +425,10 @@
     <string name="recording_end_continue">Continue</string>
     <string name="recording_end_play">Play</string>
     <string name="recording_end_continue_in">Continue in %1$d</string>
-    <string name="recording_end_autoplay_announcement">Continuing in %1$d seconds</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">Continuing in %1$d second</item>
+        <item quantity="other">Continuing in %1$d seconds</item>
+    </plurals>
     <string name="recording_end_recorded">Recorded %1$s · %2$s</string>
     <string name="recording_end_on_now">On %1$s now</string>
     <string name="recording_end_live_badge">LIVE</string>

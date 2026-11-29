@@ -3,7 +3,6 @@ package at.bernhardberger.tvhplayer.core
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
-import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.EventId
 import at.bernhardberger.tvheadend.sdk.core.RecordingPlaybackAdmission
@@ -13,6 +12,29 @@ import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+
+private const val PLAY_NEXT_WINDOW_MS = 30_000L
+
+fun recordingPlayNextTrigger(durationMs: Long?, growing: Boolean): Long? =
+    durationMs?.takeIf { !growing && it > 0 }?.let { (it - PLAY_NEXT_WINDOW_MS).coerceAtLeast(0) }
+
+fun recordingPlayNextOffer(offers: List<RecordingEndOffer>): RecordingEndOffer.Recording? =
+    (offers.firstOrNull() as? RecordingEndOffer.Recording)?.takeIf {
+        it.kind == RecordingEndKind.CHAIN_PART || it.kind == RecordingEndKind.NEXT_EPISODE
+    }
+
+class RecordingPlayNextPolicy {
+    // The serialized runtime reads this at EOF, including after a route remount.
+    @Volatile var dismissed = false
+        private set
+    @Volatile var rejectedEntry: DvrEntryId? = null
+        private set
+
+    fun offersAt(triggerMs: Long?, durationMs: Long, positionMs: Long): Boolean =
+        !dismissed && triggerMs != null && positionMs in triggerMs until durationMs
+    fun dismiss() { dismissed = true }
+    fun reject(entry: DvrEntryId) { rejectedEntry = entry }
+}
 
 enum class RecordingEndKind { CHAIN_PART, NEXT_EPISODE, OTHER_EPISODE }
 
@@ -27,7 +49,9 @@ fun RecordingEndStart.toPlaybackStart(): RecordingPlaybackStart =
     if (this is RecordingEndStart.Resume) RecordingPlaybackStart.RESUME else RecordingPlaybackStart.START_OVER
 
 sealed interface RecordingEndOffer {
-    data class Recording(val entry: DvrEntry, val kind: RecordingEndKind, val start: RecordingEndStart) : RecordingEndOffer {
+    data class Recording(
+        val entry: DvrEntry, val kind: RecordingEndKind, val start: RecordingEndStart,
+    ) : RecordingEndOffer {
         /** Display hint from this offer's file metadata; null means there is no overlap time to show. */
         val displayContinuationTime: Instant?
             get() {
@@ -60,73 +84,57 @@ fun recordingEndOffers(
     liveEvent: EpgEvent?,
     now: Instant,
 ): List<RecordingEndOffer> {
-    val channel = ended.channelId
     val endedEvent = ended.eventId?.let(epgEvent)
     val endedAiring = endedEvent?.start ?: ended.start
-    val endedIsRunning = recordingIsRunning(ended)
-    val lastStop = ended.files?.lastOrNull()?.stop
-    val recordingEnd = if (endedIsRunning && endedAt != null) maxOf(lastStop ?: endedAt, endedAt)
-        else lastStop ?: recordingPaddedStop(ended)
-    val latestStart = recordingEnd?.plus(chainGap)
     val playable = recordings.mapNotNull { entry ->
         if (entry.id == ended.id || sameRecordingBroadcast(ended, entry, epgEvent)) return@mapNotNull null
         val targetAdmission = admission(entry)
-        if (!recordingPlaybackOffered(targetAdmission) ||
-            recordingWatchState(entry, offeredResumePosition(targetAdmission), now.epochSeconds) == RecordingWatchState.Watched
-        ) return@mapNotNull null
-        entry to targetAdmission
+        (entry to targetAdmission).takeIf { recordingEligibleForEndOffer(entry, targetAdmission, now) }
     }
-    val chainCandidates = if (channel == null || endedAt == null || endedAiring == null) emptyList() else playable.mapNotNull { (entry, _) ->
-        if (entry.channelId != channel || entry.state == DvrEntryState.MISSED) return@mapNotNull null
-        val event = entry.eventId?.let(epgEvent)
-        val airing = event?.start ?: entry.start ?: return@mapNotNull null
-        if (airing <= endedAiring) return@mapNotNull null
-        val covers = airing <= endedAt && (event?.stop ?: entry.stop)?.let { endedAt < it } == true
-        if (!covers && airing < endedAt) return@mapNotNull null
-        val start = recordingEndFileStart(entry) ?: return@mapNotNull null
-        val file = entry.files?.lastOrNull() ?: return@mapNotNull null
-        val stop = file.stop ?: (if (recordingIsRunning(entry)) now else recordingPaddedStop(entry))
-            ?: return@mapNotNull null
-        val startsInTime = latestStart?.let { start <= it } ?: (start < endedAt)
-        if (!startsInTime || stop <= maxOf(start, endedAt)) return@mapNotNull null
-        Triple(covers, airing, RecordingEndOffer.Recording(entry, RecordingEndKind.CHAIN_PART,
-            RecordingEndStart.AtTime(endedAt)))
-    }.sortedWith(compareBy<Triple<Boolean, Instant, RecordingEndOffer.Recording>> { !it.first }
-        .thenComparator { a, b -> if (a.first) b.second.compareTo(a.second) else a.second.compareTo(b.second) }
-        .thenBy { recordingEndFileStart(it.third.entry) }
-        .thenBy { it.third.entry.id.value })
-    val chain = buildList<RecordingEndOffer.Recording> {
-        for ((_, _, candidate) in chainCandidates) {
-            if (none { sameRecordingBroadcast(it.entry, candidate.entry, epgEvent) }) add(candidate)
-            if (size == 2) break
-        }
+    val chain = recordingEndChain(ended, endedAt, endedAiring, playable.map { it.first }, epgEvent, now)
+    val episodeCandidates = playable.filterNot { (entry, _) ->
+        endedAt != null && recordingAiringWasCovered(ended, entry, endedAt, entry.eventId?.let(epgEvent))
     }
-
-    val rule = ended.autorecRuleId
-    val series = endedEvent?.seriesLinkUri?.takeIf(String::isNotBlank)
-    val related = if (rule == null && series == null) emptyList() else playable.mapNotNull { (entry, admission) ->
-        if (chain.any { it.entry.id == entry.id || sameRecordingBroadcast(it.entry, entry, epgEvent) }) {
-            return@mapNotNull null
-        }
-        val event = entry.eventId?.let(epgEvent)
-        if ((rule == null || entry.autorecRuleId != rule) && (series == null || event?.seriesLinkUri != series)) {
-            return@mapNotNull null
-        }
-        val resume = offeredResumePosition(admission)
-        val airing = event?.start ?: entry.start ?: return@mapNotNull null
-        airing to RecordingEndOffer.Recording(entry, RecordingEndKind.OTHER_EPISODE,
-            if (resume != null) RecordingEndStart.Resume(resume) else RecordingEndStart.FromBeginning)
-    }.sortedWith(compareBy({ it.first }, { it.second.entry.id.value }))
+    val related = relatedRecordingEndOffers(ended, endedEvent, episodeCandidates, chain, epgEvent)
     val next = endedAiring?.let { start -> related.firstOrNull { it.first > start } }?.second
     val recorded = buildList {
         addAll(chain)
         if (size < 2) next?.let { add(it.copy(kind = RecordingEndKind.NEXT_EPISODE)) }
         for ((_, other) in related.asReversed()) {
             if (size == 2) break
-            if (none { sameRecordingBroadcast(it.entry, other.entry, epgEvent) || it.entry.id == other.entry.id }) add(other)
+            if (none { sameRecordingBroadcast(it.entry, other.entry, epgEvent) || it.entry.id == other.entry.id }) {
+                add(other)
+            }
         }
     }
     return recorded + listOfNotNull(recordingEndWatchLive(ended, endedAt, recorded, epgEvent, liveEvent, now))
+}
+
+private fun recordingEligibleForEndOffer(
+    entry: DvrEntry, admission: RecordingPlaybackAdmission?, now: Instant,
+): Boolean = recordingPlaybackOffered(admission) &&
+    recordingWatchState(entry, offeredResumePosition(admission), now.epochSeconds) != RecordingWatchState.Watched
+
+private fun relatedRecordingEndOffers(
+    ended: DvrEntry, endedEvent: EpgEvent?, playable: List<Pair<DvrEntry, RecordingPlaybackAdmission?>>,
+    chain: List<RecordingEndOffer.Recording>, epgEvent: (EventId) -> EpgEvent?,
+): List<Pair<Instant, RecordingEndOffer.Recording>> {
+    val rule = ended.autorecRuleId
+    val series = endedEvent?.seriesLinkUri?.takeIf(String::isNotBlank)
+    if (rule == null && series == null) return emptyList()
+    return playable.mapNotNull { (entry, admission) ->
+        if (chain.any { it.entry.id == entry.id || sameRecordingBroadcast(it.entry, entry, epgEvent) }) {
+            return@mapNotNull null
+        }
+        val event = entry.eventId?.let(epgEvent)
+        val sameRule = rule != null && entry.autorecRuleId == rule
+        val sameSeries = series != null && event?.seriesLinkUri == series
+        if (!sameRule && !sameSeries) return@mapNotNull null
+        val resume = offeredResumePosition(admission)
+        val airing = event?.start ?: entry.start ?: return@mapNotNull null
+        airing to RecordingEndOffer.Recording(entry, RecordingEndKind.OTHER_EPISODE,
+            if (resume != null) RecordingEndStart.Resume(resume) else RecordingEndStart.FromBeginning)
+    }.sortedWith(compareBy({ it.first }, { it.second.entry.id.value }))
 }
 
 fun recordingEndWatchLive(
@@ -137,24 +145,33 @@ fun recordingEndWatchLive(
     liveEvent: EpgEvent?,
     now: Instant,
 ): RecordingEndOffer.WatchLive? {
-    if (endedAt == null || recordingIsRunning(ended)) return null
-    val channel = ended.channelId ?: return null
-    val stop = ended.files?.lastOrNull()?.stop ?: recordingPaddedStop(ended) ?: return null
-    if (now - stop !in Duration.ZERO..3.minutes) return null
-    val onAir = liveEvent?.takeIf { (it.channelId == null || it.channelId == channel) && now >= it.start && now < it.stop }
-    val alreadyOffered = recordings.any { offer ->
-        val entry = offer.entry
-        if (onAir != null) {
-            entry.eventId == onAir.id || entry.id == onAir.dvrEntryId ||
-                (entry.channelId == channel && entry.start == onAir.start && entry.stop == onAir.stop)
-        } else {
-            val airing = entry.eventId?.let(epgEvent)
-            val start = airing?.start ?: entry.start
-            val end = airing?.stop ?: entry.stop
-            (airing?.channelId ?: entry.channelId) == channel && start != null && end != null && now >= start && now < end
-        }
+    val channel = ended.channelId
+    if (endedAt == null || recordingIsRunning(ended) || channel == null) return null
+    val onAir = liveEvent?.takeIf {
+        val matchesChannel = it.channelId == null || it.channelId == channel
+        matchesChannel && now >= it.start && now < it.stop
     }
-    return if (alreadyOffered) null else RecordingEndOffer.WatchLive(channel, onAir)
+    val stop = ended.files?.lastOrNull()?.stop ?: recordingPaddedStop(ended)
+    val insideWindow = stop != null && now in stop..(stop + recordingEndLiveWindow)
+    return RecordingEndOffer.WatchLive(channel, onAir).takeIf {
+        insideWindow && recordings.none { offer -> recordingCoversLive(offer.entry, channel, onAir, epgEvent, now) }
+    }
+}
+
+val recordingEndLiveWindow: Duration = 3.minutes
+
+private fun recordingCoversLive(
+    entry: DvrEntry, channel: ChannelId, onAir: EpgEvent?, epgEvent: (EventId) -> EpgEvent?, now: Instant,
+): Boolean {
+    if (onAir != null) {
+        return entry.eventId == onAir.id || entry.id == onAir.dvrEntryId ||
+            (entry.channelId == channel && entry.start == onAir.start && entry.stop == onAir.stop)
+    }
+    val airing = entry.eventId?.let(epgEvent)
+    val start = airing?.start ?: entry.start
+    val end = airing?.stop ?: entry.stop
+    val inSlot = start != null && end != null && now >= start && now < end
+    return (airing?.channelId ?: entry.channelId) == channel && inSlot
 }
 
 fun RecordingEndOffer.Recording.withCurrentAdmission(
@@ -162,15 +179,12 @@ fun RecordingEndOffer.Recording.withCurrentAdmission(
     admission: RecordingPlaybackAdmission?,
     now: Instant,
 ): RecordingEndOffer.Recording? {
-    if (recordingWasRemoved(currentEntry) || !recordingPlaybackOffered(admission)) return null
+    if (recordingWasRemoved(currentEntry) || !recordingEligibleForEndOffer(currentEntry, admission, now)) return null
     val resume = offeredResumePosition(admission)
-    if (recordingWatchState(currentEntry, resume, now.epochSeconds) == RecordingWatchState.Watched) return null
     val currentStart = if (kind == RecordingEndKind.CHAIN_PART) start
         else resume?.let(RecordingEndStart::Resume) ?: RecordingEndStart.FromBeginning
     return copy(entry = currentEntry, start = currentStart)
 }
-
-private val chainGap = 2.minutes
 
 @OptIn(ExperimentalTvheadendApi::class)
 fun recordingPlayNextOffer(
@@ -184,38 +198,13 @@ fun recordingPlayNextOffer(
         observation::event, observation::recordingPlaybackAdmission, null, now))
 }
 
-/**
- * Playhead boundaries at which the first near-end offer can change.
- */
-fun recordingPlayNextBoundaries(
-    observation: SessionObservation,
-    ended: DvrEntry?,
-): List<Instant> {
-    val channel = ended?.channelId ?: return emptyList()
-    return buildList {
-        for (entry in observation.dvrSnapshotForDisplay?.entries.orEmpty()) {
-            if (entry.id == ended.id || entry.channelId != channel || entry.state == DvrEntryState.MISSED) continue
-            val file = entry.files?.lastOrNull() ?: continue
-            val event = entry.eventId?.let(observation::event)
-            (event?.start ?: entry.start)?.let(::add)
-            (event?.stop ?: entry.stop)?.let(::add)
-            val stop = file.stop ?: if (!recordingIsRunning(entry)) recordingPaddedStop(entry) else null
-            stop?.let(::add)
-        }
-    }.distinct().sorted()
-}
-
-/** Tvheadend opens the last listed file, not a concatenation of all file observations. */
-fun recordingEndFileStart(entry: DvrEntry): Instant? {
-    val files = entry.files ?: return null
-    return files.lastOrNull()?.start ?: if (files.size == 1) recordingPaddedStart(entry) else null
-}
-
-private fun sameRecordingBroadcast(first: DvrEntry, second: DvrEntry, epgEvent: (EventId) -> EpgEvent?): Boolean {
+internal fun sameRecordingBroadcast(first: DvrEntry, second: DvrEntry, epgEvent: (EventId) -> EpgEvent?): Boolean {
     if (first.eventId != null && first.eventId == second.eventId) return true
     val firstAiring = first.eventId?.let(epgEvent)
     val secondAiring = second.eventId?.let(epgEvent)
-    if (firstAiring != null && secondAiring != null) return firstAiring.id == secondAiring.id
-    return first.channelId != null && first.channelId == second.channelId && first.start != null && first.stop != null &&
+    val matchingChannel = first.channelId != null && first.channelId == second.channelId
+    val matchingSlot = first.start != null && first.stop != null &&
         first.start == second.start && first.stop == second.stop
+    return if (firstAiring != null && secondAiring != null) firstAiring.id == secondAiring.id
+    else matchingChannel && matchingSlot
 }

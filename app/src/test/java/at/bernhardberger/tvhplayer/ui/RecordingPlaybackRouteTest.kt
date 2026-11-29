@@ -32,6 +32,7 @@ import at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart
 import at.bernhardberger.tvhplayer.core.ApplianceEntryDestination
 import at.bernhardberger.tvhplayer.core.playbackSeekStepMs
 import at.bernhardberger.tvhplayer.core.recordingPlayNextTrigger
+import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
 import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.playback.AppPlaybackFailureReason
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
@@ -40,6 +41,7 @@ import at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.settings.ServerSettings
 import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
+import at.bernhardberger.tvhplayer.testutil.settleFrames
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,22 +101,56 @@ class RecordingPlaybackRouteTest {
 
     @Test fun watchLiveReturnsWhenAnOfferedRecordingStopsAiringWithoutANewObservation() {
         val airingEnd = NavigationJourneyFixture.NOW + 5.seconds
-        compose.openRecording(fixture, 8, liveWindow = true, currentAiringEnd = airingEnd)
+        compose.openRecording(fixture, 8, liveWindow = true, currentAiringEnd = airingEnd, onAirOffer = true)
         fixture.finishRecording()
         compose.mainClock.autoAdvance = false
         val liveCard = compose.onNodeWithTag("recording-end-card-1")
-        liveCard.assertExists()
-        fixture.publishRecordings(fixture.recordings().map { entry ->
-            if (entry.id != DvrEntryId(8)) entry else DvrEntry.create(
-                entry.id, state = entry.state, title = entry.title, channelId = ChannelId(6), eventId = EventId(6),
-                autorecRuleId = entry.autorecRuleId, start = NavigationJourneyFixture.NOW - 30.minutes, stop = airingEnd,
-            )
-        })
-        fixture.settle()
         liveCard.assertDoesNotExist()
         compose.runOnIdle { fixture.offerNow = airingEnd }
-        fixture.settle()
+        compose.settleFrames(1, 5_200)
         liveCard.assertExists()
+    }
+
+    @Test fun watchLiveOpensAtPaddedEndAndFollowsFallbackDvrAiringWithoutAnObservation() {
+        val now = NavigationJourneyFixture.NOW
+        compose.openRecording(fixture, 8, liveWindow = true, recordedFileStopKnown = false,
+            recordingPostPadding = 1.minutes, fallbackAiring = (now + 65.seconds) to (now + 70.seconds))
+        fixture.finishRecording()
+        compose.mainClock.autoAdvance = false
+        val liveCard = compose.onNodeWithTag("recording-end-card-1")
+        liveCard.assertDoesNotExist()
+        compose.runOnIdle { fixture.offerNow = now + 60.seconds }
+        compose.settleFrames(1, 60_200)
+        liveCard.assertExists()
+        compose.runOnIdle { fixture.offerNow = now + 65.seconds }
+        compose.settleFrames(1, 5_200)
+        liveCard.assertDoesNotExist()
+        compose.runOnIdle { fixture.offerNow = now + 70.seconds }
+        compose.settleFrames(1, 5_200)
+        liveCard.assertExists()
+    }
+
+    @Test fun queuedWatchLiveDoesNotTuneTheProgrammeThatReplacesItsCard() {
+        val airingEnd = NavigationJourneyFixture.NOW + 5.seconds
+        compose.openRecording(fixture, liveWindow = true, currentAiringEnd = airingEnd)
+        fixture.finishRecording()
+        compose.mainClock.autoAdvance = false
+        val card = compose.onNodeWithTag("recording-end-card-0").assertIsFocused()
+        compose.onNodeWithText("Programme 6", useUnmergedTree = true).assertExists()
+        compose.runOnIdle { fixture.crossesAiringAtNextSourceInstall = airingEnd + 1.seconds }
+        card.performSemanticsAction(SemanticsActions.OnClick)
+        fixture.settle()
+        compose.runOnIdle {
+            assertNull("The boundary crossed inside SDK installation", fixture.crossesAiringAtNextSourceInstall)
+            assertNull(fixture.runtime.activeTarget.value)
+            assertNull(fixture.runtime.player.currentMediaItem)
+            assertFalse(fixture.runtime.player.playWhenReady)
+        }
+        assertTrue(fixture.topRoute() is RecordingPlayerKey)
+        compose.onNodeWithText("Programme 60", useUnmergedTree = true).assertExists()
+        card.performSemanticsAction(SemanticsActions.OnClick)
+        fixture.settle()
+        compose.runOnIdle { assertEquals(AppPlaybackTarget.Live(ChannelId(6)), fixture.runtime.activeTarget.value) }
     }
 
     @Test fun anEndCardRefreshesItsBookmarkWithoutResettingItsFocus() {
@@ -133,10 +169,14 @@ class RecordingPlaybackRouteTest {
     @Test fun aPlayNextCaptionFollowsRemainingFileTime() {
         openRecording(8)
         compose.mainClock.autoAdvance = false
+        fun assertRemaining(atMs: Long) {
+            val remaining = formatPlaybackDuration(3_600_000L - atMs)
+            compose.onNodeWithText(remaining, substring = true, useUnmergedTree = true).assertExists()
+        }
         fixture.advanceRecordingTo(trigger)
-        compose.onNodeWithText("0:30", substring = true, useUnmergedTree = true).assertExists()
+        assertRemaining(trigger)
         fixture.advanceRecordingTo(nearEnd)
-        compose.onNodeWithText("0:25", substring = true, useUnmergedTree = true).assertExists()
+        assertRemaining(nearEnd)
     }
 
     @Test fun aHeldEndOfferCannotInstallTheSameIdFromAnotherSession() {
@@ -750,17 +790,24 @@ private fun ComposeContentTestRule.openRecording(
     chainFileStart: Duration = chainStart,
     adBreak: DvrCutpoint? = null,
     currentAiringEnd: Instant = NavigationJourneyFixture.AIRS_UNTIL,
+    onAirOffer: Boolean = false,
+    recordedFileStopKnown: Boolean = true,
+    recordingPostPadding: Duration? = null,
+    fallbackAiring: Pair<Instant, Instant>? = null,
 ) {
     val origin = NavigationJourneyFixture.NOW - if (liveWindow) 60.minutes else 120.minutes
     val start = origin + if (chain) chainFileStart else 80.minutes
     fixture.app(withRecording = true, driveRecordingEnd = true, autoContinue = autoContinue, programmeEndMs = programmeEndMs,
         recordingStart = origin.takeIf { chain || liveWindow }, warmPlaybackMode = warmPlaybackMode,
-        adBreak = adBreak, currentAiringEnd = currentAiringEnd,
+        adBreak = adBreak, currentAiringEnd = currentAiringEnd, emptyEpg = fallbackAiring != null,
+        recordedFileStopKnown = recordedFileStopKnown, recordingPostPadding = recordingPostPadding,
         scheduled = offers.mapIndexed { index, id ->
             DvrEntry.create(DvrEntryId(id), state = DvrEntryState.COMPLETED, title = "Other episode $id",
-                channelId = if (chain) ChannelId(6) else null,
-                autorecRuleId = if (shortChain) null else AutorecRuleId("journey"), start = start + index.minutes,
-                stop = start + (index + if (chain) 60 else 1).minutes,
+                channelId = if (chain || onAirOffer || fallbackAiring != null) ChannelId(6) else null,
+                eventId = EventId(6).takeIf { onAirOffer },
+                autorecRuleId = if (shortChain) null else AutorecRuleId("journey"),
+                start = fallbackAiring?.first ?: if (onAirOffer) NavigationJourneyFixture.NOW - 30.minutes else start + index.minutes,
+                stop = fallbackAiring?.second ?: if (onAirOffer) currentAiringEnd else start + (index + if (chain) 60 else 1).minutes,
                 files = if (chain) listOf(TvheadendTestResultFactory.recordingFile(
                     serverPath = "part.ts", start = start, stop = start + if (shortChain) 10.seconds else 60.minutes)) else emptyList())
         })

@@ -1,3 +1,5 @@
+@file:OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
+
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvheadend.sdk.core.Channel
@@ -67,7 +69,6 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
-import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart
 import at.bernhardberger.tvhplayer.core.ApplianceLaunchRequests
 import at.bernhardberger.tvhplayer.core.ApplianceLaunchState
@@ -467,7 +468,6 @@ internal fun performMainStartupAction(
     }
 }
 
-@OptIn(ExperimentalTvheadendApi::class)
 @Composable
 fun AppRoot(
     startupState: MainStartupState,
@@ -941,7 +941,9 @@ fun AppRoot(
     }
 
     val visibleRecordingEnd = recordingEnd?.takeIf { it.route == currentDestination }
-    fun closeRecordingEnd(end: RecordingEndSession, stop: Boolean = true, explicit: Boolean = false, pop: Boolean = true) {
+    fun closeRecordingEnd(
+        end: RecordingEndSession, stop: Boolean = true, explicit: Boolean = false, pop: Boolean = true,
+    ) {
         val current = recordingEnd?.takeIf { it.finished === end.finished &&
             (!pop || backStack.lastOrNull() == it.route) } ?: return
         val pending = endStart
@@ -1014,7 +1016,9 @@ fun AppRoot(
                 if (playbackRuntime.isCurrentFinishedRecording(finished) &&
                     tvheadendSession.observation.value.currentSession === owner
                 ) {
-                    recordingEnd = RecordingEndSession(checkNotNull(route), owner, checkNotNull(ended), offers, finished)
+                    recordingEnd = RecordingEndSession(
+                        checkNotNull(route), owner, checkNotNull(ended), offers, finished,
+                    )
                 } else if (playbackRuntime.stopRecordingEnd(finished)) {
                     returnToOrigin()
                 }
@@ -1559,7 +1563,9 @@ fun AppRoot(
                                     launchRecordingPlayNext(destination, press, onAccepted, playNextStartState,
                                         backStack, playbackRuntime, playbackSelectionScope) {
                                         backStack.none { it === destination } && shouldStopPlaybackWhileBrowsing(
-                                            isPlayerRoute = backStack.lastOrNull().let { it is LivePlayerKey || it is RecordingPlayerKey },
+                                            isPlayerRoute = backStack.lastOrNull().let {
+                                                it is LivePlayerKey || it is RecordingPlayerKey
+                                            },
                                             mode = warmPlaybackMode,
                                         )
                                     }

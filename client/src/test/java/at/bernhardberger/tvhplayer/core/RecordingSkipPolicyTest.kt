@@ -1,10 +1,7 @@
 package at.bernhardberger.tvhplayer.core
 
-import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrCutpoint
 import at.bernhardberger.tvheadend.sdk.core.DvrCutpointAction
-import at.bernhardberger.tvheadend.sdk.core.DvrEntry
-import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvhplayer.settings.AdBreakMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.SkipLanding
@@ -13,44 +10,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordingSkipPolicyTest {
-    @Test fun playNextFollowsTheLastThirtySecondsOfTheFile() {
-        val policy = RecordingPlayNextPolicy()
-        val trigger = recordingPlayNextTrigger(120_000, growing = false)
-        assertEquals(90_000L, trigger)
-        assertFalse(policy.offersAt(trigger, 120_000, 89_999))
-        assertTrue(policy.offersAt(trigger, 120_000, 90_000))
-        assertTrue(policy.offersAt(trigger, 120_000, 119_999))
-        assertFalse(policy.offersAt(trigger, 120_000, 120_000))
-        assertFalse(policy.dismissed)
-    }
-
-    @Test fun seekingBeforeTheTriggerDoesNotUndoBackDismissal() {
-        val policy = RecordingPlayNextPolicy()
-        assertTrue(policy.offersAt(70_000, 100_000, 71_000))
-        policy.dismiss()
-        assertFalse(policy.offersAt(70_000, 100_000, 69_000))
-        assertTrue(policy.dismissed)
-        assertFalse(policy.offersAt(70_000, 100_000, 70_000))
-    }
-
-    @Test fun playNextRequiresAKnownEndThatIsNotGrowing() {
-        assertNull(recordingPlayNextTrigger(120_000, growing = true))
-        assertNull(recordingPlayNextTrigger(null, growing = false))
-    }
-
-    @Test fun playNextUsesOnlyTheFirstOfferAndOnlyForAChainOrNextEpisode() {
-        val entry = DvrEntry.create(DvrEntryId(1))
-        val chain = RecordingEndOffer.Recording(entry, RecordingEndKind.CHAIN_PART, RecordingEndStart.FromBeginning)
-        val next = chain.copy(kind = RecordingEndKind.NEXT_EPISODE)
-        val other = chain.copy(kind = RecordingEndKind.OTHER_EPISODE)
-        val live = RecordingEndOffer.WatchLive(ChannelId(1), null)
-
-        assertEquals(chain, recordingPlayNextOffer(listOf(chain, next)))
-        assertEquals(next, recordingPlayNextOffer(listOf(next)))
-        assertNull(recordingPlayNextOffer(listOf(other, next)))
-        assertNull(recordingPlayNextOffer(listOf(live)))
-    }
-
     @Test fun turningOffProgramStartLeavesTheControlsActionAndLetsAnOverlappingAdAppear() {
         val start = RecordingMark(RecordingMarkKind.PROGRAM_START, 60_000)
         val ad = RecordingMark(RecordingMarkKind.AD_BREAK, 0, 55_000)

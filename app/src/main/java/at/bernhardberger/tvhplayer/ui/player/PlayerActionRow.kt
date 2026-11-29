@@ -110,8 +110,7 @@ internal fun PlayerActionRow(
     val playbackEnd = if (onRecord == null) 2 else 3
     val endStart = actions[playbackEnd].tag
     val skipPresses = remember { mutableMapOf<Key, Any>() }
-    val focusedOffer = remember { mutableStateOf<Any?>(null) }
-    val skipIdentity = skip?.let { "recording-skip" to it.identity }
+    val skipFocused = remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -126,7 +125,7 @@ internal fun PlayerActionRow(
                     }
                     KeyEventType.KeyUp -> {
                         val pressed = skipPresses[event.key]
-                        if (pressed != null && (pressed != focusedOffer.value || pressed != skipIdentity)) {
+                        if (pressed != null && (!skipFocused.value || pressed !== skip?.identity)) {
                             skipPresses.remove(event.key)
                             true
                         } else false
@@ -145,9 +144,7 @@ internal fun PlayerActionRow(
                 if (action.tag == endStart) Spacer(Modifier.weight(1f))
                 PlayerActionButton(
                     action, recordState, pauseUnavailableReason, scheduleAvailable,
-                    onActionFocused, onInteraction,
-                    skipIdentity,
-                    skipPresses, focusedOffer,
+                    onActionFocused, onInteraction, skip, skipPresses, skipFocused,
                 )
             }
         }
@@ -162,9 +159,9 @@ private fun PlayerActionButton(
     scheduleAvailable: Boolean,
     onActionFocused: (String) -> Unit,
     onInteraction: () -> Unit,
-    offerIdentity: Any?,
+    skip: PlayerSkipAction?,
     skipPresses: MutableMap<Key, Any>,
-    focusedOffer: MutableState<Any?>,
+    skipFocused: MutableState<Boolean>,
 ) {
     val action = playerAction.onClick ?: return
     val tag = playerAction.tag
@@ -181,7 +178,7 @@ private fun PlayerActionButton(
     val icon = playerAction.icon
     if (icon == null) {
         PlayerRowSkipButton(
-            playerAction.label, requireNotNull(offerIdentity), onClick, actionModifier, skipPresses, focusedOffer,
+            playerAction.label, requireNotNull(skip).identity, onClick, actionModifier, skipPresses, skipFocused,
         )
     } else {
         PlayerRowIconButton(
@@ -233,7 +230,7 @@ private fun PlayerRowSkipButton(
     onClick: () -> Unit,
     modifier: Modifier,
     skipPresses: MutableMap<Key, Any>,
-    focusedOffer: MutableState<Any?>,
+    skipFocused: MutableState<Boolean>,
 ) {
     Button(
         onClick = onClick,
@@ -243,17 +240,14 @@ private fun PlayerRowSkipButton(
         ),
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         modifier = modifier.height(TvIconButtonSize)
-            .onFocusChanged {
-                if (it.isFocused) focusedOffer.value = identity
-                else if (focusedOffer.value == identity) focusedOffer.value = null
-            }
+            .onFocusChanged { skipFocused.value = it.isFocused }
             .onPreviewKeyEvent { event ->
                 if (event.key !in RecordingSkipActivationKeys) false else when (event.type) {
                     KeyEventType.KeyDown -> {
                         if (event.nativeKeyEvent.repeatCount == 0) skipPresses[event.key] = identity
-                        skipPresses[event.key] != identity
+                        skipPresses[event.key] !== identity
                     }
-                    KeyEventType.KeyUp -> skipPresses.remove(event.key) != identity
+                    KeyEventType.KeyUp -> skipPresses.remove(event.key) !== identity
                     else -> false
                 }
             },

@@ -106,8 +106,14 @@ class RecordingEndScreenTest {
         card(1).assertIsFocused()
         countdown().assertDoesNotExist()
         countdownRing().assertDoesNotExist()
-        compose.settleFrames(1, EndCountdownMs + 200)
+        compose.settleFrames(1, END_COUNTDOWN_MS + 200)
         compose.runOnIdle { assertEquals(emptyList<RecordingEndOffer>(), played) }
+        compose.changeState { shown.value = false }
+        compose.settleFrames(2, 16)
+        compose.changeState { shown.value = true }
+        compose.settleFrames(2, 16)
+        card(1).assertIsFocused()
+        countdown().assertDoesNotExist()
         compose.pressKey(Key.DirectionCenter)
         compose.runOnIdle { assertEquals(listOf(second), played) }
     }
@@ -145,22 +151,26 @@ class RecordingEndScreenTest {
         val hero = card(0).fetchSemanticsNode().config
         assertEquals(LiveRegionMode.Polite, hero[SemanticsProperties.LiveRegion])
         val announcement = ApplicationProvider.getApplicationContext<Application>()
-            .getString(R.string.recording_end_autoplay_announcement, 10)
+            .resources.getQuantityString(R.plurals.recording_end_autoplay_announcement, 10, 10)
         assertEquals(announcement, hero[SemanticsProperties.StateDescription])
         assertFalse(countdown().fetchSemanticsNode().config.contains(SemanticsProperties.Text))
         compose.settleFrames(1, 1_100)
         assertEquals(hero[SemanticsProperties.StateDescription],
             card(0).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         assertEquals(cancelBounds, cancel.fetchSemanticsNode().boundsInRoot)
+        compose.pressKey(Key.DirectionRight)
+        cancel.assertIsFocused()
         compose.changeState { offers.value = listOf(first, live) }
         compose.settleFrames(2, 16)
         card(1).assertExists()
+        cancel.assertIsFocused()
         val heroWithRow = card(0).fetchSemanticsNode().boundsInRoot
         val cancelWithRow = cancel.fetchSemanticsNode().boundsInRoot
         compose.changeState { offers.value = listOf(first) }
         compose.settleFrames(2, 16)
         card(1).assertDoesNotExist()
         countdown().assertExists()
+        cancel.assertIsFocused()
         assertEquals("Removing a late row leaves the hero in place", heroWithRow, card(0).fetchSemanticsNode().boundsInRoot)
         assertEquals(cancelWithRow, cancel.fetchSemanticsNode().boundsInRoot)
     }

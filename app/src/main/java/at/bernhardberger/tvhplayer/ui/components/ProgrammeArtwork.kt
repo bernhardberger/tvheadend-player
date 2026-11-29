@@ -190,23 +190,36 @@ internal fun ProgrammeArtwork(
     var widthPx by remember { mutableIntStateOf(0) }
     val surface = if (backdrop) Modifier else Modifier.onSizeChanged { widthPx = it.width }
         .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)
+    val needsLogo = if (backdrop) false else !pictured || (channelIcon != null && load.needsFallback)
     Box(modifier.then(surface)) {
-        if (!backdrop && (!pictured || (channelIcon != null && load.needsFallback))) {
+        if (needsLogo) {
             PiconBox(channelIcon, Modifier.align(Alignment.Center).size(100.dp, 45.dp))
         }
         if (pictured) {
             AsyncImage(request, null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onSuccess = load::onSuccess, onError = { load.onError(pictureLoad, activeImage) })
-            if (load.loaded && channelIcon != null) ArtworkCornerLogo(
-                channelIcon, load.logoPlace(takenCorners), plateModifier,
-                scale = widthPx / (LocalDensity.current.density * AiringCardWidth.value),
-                bottomEdge = if (progress != null) TvCardProgressStripHeight else 0.dp)
+            ProgrammePictureLogo(load, channelIcon, takenCorners, plateModifier, widthPx, progress)
         }
         // Same embedded strip as the player's schedule tiles; card borders keep clear of it.
         if (progress != null) ProgressStrip(progress,
             progressModifier.align(Alignment.BottomStart).fillMaxWidth(), height = TvCardProgressStripHeight, color = progressColor)
     }
+}
+
+@Composable
+private fun BoxScope.ProgrammePictureLogo(
+    load: PictureLoad,
+    channelIcon: ChannelIcon?,
+    takenCorners: Set<ArtworkLogoCorner>,
+    modifier: Modifier,
+    widthPx: Int,
+    progress: Float?,
+) {
+    if (load.loaded && channelIcon != null) ArtworkCornerLogo(
+        channelIcon, load.logoPlace(takenCorners), modifier,
+        scale = widthPx / (LocalDensity.current.density * AiringCardWidth.value),
+        bottomEdge = if (progress != null) TvCardProgressStripHeight else 0.dp)
 }
 
 internal val ArtworkLogoPlateWidth = 56.dp

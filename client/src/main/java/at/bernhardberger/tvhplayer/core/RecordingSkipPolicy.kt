@@ -2,31 +2,9 @@ package at.bernhardberger.tvhplayer.core
 
 import at.bernhardberger.tvheadend.sdk.core.DvrCutpoint
 import at.bernhardberger.tvheadend.sdk.core.DvrCutpointAction
-import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvhplayer.settings.AdBreakMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.SkipLanding
-
-fun recordingPlayNextTrigger(durationMs: Long?, growing: Boolean): Long? =
-    durationMs?.takeIf { !growing && it > 0 }?.let { (it - 30_000).coerceAtLeast(0) }
-
-fun recordingPlayNextOffer(offers: List<RecordingEndOffer>): RecordingEndOffer.Recording? =
-    (offers.firstOrNull() as? RecordingEndOffer.Recording)?.takeIf {
-        it.kind == RecordingEndKind.CHAIN_PART || it.kind == RecordingEndKind.NEXT_EPISODE
-    }
-
-class RecordingPlayNextPolicy {
-    // The serialized runtime reads this at EOF, including after a route remount.
-    @Volatile var dismissed = false
-        private set
-    @Volatile var rejectedEntry: DvrEntryId? = null
-        private set
-
-    fun offersAt(triggerMs: Long?, durationMs: Long, positionMs: Long): Boolean =
-        !dismissed && triggerMs != null && positionMs in triggerMs until durationMs
-    fun dismiss() { dismissed = true }
-    fun reject(entry: DvrEntryId) { rejectedEntry = entry }
-}
 
 /** [automaticAdSkip] is the ad break an automatic skip jumped over. */
 data class RecordingSkipDecision(val seekToMs: Long? = null, val automaticAdSkip: RecordingMark? = null)

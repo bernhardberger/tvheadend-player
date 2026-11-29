@@ -24,6 +24,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 internal class SessionPlaybackLifecycleTest : SessionPlaybackFixture() {
+    @Test fun liveEndPublishesWhileATargetCommandIsPending() = exercise {
+        live(false)
+        whileCommandsBlocked {
+            playerEnded()
+            assertEquals(AppPlaybackState.Finished, runtime.state.value)
+            assertNull(runtime.finishedRecording.value)
+        }
+    }
+
     @Test fun recordingOpenedOverLiveStopsTheLiveTargetBeforeItsSource() = exercise {
         live(false)
         val stops = collectSessionStops()
@@ -663,6 +672,38 @@ internal class SessionPlaybackLifecycleTest : SessionPlaybackFixture() {
         assertTrue(retry.await()?.isStarted == true)
         assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
         assertEquals(emptyList<Unit>(), stops)
+    }
+
+    @Test fun pendingZapWinsOverAutomaticReconnectRetry() = exercise {
+        live(false)
+        val intent = runtime.notePlaybackIntent().also(runtime::noteLiveSelection)
+        runtime.stopAfterLoss()
+        session.replaceGeneration(twoLiveChannels())
+        session.scriptLivePlaybackSuccess(manager)
+        connection.scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, 0)))
+        val retry = scope.async { runtime.retryLive(viewerRetry = false) }
+        await { retry.isCompleted }
+        assertTrue(retry.await()?.isStarted == true)
+        connection.scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, 0)))
+        val channel = ChannelId(2)
+        val selection = requireNotNull(currentLivePlaybackSelection(session.observation.value, channel))
+        val zap = scope.async { runtime.playLive(selection, intent) }
+        await { zap.isCompleted }
+        assertTrue(zap.await()?.isStarted == true)
+        assertEquals(AppPlaybackTarget.Live(channel), runtime.activeTarget.value)
+    }
+
+    private fun Fixture.twoLiveChannels(): SessionObservation {
+        val previous = session.observation.value
+        return SessionObservation.create(
+            sessionState = previous.sessionState,
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(listOf(
+                Channel.create(ChannelId(1), name = "First"),
+                Channel.create(ChannelId(2), name = "Second"),
+            ))),
+            epgState = previous.epgState,
+            dvrState = previous.dvrState,
+        )
     }
 
     @Test fun recordingRestoreAfterAnAutomaticStopRestores() = exercise {

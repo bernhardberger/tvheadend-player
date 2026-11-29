@@ -125,6 +125,7 @@ internal class NavigationJourneyFixture(
     var recordingInstalls = 0
         private set
     private var holdCoordinator = false
+    var crossesAiringAtNextSourceInstall: Instant? = null
     private var lastRecordingSeekMs: Long? = null
     private var lastRecordingStartOffset: Duration? = null
     private var beforeRecordingPause: (() -> Unit)? = null
@@ -292,8 +293,10 @@ internal class NavigationJourneyFixture(
         guideEntry: Boolean = false, emptyChannels: Boolean = false, driveRecordingEnd: Boolean = false,
         autoContinue: Boolean = false, programmeEndMs: Long? = null, recordingStart: Instant? = null,
         warmPlaybackMode: WarmPlaybackMode? = null, recentChannels: List<ChannelId> = emptyList(),
-        adBreak: DvrCutpoint? = null, currentAiringEnd: Instant = AIRS_UNTIL) {
-        val now = NOW.epochSeconds
+        adBreak: DvrCutpoint? = null, currentAiringEnd: Instant = AIRS_UNTIL,
+        recordedFileStopKnown: Boolean = true, recordingPostPadding: Duration? = null) {
+        // End-screen journeys inject their own clock; Guide still uses the application's wall clock.
+        val now = (if (driveRecordingEnd) NOW else Clock.System.now()).epochSeconds
         val fileStart = recordingStart ?: Instant.fromEpochSeconds(now - 7200)
         val programmeStop = fileStart + (programmeEndMs ?: 3_600_000L).milliseconds
         val catalog = ChannelCatalog.create((1..if (emptyChannels) 0L else if (withRecording) 8L else 3L).map {
@@ -305,8 +308,13 @@ internal class NavigationJourneyFixture(
             if (withRecording && channel.id == ChannelId(6)) EpgEvent.create(EventId(6), channel.id,
                 Instant.fromEpochSeconds(now - 1800), currentAiringEnd, title = "Programme 6")
             else event(channel.id.value, if (channel.id == ChannelId(1)) 0x40L else 0x50L)
-        } + if (withRecording) listOf(EpgEvent.create(EventId(66), ChannelId(6), Instant.fromEpochSeconds(now - 7200),
-            Instant.fromEpochSeconds(now - 3600), title = "Recorded programme")) else emptyList()
+        } + buildList {
+            if (withRecording) add(EpgEvent.create(EventId(66), ChannelId(6), Instant.fromEpochSeconds(now - 7200),
+                Instant.fromEpochSeconds(now - 3600), title = "Recorded programme"))
+            if (withRecording && currentAiringEnd < AIRS_UNTIL) add(
+                EpgEvent.create(EventId(60), ChannelId(6), currentAiringEnd, AIRS_UNTIL, title = "Programme 60"),
+            )
+        }
         session = FakeTvheadendSession(SessionObservation.create(
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
             channelState = ChannelRepositoryState.Current(catalog),
@@ -318,9 +326,9 @@ internal class NavigationJourneyFixture(
                     autorecRuleId = if (driveRecordingEnd) AutorecRuleId("journey") else null,
                     start = fileStart.takeIf { driveRecordingEnd },
                     stop = programmeStop.takeIf { driveRecordingEnd },
-                    stopExtraMinutes = programmeEndMs?.let { 1.minutes },
+                    stopExtraMinutes = recordingPostPadding ?: programmeEndMs?.let { 1.minutes },
                     files = if (recordingStart != null) listOf(TvheadendTestResultFactory.recordingFile(
-                        serverPath = "original.ts", start = fileStart, stop = programmeStop,
+                        serverPath = "original.ts", start = fileStart, stop = programmeStop.takeIf { recordedFileStopKnown },
                     )) else emptyList()),
             ) else emptyList()) + scheduled)),
         )).apply {
@@ -328,9 +336,10 @@ internal class NavigationJourneyFixture(
             else scriptLivePlaybackSuccess()
             if (withRecording) scriptRecordingPlaybackSuccess()
         }
-        val playbackSession = if (adBreak == null) session else object : TvheadendSession by session {
+        val playbackSession = object : TvheadendSession by session {
             override fun bindRecordingPlayback(currentSession: CurrentSessionObservation, recordingId: DvrEntryId) =
-                TvheadendTestResultFactory.boundCompletedRecordingPlayback(session, currentSession, recordingId, cutpoints = {
+                if (adBreak == null) session.bindRecordingPlayback(currentSession, recordingId)
+                else TvheadendTestResultFactory.boundCompletedRecordingPlayback(session, currentSession, recordingId, cutpoints = {
                     DvrCutpointsResult.Available.create(listOf(adBreak))
                 })
         }
@@ -402,6 +411,9 @@ internal class NavigationJourneyFixture(
                         })
                     }
                 }.also {
+                    // The SDK has bound its live target and is still inside setLiveTarget.
+                    crossesAiringAtNextSourceInstall?.let { offerNow = it }
+                    crossesAiringAtNextSourceInstall = null
                     recordingInstalls++
                     lastRecordingSeekMs = null
                     // The SDK publishes this installation's offset before calling setMediaSource.

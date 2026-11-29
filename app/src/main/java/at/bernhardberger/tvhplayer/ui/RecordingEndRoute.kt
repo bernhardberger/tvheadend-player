@@ -7,8 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
-import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
@@ -17,9 +15,9 @@ import at.bernhardberger.tvhplayer.core.recordingEndWatchLive
 import at.bernhardberger.tvhplayer.core.toPlaybackStart
 import at.bernhardberger.tvhplayer.core.withCurrentAdmission
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
-import at.bernhardberger.tvhplayer.playback.FinishedRecording
 import at.bernhardberger.tvhplayer.playback.RecordingEndOutcome
 import at.bernhardberger.tvhplayer.playback.RecordingPlayNextPress
+import at.bernhardberger.tvhplayer.ui.player.RecordingEndDisplayOffer
 import at.bernhardberger.tvhplayer.ui.player.RecordingEndScreen
 import at.bernhardberger.tvhplayer.ui.player.recordingEndDisplayOffers
 import kotlin.time.Instant
@@ -30,15 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-internal data class RecordingEndSession(
-    val route: RecordingPlayerKey,
-    val session: CurrentSessionObservation,
-    val ended: DvrEntry,
-    val offers: List<RecordingEndOffer>,
-    val finished: FinishedRecording,
-)
-
-@OptIn(ExperimentalTvheadendApi::class)
 @Composable
 internal fun RecordingEndRoute(
     end: RecordingEndSession,
@@ -55,94 +44,13 @@ internal fun RecordingEndRoute(
 ) {
     var recordingEnd by endState
     var endStart by startState
-    fun currentRecordings(observed: SessionObservation, candidates: List<RecordingEndOffer>, now: Instant) = candidates
-        .filterIsInstance<RecordingEndOffer.Recording>().mapNotNull { offer ->
-            observed.dvrEntry(offer.entry.id)?.let {
-                offer.withCurrentAdmission(it, observed.recordingPlaybackAdmission(it), now)
-            }
-        }
-    fun currentLive(observed: SessionObservation, now: Instant, recordings: List<RecordingEndOffer.Recording>) =
-        observed.dvrEntry(end.ended.id)?.let { ended ->
-            recordingEndWatchLive(ended, end.finished.reachedAt, recordings,
-                observed::event, ended.channelId?.let { observed.eventAt(it, now) }, now)
-        }?.takeIf { observed.channel(it.channelId) != null }
-    fun available(observed: SessionObservation, candidates: List<RecordingEndOffer>, now: Instant): List<RecordingEndOffer> {
-        if (observed.currentSession !== end.session) return emptyList()
-        val recordings = currentRecordings(observed, candidates, now)
-        return recordings + listOfNotNull(
-            if (candidates.any { it is RecordingEndOffer.WatchLive }) currentLive(observed, now, recordings) else null,
-        )
-    }
-    var displayed by remember(end.finished) {
-        val observed = session.observation.value
-        mutableStateOf(recordingEndDisplayOffers(available(observed, end.offers, runtime.recordingOffersNow()), observed))
-    }
-    LaunchedEffect(session, end) {
-        session.observation.collectLatest { observed ->
-            do {
-                val now = runtime.recordingOffersNow()
-                val offers = available(observed, end.offers, now)
-                displayed = recordingEndDisplayOffers(offers, observed)
-                // A listed recording can suppress Watch live until its airing ends,
-                // even without another SDK observation.
-                if (observed.currentSession !== end.session ||
-                    end.offers.none { it is RecordingEndOffer.WatchLive } ||
-                    currentLive(observed, now, emptyList()) == null) break
-                delay(1_000L)
-            } while (true)
-        }
-    }
+    val displayed = rememberRecordingEndDisplay(end, session, runtime, endStart != null)
     fun playOffer(first: RecordingEndOffer, automatic: Boolean) {
         val opening = recordingEnd?.takeIf { it.route == end.route } ?: return
         if (endStart != null) return
-        fun sameOffer(first: RecordingEndOffer, second: RecordingEndOffer): Boolean = when (first) {
-            is RecordingEndOffer.WatchLive -> (second as? RecordingEndOffer.WatchLive)?.channelId == first.channelId
-            is RecordingEndOffer.Recording -> (second as? RecordingEndOffer.Recording)?.entry?.id == first.entry.id
-        }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                var next: RecordingEndOffer? = first
-                while (next != null) {
-                    val offer = next
-                    fun stillEligible(): Boolean = available(
-                        session.observation.value, recordingEnd?.offers.orEmpty(), runtime.recordingOffersNow(),
-                    ).any {
-                        sameOffer(it, offer) && (offer !is RecordingEndOffer.Recording ||
-                            (it as RecordingEndOffer.Recording).start == offer.start)
-                    }
-                    // The runtime holds the intent lock during this callback; don't reenter it.
-                    val outcome = runtime.playRecordingEndOffer(opening.finished, offer, ::stillEligible) presented@{
-                        if (recordingEnd?.finished !== opening.finished || backStack.lastOrNull() != end.route) {
-                            return@presented false
-                        }
-                        recordingEnd = null
-                        backStack.popNavigation()
-                        backStack.pushTransient(when (offer) {
-                            is RecordingEndOffer.Recording -> recordingPlayerKey(offer.entry.id, offer.start.toPlaybackStart())
-                            is RecordingEndOffer.WatchLive -> LivePlayerKey(offer.channelId.value,
-                                session.observation.value.channel(offer.channelId)?.name.orEmpty())
-                        })
-                        true
-                    }
-                    val currentEnd = recordingEnd?.takeIf { it.finished === opening.finished } ?: return@launch
-                    if (backStack.lastOrNull() != end.route) return@launch
-                    val remaining = currentEnd.offers.filterNot { sameOffer(it, offer) }
-                    when (outcome) {
-                        RecordingEndOutcome.PRESENTED -> return@launch
-                        RecordingEndOutcome.SUPERSEDED -> { close(currentEnd); return@launch }
-                        RecordingEndOutcome.STALE -> {
-                            val current = available(session.observation.value, currentEnd.offers, runtime.recordingOffersNow())
-                                .firstOrNull { sameOffer(it, offer) }
-                            // A changed bookmark is still a valid card, but not the start the user saw.
-                            if (current != null) return@launch
-                            recordingEnd = currentEnd.copy(offers = remaining)
-                        }
-                        RecordingEndOutcome.FAILED -> recordingEnd = currentEnd.copy(offers = remaining)
-                    }
-                    next = if (automatic) {
-                        available(session.observation.value, remaining, runtime.recordingOffersNow()).firstOrNull()
-                    } else null
-                }
+                playRecordingEndOffers(opening, endState, backStack, session, runtime, close, first, automatic)
             } finally {
                 if (endStart === coroutineContext[Job]) endStart = null
             }
@@ -157,6 +65,128 @@ internal fun RecordingEndRoute(
         onClose = { close(end) },
         onPlay = ::playOffer,
     )
+}
+
+@OptIn(ExperimentalTvheadendApi::class)
+private fun currentRecordings(observed: SessionObservation, candidates: List<RecordingEndOffer>, now: Instant) =
+    candidates.filterIsInstance<RecordingEndOffer.Recording>().mapNotNull { offer ->
+        observed.dvrEntry(offer.entry.id)?.let {
+            offer.withCurrentAdmission(it, observed.recordingPlaybackAdmission(it), now)
+        }
+    }
+private fun RecordingEndSession.currentLive(
+    observed: SessionObservation, now: Instant, recordings: List<RecordingEndOffer.Recording>,
+) =
+    observed.dvrEntry(ended.id)?.let { ended ->
+        recordingEndWatchLive(ended, finished.reachedAt, recordings,
+            observed::event, ended.channelId?.let { observed.eventAt(it, now) }, now)
+    }?.takeIf { observed.channel(it.channelId) != null }
+private fun RecordingEndSession.available(
+    observed: SessionObservation, candidates: List<RecordingEndOffer>, now: Instant,
+): List<RecordingEndOffer> {
+    if (observed.currentSession !== session) return emptyList()
+    val recordings = currentRecordings(observed, candidates, now)
+    return recordings + listOfNotNull(if (liveFailed) null else currentLive(observed, now, recordings))
+}
+
+private fun sameOffer(first: RecordingEndOffer, second: RecordingEndOffer): Boolean = when (first) {
+    is RecordingEndOffer.WatchLive -> (second as? RecordingEndOffer.WatchLive)?.channelId == first.channelId
+    is RecordingEndOffer.Recording -> (second as? RecordingEndOffer.Recording)?.entry?.id == first.entry.id
+}
+
+private fun sameRecordingEndStart(first: RecordingEndOffer, second: RecordingEndOffer): Boolean {
+    if (!sameOffer(first, second)) return false
+    return when (second) {
+        is RecordingEndOffer.Recording -> (first as RecordingEndOffer.Recording).start == second.start
+        is RecordingEndOffer.WatchLive -> (first as RecordingEndOffer.WatchLive).event?.id == second.event?.id
+    }
+}
+
+@Composable
+private fun rememberRecordingEndDisplay(
+    end: RecordingEndSession, session: TvheadendSession, runtime: AppPlaybackRuntime, starting: Boolean,
+): List<RecordingEndDisplayOffer> {
+    var displayed by remember(end.finished) {
+        val observed = session.observation.value
+        mutableStateOf(recordingEndDisplayOffers(
+            end.available(observed, end.offers, runtime.recordingOffersNow()), observed,
+        ))
+    }
+    LaunchedEffect(session, end, starting) {
+        session.observation.collectLatest { observed ->
+            do {
+                val now = runtime.recordingOffersNow()
+                val offers = end.available(observed, end.offers, now)
+                displayed = recordingEndDisplayOffers(offers, observed)
+                // A listed recording can suppress Watch live until its airing ends,
+                // even without another SDK observation.
+                val boundary = end.nextLiveBoundary(observed, now) ?: break
+                delay((boundary - now).inWholeMilliseconds.coerceAtLeast(1L))
+            } while (true)
+        }
+    }
+    return displayed
+}
+
+private suspend fun playRecordingEndOffers(
+    opening: RecordingEndSession, endState: MutableState<RecordingEndSession?>,
+    backStack: MutableList<AppNavKey>, session: TvheadendSession, runtime: AppPlaybackRuntime,
+    close: (RecordingEndSession) -> Unit, first: RecordingEndOffer, automatic: Boolean,
+) {
+    var next: RecordingEndOffer? = first
+    while (next != null) {
+        val offer = next
+        val outcome = attemptRecordingEndOffer(opening, offer, endState, backStack, session, runtime)
+        val currentEnd = endState.value?.takeIf {
+            it.finished === opening.finished && backStack.lastOrNull() == opening.route
+        } ?: return
+        val remaining = currentEnd.offers.filterNot { sameOffer(it, offer) }
+        val removed = when (outcome) {
+            RecordingEndOutcome.PRESENTED -> false
+            RecordingEndOutcome.SUPERSEDED -> { close(currentEnd); false }
+            RecordingEndOutcome.STALE -> {
+                val current = currentEnd.available(
+                    session.observation.value, currentEnd.offers, runtime.recordingOffersNow(),
+                ).firstOrNull { sameOffer(it, offer) }
+                // A changed bookmark is still a valid card, but not the start the user saw.
+                current == null
+            }
+            RecordingEndOutcome.FAILED -> true
+        }
+        if (!removed) break
+        val failedLive = offer is RecordingEndOffer.WatchLive && outcome == RecordingEndOutcome.FAILED
+        val updated = currentEnd.copy(offers = remaining, liveFailed = currentEnd.liveFailed || failedLive)
+        endState.value = updated
+        next = if (automatic) {
+            updated.available(session.observation.value, remaining, runtime.recordingOffersNow()).firstOrNull()
+        } else null
+    }
+}
+
+private suspend fun attemptRecordingEndOffer(
+    opening: RecordingEndSession, offer: RecordingEndOffer, endState: MutableState<RecordingEndSession?>,
+    backStack: MutableList<AppNavKey>, session: TvheadendSession, runtime: AppPlaybackRuntime,
+): RecordingEndOutcome {
+    fun stillEligible(): Boolean {
+        val current = endState.value?.takeIf { it.finished === opening.finished } ?: return false
+        return current.available(session.observation.value, current.offers, runtime.recordingOffersNow())
+            .any { sameRecordingEndStart(it, offer) }
+    }
+    // The runtime holds the intent lock during this callback; don't reenter it.
+    return runtime.playRecordingEndOffer(opening.finished, offer, ::stillEligible) presented@{
+        if (endState.value?.finished !== opening.finished || backStack.lastOrNull() != opening.route) {
+            return@presented false
+        }
+        endState.value = null
+        backStack.popNavigation()
+        backStack.pushTransient(when (offer) {
+            is RecordingEndOffer.Recording ->
+                recordingPlayerKey(offer.entry.id, offer.start.toPlaybackStart())
+            is RecordingEndOffer.WatchLive -> LivePlayerKey(offer.channelId.value,
+                session.observation.value.channel(offer.channelId)?.name.orEmpty())
+        })
+        true
+    }
 }
 
 internal fun launchRecordingPlayNext(

@@ -327,11 +327,11 @@ class AppPlaybackRuntime(
     /**
      * | Transition | Fence |
      * | --- | --- |
-     * | E4 accepts an offer | Finished snapshot, viewing intent, session owner, pending Stop |
+     * | End screen accepts an offer | Finished snapshot, viewing intent, session owner, pending Stop |
      * | Play next accepts a press | Origin install epoch, viewing intent, session owner, pending Stop |
      * | Either offer installs | Original session owner and current offer eligibility |
      * | Either offer hands off | Same intent and presented replacement install |
-     * | E4 dismisses | Finished snapshot ownership and cleanup stop generation |
+     * | End screen dismisses | Finished snapshot ownership and cleanup stop generation |
      */
     suspend fun playRecordingEndOffer(
         finished: FinishedRecording,
@@ -345,21 +345,14 @@ class AppPlaybackRuntime(
         }
         var stale = false
         fun checkEligibility(): Boolean = stillEligible().also { if (!it) stale = true }
-        val intent = targetCommands.serialize(onClosed = { null }) {
-            synchronized(intentLock) {
-                val previous = endOfferIntent ?: finished.intent
-                if (!canPlayRecordingEnd(finished) || pendingStops > 0 && pendingStopIntent == previous) null
-                else if (!checkEligibility()) null
-                else notePlaybackIntent().also { endOfferIntent = it }
-            }
-        } ?: return if (stale) RecordingEndOutcome.STALE else RecordingEndOutcome.SUPERSEDED
+        val intent = reserveRecordingEndOffer(finished, ::checkEligibility)
+            ?: return if (stale) RecordingEndOutcome.STALE else RecordingEndOutcome.SUPERSEDED
 
         val result = installRecordingOffer(finished.selection.currentSession, offer, intent,
             installAllowed = ::checkEligibility)
-        if (stale && result?.isStarted != true) {
-            return if (canPlayRecordingEnd(finished)) RecordingEndOutcome.STALE else RecordingEndOutcome.SUPERSEDED
-        }
-        return awaitRecordingOffer(target, intent, result,
+        return if (stale && result?.isStarted != true) {
+            if (canPlayRecordingEnd(finished)) RecordingEndOutcome.STALE else RecordingEndOutcome.SUPERSEDED
+        } else awaitRecordingOffer(target, intent, result,
             owns = { canPlayRecordingEnd(finished) && endOfferIntent == intent },
             onPresented = {
                 if (!onPresented()) false else {
@@ -375,6 +368,16 @@ class AppPlaybackRuntime(
             },
         )
     }
+
+    private suspend fun reserveRecordingEndOffer(finished: FinishedRecording, eligible: () -> Boolean): Long? =
+        targetCommands.serialize(onClosed = { null }) {
+            synchronized(intentLock) {
+                val previous = endOfferIntent ?: finished.intent
+                if (!canPlayRecordingEnd(finished) || pendingStops > 0 && pendingStopIntent == previous) null
+                else if (!eligible()) null
+                else notePlaybackIntent().also { endOfferIntent = it }
+            }
+        }
 
     fun recordingBroadcastTime(selection: RecordingPlaybackSelection, positionMs: Long): Instant? =
         recordingFileOrigin?.takeIf { _recordingSelection.value == selection && positionMs >= 0 }
@@ -392,139 +395,180 @@ class AppPlaybackRuntime(
     ): RecordingPlayNextPress? = synchronized(intentLock) {
         val epoch = activeTargetEpoch ?: return@synchronized null
         val intent = playbackRequests.get()
-        if (_recordingSelection.value != selection || _activeTarget.value != AppPlaybackTarget.Recording(selection.recordingId) ||
-            recordingTargetIntent != intent
-        ) return@synchronized null
+        val isCurrent = _recordingSelection.value == selection &&
+            _activeTarget.value == AppPlaybackTarget.Recording(selection.recordingId)
+        if (!isCurrent || recordingTargetIntent != intent) return@synchronized null
         RecordingPlayNextPress(
             selection, shown.entry.id, shown.kind, shown.start,
             recordingBroadcastTime(selection, player.currentPosition), intent, epoch,
         )
     }
 
-    @OptIn(ExperimentalTvheadendApi::class)
     suspend fun playRecordingNext(
         press: RecordingPlayNextPress,
         shouldStopOriginInBrowse: () -> Boolean = { false },
         onAccepted: () -> Unit = {},
         onRoute: (RecordingEndOffer.Recording) -> Boolean,
     ) {
-        val current = press.selection
-        val origin = AppPlaybackTarget.Recording(current.recordingId)
-        val originIntent = press.intent
-        val originEpoch = press.epoch
-        val originStopSequence = _stopSequence.value
-        var reservedIntent: Long? = null
+        val handoff = RecordingNextHandoff(press, _stopSequence.value)
+        try {
+            val offer = reserveRecordingNext(handoff) ?: return
+            playReservedRecordingNext(handoff, offer, onAccepted, onRoute)
+        } finally {
+            finishRecordingNext(handoff, shouldStopOriginInBrowse)
+        }
+    }
+
+    private class RecordingNextHandoff(val press: RecordingPlayNextPress, val originStopSequence: Long) {
+        val origin = AppPlaybackTarget.Recording(press.selection.recordingId)
+        var intent: Long? = null
         var replacement: AppPlaybackTarget.Recording? = null
         var routeAdopted = false
-        fun currentOffer(): RecordingEndOffer.Recording? {
-            val observation = session.observation.value
-            if (observation.currentSession !== current.currentSession) return null
-            // The playhead is frozen at the press; eligibility and resume metadata are not.
-            return recordingPlayNextOffer(observation, current.recordingId, press.reachedAt, recordingOffersNow())
-                ?.takeIf {
-                    it.entry.id == press.shownId && it.kind == press.shownKind &&
-                        (it.start == press.shownStart ||
-                            it.start is RecordingEndStart.AtTime && press.shownStart is RecordingEndStart.AtTime)
-                }
-        }
-        try {
-            val offer = targetCommands.serialize(onClosed = { null }) {
-                val candidate = currentOffer() ?: return@serialize null
-                synchronized(intentLock) {
-                    if (activeTargetEpoch != originEpoch || playbackRequests.get() != originIntent ||
-                        _recordingSelection.value != current || _activeTarget.value != origin ||
-                        state.value == AppPlaybackState.Finished || isPlaybackIntentStopped(originIntent) ||
-                        pendingStops > 0 && pendingStopIntent == originIntent
-                    ) null else candidate.also {
-                        reservedIntent = notePlaybackIntent().also { endOfferIntent = it }
-                    }
-                }
-            } ?: return
-            val intent = requireNotNull(reservedIntent)
-            val target = AppPlaybackTarget.Recording(offer.entry.id).also { replacement = it }
-            val start = offer.start
-            fun owns() = playbackRequests.get() == intent && !isPlaybackIntentStopped(intent) &&
-                session.observation.value.currentSession === current.currentSession
-            var stale = false
-            val result = installRecordingOffer(current.currentSession, offer, intent, keepOriginalRequest = true,
-                installAllowed = { (currentOffer() != null).also { if (!it) stale = true } })
-            if (result?.isStarted != true && (stale || !owns())) return
-            onAccepted()
-            awaitRecordingOffer(target, intent, result, ::owns,
-                onPresented = { onRoute(offer).also { routeAdopted = it } },
-                onFailed = {
-                    synchronized(intentLock) {
-                        if (owns()) {
-                            if (healthyActiveTarget() == origin) {
-                                recordingTargetIntent = intent
-                                playNextPolicy.reject(offer.entry.id)
-                                noticeCenter.post(Notice.RecordingPlaybackStartFailed, noticeCenter.context())
-                            } else {
-                                val selection = RecordingPlaybackSelection(current.currentSession, offer.entry.id)
-                                if ((state.value as? AppPlaybackState.Failed)?.target != target) {
-                                    val reason = result?.takeUnless { it.isStarted } ?: PlaybackTargetResult.TARGET_UNAVAILABLE
-                                    publishTargetFailure(
-                                        presentationEpoch.snapshot(), target, AppPlaybackFailureReason.RECORDING_READ_FAILED,
-                                        reason, recordingSelection = selection,
-                                        recordingAdmission = session.observation.value.recordingPlaybackAdmission(offer.entry),
-                                    )
-                                }
-                                routeAdopted = onRoute(offer)
-                                if (routeAdopted) {
-                                    lastRecordingRequest = selection.recordingId to start.toPlaybackStart()
-                                    settledRecordingNext = selection to start
-                                    forgetRecordingRecoveryLocked()
-                                }
-                            }
-                        }
-                    }
-                },
-            )
-        } finally {
-            withContext(NonCancellable) {
-                targetCommands.serialize(onClosed = {}, countsAsArrival = false) {
-                    val reserved = reservedIntent
-                    val intent = reserved ?: originIntent
-                    var replayOriginEnd = false
-                    val stopOrigin = synchronized(intentLock) {
-                        if (reserved != null && endOfferIntent == reserved) endOfferIntent = null
-                        val originSurvived = activeTargetEpoch == originEpoch && _activeTarget.value == origin &&
-                            _recordingSelection.value == current && playbackRequests.get() == intent &&
-                            (recordingTargetIntent == originIntent || recordingTargetIntent == reserved) &&
-                            !isPlaybackIntentStopped(intent) && !(pendingStops > 0 && pendingStopIntent == intent)
-                        // This is browse policy, not handoff cancellation. Only the original
-                        // install can take the Off cleanup that browse deferred.
-                        if (originSurvived && shouldStopOriginInBrowse()) {
-                            userStopIntent = intent
-                            true
-                        } else {
-                            if (originSurvived && reserved != null &&
-                                session.observation.value.currentSession === current.currentSession
-                            ) {
-                                replayOriginEnd = _stopSequence.value == originStopSequence &&
-                                    !coordinator.playerCleanupPending.value && player.playbackState == Player.STATE_ENDED
-                                if (replayOriginEnd || healthyActiveTarget() == origin) recordingTargetIntent = intent
-                                if (replayOriginEnd) {
-                                    // The reservation can suppress the original EOF callback even when nothing installs.
-                                    recordTargetEndLocked(originEpoch, recordingFileOrigin?.plus(player.currentPosition.milliseconds))
-                                }
-                            }
-                            false
-                        }
-                    }
-                    if (stopOrigin) {
-                        publishExplicitStopLocked()
-                        forgetRecordingRecoveryLocked()
-                        explicitStopLocked()
-                    } else if (replayOriginEnd) {
-                        presentation.publishPlayerState()
-                    } else if (!routeAdopted && reserved != null && replacement != null &&
-                        playbackRequests.get() == reserved && recordingTargetIntent == reserved &&
-                        _activeTarget.value == replacement
-                    ) stopPlayback()
+    }
+
+    @OptIn(ExperimentalTvheadendApi::class)
+    private fun currentRecordingNextOffer(press: RecordingPlayNextPress): RecordingEndOffer.Recording? {
+        val current = press.selection
+        val observation = session.observation.value
+        if (observation.currentSession !== current.currentSession) return null
+        // The playhead is frozen at the press; eligibility and resume metadata are not.
+        return recordingPlayNextOffer(observation, current.recordingId, press.reachedAt, recordingOffersNow())
+            ?.takeIf {
+                it.entry.id == press.shownId && it.kind == press.shownKind &&
+                    (it.start == press.shownStart ||
+                        it.start is RecordingEndStart.AtTime && press.shownStart is RecordingEndStart.AtTime)
+            }
+    }
+
+    private suspend fun reserveRecordingNext(handoff: RecordingNextHandoff) =
+        targetCommands.serialize(onClosed = { null }) {
+            val press = handoff.press
+            val candidate = currentRecordingNextOffer(press) ?: return@serialize null
+            synchronized(intentLock) {
+                val correctInstall = activeTargetEpoch == press.epoch && _recordingSelection.value == press.selection &&
+                    _activeTarget.value == handoff.origin
+                val activeIntent = playbackRequests.get() == press.intent && !isPlaybackIntentStopped(press.intent) &&
+                    !(pendingStops > 0 && pendingStopIntent == press.intent)
+                if (!correctInstall || !activeIntent || state.value == AppPlaybackState.Finished) null
+                else candidate.also {
+                    handoff.intent = notePlaybackIntent().also { endOfferIntent = it }
                 }
             }
         }
+
+    private fun ownsRecordingNext(handoff: RecordingNextHandoff, intent: Long): Boolean =
+        playbackRequests.get() == intent && !isPlaybackIntentStopped(intent) &&
+            session.observation.value.currentSession === handoff.press.selection.currentSession
+
+    private suspend fun playReservedRecordingNext(
+        handoff: RecordingNextHandoff, offer: RecordingEndOffer.Recording, onAccepted: () -> Unit,
+        onRoute: (RecordingEndOffer.Recording) -> Boolean,
+    ) {
+        val intent = requireNotNull(handoff.intent)
+        val owner = handoff.press.selection.currentSession
+        val target = AppPlaybackTarget.Recording(offer.entry.id).also { handoff.replacement = it }
+        var stale = false
+        val result = installRecordingOffer(owner, offer, intent, keepOriginalRequest = true,
+            installAllowed = { (currentRecordingNextOffer(handoff.press) != null).also { if (!it) stale = true } })
+        if (result?.isStarted != true && (stale || !ownsRecordingNext(handoff, intent))) return
+        onAccepted()
+        awaitRecordingOffer(target, intent, result, { ownsRecordingNext(handoff, intent) },
+            onPresented = { onRoute(offer).also { handoff.routeAdopted = it } },
+            onFailed = { settleRecordingNextFailure(handoff, offer, target, intent, result, onRoute) },
+        )
+    }
+
+    @OptIn(ExperimentalTvheadendApi::class)
+    private fun settleRecordingNextFailure(
+        handoff: RecordingNextHandoff, offer: RecordingEndOffer.Recording, target: AppPlaybackTarget.Recording,
+        intent: Long, result: PlaybackTargetResult?, onRoute: (RecordingEndOffer.Recording) -> Boolean,
+    ) {
+        synchronized(intentLock) {
+            if (ownsRecordingNext(handoff, intent)) {
+                if (healthyActiveTarget() == handoff.origin) {
+                    recordingTargetIntent = intent
+                    playNextPolicy.reject(offer.entry.id)
+                    noticeCenter.post(Notice.RecordingPlaybackStartFailed, noticeCenter.context())
+                } else {
+                    val selection = RecordingPlaybackSelection(handoff.press.selection.currentSession, offer.entry.id)
+                    if ((state.value as? AppPlaybackState.Failed)?.target != target) {
+                        val reason = result?.takeUnless { it.isStarted } ?: PlaybackTargetResult.TARGET_UNAVAILABLE
+                        publishTargetFailure(
+                            presentationEpoch.snapshot(), target, AppPlaybackFailureReason.RECORDING_READ_FAILED,
+                            reason, recordingSelection = selection,
+                            recordingAdmission = session.observation.value.recordingPlaybackAdmission(offer.entry),
+                        )
+                    }
+                    handoff.routeAdopted = onRoute(offer)
+                    if (handoff.routeAdopted) {
+                        lastRecordingRequest = selection.recordingId to offer.start.toPlaybackStart()
+                        settledRecordingNext = selection to offer.start
+                        forgetRecordingRecoveryLocked()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun recordingNextOriginSurvived(handoff: RecordingNextHandoff, intent: Long): Boolean {
+        val press = handoff.press
+        val matchesInstall = activeTargetEpoch == press.epoch && _activeTarget.value == handoff.origin &&
+            _recordingSelection.value == press.selection
+        val matchesIntent = playbackRequests.get() == intent &&
+            (recordingTargetIntent == press.intent || recordingTargetIntent == handoff.intent)
+        val stopping = isPlaybackIntentStopped(intent) || pendingStops > 0 && pendingStopIntent == intent
+        return matchesInstall && matchesIntent && !stopping
+    }
+
+    private fun unadoptedRecordingNextIsCurrent(handoff: RecordingNextHandoff, reserved: Long?): Boolean {
+        val unadopted = !handoff.routeAdopted && reserved != null && handoff.replacement != null
+        val matchesIntent = playbackRequests.get() == reserved && recordingTargetIntent == reserved
+        return unadopted && matchesIntent && _activeTarget.value == handoff.replacement
+    }
+
+    private suspend fun finishRecordingNext(handoff: RecordingNextHandoff, shouldStopOriginInBrowse: () -> Boolean) {
+        val originIntent = handoff.press.intent
+        withContext(NonCancellable) {
+            targetCommands.serialize(onClosed = {}, countsAsArrival = false) {
+                val reserved = handoff.intent
+                val intent = reserved ?: originIntent
+                var replayOriginEnd = false
+                val stopOrigin = synchronized(intentLock) {
+                    if (reserved != null && endOfferIntent == reserved) endOfferIntent = null
+                    val originSurvived = recordingNextOriginSurvived(handoff, intent)
+                    // This is browse policy, not handoff cancellation. Only the original
+                    // install can take the Off cleanup that browse deferred.
+                    if (originSurvived && shouldStopOriginInBrowse()) {
+                        userStopIntent = intent
+                        true
+                    } else {
+                        replayOriginEnd = originSurvived && reserved != null &&
+                            settleRecordingNextOrigin(handoff, intent)
+                        false
+                    }
+                }
+                if (stopOrigin) {
+                    publishExplicitStopLocked()
+                    forgetRecordingRecoveryLocked()
+                    explicitStopLocked()
+                } else if (replayOriginEnd) {
+                    presentation.publishPlayerState()
+                } else if (unadoptedRecordingNextIsCurrent(handoff, reserved)) stopPlayback()
+            }
+        }
+    }
+
+    private fun settleRecordingNextOrigin(handoff: RecordingNextHandoff, intent: Long): Boolean {
+        if (session.observation.value.currentSession !== handoff.press.selection.currentSession) return false
+        val replayEnd = _stopSequence.value == handoff.originStopSequence &&
+            !coordinator.playerCleanupPending.value && player.playbackState == Player.STATE_ENDED
+        if (replayEnd || healthyActiveTarget() == handoff.origin) recordingTargetIntent = intent
+        if (replayEnd) {
+            // The reservation can suppress the original EOF callback even when nothing installs.
+            val reachedAt = recordingFileOrigin?.plus(player.currentPosition.milliseconds)
+            recordTargetEndLocked(handoff.press.epoch, reachedAt)
+        }
+        return replayEnd
     }
 
     private suspend fun installRecordingOffer(
@@ -541,10 +585,12 @@ class AppPlaybackRuntime(
                     playRecording(RecordingPlaybackSelection(owner, offer.entry.id),
                         offer.start.toPlaybackStart(),
                         (offer.start as? RecordingEndStart.AtTime)?.at, intent,
-                        keepOriginalRequest = keepOriginalRequest, requireOriginalOwner = true, installAllowed = installAllowed)
+                        keepOriginalRequest = keepOriginalRequest, requireOriginalOwner = true,
+                        installAllowed = installAllowed,
+                    )
                 is RecordingEndOffer.WatchLive ->
                     LivePlaybackSelection(owner, offer.channelId).let {
-                        playLive(it, intent, LiveOfferFence(it, installAllowed))
+                        playLive(it, intent, LiveOfferFence(it, intent, installAllowed))
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -552,6 +598,29 @@ class AppPlaybackRuntime(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun recordingOfferOutcome(
+        target: AppPlaybackTarget, continuity: Long?, owns: () -> Boolean,
+    ): RecordingEndOutcome? = when {
+        !owns() -> RecordingEndOutcome.SUPERSEDED
+        !recordingOfferInstalled(target, continuity) -> RecordingEndOutcome.FAILED
+        state.value is AppPlaybackState.Failed || activeTargetEpoch == endedTargetEpoch.value ->
+            RecordingEndOutcome.FAILED
+        state.value.presented -> RecordingEndOutcome.PRESENTED
+        else -> null // The same install is still starting or recovering.
+    }
+
+    private fun recordingOfferInstalled(target: AppPlaybackTarget, continuity: Long?): Boolean =
+        continuity != null && _activeTarget.value == target && targetContinuity == continuity
+
+    private fun settleRecordingOfferPresentation(
+        outcome: RecordingEndOutcome?, onPresented: () -> Boolean,
+    ): RecordingEndOutcome? = when {
+        outcome != RecordingEndOutcome.PRESENTED -> outcome
+        player.playbackState == Player.STATE_ENDED -> RecordingEndOutcome.FAILED
+        !onPresented() -> RecordingEndOutcome.SUPERSEDED
+        else -> outcome
     }
 
     private suspend fun awaitRecordingOffer(
@@ -569,34 +638,19 @@ class AppPlaybackRuntime(
             }
             targetContinuity.takeIf { result?.isStarted == true && installed && _activeTarget.value == target }
         }
-        fun outcome(): RecordingEndOutcome? = when {
-            !owns() -> RecordingEndOutcome.SUPERSEDED
-            continuity == null || _activeTarget.value != target || targetContinuity != continuity ||
-                state.value is AppPlaybackState.Failed || activeTargetEpoch == endedTargetEpoch.value ->
-                RecordingEndOutcome.FAILED
-            state.value.presented -> RecordingEndOutcome.PRESENTED
-            else -> null // The same install is still starting or recovering.
-        }
+        fun outcome() = recordingOfferOutcome(target, continuity, owns)
+        val superseded = { RecordingEndOutcome.SUPERSEDED }
         while (true) {
             combine(state, activeTarget, viewingIntent, endedTargetEpoch, session.observation) { _, _, _, _, _ ->
                 outcome() != null
             }.first { it }
-            val resolved = targetCommands.serialize(onClosed = { RecordingEndOutcome.SUPERSEDED }, countsAsArrival = false) {
+            val resolved = targetCommands.serialize(onClosed = superseded, countsAsArrival = false) {
                 val current = synchronized(intentLock) {
-                    when (val current = outcome()) {
-                        RecordingEndOutcome.PRESENTED -> {
-                            // Hand off the route under the same ownership check as presentation.
-                            when {
-                                player.playbackState == Player.STATE_ENDED -> RecordingEndOutcome.FAILED
-                                !onPresented() -> RecordingEndOutcome.SUPERSEDED
-                                else -> current
-                            }
-                        }
-                        else -> current
-                    }
+                    // Hand off the route under the same ownership check as presentation.
+                    settleRecordingOfferPresentation(outcome(), onPresented)
                 }
                 if (current == RecordingEndOutcome.FAILED) withContext(NonCancellable) {
-                    onFailed(continuity != null && _activeTarget.value == target && targetContinuity == continuity)
+                    onFailed(recordingOfferInstalled(target, continuity))
                 }
                 current
             }
@@ -918,13 +972,15 @@ class AppPlaybackRuntime(
                 if (policy.trace.enabled && playbackState == Player.STATE_READY) {
                     policy.trace.ready(activeTargetEpoch)
                 }
-                if (playbackState == Player.STATE_ENDED) {
+                if (playbackState == Player.STATE_ENDED && activeTarget.value is AppPlaybackTarget.Recording) {
                     val epoch = activeTargetEpoch
                     val stopSequence = _stopSequence.value
                     val reachedAt = recordingFileOrigin?.plus(player.currentPosition.milliseconds)
                     scope.launch {
                         targetCommands.serialize(onClosed = {}, countsAsArrival = false) {
-                            if (epoch == null || activeTargetEpoch != epoch || _stopSequence.value != stopSequence) return@serialize
+                            if (epoch == null || activeTargetEpoch != epoch || _stopSequence.value != stopSequence) {
+                                return@serialize
+                            }
                             recordTargetEndLocked(epoch, reachedAt)
                             presentation.publishPlayerState()
                         }
@@ -947,9 +1003,11 @@ class AppPlaybackRuntime(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             recordingMarkers.onPlaybackChanged()
             watchForStall()
-            if (!holdsPlayerStateCallbacks() && !coordinator.playerCleanupPending.value &&
-                targetCommands.isOpen() && player.playbackState != Player.STATE_ENDED
-            ) {
+            val canPublish = !holdsPlayerStateCallbacks() && !coordinator.playerCleanupPending.value &&
+                targetCommands.isOpen()
+            val endedRecording = player.playbackState == Player.STATE_ENDED &&
+                activeTarget.value is AppPlaybackTarget.Recording
+            if (canPublish && !endedRecording) {
                 presentation.publishPlayerState()
             }
         }
@@ -1005,7 +1063,11 @@ class AppPlaybackRuntime(
     suspend fun playLive(selection: LivePlaybackSelection, intent: Long? = null): PlaybackTargetResult? =
         playLive(selection, intent, offer = null)
 
-    private class LiveOfferFence(val selection: LivePlaybackSelection, val stillEligible: () -> Boolean)
+    private class LiveOfferFence(
+        val selection: LivePlaybackSelection,
+        val intent: Long,
+        val stillEligible: () -> Boolean,
+    )
 
     private suspend fun playLive(
         selection: LivePlaybackSelection,
@@ -1060,9 +1122,7 @@ class AppPlaybackRuntime(
         offer: LiveOfferFence?,
     ): PlaybackTargetResult? =
         serializeViewerStart(generation, onClosed = { PlaybackTargetResult.SHUT_DOWN }) {
-            if (intent != null && (intent != playbackRequests.get() || isPlaybackIntentStopped(intent)) ||
-                !liveOfferStillCurrent(offer)
-            ) {
+            if (intent != null && isPlaybackIntentStopped(intent) || !liveOfferStillCurrent(offer)) {
                 endLiveSelection(generation)
                 return@serializeViewerStart null
             }
@@ -1126,7 +1186,36 @@ class AppPlaybackRuntime(
     }
 
     private fun liveOfferStillCurrent(offer: LiveOfferFence?): Boolean = offer == null ||
+        offer.intent == playbackRequests.get() && !isPlaybackIntentStopped(offer.intent) &&
         session.observation.value.currentSession === offer.selection.currentSession && offer.stillEligible()
+
+    private suspend fun installLiveTarget(
+        selection: LivePlaybackSelection,
+        options: LivePlaybackOptions,
+        offer: LiveOfferFence?,
+        expectedPresentationEpoch: Long,
+    ): PlaybackTargetResult {
+        val result = when (val target = coordinator.setLiveTarget(
+            session = session,
+            currentSession = selection.currentSession,
+            channelId = selection.channelId,
+            options = options,
+        )) {
+            is LivePlaybackTargetResult.Bound -> target.result
+            LivePlaybackTargetResult.ObservationExpired -> PlaybackTargetResult.NOT_READY
+            LivePlaybackTargetResult.TargetUnavailable -> PlaybackTargetResult.TARGET_UNAVAILABLE
+        }
+        if (!result.isStarted || liveOfferStillCurrent(offer)) return result
+        // The SDK owns this source now, but it hasn't received Play or an app target receipt.
+        // Still under the same target command: retire it before a successor can install.
+        withContext(NonCancellable) {
+            if (targetCommands.isOpen() && presentationEpoch.isCurrent(expectedPresentationEpoch)) {
+                stopPlayback()
+                endCleanupSequence = _stopSequence.value
+            }
+        }
+        return PlaybackTargetResult.NOT_READY
+    }
 
     private suspend fun playLive(
         channelId: ChannelId,
@@ -1266,19 +1355,7 @@ class AppPlaybackRuntime(
                     stopOtherKindBeforeInstall(live = true, expectedPresentationEpoch)
                     stopForFreshDecoder(recoveryFence, liveZap = true)
                     if (!offerOwnerMatches()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
-                    when (
-                        val target = coordinator.setLiveTarget(
-                            session = session,
-                            currentSession = selection.currentSession,
-                            channelId = selection.channelId,
-                            options = liveOptions,
-                        )
-                    ) {
-                        is LivePlaybackTargetResult.Bound -> target.result
-                        LivePlaybackTargetResult.ObservationExpired -> PlaybackTargetResult.NOT_READY
-                        LivePlaybackTargetResult.TargetUnavailable ->
-                            PlaybackTargetResult.TARGET_UNAVAILABLE
-                    }
+                    installLiveTarget(selection, liveOptions, offer, expectedPresentationEpoch)
                 }
             },
             onStarted = started@{
@@ -1325,7 +1402,8 @@ class AppPlaybackRuntime(
                     // already on the committed item after applying the intended Play/Pause.
                     checkStartupError = player.playerError?.let(::isStartupDecoderError) == true
                     if (!checkStartupError && !decoderRetrySuperseded() && !decoderRetryStopPending()) {
-                        publishInstalledTargetStateLocked(epoch)
+                        if (offer == null) presentation.publishInstalledPlayerStateLocked()
+                        else publishInstalledTargetStateLocked(epoch)
                     }
                     livePauseController.publishLivePause()
                 }
@@ -1653,10 +1731,11 @@ class AppPlaybackRuntime(
                 observation = session.observation.value,
                 recordingId = selection.recordingId,
             )?.let { currentSelection ->
-                settledRecordingNext?.first == currentSelection &&
+                val settledTarget = (state.value as? AppPlaybackState.Failed)?.target
+                val settled = settledRecordingNext?.first == currentSelection &&
                     _recordingSelection.value == currentSelection &&
-                    (state.value as? AppPlaybackState.Failed)?.target == AppPlaybackTarget.Recording(currentSelection.recordingId) ||
-                !recordingRouteNeedsRestoration(
+                    settledTarget == AppPlaybackTarget.Recording(currentSelection.recordingId)
+                settled || !recordingRouteNeedsRestoration(
                     routeSelection = currentSelection,
                     activeTarget = _activeTarget.value,
                     selectedRecording = _recordingSelection.value,
@@ -1822,7 +1901,9 @@ class AppPlaybackRuntime(
             canInstall = ::canInstall,
             installTarget = {
                 if (!targetCommands.isOpen()) return@installTargetForPresentation PlaybackTargetResult.SHUT_DOWN
-                if (requireOriginalOwner && !canInstall()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                if (requireOriginalOwner && !canInstall()) {
+                    return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                }
                 // Bind against the original observation: entry/session changes during the reads
                 // must settle the published start. A profile change also expires this start.
                 val binding = if (choiceResult == PlaybackTargetResult.NOT_READY) {
@@ -1832,12 +1913,16 @@ class AppPlaybackRuntime(
                     is PlaybackBindingResult.Bound -> {
                         admission = binding.binding.admission
                         installedBinding = binding.binding
-                        if (requireOriginalOwner && !canInstall()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                        if (requireOriginalOwner && !canInstall()) {
+                            return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                        }
                         val recovery = ownedRecovery?.takeIf { continuation == null }
                         if (targetCommands.isOpen()) stopOtherKindBeforeInstall(live = false, expectedPresentationEpoch)
                         if (targetCommands.isOpen() && !continueReleased) stopForFreshDecoder(recovery)
                         val observation = session.observation.value
-                        if (requireOriginalOwner && !canInstall()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                        if (requireOriginalOwner && !canInstall()) {
+                            return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                        }
                         if (observation.currentSession === selection.currentSession) {
                             installedFileOrigin = observation.dvrEntry(recordingId)?.let(::recordingEndFileStart)
                         }
@@ -1999,9 +2084,8 @@ class AppPlaybackRuntime(
             val intent = recordingTargetIntent
             // Reserving Play next advances viewing intent before it installs, so callbacks
             // from the recording it is leaving cannot publish an end-screen snapshot.
-            if (intent != playbackRequests.get() || userStopIntent >= intent ||
-                endOfferIntent == intent || _finishedRecording.value?.epoch == epoch
-            ) return
+            val superseded = intent != playbackRequests.get() || userStopIntent >= intent
+            if (superseded || endOfferIntent == intent || _finishedRecording.value?.epoch == epoch) return
             endOfferIntent = null
             endCleanupSequence = _stopSequence.value
             _finishedRecording.value = FinishedRecording(selection, reachedAt, playNextPolicy.dismissed,
@@ -2013,10 +2097,11 @@ class AppPlaybackRuntime(
         val intent = playbackRequests.get()
         val epoch = activeTargetEpoch ?: return false
         return targetCommands.serialize(onClosed = { false }) {
-            if (intent != playbackRequests.get() || endOfferIntent == intent || activeTargetEpoch != epoch ||
-                _activeTarget.value != AppPlaybackTarget.Recording(id) || state.value != AppPlaybackState.Finished ||
-                _finishedRecording.value?.let(::isCurrentFinishedRecording) == true
-            ) return@serialize false
+            val superseded = intent != playbackRequests.get() || endOfferIntent == intent || activeTargetEpoch != epoch
+            val finished = _activeTarget.value == AppPlaybackTarget.Recording(id) &&
+                state.value == AppPlaybackState.Finished
+            val owned = _finishedRecording.value?.let(::isCurrentFinishedRecording) == true
+            if (superseded || !finished || owned) return@serialize false
             forgetRecordingRecoveryLocked()
             explicitStopLocked()
             true
@@ -2433,6 +2518,7 @@ class AppPlaybackRuntime(
             }
         }
     }
+
     suspend fun retryRecording(): PlaybackTargetResult? {
         notePlaybackIntent()
         return retryRecordingCommand()

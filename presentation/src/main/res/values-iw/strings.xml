@@ -809,6 +809,11 @@
     <string name="recording_play_from_beginning">ניגון מההתחלה</string>
     <string name="recording_still_recording">עדיין בהקלטה</string>
     <string name="recording_duration_unavailable">משך לא זמין</string>
+    <string name="recording_playback_start_failed">לא ניתן לנגן את ההקלטה הבאה</string>
+    <string name="recording_continue_with">המשך צפייה: %1$s</string>
+    <string name="recording_play_next_episode">ניגון הפרק הבא</string>
+    <string name="recording_title_ends_in">%1$s יסתיים בעוד %2$s</string>
+    <string name="recording_episode_ends_in">הפרק יסתיים בעוד %1$s</string>
     <string name="recording_timeline_status_description">חלפו %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, מיקום יעד %2$s. %3$s.</string>
     <string name="recording_known_duration">סך הכול %1$s</string>
@@ -827,6 +832,8 @@
     <string name="skip_ad_break">דילוג על הפסקת הפרסומות</string>
     <string name="skip_to_program_start">דילוג לתחילת התוכנית</string>
     <string name="skip_to_program_start_description">כפתור דילוג מופיע מעל הווידאו כשההקלטה מתחילה לפני תחילת התוכנית</string>
+    <string name="continue_automatically">המשך אוטומטי</string>
+    <string name="continue_automatically_description">ניגון החלק או הפרק הבא בסיום הקלטה</string>
     <string name="settings_section_recording_marks">סמני ההקלטה</string>
     <string name="ad_breaks_setting">הפסקות פרסומות</string>
     <string name="ad_breaks_ask">לשאול</string>
@@ -1133,6 +1140,22 @@
     <string name="channel_schedule_loading_more">טעינת ימים מאוחרים יותר</string>
     <string name="recording_choice_play">הפעלת הקלטה</string>
     <string name="context_resume_from">מ־%1$s</string>
+    <string name="recording_end_continue_at">המשך ללא הפסקה בשעה %1$s</string>
+    <string name="recording_end_resume_at">המשך מנקודה %1$s</string>
+    <string name="recording_end_continue">המשך</string>
+    <string name="recording_end_play">ניגון</string>
+    <string name="recording_end_continue_in">המשך בעוד %1$d</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">הצפייה תימשך בעוד %1$d שנייה</item>
+        <item quantity="two">הצפייה תימשך בעוד %1$d שניות</item>
+        <item quantity="other">הצפייה תימשך בעוד %1$d שניות</item>
+    </plurals>
+    <string name="recording_end_recorded">הוקלט ב־%1$s · %2$s</string>
+    <string name="recording_end_on_now">משודר עכשיו בערוץ %1$s</string>
+    <string name="recording_end_live_badge">שידור חי</string>
+    <string name="recording_end_more_on">עוד בערוץ %1$s</string>
+    <string name="recording_end_more_to_watch">עוד לצפייה</string>
+    <string name="recording_up_next">הבא</string>
     <string name="home_all_scheduled">כל המתוזמנות</string>
     <string name="nav_home">בית</string>
     <string name="home_now_playing">פעילות נוכחית</string>

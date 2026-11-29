@@ -774,6 +774,11 @@
     <string name="recording_play_from_beginning">Toista alusta</string>
     <string name="recording_still_recording">Tallennus on yhä käynnissä</string>
     <string name="recording_duration_unavailable">Kesto ei ole saatavilla</string>
+    <string name="recording_playback_start_failed">Seuraavaa tallennetta ei voitu toistaa</string>
+    <string name="recording_continue_with">Jatka: %1$s</string>
+    <string name="recording_play_next_episode">Toista seuraava jakso</string>
+    <string name="recording_title_ends_in">%1$s päättyy %2$s kuluttua</string>
+    <string name="recording_episode_ends_in">Jakso päättyy %1$s kuluttua</string>
     <string name="recording_timeline_status_description">Kulunut %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, kohde %2$s. %3$s.</string>
     <string name="recording_known_duration">Yhteensä %1$s</string>
@@ -792,6 +797,8 @@
     <string name="skip_ad_break">Ohita mainoskatko</string>
     <string name="skip_to_program_start">Ohita ohjelman alkuun asti</string>
     <string name="skip_to_program_start_description">Näyttää ohituspainikkeen videon päällä, kun tallenne alkaa ennen ohjelmaa</string>
+    <string name="continue_automatically">Jatka automaattisesti</string>
+    <string name="continue_automatically_description">Toista seuraava osa tai jakso, kun tallenne päättyy</string>
     <string name="settings_section_recording_marks">Tallenteen merkit</string>
     <string name="ad_breaks_setting">Mainoskatkot</string>
     <string name="ad_breaks_ask">Kysy</string>
@@ -1089,6 +1096,21 @@
     <string name="channel_schedule_loading_more">Ladataan myöhempiä päiviä</string>
     <string name="recording_choice_play">Toista tallenne</string>
     <string name="context_resume_from">kohdasta %1$s</string>
+    <string name="recording_end_continue_at">Jatkuu saumattomasti klo %1$s</string>
+    <string name="recording_end_resume_at">Jatkuu kohdasta %1$s</string>
+    <string name="recording_end_continue">Jatka</string>
+    <string name="recording_end_play">Toista</string>
+    <string name="recording_end_continue_in">Jatkuu %1$d s kuluttua</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">Toisto jatkuu %1$d sekunnin kuluttua</item>
+        <item quantity="other">Toisto jatkuu %1$d sekunnin kuluttua</item>
+    </plurals>
+    <string name="recording_end_recorded">Tallennettu %1$s · %2$s</string>
+    <string name="recording_end_on_now">Nyt kanavalla %1$s</string>
+    <string name="recording_end_live_badge">SUORA</string>
+    <string name="recording_end_more_on">Lisää kanavalta %1$s</string>
+    <string name="recording_end_more_to_watch">Lisää katsottavaa</string>
+    <string name="recording_up_next">Seuraavaksi</string>
     <string name="home_all_scheduled">Kaikki ajastetut</string>
     <string name="nav_home">Etusivu</string>
     <string name="home_now_playing">Juuri nyt</string>

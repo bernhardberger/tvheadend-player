@@ -19,9 +19,50 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingEndPolicyTest {
+    @Test fun playNextFollowsTheLastThirtySecondsOfTheFile() {
+        val policy = RecordingPlayNextPolicy()
+        val trigger = recordingPlayNextTrigger(120_000, growing = false)
+        assertEquals(90_000L, trigger)
+        assertFalse(policy.offersAt(trigger, 120_000, 89_999))
+        assertTrue(policy.offersAt(trigger, 120_000, 90_000))
+        assertTrue(policy.offersAt(trigger, 120_000, 119_999))
+        assertFalse(policy.offersAt(trigger, 120_000, 120_000))
+        assertFalse(policy.dismissed)
+    }
+
+    @Test fun seekingBeforeTheTriggerDoesNotUndoBackDismissal() {
+        val policy = RecordingPlayNextPolicy()
+        assertTrue(policy.offersAt(70_000, 100_000, 71_000))
+        policy.dismiss()
+        assertFalse(policy.offersAt(70_000, 100_000, 69_000))
+        assertTrue(policy.dismissed)
+        assertFalse(policy.offersAt(70_000, 100_000, 70_000))
+    }
+
+    @Test fun playNextRequiresAKnownEndThatIsNotGrowing() {
+        assertNull(recordingPlayNextTrigger(120_000, growing = true))
+        assertNull(recordingPlayNextTrigger(null, growing = false))
+    }
+
+    @Test fun playNextUsesOnlyTheFirstOfferAndOnlyForAChainOrNextEpisode() {
+        val entry = DvrEntry.create(DvrEntryId(1))
+        val chain = RecordingEndOffer.Recording(entry, RecordingEndKind.CHAIN_PART, RecordingEndStart.FromBeginning)
+        val next = chain.copy(kind = RecordingEndKind.NEXT_EPISODE)
+        val other = chain.copy(kind = RecordingEndKind.OTHER_EPISODE)
+        val live = RecordingEndOffer.WatchLive(ChannelId(1), null)
+
+        assertEquals(chain, recordingPlayNextOffer(listOf(chain, next)))
+        assertEquals(next, recordingPlayNextOffer(listOf(next)))
+        assertNull(recordingPlayNextOffer(listOf(other, next)))
+        assertNull(recordingPlayNextOffer(listOf(live)))
+    }
+
     private val observation = SessionObservation.create(recordingProgressCapability = RecordingProgressCapability.SUPPORTED)
     private val ended = recording(1, 1_000, 2_000)
 
@@ -76,23 +117,33 @@ class RecordingEndPolicyTest {
             )))
         val firstHalf = recording(2, clock(18, 45), clock(19, 34), rule = rule,
             fileStart = clock(18, 33, 30), fileStop = clock(20, 34))
-        val halfTime = recording(3, clock(19, 43), clock(19, 45), rule = rule,
-            fileStart = clock(19, 31, 30), fileStop = clock(20, 45))
         val secondHalf = recording(4, clock(19, 45), clock(20, 30), rule = rule,
             fileStart = clock(19, 33, 30), fileStop = clock(21, 30))
         val analysis = recording(5, clock(20, 30), clock(21, 15), rule = rule,
             fileStart = clock(20, 18, 30), fileStop = clock(22, 15))
         val now = at(clock(23, 0))
         val samples = listOf(at(clock(19, 34)), at(clock(20, 34)))
-        val results = samples.map { reached -> offers(preMatch, firstHalf, halfTime, secondHalf, analysis,
-            finished = firstHalf, reached = reached, now = now) }
-        assertEquals(
-            listOf(
-                chain(halfTime, RecordingEndStart.AtTime(samples[0])),
+        val older = recording(6, clock(16, 0), clock(17, 0), rule = rule)
+        for (fileStop in listOf(clock(20, 45), null)) {
+            val halfTime = recording(3, clock(19, 43), clock(19, 45), rule = rule,
+                fileStart = clock(19, 31, 30), fileStop = fileStop, stopExtra = 60.minutes)
+            val candidates = listOf(preMatch, firstHalf, halfTime, secondHalf, analysis, older)
+            val results = samples.map { reached ->
+                offers(*candidates.toTypedArray(), finished = firstHalf, reached = reached, now = now)
+            }
+            assertEquals(listOf(halfTime.id, secondHalf.id), results[0].map { (it as RecordingEndOffer.Recording).entry.id })
+            assertEquals(listOf(
                 chain(analysis, RecordingEndStart.AtTime(samples[1])),
-            ),
-            results.map(::recordingPlayNextOffer),
-        )
+                RecordingEndOffer.Recording(preMatch, RecordingEndKind.OTHER_EPISODE, RecordingEndStart.FromBeginning),
+            ), results[1])
+            assertEquals(listOf(analysis.id, older.id),
+                offers(*candidates.filterNot { it == preMatch }.toTypedArray(), finished = firstHalf,
+                    reached = samples[1], now = now).map { (it as RecordingEndOffer.Recording).entry.id })
+        }
+        val episodeOne = recording(7, clock(20, 0), clock(20, 30), rule = rule, fileStop = clock(20, 35))
+        val episodeTwo = recording(8, clock(20, 30), clock(21, 0), rule = rule, fileStart = clock(20, 25))
+        assertEquals(listOf(episodeOne.id), offers(episodeOne, finished = episodeTwo, reached = at(clock(21, 0)),
+            now = now).map { (it as RecordingEndOffer.Recording).entry.id })
     }
 
     @Test

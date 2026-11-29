@@ -166,6 +166,7 @@ internal open class SessionPlaybackFixture {
         }
         /** Runtime listeners, so tests can drive STATE_READY, which the fake stream never reaches. */
         private val playerListeners = mutableListOf<Player.Listener>()
+        private var reportedPlaybackState: Int? = null
         var reportedDuration: Long? = null
         var sessionSeeks = 0
         val runtime = AppPlaybackRuntime(object : ExoPlayer by player {
@@ -174,6 +175,8 @@ internal open class SessionPlaybackFixture {
                 player.seekTo(positionMs)
             }
             override fun getDuration(): Long = reportedDuration ?: player.duration
+            override fun getPlaybackState(): Int = reportedPlaybackState ?: player.playbackState
+            override fun isLoading(): Boolean = reportedPlaybackState != Player.STATE_ENDED && player.isLoading
             override fun addListener(listener: Player.Listener) {
                 playerListeners += listener
                 player.addListener(listener)
@@ -284,6 +287,11 @@ internal open class SessionPlaybackFixture {
 
         fun playerReady() {
             playerListeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_READY) }
+        }
+
+        fun playerEnded() {
+            reportedPlaybackState = Player.STATE_ENDED
+            playerListeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
         }
 
         suspend fun recording() {

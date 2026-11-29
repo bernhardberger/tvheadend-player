@@ -106,8 +106,6 @@ import at.bernhardberger.tvhplayer.ui.screens.recordings.recordingTimeRange
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeArtwork
 import at.bernhardberger.tvhplayer.ui.components.ProvideAppArtwork
 import at.bernhardberger.tvhplayer.ui.components.RecordingKeepUntilLevel
-import at.bernhardberger.tvhplayer.ui.components.TwoColumnDialog
-import at.bernhardberger.tvhplayer.ui.components.TwoColumnDialogButton
 import at.bernhardberger.tvhplayer.viewmodels.resolveChannelScopeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

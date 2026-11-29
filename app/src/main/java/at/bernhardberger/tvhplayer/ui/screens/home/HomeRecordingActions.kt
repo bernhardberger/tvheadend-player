@@ -57,8 +57,7 @@ internal fun HomeRecordingActions(
     val channel = opened.channelId?.let(observation::channel)
     val closeBehindPlayer = rememberCloseBehindPlayer()
     val pending = rememberPlayerEntryPending()
-    val watchLive: (() -> Unit)? = if (channel != null && capability != null && recordingIsRunning(opened)
-    ) ({
+    val watchLive: (() -> Unit)? = if (recordingIsRunning(opened) && channel != null && capability != null) ({
         if (owner?.isCurrent != false && session.observation.value.currentSession === capability) {
             closeBehindPlayer(onClose); onWatchChannel(channel.id, channel.name.orEmpty())
         }
@@ -99,10 +98,6 @@ internal fun HomeRecordingActions(
     } else if (menu) {
         val canModify = capability != null && (observation.sessionState as? SessionState.Ready)
             ?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
-        val actions = recordingContextActions(opened, admission, canModify, canWatchChannel = watchLive != null,
-            ruleAvailable = observation.recordingRuleAvailable(opened),
-            playing = capability != null && at.bernhardberger.tvhplayer.ui.warmRecordingId(
-                LocalWatchingTarget.current, LocalRecordingPlaybackSelection.current, observation.currentSession) == opened.id)
         BrowseContextMenu(
             title = opened.title.orEmpty(),
             channel = channel?.let { channelTitleText(it.number, it.name.orEmpty()) } ?: opened.channelName.orEmpty(),
@@ -135,7 +130,10 @@ internal fun HomeRecordingActions(
                 }
             },
             playbackIndicator = watchingIndicator(opened.id),
-            actions = actions,
+            actions = recordingContextActions(opened, admission, canModify, canWatchChannel = watchLive != null,
+                ruleAvailable = observation.recordingRuleAvailable(opened),
+                playing = capability != null && at.bernhardberger.tvhplayer.ui.warmRecordingId(
+                    LocalWatchingTarget.current, LocalRecordingPlaybackSelection.current, observation.currentSession) == opened.id),
             modifier = Modifier.onPreviewKeyEvent { pending() || mutationBusy || editingRule },
             onClose = onClose,
             backEnabled = pendingMutation == null && !mutationBusy && !editingRule,
@@ -148,8 +146,7 @@ internal fun HomeRecordingActions(
                         else onClose()
                     }
                     BrowseContextAction.CONTINUE_WATCHING -> onReturnToRecording(opened.id) { closeBehindPlayer(onClose) }
-                    BrowseContextAction.WATCH -> play(RecordingPlaybackStart.RESUME)
-                    BrowseContextAction.RESUME -> play(RecordingPlaybackStart.RESUME)
+                    BrowseContextAction.WATCH, BrowseContextAction.RESUME -> play(RecordingPlaybackStart.RESUME)
                     BrowseContextAction.PLAY, BrowseContextAction.START_OVER -> play(RecordingPlaybackStart.START_OVER)
                     BrowseContextAction.WATCH_LIVE -> watchLive?.invoke()
                     BrowseContextAction.EDIT_RULE -> {
