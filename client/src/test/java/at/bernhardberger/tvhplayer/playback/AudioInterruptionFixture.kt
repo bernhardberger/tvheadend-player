@@ -39,6 +39,7 @@ import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.*
@@ -151,7 +152,13 @@ internal open class AudioInterruptionFixture {
     }
 
     internal class FakeOutputs : PlaybackAudioOutputs {
-        override val personalOutputConnected = MutableStateFlow(false)
+        private val connected = MutableStateFlow(false)
+        var beforeOutputRead: () -> Unit = {}
+        override val personalOutputConnected: MutableStateFlow<Boolean>
+            get() {
+                beforeOutputRead()
+                return connected
+            }
         var closes = 0
         override fun close() { closes++ }
     }
@@ -468,16 +475,48 @@ internal open class AudioInterruptionFixture {
 
         fun reportRendererErrorOnNextPrepare(code: Int, trackType: Int): Deferred<MediaItem> {
             val failingItem = CompletableDeferred<MediaItem>()
-            val rendererIndex = (0 until player.rendererCount).first { player.getRendererType(it) == trackType }
             afterCoordinatorPrepare = {
                 afterCoordinatorPrepare = {}
-                val error = ExoPlaybackException.createForRenderer(
-                    IllegalStateException(), "renderer", rendererIndex, null, C.FORMAT_HANDLED, false, code,
-                )
                 failingItem.complete(checkNotNull(player.currentMediaItem))
-                dispatchPlayerError(runtimePlayer, playerListeners, error) { reportedPlayerError = it }
+                reportRendererError(code, trackType)
             }
             return failingItem
+        }
+
+        fun reportRendererError(code: Int, trackType: Int) {
+            val rendererIndex = (0 until player.rendererCount).first { player.getRendererType(it) == trackType }
+            val error = ExoPlaybackException.createForRenderer(
+                IllegalStateException(), "renderer", rendererIndex, null, C.FORMAT_HANDLED, false, code,
+            )
+            dispatchPlayerError(runtimePlayer, playerListeners, error) { reportedPlayerError = it }
+        }
+
+        fun clearReportedPlayerError() { reportedPlayerError = null }
+
+        suspend fun activateStoredChoiceProfile(): String {
+            val ready = session.observation.value
+            profiles.saveServer(requireNotNull(InetAddress.getLoopbackAddress().hostAddress), 9982)
+            await { profiles.audioProfileId != null }
+            session.replaceGeneration(ready)
+            return checkNotNull(profiles.audioProfileId)
+        }
+
+        suspend fun abandonDecoderRetryWhileReadingChoices(readNumber: Int) {
+            val reading = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var reads = 0
+            beforeSettingsRead = {
+                if (++reads == readNumber) {
+                    beforeSettingsRead = {}
+                    reading.complete(Unit)
+                    release.await()
+                }
+            }
+            reportRendererError(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+            await { reading.isCompleted }
+            clearReportedPlayerError()
+            release.complete(Unit)
+            settle()
         }
 
         fun suppress(suppressed: Boolean) {

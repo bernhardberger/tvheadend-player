@@ -198,6 +198,17 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         assertSame(current, audioOverride()?.mediaTrackGroup)
     }
 
+    @Test fun abandonedDecoderRetryCannotChangeTheCurrentLiveAudioChoice() = exercise {
+        val profile = activateStoredChoiceProfile()
+        settings.audioChoices.set(profile, 1, english)
+        live(timeshift = false, firstPicture = false)
+        settings.audioChoices.set(profile, 1, english.copy(language = "de"))
+        // Player settings and the per-channel stream profile precede track choices.
+        abandonDecoderRetryWhileReadingChoices(readNumber = 3)
+        val current = installAudio("en")
+        assertSame(current, audioOverride()?.mediaTrackGroup)
+    }
+
     private val english = AudioTrackChoice("en", MimeTypes.AUDIO_AAC, 0, 2, 48000)
 
     private fun Fixture.installAudio(language: String, channelCount: Int = 2): TrackGroup {

@@ -249,6 +249,17 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         assertEquals(target, runtime.activeTarget.value)
     }
 
+    @Test fun abandonedDecoderRetryCannotChangeTheCurrentLiveSubtitleChoice() = exercise {
+        val profile = activateStoredChoiceProfile()
+        settings.subtitleChoices.set(profile, 1, english)
+        live(timeshift = false, firstPicture = false)
+        settings.subtitleChoices.set(profile, 1, SubtitleChoice.Off)
+        // Player settings, stream profile and audio choice precede the subtitle choice.
+        abandonDecoderRetryWhileReadingChoices(readNumber = 4)
+        val current = installSubtitleTracks("en").single()
+        assertSame(current, textOverride()?.mediaTrackGroup)
+    }
+
     private fun Fixture.select(group: TrackGroup) {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
