@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -23,6 +24,13 @@ import at.bernhardberger.tvhplayer.touch.R
 
 @Composable
 internal fun playingContainerColor(): Color = ListItemDefaults.segmentedColors().selectedContainerColor
+
+@Composable
+internal fun splitPlayingContainerColor(): Color = lerp(
+    MaterialTheme.colorScheme.surfaceContainer,
+    MaterialTheme.colorScheme.tertiaryContainer,
+    PLAYING_SPLIT_TINT,
+)
 
 @Composable
 internal fun watchedProgressColor(): Color = MaterialTheme.colorScheme.tertiary
@@ -51,3 +59,4 @@ private val BarWidth = 3.dp
 private val BarLevels = listOf(0.32f to 0.16f, 0.82f to -0.22f, 0.47f to 0.17f)
 private const val BAR_BASELINE = 0.9f
 private const val PLAYING_HALF_CYCLE_MS = 480
+private const val PLAYING_SPLIT_TINT = 0.35f

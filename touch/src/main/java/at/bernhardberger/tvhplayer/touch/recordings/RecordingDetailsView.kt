@@ -84,35 +84,39 @@ import at.bernhardberger.tvhplayer.presentation.R as SharedR
 /** The picked recording beside the tablet's list. */
 @Composable
 internal fun RecordingPane(item: RecordingItem, clock: RecordingClock, actions: RecordingsActions) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ChannelTile(item, Modifier.size(64.dp, 36.dp))
-                    Column(Modifier.padding(start = if (item.hasLogo) 12.dp else 0.dp)) {
-                        item.channel?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                        Text(
-                            whenText(item, clock), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = if (maxWidth >= WIDE_PANE_WIDTH) 2 else 1
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ChannelTile(item, Modifier.size(64.dp, 36.dp))
+                        Column(Modifier.padding(start = if (item.hasLogo) 12.dp else 0.dp)) {
+                            item.channel?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                            Text(
+                                whenText(item, clock), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
+                    Title(item, Modifier.padding(top = 16.dp), MaterialTheme.typography.headlineSmall)
+                    DetailsEpisode(item.episode)
+                    Facts(item)
                 }
-                Title(item, Modifier.padding(top = 16.dp), MaterialTheme.typography.headlineSmall)
-                DetailsEpisode(item.episode)
-                Facts(item)
+                rememberStandalonePicture(item.picture, item.pictureModel)?.let {
+                    Picture(it, Modifier.width(240.dp).clip(RoundedCornerShape(16.dp)))
+                }
             }
-            rememberStandalonePicture(item.picture, item.pictureModel)?.let {
-                Picture(it, Modifier.width(240.dp).clip(RoundedCornerShape(16.dp)))
+            Progress(item.state, clock, Modifier.padding(top = 16.dp))
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                PlayButtons(item, actions)
+                Spacer(Modifier.weight(1f))
+                ItemIcons(item, actions)
             }
+            DetailsSynopsis(item.details.synopsis, Modifier.padding(top = 20.dp))
+            Facts(item.details, columns = columns, keyWidth = 132.dp)
+            Spacer(Modifier.height(24.dp))
         }
-        Progress(item.state, clock, Modifier.padding(top = 16.dp))
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlayButtons(item, actions)
-            Spacer(Modifier.weight(1f))
-            ItemIcons(item, actions)
-        }
-        DetailsSynopsis(item.details.synopsis, Modifier.padding(top = 20.dp))
-        Facts(item.details, columns = 1, keyWidth = 132.dp)
     }
 }
 
@@ -190,7 +194,7 @@ private fun PhonePage(item: RecordingItem, clock: RecordingClock, actions: Recor
             picture?.let { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) }
             RecordingDetailsBody(
                 item, whenText(item, clock),
-                whenModifier = if (picture != null) Modifier.padding(top = 16.dp) else Modifier,
+                whenModifier = Modifier.padding(top = if (picture != null) 16.dp else 8.dp),
                 beforeSynopsis = {
                     Progress(item.state, clock, Modifier.padding(top = 16.dp))
                     Row(Modifier.padding(top = 16.dp)) { PlayButtons(item, actions, compact = true) }
@@ -315,8 +319,11 @@ private fun Progress(state: RecordingProgress, clock: RecordingClock, modifier: 
         }
         LinearProgressIndicator(
             progress = { progress },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).height(4.dp),
             color = if (state is RecordingProgress.Recording) TvRecordingColor else watchedProgressColor(),
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
         )
         Text(
             label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium,
@@ -460,5 +467,6 @@ private fun Facts(
 
 private const val PICTURE_RATIO = 16f / 9f
 private val TEXT_WIDTH = 576.dp
+private val WIDE_PANE_WIDTH = 560.dp
 private const val TITLE_OVER_PICTURE = 0.75f
 private val BAR_HEIGHT = 64.dp

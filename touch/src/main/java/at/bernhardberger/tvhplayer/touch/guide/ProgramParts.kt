@@ -259,7 +259,10 @@ internal fun ProgramBar(
             trackColor = scheme.onSurface.copy(alpha = PICTURE_TRACK_ALPHA), gapSize = 0.dp, drawStopIndicator = {},
         )
     } else {
-        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = modifier, color = color)
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) }, modifier = modifier.height(4.dp), color = color,
+            trackColor = scheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {},
+        )
     }
 }
 

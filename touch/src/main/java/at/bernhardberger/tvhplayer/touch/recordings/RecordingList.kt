@@ -9,6 +9,7 @@ import at.bernhardberger.tvhplayer.touch.ui.ScrollToStartOnReselect
 
 import at.bernhardberger.tvhplayer.touch.ui.PlayingBars
 import at.bernhardberger.tvhplayer.touch.ui.playingContainerColor
+import at.bernhardberger.tvhplayer.touch.ui.splitPlayingContainerColor
 import at.bernhardberger.tvhplayer.touch.ui.watchedProgressColor
 
 import at.bernhardberger.tvhplayer.touch.ui.ChannelLogoImage
@@ -303,6 +304,11 @@ private fun RecordingRow(
     count: Int,
     onPick: () -> Unit,
 ) {
+    val container = when {
+        item.playing && highlightPlaying -> playingContainerColor()
+        item.playing -> splitPlayingContainerColor()
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
     ListItem(
         selected = selected,
         onClick = onPick,
@@ -319,7 +325,7 @@ private fun RecordingRow(
         },
         supportingContent = { RecordingLineText(line) },
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        colors = if (item.playing && highlightPlaying) rowColors(playingContainerColor()) else rowColors(),
+        colors = rowColors(container),
         contentPadding = RowPadding,
     ) {
         if (item.playing) {

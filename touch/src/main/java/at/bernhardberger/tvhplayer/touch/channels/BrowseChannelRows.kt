@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +43,7 @@ import at.bernhardberger.tvhplayer.touch.ui.PartsLine
 import at.bernhardberger.tvhplayer.touch.ui.PlayingBars
 import at.bernhardberger.tvhplayer.touch.ui.ScrollToStartOnReselect
 import at.bernhardberger.tvhplayer.touch.ui.playingContainerColor
+import at.bernhardberger.tvhplayer.touch.ui.splitPlayingContainerColor
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
 @Composable
@@ -98,7 +98,7 @@ private fun BrowseChannelRow(
     val scheme = MaterialTheme.colorScheme
     val container = when {
         playing && !selectable -> playingContainerColor()
-        playing -> lerp(scheme.surfaceContainer, scheme.tertiaryContainer, PLAYING_SPLIT_TINT)
+        playing -> splitPlayingContainerColor()
         else -> scheme.surfaceContainer
     }
     val modifier = Modifier.fillMaxWidth().alpha(if (offline) SAVED_ROW_ALPHA else 1f)
@@ -228,7 +228,6 @@ private fun BrowseNext(program: ChannelProgram?, showMarks: Boolean) {
     }
 }
 
-private const val PLAYING_SPLIT_TINT = 0.35f
 private val BrowseRowInset = 12.dp
 private val BrowseRowVerticalPadding = 8.dp
 private val BrowseTileWidth = 88.dp
