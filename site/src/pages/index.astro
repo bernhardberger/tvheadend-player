@@ -266,14 +266,15 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
     bg.addEventListener('playing', () => bg.classList.add('is-on'));
     // The row works like the app's Home rows (StartKeylineBringIntoViewSpec): the card you're on
     // moves to the start keyline, earlier cards peek in from the left, and at the end the row stops
-    // while the selection moves on. Embla adds drag, snapping and trackpad swipes; without
-    // JavaScript the row scrolls natively.
+    // while the selection moves on. Clicks, keys and auto-advance snap a card to the keyline;
+    // dragging and trackpad swipes glide freely, as a scrolling list does. Without JavaScript the
+    // row scrolls natively.
     const scroller = root.querySelector<HTMLElement>('.cards-scroller')!;
     scroller.classList.add('is-embla');
     const embla = EmblaCarousel(scroller, {
       align: 'start',
       containScroll: 'keepSnaps',
-      skipSnaps: true,
+      dragFree: true,
       duration: 30,
     }, [WheelGesturesPlugin()]);
     const reveal = (i: number) => embla.scrollTo(i, reduce.matches);

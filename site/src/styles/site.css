@@ -389,10 +389,11 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   padding: 16px 0 14px; scroll-padding-inline: var(--edge);
 }
 .cards-scroller::-webkit-scrollbar { display: none; }
-/* With Embla the row starts at the keyline and runs to the screen edge; earlier cards stay visible
-   to the left of it, as in the app */
+/* With Embla the row sits between the keylines; cards beyond them stay visible up to the screen
+   edges, as in the app. At the end the last card stops at the right keyline, so its focus ring
+   and lift stay on screen. */
 .cards-scroller.is-embla {
-  overflow: visible; scroll-snap-type: none; margin-left: var(--edge);
+  overflow: visible; scroll-snap-type: none; margin-inline: var(--edge);
   cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none;
 }
 .cards-scroller.is-embla:active { cursor: grabbing; }
@@ -422,7 +423,9 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* The channel in the background: white ring, and orange for where you are, as in the player */
 .ch-timer { display: none; background: rgba(227,227,232,.25); }
 .ch-timer > span { display: block; width: 0; height: 100%; background: #FA7F00; }
-.ch-media[aria-pressed="true"] { outline-color: #FFFFFF; }
+/* The orange line marks the playing channel; the white ring is where you are: the card under the
+   pointer or with keyboard focus, else the playing one */
+.cards:not(:hover):not(:has(:focus-visible)) .ch-media[aria-pressed="true"] { outline-color: #FFFFFF; }
 .ch-media[aria-pressed="true"] .ch-timer { display: block; }
 .ch-media[aria-pressed="true"] .ch-progress { display: none; }
 .ch-media:hover, .ch-media:focus-visible { outline-color: #FFFFFF; transform: scale(1.06); box-shadow: 0 10px 30px rgba(0,0,0,.55); z-index: 1; }
