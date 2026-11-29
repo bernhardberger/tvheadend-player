@@ -1,6 +1,6 @@
 ---
 title: The remote
-order: 2
+order: 3
 description: What each remote key does in Tvheadend Player, on every screen and in the player, including holding OK for more actions.
 ---
 

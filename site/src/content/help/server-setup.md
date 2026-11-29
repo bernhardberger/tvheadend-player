@@ -38,31 +38,19 @@ channels an icon:
   set *User icon* to a web address, or to a `file:///` path on the server.
 
 Icons that are files on the server reach the app through the same connection
-it already uses. Icons that are web addresses depend on Tvheadend's image cache
-(see the next section): with the cache on, Tvheadend downloads them and passes
-them on; with it off, the TV loads them from that address itself, so it has to
-be able to reach it.
+it already uses. Icons that are web addresses depend on Tvheadend's
+[image cache](/help/program-pictures/#turn-on-the-image-cache): with the cache
+on, Tvheadend downloads them and passes them on; with it off, the TV loads them
+from that address itself, so it has to be able to reach it.
 
 A channel without a logo shows a small TV symbol, or its name in Channels.
 Logos are saved on the TV, so they still show when the server can't be reached.
 
 ## Program pictures
 
-Program pictures come from your guide data. Of Tvheadend's guide sources, only
-XMLTV carries pictures (the `<icon>` element of a program). Guide data from the
-broadcast itself has none, so channels that use it show their logo instead.
-
-Turn on Tvheadend's image cache under
-**Configuration → General → Image Cache** by ticking *Enabled*. Tvheadend then
-downloads the pictures once and sends them to the app over HTSP, and the TV
-never has to contact the guide's image servers. With the cache off, the app
-loads each picture from the address in the guide, which works as long as the TV
-can reach it.
-
-Pictures show in Channels, the guide, Recordings and on the details page. Where
-a program has none, the channel logo takes its place. In Channels,
-*Program art* under **View options** switches the cards between pictures and
-logos, separately for the Immersive and Grid layouts.
+Program pictures come from your guide data and, like logos, go through
+Tvheadend's image cache. [Program pictures](/help/program-pictures/) has the
+setup, including backdrops and episode pictures without title lettering.
 
 ## Favorites: channel tags
 

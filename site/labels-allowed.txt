@@ -36,6 +36,10 @@ Post-processor command
 Maximum period (mins)
 Unlimited time
 On-demand (no first rewind)
+Programme image types
+Poster
+Backdrop
+Still
 
 # Example names: a channel tag, guide categories and DVB genres
 Favorites

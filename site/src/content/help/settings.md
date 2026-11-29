@@ -1,6 +1,6 @@
 ---
 title: Settings
-order: 3
+order: 4
 description: What each setting in Tvheadend Player does, and which ones are worth changing.
 ---
 
