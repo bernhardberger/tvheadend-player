@@ -1,0 +1,66 @@
+# Words the manual emphasizes that aren't strings in the app. scripts/labels.mjs checks every
+# other *italic* or **bold** span against the app's English strings. One entry per line,
+# case doesn't matter; a trailing period is ignored.
+
+# Tvheadend's web interface (checked against Tvheadend's source)
+Configuration
+General
+Base
+Image Cache
+Channel / EPG
+Channel Tags
+EPG Grabber Modules
+DVB Inputs
+Muxes
+CAs
+Users
+Access Entries
+Recording
+Timeshift
+Digital Video Recorder Profiles
+View level
+Advanced
+Expert
+HTSP
+Video recorder
+Web interface
+Admin
+Picon path
+Picon name scheme
+User icon
+Internal
+Limit connections
+Category Code XPath
+Use category instead of genre
+Post-processor command
+Maximum period (mins)
+Unlimited time
+On-demand (no first rewind)
+
+# Example names: a channel tag, guide categories and DVB genres
+Favorites
+Sports
+Crime drama
+Movie / Drama
+Football / Soccer
+
+# Remote keys
+D-pad
+OK
+Hold OK
+Up
+Down
+Left
+CH+ / CH−
+DVR
+TV
+
+# Fields of the GitHub bug report form
+App version
+Tvheadend version
+TV or streaming device
+
+# Lead-ins and emphasis in the text
+Picons
+One icon per channel
+watching that channel

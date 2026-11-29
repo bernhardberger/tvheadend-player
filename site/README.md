@@ -11,6 +11,7 @@ npm run dev               # http://localhost:4321, without search
 npm run build             # dist/, with the Pagefind search index
 npm run build:cloudflare  # the same, with the analytics consent card
 npm run check             # type-checks the consent code
+npm run labels            # every *label* in the manual still exists in the app (runs before each build)
 npm test                  # Playwright: consent, accessibility (axe) on every page, SEO files
 ```
 
