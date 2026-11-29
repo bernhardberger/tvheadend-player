@@ -415,10 +415,12 @@ kbd {
 }
 
 /* The tour, always dark like the app. On phones and without JavaScript it is a column of scenes.
-   On a wide screen the script pins it into one TV-sized stage with the app's side rail: scrolling
-   or the rail moves from one part of the app to the next, and the backdrop follows, as on the
-   app's immersive screens. */
-.tour { position: relative; background: var(--bg); color: var(--text); }
+   On a wide screen the script pins it into one TV-sized stage: scrolling or the side rail moves from one part of the app to the next, and the backdrop follows, as on the app's
+   immersive screens. */
+.tour { position: relative; background: var(--bg); color: var(--text);
+  --edge: max(var(--stage-gutter), calc((100vw - var(--stage-max)) / 2 + var(--stage-gutter)));
+  --rail-x: calc(var(--edge) - 12px);   /* icons on the axis of the header's logo, as in the app's drawer */
+  --content-x: calc(var(--rail-x) + 56px + clamp(28px, 3vw, 48px)); }
 .tour-backdrop { display: none; }
 .tour-head { padding-top: clamp(56px, 8vw, 112px); }
 .tour-head h2 { font-size: clamp(1.75rem, 3.4vw, 2.375rem); }
@@ -485,7 +487,7 @@ kbd {
 .tour.is-pinned .tour-sticky {
   position: sticky; top: 0; height: 100vh; overflow: hidden; isolation: isolate;
   display: grid; grid-template-columns: minmax(0, 1fr); align-items: center;
-  padding-inline: var(--content-x, var(--stage-gutter)) var(--stage-gutter);  /* the screen may run on to the outer margin */
+  padding-inline: var(--content-x) var(--stage-gutter);  /* the screen may run on to the outer margin */
 }
 .tour.is-pinned .tour-backdrop { display: block; position: absolute; z-index: -1; inset: 0; background: var(--bg); }
 .tour-backdrop img {
@@ -498,9 +500,34 @@ kbd {
   background: linear-gradient(90deg, rgba(15,16,20,.94) 0%, rgba(15,16,20,.72) 30%, rgba(15,16,20,.35) 70%, rgba(15,16,20,.55) 100%),
               linear-gradient(180deg, #0F1014 0%, rgba(15,16,20,0) 18%, rgba(15,16,20,0) 82%, #0F1014 100%);
 }
-.tour.is-pinned .tour-head { position: absolute; top: clamp(28px, 5vh, 48px); left: 0; right: 0; padding: 0;
+.tour.is-pinned .tour-head { position: absolute; z-index: 2; top: calc(clamp(28px, 5vh, 48px) + var(--header-offset, 0px)); transition: top var(--dur-m) var(--ease-emph); left: 0; right: 0; padding: 0;
   padding-inline: inherit; max-width: none; margin: 0; }
 .tour.is-pinned .tour-head h2 { font: 500 .9375rem/1.3 var(--font-body); color: var(--muted); letter-spacing: .01em; }
+/* The app's side rail, collapsed as on the TV: icons on the header logo's axis, the first one level
+   with the top of the screen, the part on show lit. Pointing or focus shows its name as a tooltip. */
+.app-rail { display: none; }
+.tour.is-pinned .app-rail:not([hidden]) {
+  display: block; position: absolute; z-index: 2; left: var(--rail-x); top: var(--screen-top, 30vh);
+  transition: top var(--dur-l) var(--ease-emph);
+}
+.app-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.app-rail button {
+  position: relative; display: grid; place-items: center; width: 56px; height: 48px; padding: 0; border: 0;
+  border-radius: var(--shape-full); background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std), transform var(--dur-m) var(--ease-emph);
+}
+.app-rail svg { width: 24px; height: 24px; }
+.app-rail button:hover { background: rgba(227,227,232,.08); color: var(--text); }
+.app-rail button[aria-current] { background: rgba(227,227,232,.16); color: var(--text); }
+/* Focus like Material for TV: the item turns light and grows a little */
+.app-rail button:focus-visible { outline: none; background: #E3E3E8; color: #0F1014; transform: scale(1.05); }
+.rail-tip {
+  position: absolute; left: calc(100% + 10px); top: 50%; translate: -4px -50%; padding: 4px 8px; border-radius: 4px;
+  background: #E3E3E8; color: #0F1014; font: 500 .75rem/1.35 var(--font-body); letter-spacing: .02em; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-s) var(--ease-std), translate var(--dur-s) var(--ease-std);
+}
+.app-rail button:hover .rail-tip, .app-rail button:focus-visible .rail-tip { opacity: 1; translate: 0 -50%; }
+@media (prefers-reduced-motion: reduce) { .tour.is-pinned .app-rail:not([hidden]) { transition: none; } }
 .tour.is-pinned .tour-scenes { position: relative; height: 100%; padding: 0; overflow: visible; display: grid; align-items: center; }
 .tour.is-pinned .scene {
   grid-area: 1 / 1; margin: 0; padding: 0; max-width: none;
@@ -517,54 +544,6 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .tour.is-pinned .scene-screen, .tour.is-pinned .scene-copy { transform: none; transition: none; }
 }
-
-/* The app's side rail beside the hero and the tour: icons only, opening with labels over a dark
-   panel when pointed at or reached with the keyboard. It steps aside for the full-screen player. */
-.shell {
-  position: relative;
-  --edge: max(var(--stage-gutter), calc((100vw - var(--stage-max)) / 2 + var(--stage-gutter)));
-  --rail-x: calc(var(--edge) - 12px);   /* icons on the axis of the header's logo, as in the app's drawer */
-  --content-x: calc(var(--rail-x) + 56px + clamp(28px, 3vw, 48px));
-}
-.app-rail-track { display: none; }
-.shell.has-rail .app-rail-track {
-  display: block; position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--rail-x); width: 56px; pointer-events: none;
-}
-.app-rail {
-  position: sticky; top: 0; height: 100vh; display: flex; align-items: center; pointer-events: auto; color: var(--text);
-  transition: opacity var(--dur-m) var(--ease-std), translate var(--dur-l) var(--ease-emph), visibility 0s;
-}
-.app-rail.is-away { opacity: 0; translate: -32px 0; visibility: hidden; pointer-events: none;
-  transition: opacity var(--dur-m) var(--ease-std), translate var(--dur-l) var(--ease-emph), visibility 0s linear var(--dur-m); }
-.app-rail::before {
-  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(-1 * var(--rail-x)); width: calc(var(--rail-x) + 820px);
-  background: linear-gradient(90deg, #0F1014 0, #0F1014 calc(var(--rail-x) + 500px), rgba(15,16,20,0) 100%);
-  opacity: 0; pointer-events: none; transition: opacity var(--dur-m) var(--ease-std);
-}
-.app-rail:hover::before, .app-rail:has(:focus-visible)::before { opacity: 1; }
-.app-rail ul {
-  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 56px; flex: none;
-  transition: width var(--dur-m) var(--ease-emph);
-}
-.app-rail li { min-width: 0; }
-.app-rail:hover ul, .app-rail:has(:focus-visible) ul { width: 232px; }
-.app-rail button {
-  display: flex; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 0 20px 0 16px; overflow: hidden;
-  border: 0; border-radius: var(--shape-full); background: transparent; color: var(--muted); cursor: pointer;
-  font: 500 1rem/1.2 var(--font-body); text-align: left;
-  transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std), transform var(--dur-m) var(--ease-emph);
-}
-.app-rail svg { width: 24px; height: 24px; flex: none; }
-.app-rail span { white-space: nowrap; opacity: 0; transition: opacity var(--dur-s) var(--ease-std); }
-.app-rail:hover span, .app-rail:has(:focus-visible) span { opacity: 1; }
-.app-rail button:hover { background: rgba(227,227,232,.08); color: var(--text); }
-.app-rail button[aria-current] { background: rgba(227,227,232,.16); color: var(--text); }
-/* Focus like Material for TV: the item turns light and grows a little */
-.app-rail button:focus-visible { outline: none; background: #E3E3E8; color: #0F1014; transform: scale(1.04); }
-@media (prefers-reduced-motion: reduce) { .app-rail, .app-rail.is-away { transition: none; translate: none; } }
-/* With the rail, the hero and the tour start after it */
-.shell.has-rail .hero-stage .wrap { max-width: none; padding-inline: var(--content-x) var(--edge); }
-.shell.has-rail .onnow { --row-start: var(--content-x); }
 
 /* Get it: a dark band with the mark, large */
 .get-band { position: relative; overflow: hidden; isolation: isolate; border-top: 0; }

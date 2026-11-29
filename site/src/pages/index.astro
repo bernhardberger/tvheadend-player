@@ -105,22 +105,6 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
     <link rel="preload" as="image" href={`/video/bg/${first.slug}.webp`} />
   </Fragment>
   <main id="main" class="landing">
-    <div class="shell" data-shell>
-    <!-- The app's side rail: it starts beside the hero and stays while the tour plays, as on the TV -->
-    <div class="app-rail-track" data-theme="dark">
-      <nav class="app-rail" aria-label="A look around" hidden>
-        <ul>
-          {tour.map((item, n) => n > 0 && (
-            <li>
-              <button type="button" data-go={n} aria-controls={`scene-${item.id}`}>
-                <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
-                <span>{item.title}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </div>
     <div class="stage" data-theme="dark">
       <section class="hero-stage" aria-labelledby="hero-h">
         <div class="hero-media" aria-hidden="true">
@@ -178,6 +162,19 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
         <div class="wrap tour-head">
           <h2 id="tour-h">A look around</h2>
         </div>
+        <!-- The app's side rail: one icon per part of the app, the one on show lit -->
+        <nav class="app-rail" aria-labelledby="tour-h" hidden>
+          <ul>
+            {tour.map((item, n) => n > 0 && (
+              <li>
+                <button type="button" data-go={n} aria-controls={`scene-${item.id}`}>
+                  <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
+                  <span class="rail-tip">{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
         <div class="tour-scenes">
           {tour.map((item, n) => (
             <article class:list={['scene', { 'scene--flip': n % 2 === 1, 'is-active': n === 0 }]} id={`scene-${item.id}`} aria-labelledby={`${item.id}-h`} data-scene>
@@ -264,26 +261,51 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
         </ul>
       </div>
     </section>
-    </div>
   </main>
 </Base>
 
 <script>
+  import Lenis from 'lenis';
+  import 'lenis/dist/lenis.css';
+
+  // A mouse wheel scrolls in steps of about 100 px, so the parallax and the pinned tour would jump
+  // with it. Lenis turns wheel steps into a glide. Trackpads already send fine-grained events and
+  // keep native scrolling, as do touch, keys and the scrollbar. Not with reduced motion.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let lenis: Lenis | null = null;
+  if (!calm.matches) {
+    let trackpadUntil = 0;
+    lenis = new Lenis({
+      autoRaf: true,
+      anchors: true,
+      allowNestedScroll: true,
+      virtualScroll: ({ event }) => {
+        if (!(event instanceof WheelEvent)) return false;
+        // Firefox reports wheel notches in lines; Chromium and Safari in multiples of 120.
+        // Anything else is a trackpad, and the whole gesture stays native.
+        const legacy = (event as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+        const notch = event.deltaMode !== 0 || (event.deltaX === 0 && legacy !== undefined && legacy !== 0 && legacy % 120 === 0);
+        const now = event.timeStamp;
+        if (!notch) trackpadUntil = now + 400;
+        return notch && now > trackpadUntil;
+      },
+    });
+  }
+
   // The tour. On a wide screen it pins into one stage: each screen height of scrolling shows the
-  // next part of the app. The app's side rail starts beside the hero and stays while the tour plays:
-  // it steps aside for the player, which fills the screen as on the TV, and marks the part on show
-  // after that. Its buttons jump there (Up and Down move along it). Elsewhere the scenes stack and
-  // rise into place once as they scroll in. Reduced motion keeps the pinned stage without movement.
+  // next part of the app. The app's side rail beside it lights the part on show and jumps to any
+  // of them (Up and Down move along it); the player fills the screen as on the TV, so nothing is
+  // lit there. Elsewhere the scenes stack and rise into place once as they scroll in. Reduced
+  // motion keeps the pinned stage without movement.
   const tour = document.querySelector<HTMLElement>('[data-tour]');
-  const shell = document.querySelector<HTMLElement>('[data-shell]');
-  if (tour && shell) {
+  if (tour) {
     const scenes = [...tour.querySelectorAll<HTMLElement>('[data-scene]')];
-    const rail = shell.querySelector<HTMLElement>('.app-rail')!;
+    const sticky = tour.querySelector<HTMLElement>('.tour-sticky')!;
+    const rail = tour.querySelector<HTMLElement>('.app-rail')!;
     const buttons = [...rail.querySelectorAll<HTMLButtonElement>('button')];
     const backdrops = [...tour.querySelectorAll<HTMLImageElement>('.tour-backdrop img')];
     const wide = matchMedia('(min-width: 1100px) and (min-height: 620px)');
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    let active = 0;
+    let active = -1;
     let pinned = false;
 
     const show = (i: number) => {
@@ -291,21 +313,23 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       active = i;
       scenes.forEach((s, n) => s.classList.toggle('is-active', n === i));
       backdrops.forEach((b, n) => b.classList.toggle('is-active', n === i));
-    };
-    // -1 while the hero is on screen: the rail shows, nothing marked
-    const mark = (i: number) => {
       buttons.forEach((b) => (Number(b.dataset.go) === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
-      const away = i === 0;
-      rail.classList.toggle('is-away', away);
-      if (away && rail.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      place();
+    };
+    // The rail's first icon lines up with the top of the screen on show (layout offsets, so the
+    // screens' entrance movement doesn't count)
+    const place = () => {
+      if (!pinned || active < 0) return;
+      let el: HTMLElement | null = scenes[active].querySelector<HTMLElement>('.scene-screen');
+      let y = 0;
+      while (el && el !== sticky) { y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
+      sticky.style.setProperty('--screen-top', `${y}px`);
     };
     const top = () => tour.getBoundingClientRect().top + window.scrollY;
     const onScroll = () => {
       if (!pinned) return;
       const step = (window.scrollY - top()) / window.innerHeight;
-      const i = Math.max(0, Math.min(scenes.length - 1, Math.round(step)));
-      show(i);
-      mark(step < -0.5 ? -1 : i);
+      show(Math.max(0, Math.min(scenes.length - 1, Math.round(step))));
     };
     let queued = false;
     window.addEventListener('scroll', () => {
@@ -314,7 +338,11 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       requestAnimationFrame(() => { queued = false; onScroll(); });
     }, { passive: true });
 
-    const go = (i: number) => window.scrollTo({ top: top() + i * window.innerHeight, behavior: reduce.matches ? 'auto' : 'smooth' });
+    const go = (i: number) => {
+      const y = top() + i * window.innerHeight;
+      if (lenis) lenis.scrollTo(y, { duration: 1.1 });
+      else window.scrollTo({ top: y, behavior: calm.matches ? 'auto' : 'smooth' });
+    };
     buttons.forEach((b, n) => {
       b.addEventListener('click', () => go(Number(b.dataset.go)));
       b.addEventListener('keydown', (e) => {
@@ -337,16 +365,18 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       tour.classList.add('is-settling');
       requestAnimationFrame(() => requestAnimationFrame(() => tour.classList.remove('is-settling')));
       tour.classList.toggle('is-pinned', pinned);
-      shell.classList.toggle('has-rail', pinned);
       rail.hidden = !pinned;
       scenes.forEach((s) => {
         s.classList.remove('will-rise', 'is-in');
         reveal?.unobserve(s);
-        if (!pinned && reveal && !reduce.matches) { s.classList.add('will-rise'); reveal.observe(s); }
+        if (!pinned && reveal && !calm.matches) { s.classList.add('will-rise'); reveal.observe(s); }
       });
+      if (!pinned) show(0);
       onScroll();
+      place();
     };
     wide.addEventListener('change', layout);
+    window.addEventListener('resize', place);
     layout();
   }
 
