@@ -369,8 +369,6 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .hero-copy .tagline { font-family: var(--font-brand); font-weight: 450; font-size: clamp(1.25rem, 2.6vw, 1.75rem); line-height: 1.25; margin: 14px 0 0; }
 .hero-copy .intro { color: #C3C5CD; margin: 12px 0 24px; line-height: 1.7; }
 .hero-copy .fine { color: var(--muted); font-size: .875rem; margin: 14px 0 0; }
-.store--glass { background: rgba(15,16,20,.55); border-color: rgba(227,227,232,.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.store--glass:hover { background: rgba(30,33,41,.85); }
 
 .motion-toggle {
   min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
@@ -730,6 +728,20 @@ kbd {
 .store--badge { padding: 0; border: 0; background: none; min-height: 0; }
 .store--badge:hover { background: none; }
 .store--badge img { display: block; height: 56px; width: auto; }
+
+/* The GitHub button follows the badge's build: black plate, grey hairline, 7px corners
+   (8.86 of 70.87 units at 56px), mark on the left, small caps line over the name. */
+.store--github {
+  gap: 10px; min-height: 56px; padding: 0 22px 0 14px; border-radius: 7px;
+  background: #000; border: 1px solid #A6A6A6; color: #fff;
+  font-family: var(--font-brand); font-weight: 500; font-size: 1.5rem; letter-spacing: -.01em; line-height: 1;
+}
+.store--github .icon { width: 30px; height: 30px; color: #fff; }
+.store--github small {
+  font-family: var(--font-body); font-weight: 500; font-size: .6875rem; letter-spacing: .06em;
+  text-transform: uppercase; color: #fff; margin-bottom: 3px;
+}
+.store--github:hover { background: #000; color: #fff; border-color: #fff; }
 
 /* Links that leave the site end in Material's arrow_outward. Store buttons are left alone:
    they already read as leaving, and the Play badge must stay unmodified. */
