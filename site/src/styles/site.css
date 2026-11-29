@@ -515,8 +515,8 @@ kbd {
 }
 .tour-rail li { min-width: 0; }
 .tour-rail:hover ul, .tour-rail:has(:focus-visible) ul { width: 232px; }
-.tour-rail span { white-space: nowrap; opacity: 0; transition: opacity var(--dur-s) var(--ease-std); }
-.tour-rail:hover span, .tour-rail:has(:focus-visible) span { opacity: 1; }
+.tour-rail button > span:not(.rail-plate) { white-space: nowrap; opacity: 0; transition: opacity var(--dur-s) var(--ease-std); }
+.tour-rail:hover button > span, .tour-rail:has(:focus-visible) button > span { opacity: 1; }
 .tour-sticky::after {
   content: ""; position: absolute; z-index: 2; inset: 0; pointer-events: none; opacity: 0;
   background: linear-gradient(90deg, #0F1014 0, #0F1014 calc(var(--tour-pad) + 540px), rgba(15,16,20,0) calc(var(--tour-pad) + 820px));
@@ -531,12 +531,20 @@ kbd {
   transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std), transform var(--dur-m) var(--ease-emph);
 }
 .tour-rail svg { width: 24px; height: 24px; flex: none; }
-.tour-rail .rail-now svg { color: var(--accent); }
+/* The playing channel: its logo on the app's 48 x 27 plate, the watched part of the program along the bottom */
+.tour-rail .rail-now button { padding-left: 4px; gap: 12px; min-height: 56px; }
+.rail-plate { position: relative; flex: none; width: 48px; height: 27px; border-radius: 4px; overflow: hidden; background: #0B0C0F; }
+.rail-plate img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; }
+.rail-plate i { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--p); background: var(--accent); }
+.rail-label { display: grid; min-width: 0; line-height: 1.25; }
+.rail-label strong { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.rail-label small { font-size: .8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .tour-rail button:hover { background: rgba(227,227,232,.08); color: var(--text); }
 .tour-rail button[aria-current] { background: rgba(227,227,232,.16); color: var(--text); }
 /* Focus like Material for TV: the item turns light and grows a little */
 .tour-rail button:focus-visible { outline: none; background: #E3E3E8; color: #0F1014; transform: scale(1.04); }
 .tour-rail button:focus-visible svg { color: currentColor; }
+.tour-rail button:focus-visible .rail-label strong, .tour-rail button:focus-visible .rail-label small { color: currentColor; }
 
 /* Get it: a dark band with the mark, large */
 .get-band { position: relative; overflow: hidden; isolation: isolate; border-top: 0; }

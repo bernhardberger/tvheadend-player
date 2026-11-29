@@ -26,7 +26,8 @@ const onNow = [
 const first = onNow[0];
 
 type Shot = { label?: string; src: string; alt: string };
-// The app's rail icons (app/src/main/res/drawable): the playing channel sits at the top, then the four sections.
+// The app's rail icons (app/src/main/res/drawable). On top sits the playing channel's logo plate with its progress
+// strip, as in the app's rail while something plays (Ridge Light, 20:00–21:00 at 20:15, as in the player screenshot).
 const icons: Record<string, string> = {
   player: 'M320,687L320,273Q320,256 332,244.5Q344,233 360,233Q365,233 370.5,234.5Q376,236 381,239L707,446Q716,452 720.5,461Q725,470 725,480Q725,490 720.5,499Q716,508 707,514L381,721Q376,724 370.5,725.5Q365,727 360,727Q344,727 332,715.5Q320,704 320,687Z',
   home: 'M160,760L160,400Q160,381 168.5,364Q177,347 192,336L432,156Q453,140 480,140Q507,140 528,156L768,336Q783,347 791.5,364Q800,381 800,400L800,760Q800,793 776.5,816.5Q753,840 720,840L600,840Q583,840 571.5,828.5Q560,817 560,800L560,600Q560,583 548.5,571.5Q537,560 520,560L440,560Q423,560 411.5,571.5Q400,583 400,600L400,800Q400,817 388.5,828.5Q377,840 360,840L240,840Q207,840 183.5,816.5Q160,793 160,760Z',
@@ -167,10 +168,17 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
           <ul>
             {tour.map((item, n) => (
               <li class:list={[{ 'rail-now': n === 0 }]}>
-                <button type="button" data-go={n} aria-current={n === 0 ? 'step' : undefined} aria-controls={`scene-${item.id}`}>
-                  <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
-                  <span>{item.title}</span>
-                </button>
+                {n === 0 ? (
+                  <button type="button" data-go={n} aria-current="step" aria-controls={`scene-${item.id}`} aria-label={item.title}>
+                    <span class="rail-plate" aria-hidden="true"><img src="/art/logo-ridge-earth.webp" alt="" /><i style="--p: 25%"></i></span>
+                    <span class="rail-label"><strong>Ridge Light</strong><small>1 Ridge Earth</small></span>
+                  </button>
+                ) : (
+                  <button type="button" data-go={n} aria-controls={`scene-${item.id}`}>
+                    <svg viewBox="0 0 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d={icons[item.id]} /></svg>
+                    <span>{item.title}</span>
+                  </button>
+                )}
               </li>
             ))}
           </ul>
