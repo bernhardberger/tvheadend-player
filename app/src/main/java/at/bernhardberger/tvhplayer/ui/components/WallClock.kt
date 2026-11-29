@@ -3,6 +3,7 @@ package at.bernhardberger.tvhplayer.ui.components
 import android.content.res.Configuration
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,13 +21,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -44,6 +46,11 @@ import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.ui.common.clockWidthSamples
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -64,6 +71,7 @@ private val WallClockBaselineStep = 16.sp
 
 private data class WallClockWidthKey(
     val configuration: Configuration,
+    val textLocales: LocaleList,
     val zone: ZoneId,
     val uses24Hour: Boolean,
     val timeStyle: TextStyle,
@@ -74,10 +82,75 @@ private data class WallClockWidthKey(
     val resolver: FontFamily.Resolver,
     val timeTypeface: Any,
     val dateTypeface: Any,
-)
+) {
+    val locale: Locale get() = configuration.locales[0]
+
+    fun matchesSystemDefaults(): Boolean = zone == ZoneId.systemDefault() && textLocales == LocaleList.current
+}
 
 // The player header leaves composition with the controls. Keep only the recent environments.
 private val wallClockWidths = LruCache<WallClockWidthKey, Int>(4)
+
+@Composable
+private fun wallClockWidthKey(): WallClockWidthKey {
+    val configuration = LocalConfiguration.current
+    val typography = MaterialTheme.typography
+    val timeStyle = typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+    val dateStyle = typography.bodyMedium
+    // In 12-hour time the day period is one type step smaller and quieter; the digits keep the size.
+    val meridiem = SpanStyle(fontSize = typography.titleMedium.fontSize, color = TvTextColors.secondary)
+    val resolver = LocalFontFamilyResolver.current
+    return WallClockWidthKey(Configuration(configuration), LocaleList.current, ZoneId.systemDefault(),
+        AppClock.uses24Hour, timeStyle, dateStyle, meridiem, LocalDensity.current, LocalLayoutDirection.current,
+        resolver, resolver.typeface(timeStyle), resolver.typeface(dateStyle))
+}
+
+private fun FontFamily.Resolver.typeface(style: TextStyle) = resolve(
+    style.fontFamily, style.fontWeight ?: FontWeight.Normal, style.fontStyle ?: FontStyle.Normal,
+    style.fontSynthesis ?: FontSynthesis.All,
+).value
+
+private fun measureWallClockWidth(key: WallClockWidthKey, markers: List<String>, job: Job? = null): Int {
+    val measurer = TextMeasurer(key.resolver, key.density, key.direction)
+    val timeStyle = key.timeStyle.copy(localeList = key.timeStyle.localeList ?: key.textLocales)
+    val dateStyle = key.dateStyle.copy(localeList = key.dateStyle.localeList ?: key.textLocales)
+    val times = clockWidthSamples(key.locale, key.uses24Hour).map {
+        job?.ensureActive()
+        measurer.measure(
+            styledClock(it, markers, key.meridiem), timeStyle, maxLines = 1, softWrap = false,
+        ).size.width
+    }
+    val dates = wallClockDateSamples().map {
+        job?.ensureActive()
+        measurer.measure(
+            formatRecordingDate(it, dateOnly = true, locale = key.locale, nowSec = it,
+                uses24Hour = key.uses24Hour, zone = key.zone),
+            dateStyle, maxLines = 1, softWrap = false,
+        ).size.width
+    }
+    return ceil((times + dates).max().toDouble()).toInt()
+}
+
+/** Warm the browse clock's width during startup without delaying the handoff to content. */
+@Composable
+internal fun PrecomputeWallClockWidth() {
+    val key = wallClockWidthKey()
+    LaunchedEffect(key) {
+        if (wallClockWidths[key] != null) return@LaunchedEffect
+        // Each sweep owns its TextMeasurer and paragraph layouts; only the font resolver is shared.
+        val width = withContext(Dispatchers.Default) {
+            if (!key.matchesSystemDefaults() || wallClockWidths[key] != null) return@withContext null
+            measureWallClockWidth(key, meridiemMarkers(key.locale), coroutineContext.job)
+        } ?: return@LaunchedEffect
+        // Don't publish stale inputs or replace a width the synchronous fallback already measured.
+        if (wallClockWidths[key] != null || !key.matchesSystemDefaults()) return@LaunchedEffect
+        if (key.resolver.typeface(key.timeStyle) == key.timeTypeface &&
+            key.resolver.typeface(key.dateStyle) == key.dateTypeface
+        ) {
+            wallClockWidths.put(key, width)
+        }
+    }
+}
 
 /**
  * The passive wall clock of the browse headers and the player header: the time over the date,
@@ -89,47 +162,21 @@ private val wallClockWidths = LruCache<WallClockWidthKey, Int>(4)
  */
 @Composable
 fun WallClock(nowSec: () -> Long, modifier: Modifier = Modifier) {
-    val configuration = LocalConfiguration.current
-    val locale = configuration.locales[0]
-    val density = LocalDensity.current
+    val key = wallClockWidthKey()
+    val locale = key.locale
     val minuteSec by remember(nowSec) { derivedStateOf { Math.floorDiv(nowSec(), 60L) * 60L } }
-    val uses24Hour = AppClock.uses24Hour
-    val timeStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
-    val dateStyle = MaterialTheme.typography.bodyMedium
-    // In 12-hour time the day period is one type step smaller and quieter; the digits keep the size.
-    val meridiem = SpanStyle(fontSize = MaterialTheme.typography.titleMedium.fontSize, color = TvTextColors.secondary)
     val markers = remember(locale) { meridiemMarkers(locale) }
-    val zone = ZoneId.systemDefault()
-    val timeText = formatClock(Instant.ofEpochSecond(minuteSec).atZone(zone), locale, uses24Hour)
+    val timeText = formatClock(Instant.ofEpochSecond(minuteSec).atZone(key.zone), locale, key.uses24Hour)
     val date = formatRecordingDate(minuteSec, dateOnly = true, locale = locale, nowSec = minuteSec)
-    val measurer = rememberTextMeasurer()
-    val resolver = LocalFontFamilyResolver.current
-    fun typeface(style: TextStyle) = resolver.resolve(
-        style.fontFamily, style.fontWeight ?: FontWeight.Normal, style.fontStyle ?: FontStyle.Normal,
-        style.fontSynthesis ?: FontSynthesis.All,
-    ).value
-    val key = WallClockWidthKey(Configuration(configuration), zone, uses24Hour, timeStyle, dateStyle,
-        meridiem, density, LocalLayoutDirection.current, resolver, typeface(timeStyle), typeface(dateStyle))
     val widthPx = remember(key) {
-        wallClockWidths[key] ?: run {
-            val times = clockWidthSamples(locale, uses24Hour).map {
-                measurer.measure(
-                    styledClock(it, markers, meridiem), timeStyle, maxLines = 1, softWrap = false,
-                ).size.width
-            }
-            val dates = wallClockDateSamples().map {
-                measurer.measure(formatRecordingDate(it, dateOnly = true, locale = locale, nowSec = it), dateStyle,
-                    maxLines = 1, softWrap = false).size.width
-            }
-            ceil((times + dates).max().toDouble()).toInt().also { wallClockWidths.put(key, it) }
-        }
+        wallClockWidths[key] ?: measureWallClockWidth(key, markers).also { wallClockWidths.put(key, it) }
     }
     val description = "$timeText, $date"
     Layout(
         content = {
-            Text(styledClock(timeText, markers, meridiem), style = timeStyle, color = TvTextColors.primary,
+            Text(styledClock(timeText, markers, key.meridiem), style = key.timeStyle, color = TvTextColors.primary,
                 maxLines = 1, softWrap = false, textAlign = TextAlign.End)
-            Text(date, style = dateStyle, color = TvTextColors.secondary,
+            Text(date, style = key.dateStyle, color = TvTextColors.secondary,
                 maxLines = 1, softWrap = false, textAlign = TextAlign.End)
         },
         modifier = modifier.clearAndSetSemantics { contentDescription = description },

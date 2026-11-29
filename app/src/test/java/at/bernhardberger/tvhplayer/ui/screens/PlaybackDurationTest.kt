@@ -4,17 +4,35 @@ import android.app.Application
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import at.bernhardberger.tvhplayer.ui.common.formatDurationMinutes
+import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 import at.bernhardberger.tvhplayer.ui.common.formatWholeHours
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PlaybackDurationTest {
+    @Test fun recordingDateUsesExplicitZoneForDayAndCurrentYear() {
+        val date = Instant.parse("2026-01-01T00:30:00Z").epochSecond
+        val zone = ZoneOffset.ofHours(-1)
+        val utc = formatRecordingDate(date, true, Locale.US, date, true, zone = ZoneOffset.UTC)
+        val west = formatRecordingDate(date, true, Locale.US, date, true, zone = zone)
+        val westAfterMidnight = formatRecordingDate(date, true, Locale.US, date + 3_600, true, zone = zone)
+        assertTrue(utc, utc.contains("Thu"))
+        assertFalse(utc, utc.contains("2026"))
+        assertTrue(west, west.contains("Wed"))
+        assertFalse(west, west.contains("2025"))
+        assertTrue(westAfterMidnight, westAfterMidnight.contains("2025"))
+    }
+
     @Test fun recordingDatesUseLocaleYearAndClockPreference() {
         val zone = java.time.ZoneId.systemDefault()
         fun epoch(year: Int) = java.time.LocalDateTime.of(year, 3, 12, 20, 15).atZone(zone).toEpochSecond()

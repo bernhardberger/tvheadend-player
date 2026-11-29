@@ -112,6 +112,7 @@ import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.common.AppClock
+import at.bernhardberger.tvhplayer.ui.components.PrecomputeWallClockWidth
 import at.bernhardberger.tvhplayer.ui.components.ProvideAppArtwork
 import at.bernhardberger.tvhplayer.ui.components.SideRail
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -477,6 +478,8 @@ fun AppRoot(
     freshStart: Boolean = true,
     onStartupFinished: () -> Unit = {},
 ) {
+    // Keep the warm-up alive across local bootstrap and the connection wait before Home.
+    PrecomputeWallClockWidth()
     val applianceLaunchState by applianceLaunchRequests.state.collectAsStateWithLifecycle()
     val guideRequest = (applianceLaunchState as? ApplianceLaunchState.Pending)
         ?.takeIf { it.request.destination != ApplianceEntryDestination.LIVE }
