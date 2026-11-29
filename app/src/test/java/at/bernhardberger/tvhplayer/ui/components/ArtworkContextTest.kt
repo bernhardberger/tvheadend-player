@@ -11,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -38,6 +39,7 @@ import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
 import at.bernhardberger.tvhplayer.core.ProgrammePicture
+import at.bernhardberger.tvhplayer.images.ArtworkLogoCorner
 import at.bernhardberger.tvhplayer.core.programmeArtwork
 import at.bernhardberger.tvhplayer.core.programmeArtworkModel
 import at.bernhardberger.tvhplayer.core.programmeBackdrop
@@ -100,14 +102,17 @@ class ArtworkContextTest {
         val preferred = ChannelIcon.ImageCache(ArtworkId(2))
         val art = mutableStateOf<ChannelIcon>(failed)
         val selection = mutableStateOf(ProgrammePicture(preferred))
+        val reservedCorners = mutableStateOf(emptySet<ArtworkLogoCorner>())
         show(FakeTvheadendSession(observation(ready, 1)), failedModels = setOf(failed.url)) {
             TVHeadendPlayerTheme {
                 Column {
                     ProgrammePanePicture(art.value, ChannelIcon.ImageCache(LOGO), ChannelId(1), "pane-logo",
                         Modifier.size(268.dp, 151.dp))
                     val card = rememberProgrammePicture(selection.value)
-                    ProgrammeArtwork(failed, ChannelIcon.ImageCache(LOGO), null, Modifier.size(268.dp, 151.dp),
-                        plateModifier = Modifier.testTag("card-corner-logo"), pictureLoad = card)
+                    ProgrammeArtwork(failed, ChannelIcon.ImageCache(LOGO), null,
+                        Modifier.size(268.dp, 151.dp).testTag("programme-picture"),
+                        plateModifier = Modifier.testTag("card-corner-logo"),
+                        takenCorners = reservedCorners.value, pictureLoad = card)
                 }
             }
         }
@@ -124,6 +129,14 @@ class ArtworkContextTest {
         assertTrue("The card requests the legacy picture after the typed picture fails", legacy.url in requests)
         // The logo belongs in the picture's corner, not in the centered logo-only fallback.
         corner.assertExists()
+        compose.runOnIdle {
+            reservedCorners.value = ArtworkLogoCorner.entries.toSet() - ArtworkLogoCorner.TOP_END
+        }
+        val pictureBounds = compose.onNodeWithTag("programme-picture").getUnclippedBoundsInRoot()
+        val logoBounds = corner.getUnclippedBoundsInRoot()
+        assertTrue("The card moves its logo to the remaining top-end corner",
+            logoBounds.left > (pictureBounds.left + pictureBounds.right) / 2 &&
+                logoBounds.bottom < (pictureBounds.top + pictureBounds.bottom) / 2)
         compose.runOnIdle { art.value = requireNotNull(ChannelIcon.parse("https://192.0.2.1/replacement.png")) }
         compose.waitForIdle()
         compose.mainClock.advanceTimeUntil { compose.onAllNodesWithTag("pane-logo").fetchSemanticsNodes().isEmpty() }

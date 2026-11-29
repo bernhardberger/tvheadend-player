@@ -103,8 +103,7 @@ internal fun PlayerChannelSchedule(
 }
 
 @Composable
-internal fun rememberScheduleAvailable(observation: SessionObservation, channelId: ChannelId, nowSec: Long): Boolean {
-    val snapshot = observation.epgSnapshotForDisplay
+internal fun rememberScheduleAvailable(snapshot: EpgSnapshot?, channelId: ChannelId, nowSec: Long): Boolean {
     val end = remember(snapshot, channelId) {
         snapshot?.events?.asSequence()?.filter { it.channelId == channelId && it.stop > it.start }
             ?.maxOfOrNull { it.stop.epochSeconds }

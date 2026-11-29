@@ -76,7 +76,10 @@ internal class PictureLoad {
     /** The first of the picture's places whose corner nothing else on the card has [taken]. */
     fun logoPlace(taken: Set<ArtworkLogoCorner> = emptySet()): ArtworkLogoPlace =
         logoPlaces?.firstOrNull { it.corner !in taken }
-            ?: ArtworkLogoPlace(ArtworkLogoCorner.BOTTOM_START, ArtworkLogoGround.SHADE)
+            ?: ArtworkLogoPlace(
+                ArtworkLogoCorner.entries.firstOrNull { it !in taken } ?: ArtworkLogoCorner.BOTTOM_START,
+                ArtworkLogoGround.SHADE,
+            )
 
     fun onSuccess(state: AsyncImagePainter.State.Success) {
         // Known with the picture, so the logo never jumps after it shows.
@@ -173,6 +176,7 @@ internal fun ProgrammeArtwork(
     /** Corners the caller draws its own marks in right now, such as a card's recording mark. */
     takenCorners: Set<ArtworkLogoCorner> = emptySet(),
     pictureLoad: ProgrammePictureLoad? = null,
+    backdrop: Boolean = false,
 ) {
     val session = LocalArtworkContext.current.currentSession
     val activeImage = if (pictureLoad != null) pictureLoad.image else image
@@ -184,24 +188,38 @@ internal fun ProgrammeArtwork(
     val request = rememberProgrammeImageRequest(model, avoidPlate = channelIcon != null,
         logoShare = if (channelIcon != null) ArtworkLogoShare else 0.0)
     var widthPx by remember { mutableIntStateOf(0) }
-    Box(modifier.onSizeChanged { widthPx = it.width }
-        .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)) {
-        if (!pictured || (channelIcon != null && load.needsFallback)) {
+    val surface = if (backdrop) Modifier else Modifier.onSizeChanged { widthPx = it.width }
+        .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)
+    val needsLogo = if (backdrop) false else !pictured || (channelIcon != null && load.needsFallback)
+    Box(modifier.then(surface)) {
+        if (needsLogo) {
             PiconBox(channelIcon, Modifier.align(Alignment.Center).size(100.dp, 45.dp))
         }
         if (pictured) {
             AsyncImage(request, null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onSuccess = load::onSuccess, onError = { load.onError(pictureLoad, activeImage) })
-            if (load.loaded && channelIcon != null) ArtworkCornerLogo(
-                channelIcon, load.logoPlace(takenCorners), plateModifier,
-                scale = widthPx / (LocalDensity.current.density * AiringCardWidth.value),
-                bottomEdge = if (progress != null) TvCardProgressStripHeight else 0.dp)
+            ProgrammePictureLogo(load, channelIcon, takenCorners, plateModifier, widthPx, progress)
         }
         // Same embedded strip as the player's schedule tiles; card borders keep clear of it.
         if (progress != null) ProgressStrip(progress,
             progressModifier.align(Alignment.BottomStart).fillMaxWidth(), height = TvCardProgressStripHeight, color = progressColor)
     }
+}
+
+@Composable
+private fun BoxScope.ProgrammePictureLogo(
+    load: PictureLoad,
+    channelIcon: ChannelIcon?,
+    takenCorners: Set<ArtworkLogoCorner>,
+    modifier: Modifier,
+    widthPx: Int,
+    progress: Float?,
+) {
+    if (load.loaded && channelIcon != null) ArtworkCornerLogo(
+        channelIcon, load.logoPlace(takenCorners), modifier,
+        scale = widthPx / (LocalDensity.current.density * AiringCardWidth.value),
+        bottomEdge = if (progress != null) TvCardProgressStripHeight else 0.dp)
 }
 
 internal val ArtworkLogoPlateWidth = 56.dp

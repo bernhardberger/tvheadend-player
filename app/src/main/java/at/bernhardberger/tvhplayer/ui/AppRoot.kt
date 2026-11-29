@@ -1,3 +1,5 @@
+@file:OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
+
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvheadend.sdk.core.Channel
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -91,6 +94,9 @@ import at.bernhardberger.tvhplayer.core.rootBackAction
 import at.bernhardberger.tvhplayer.core.serverSettingsForRuntime
 import at.bernhardberger.tvhplayer.core.showGlobalNavigationRail
 import at.bernhardberger.tvhplayer.core.RecordingFinishedAction
+import at.bernhardberger.tvhplayer.core.RecordingEndOffer
+import at.bernhardberger.tvhplayer.core.recordingEndOffers
+import at.bernhardberger.tvhplayer.core.recordingWasRemoved
 import at.bernhardberger.tvhplayer.core.recordingFinishedAction
 import at.bernhardberger.tvhplayer.core.shouldMountPersistentPlayerSurface
 import at.bernhardberger.tvhplayer.core.shouldShowWarmPlaybackScrim
@@ -101,6 +107,8 @@ import at.bernhardberger.tvhplayer.data.ConnectionState
 import at.bernhardberger.tvhplayer.playback.SurfaceFrameRateRequest
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.playback.currentLivePlaybackSelection
+import at.bernhardberger.tvhplayer.playback.currentRecordingPlaybackSelection
+import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.ui.startup.rememberColdStart
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
@@ -615,19 +623,33 @@ fun AppRoot(
     val browseSteps = remember { BrowseChannelStepHandoff() }
     val playbackOrchestrator = remember { AppRootPlaybackOrchestrator() }
     val playerSettingsStore: PlayerSettingsStore = koinInject()
+    val recordingEndState = remember { mutableStateOf<RecordingEndSession?>(null) }
+    var recordingEnd by recordingEndState
+    val endStartState = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var endStart by endStartState
+    var recordingEndOrigin by remember { mutableStateOf<AppNavKey?>(null) }
+    val playNextStartState = remember { mutableStateOf<Pair<RecordingPlayerKey, kotlinx.coroutines.Job>?>(null) }
+    val playNextStart by playNextStartState
+    val finishedRecording by playbackRuntime.finishedRecording.collectAsStateWithLifecycle()
+    val stoppedRecordingEnd by playbackRuntime.stoppedRecordingEnd.collectAsStateWithLifecycle()
+    val activityKeyCycles = at.bernhardberger.tvhplayer.ui.startup.LocalMainStartupKeyCycleOwner.current
+    val endKeyCycles = remember { at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyCycleOwner() }
     val warmPlaybackMode by remember(playerSettingsStore) {
         playerSettingsStore.playerSettings.map { it.warmPlaybackMode }.distinctUntilChanged()
     }.collectAsStateWithLifecycle<WarmPlaybackMode?>(initialValue = null)
+    val autoContinue by remember(playerSettingsStore) {
+        playerSettingsStore.playerSettings.map { it.continueAutomatically }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     val playbackState by playbackRuntime.state.collectAsStateWithLifecycle()
     val livePause by playbackRuntime.livePause.collectAsStateWithLifecycle()
     val activeTarget by playbackRuntime.activeTarget.collectAsStateWithLifecycle()
     val videoPresentation by playbackRuntime.videoPresentation.collectAsStateWithLifecycle()
     val activeChannelId = (activeTarget as? AppPlaybackTarget.Live)?.channelId
+    val activeRecordingId = (activeTarget as? AppPlaybackTarget.Recording)?.recordingId
     // A failed or ended target stays active for Retry; browse shows and returns to it only while it plays.
     val browsePlaying = playingTarget(activeTarget, playbackState)
     val playingChannelId = (browsePlaying as? AppPlaybackTarget.Live)?.channelId
     val playingRecordingId = (browsePlaying as? AppPlaybackTarget.Recording)?.recordingId
-    val activeRecordingId = (activeTarget as? AppPlaybackTarget.Recording)?.recordingId
     val recordingSelection by playbackRuntime.recordingSelection.collectAsStateWithLifecycle()
     val playbackObservation by tvheadendSession.observation.collectAsStateWithLifecycle()
     val playbackSession by remember(tvheadendSession) {
@@ -789,7 +811,14 @@ fun AppRoot(
         }
     }
     LaunchedEffect(currentDestination != null, isPlayer, warmPlaybackMode, playbackRuntime) {
-        if (currentDestination != null && shouldStopPlaybackWhileBrowsing(isPlayer, warmPlaybackMode)) {
+        val endOrigin = recordingEndOrigin
+        recordingEndOrigin = null
+        if (playNextStart != null || recordingEnd?.let { it.route != currentDestination } == true) {
+            // The pending handoff fences both replacement retirement and any deferred
+            // Off cleanup of the original. A generic stop could race a newer selection.
+        } else if (!isPlayer && endOrigin != null && endOrigin == currentDestination) {
+            // The end screen owns a fenced stop. Do not queue a second, unfenced browse stop.
+        } else if (currentDestination != null && shouldStopPlaybackWhileBrowsing(isPlayer, warmPlaybackMode)) {
             // An accepted stop outlives route/setting changes; entry waits before reading the target.
             browseStop = playbackSelectionScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 withContext(NonCancellable) { playbackRuntime.stop() }
@@ -911,19 +940,92 @@ fun AppRoot(
         playbackOrchestrator.activePlaybackChanged(playingChannelId, playingRecordingId)
     }
 
-    LaunchedEffect(playbackState, activeRecordingId, currentDestination) {
+    val visibleRecordingEnd = recordingEnd?.takeIf { it.route == currentDestination }
+    fun closeRecordingEnd(
+        end: RecordingEndSession, stop: Boolean = true, explicit: Boolean = false, pop: Boolean = true,
+    ) {
+        val current = recordingEnd?.takeIf { it.finished === end.finished &&
+            (!pop || backStack.lastOrNull() == it.route) } ?: return
+        val pending = endStart
+        pending?.cancel()
+        endStart = null
+        recordingEnd = null
+        if (pop) {
+            backStack.popNavigation()
+            recordingEndOrigin = backStack.lastOrNull()
+            recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
+        }
+        if (stop) playbackSelectionScope.launch {
+            pending?.join()
+            playbackRuntime.stopRecordingEnd(current.finished, explicit)
+        }
+    }
+    LaunchedEffect(stoppedRecordingEnd, visibleRecordingEnd?.finished) {
+        val end = visibleRecordingEnd ?: return@LaunchedEffect
+        if (stoppedRecordingEnd === end.finished) closeRecordingEnd(end, stop = false)
+    }
+    LaunchedEffect(playbackSession, visibleRecordingEnd?.finished) {
+        val end = visibleRecordingEnd ?: return@LaunchedEffect
+        if (playbackSession !== end.session) closeRecordingEnd(end)
+    }
+    LaunchedEffect(currentDestination) {
+        playNextStart?.let { (route, job) ->
+            if (backStack.none { it === route }) job.cancel()
+        }
+        if (recordingEndOrigin != currentDestination) recordingEndOrigin = null
+        recordingEnd?.takeIf { it.route != currentDestination }?.let { closeRecordingEnd(it, pop = false) }
+    }
+    LaunchedEffect(finishedRecording, currentDestination, playbackState) {
+        if (visibleRecordingEnd != null) return@LaunchedEffect
+        val route = currentDestination as? RecordingPlayerKey
+        fun returnToOrigin() {
+            if (backStack.lastOrNull() == route) {
+                backStack.popNavigation()
+                recordingEndOrigin = backStack.lastOrNull()
+            }
+        }
+        val finished = finishedRecording?.takeIf(playbackRuntime::isCurrentFinishedRecording)
+        if (finished == null) {
+            if (route != null && playbackState == AppPlaybackState.Finished &&
+                playbackRuntime.stopUnownedFinishedRecording(DvrEntryId(route.recordingId))
+            ) returnToOrigin()
+            return@LaunchedEffect
+        }
+        val finishedId = finished.selection.recordingId
+        if (route != null && route.recordingId != finishedId.value) return@LaunchedEffect
+        val observation = tvheadendSession.observation.value
+        val owner = finished.selection.currentSession
+        val ended = observation.dvrEntry(finishedId)
+        val offers = if (route != null && observation.currentSession === owner && ended != null) {
+            val now = playbackRuntime.recordingOffersNow()
+            recordingEndOffers(ended, finished.reachedAt, observation.dvrSnapshotForDisplay?.entries.orEmpty()
+                .filterNot { it.id == finished.rejectedPlayNext || recordingWasRemoved(it) },
+                observation::event, observation::recordingPlaybackAdmission,
+                ended.channelId?.let { observation.eventAt(it, now) }, now)
+        } else emptyList()
         when (
             recordingFinishedAction(
-                recordingFinished = playbackState is AppPlaybackState.Finished,
-                activeRecordingId = activeRecordingId,
-                recordingPlayerVisible = currentDestination is RecordingPlayerKey,
+                recordingFinished = true,
+                activeRecordingId = finishedId,
+                recordingPlayerVisible = route != null,
+                hasOffers = offers.isNotEmpty(),
             )
         ) {
             RecordingFinishedAction.NONE -> Unit
-            RecordingFinishedAction.STOP -> playbackRuntime.stop()
+            RecordingFinishedAction.SHOW_END_SCREEN -> {
+                if (playbackRuntime.isCurrentFinishedRecording(finished) &&
+                    tvheadendSession.observation.value.currentSession === owner
+                ) {
+                    recordingEnd = RecordingEndSession(
+                        checkNotNull(route), owner, checkNotNull(ended), offers, finished,
+                    )
+                } else if (playbackRuntime.stopRecordingEnd(finished)) {
+                    returnToOrigin()
+                }
+            }
+            RecordingFinishedAction.STOP -> playbackRuntime.stopRecordingEnd(finished)
             RecordingFinishedAction.STOP_AND_CLOSE_PLAYER -> {
-                playbackRuntime.stop()
-                backStack.popNavigation()
+                if (playbackRuntime.stopRecordingEnd(finished)) returnToOrigin()
             }
         }
     }
@@ -1427,26 +1529,49 @@ fun AppRoot(
                     }
 
                     entry<RecordingPlayerKey> { destination ->
-                        RecordingPlayerRouteContent(
-                            onShowGuide = { channelId, programme ->
-                                guideChannelRequest = PlayerReturnFocus(channelId, channelId,
-                                    programme?.id, programme?.start?.epochSeconds)
-                                navigateTopLevel(GuideKey)
-                            },
-                            targetAspect = targetAspect,
-                            contentAllowed = contentAllowed,
-                            recordingId = DvrEntryId(destination.recordingId),
-                            playbackStart = destination.start.toPlaybackStart(),
-                            connectionState = connectionState,
-                            onReconnect = appVm::reconnectNow,
-                            onClose = {
-                                backStack.popNavigation()
-                                recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
-                            },
-                            onOpenConnectionSettings = {
-                                navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
-                            },
-                        )
+                        val end = visibleRecordingEnd?.takeIf { it.route == destination }
+                        if (end != null) {
+                            RecordingEndRoute(
+                                end, recordingEndState, endStartState, backStack,
+                                tvheadendSession, playbackRuntime, playbackSelectionScope,
+                                autoContinue = autoContinue, shown = contentAllowed,
+                                suppressUntilUp = (activityKeyCycles ?: endKeyCycles)::consumeUntilUp,
+                                close = { closeRecordingEnd(it) },
+                            )
+                        } else if (backStack.any { it === destination }) {
+                            RecordingPlayerRouteContent(
+                                onShowGuide = { channelId, programme ->
+                                    guideChannelRequest = PlayerReturnFocus(channelId, channelId,
+                                        programme?.id, programme?.start?.epochSeconds)
+                                    navigateTopLevel(GuideKey)
+                                },
+                                targetAspect = targetAspect,
+                                contentAllowed = contentAllowed,
+                                recordingId = DvrEntryId(destination.recordingId),
+                                playbackStart = destination.start.toPlaybackStart(),
+                                connectionState = connectionState,
+                                onReconnect = appVm::reconnectNow,
+                                onClose = {
+                                    backStack.popNavigation()
+                                    recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
+                                },
+                                onOpenConnectionSettings = {
+                                    navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
+                                },
+                                playNextPending = playNextStart?.first === destination,
+                                onPlayNext = { press, onAccepted ->
+                                    launchRecordingPlayNext(destination, press, onAccepted, playNextStartState,
+                                        backStack, playbackRuntime, playbackSelectionScope) {
+                                        backStack.none { it === destination } && shouldStopPlaybackWhileBrowsing(
+                                            isPlayerRoute = backStack.lastOrNull().let {
+                                                it is LivePlayerKey || it is RecordingPlayerKey
+                                            },
+                                            mode = warmPlaybackMode,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 },
                 )
@@ -1509,6 +1634,18 @@ fun AppRoot(
         modifier = Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
             val initialPress = key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0
+            if (activityKeyCycles == null && endKeyCycles.keyEvent(MainStartupKeyMode.Inactive,
+                    key.keyCode, key.action, key.repeatCount) ==
+                at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyDecision.CONSUME
+            ) return@onPreviewKeyEvent true
+            if (visibleRecordingEnd != null) {
+                if (key.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent false
+                if (initialPress) {
+                    (activityKeyCycles ?: endKeyCycles).consumeUntilUp(key.keyCode)
+                    closeRecordingEnd(visibleRecordingEnd, explicit = true)
+                }
+                return@onPreviewKeyEvent true
+            }
             when (key.keyCode) {
                 android.view.KeyEvent.KEYCODE_DVR -> {
                     if (initialPress && currentDestination != RecordingsKey && navigationAllowed) {
@@ -1593,7 +1730,7 @@ fun AppRoot(
                 PlayerVideoSurface(
                     player = playbackRuntime.player,
                     aspectRatio = targetAspect.mode,
-                    videoVisible = videoPresentation.visible,
+                    videoVisible = videoPresentation.visible || visibleRecordingEnd != null,
                     debugVideoBackdropVisible = debugVideoBackdropVisible,
                     modifier = Modifier.fillMaxSize(),
                     // The startup screen and its reveal own an autoplay's first picture.

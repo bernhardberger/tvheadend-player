@@ -739,6 +739,11 @@
     <string name="recording_play_from_beginning">最初から再生</string>
     <string name="recording_still_recording">引き続き録画中</string>
     <string name="recording_duration_unavailable">長さを取得できません</string>
+    <string name="recording_playback_start_failed">次の録画を再生できませんでした</string>
+    <string name="recording_continue_with">%1$sを続けて再生</string>
+    <string name="recording_play_next_episode">次のエピソードを再生</string>
+    <string name="recording_title_ends_in">%1$sの終了まであと%2$s</string>
+    <string name="recording_episode_ends_in">エピソードの終了まであと%1$s</string>
     <string name="recording_timeline_status_description">経過時間%1$s。%2$s。</string>
     <string name="recording_seek_preview_description">%1$s、移動先%2$s。%3$s。</string>
     <string name="recording_known_duration">合計%1$s</string>
@@ -757,6 +762,8 @@
     <string name="skip_ad_break">CMをスキップ</string>
     <string name="skip_to_program_start">番組の開始までスキップ</string>
     <string name="skip_to_program_start_description">録画が番組の開始前から始まる場合、映像の上にスキップボタンを表示します</string>
+    <string name="continue_automatically">自動で続ける</string>
+    <string name="continue_automatically_description">録画の再生が終わると、次のパートやエピソードを再生します</string>
     <string name="settings_section_recording_marks">録画のマーカー</string>
     <string name="ad_breaks_setting">CM区間</string>
     <string name="ad_breaks_ask">確認する</string>
@@ -1045,6 +1052,20 @@
     <string name="channel_schedule_loading_more">後の日付を読み込み中</string>
     <string name="recording_choice_play">録画を再生</string>
     <string name="context_resume_from">%1$s から</string>
+    <string name="recording_end_continue_at">%1$sから途切れずに続きます</string>
+    <string name="recording_end_resume_at">%1$sから再開します</string>
+    <string name="recording_end_continue">続ける</string>
+    <string name="recording_end_play">再生</string>
+    <string name="recording_end_continue_in">あと%1$d秒で続行</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="other">あと%1$d秒で再生を続けます</item>
+    </plurals>
+    <string name="recording_end_recorded">録画：%1$s · %2$s</string>
+    <string name="recording_end_on_now">%1$sで放送中</string>
+    <string name="recording_end_live_badge">ライブ</string>
+    <string name="recording_end_more_on">%1$sのほかの番組</string>
+    <string name="recording_end_more_to_watch">ほかの番組</string>
+    <string name="recording_up_next">次の番組</string>
     <string name="home_all_scheduled">すべての録画予約</string>
     <string name="nav_home">ホーム</string>
     <string name="home_now_playing">現在のアクティビティ</string>

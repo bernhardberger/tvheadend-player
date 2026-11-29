@@ -128,7 +128,15 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         screen()
         key(Key.DirectionDown)
         assertEquals(listOf("player-pause"), focused())
-        key(Key.Info)
+        val info = compose.onNodeWithTag("player-info")
+        val oldInfo = info.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnIdle { session.replaceGeneration(session.observation.value) }
+        settle()
+        compose.runOnIdle { oldInfo() }
+        settle()
+        assertFalse("the old Info action cannot open the new session's programme", exists("programme-details-page"))
+        info.performSemanticsAction(SemanticsActions.OnClick)
+        settle()
         assertEquals(listOf("details-continue_watching"), focused())
         val playing = player.playWhenReady
         listOf(Key.ChannelUp, Key.ChannelDown, Key.MediaStop, Key.MediaPause, Key.Menu, Key.Info).forEach(::key)
@@ -174,6 +182,13 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         assertEquals(listOf("player-record"), focused())
         val record = compose.onNodeWithTag("player-record")
         record.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        val oldRecord = record.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnIdle { session.replaceGeneration(session.observation.value) }
+        settle()
+        compose.runOnIdle { oldRecord() }
+        settle()
+        assertEquals("the old Record action cannot schedule against the new session",
+            0, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
         key(Key.DirectionCenter)
         assertFalse(exists("two-column-first"))
         assertEquals(DvrConfigId("archive"), scheduleRequests.single().configId)

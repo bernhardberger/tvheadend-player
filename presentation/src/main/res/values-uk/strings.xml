@@ -844,6 +844,11 @@
     <string name="recording_play_from_beginning">Відтворити від початку</string>
     <string name="recording_still_recording">Запис триває</string>
     <string name="recording_duration_unavailable">Тривалість недоступна</string>
+    <string name="recording_playback_start_failed">Не вдалося відтворити наступний запис</string>
+    <string name="recording_continue_with">Продовжити перегляд: %1$s</string>
+    <string name="recording_play_next_episode">Відтворити наступну серію</string>
+    <string name="recording_title_ends_in">%1$s: кінець за %2$s</string>
+    <string name="recording_episode_ends_in">Серія закінчиться за %1$s</string>
     <string name="recording_timeline_status_description">Минуло %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, ціль %2$s. %3$s.</string>
     <string name="recording_known_duration">Усього %1$s</string>
@@ -862,6 +867,8 @@
     <string name="skip_ad_break">Пропустити рекламу</string>
     <string name="skip_to_program_start">Пропустити до початку програми</string>
     <string name="skip_to_program_start_description">Якщо запис починається до початку програми, поверх відео з’являється кнопка пропуску</string>
+    <string name="continue_automatically">Продовжувати автоматично</string>
+    <string name="continue_automatically_description">Відтворювати наступну частину або серію після завершення запису</string>
     <string name="settings_section_recording_marks">Мітки запису</string>
     <string name="ad_breaks_setting">Рекламні паузи</string>
     <string name="ad_breaks_ask">Запитувати</string>
@@ -1178,6 +1185,23 @@
     <string name="channel_schedule_loading_more">Завантаження наступних днів</string>
     <string name="recording_choice_play">Відтворити запис</string>
     <string name="context_resume_from">від %1$s</string>
+    <string name="recording_end_continue_at">Безперервне продовження о %1$s</string>
+    <string name="recording_end_resume_at">Відновлення від позначки %1$s</string>
+    <string name="recording_end_continue">Продовжити</string>
+    <string name="recording_end_play">Відтворити</string>
+    <string name="recording_end_continue_in">Продовження за %1$d</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">Відтворення продовжиться за %1$d секунду</item>
+        <item quantity="few">Відтворення продовжиться за %1$d секунди</item>
+        <item quantity="many">Відтворення продовжиться за %1$d секунд</item>
+        <item quantity="other">Відтворення продовжиться за %1$d секунди</item>
+    </plurals>
+    <string name="recording_end_recorded">Записано %1$s · %2$s</string>
+    <string name="recording_end_on_now">Зараз на каналі %1$s</string>
+    <string name="recording_end_live_badge">В ЕФІРІ</string>
+    <string name="recording_end_more_on">Більше на каналі %1$s</string>
+    <string name="recording_end_more_to_watch">Ще до перегляду</string>
+    <string name="recording_up_next">Далі</string>
     <string name="home_all_scheduled">Усі заплановані</string>
     <string name="nav_home">Головна</string>
     <string name="home_now_playing">Просто зараз</string>

@@ -56,6 +56,17 @@ class PlayerSettingsStoreTest {
     }
 
     @Test
+    fun continueAutomaticallyDefaultsOffAndPersists() = runTest {
+        val dataStore = InMemoryPreferencesDataStore()
+        val store = PlayerSettingsStore(dataStore)
+        assertEquals(false, store.playerSettings.first().continueAutomatically)
+        for (enabled in listOf(true, false)) {
+            store.setContinueAutomatically(enabled)
+            assertEquals(enabled, PlayerSettingsStore(dataStore).playerSettings.first().continueAutomatically)
+        }
+    }
+
+    @Test
     fun warmPlaybackDefaultsOnAndPersistsEveryChoice() = runTest {
         val dataStore = InMemoryPreferencesDataStore()
         val store = PlayerSettingsStore(dataStore)

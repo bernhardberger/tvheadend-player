@@ -268,7 +268,7 @@ class SessionStopCloseTest {
             assertEquals(name, 1, source.split("handlePlayerStopKeyWithoutTarget(").size - 1)
             val entry = if (live)
                 "valscreenEntry=rememberPlayerEntry({playbackRuntime.enterPlayerScreen(livePlayerOwner,appInitiated=startupTarget!=null)},playerClose)"
-                else "valscreenEntry=rememberPlayerEntry($runtime::enterPlayerScreen,playerClose)"
+                else "valscreenEntry=rememberPlayerEntry({session.enterPlayerScreen(recordingId=recordingId)},playerClose)"
             assertEquals(name, 1, source.split(entry).size - 1)
             // The entry comes first: before every effect and every playback command of the screen.
             val entryAt = source.indexOf(entry)

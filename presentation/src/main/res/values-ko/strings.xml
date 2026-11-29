@@ -739,6 +739,11 @@
     <string name="recording_play_from_beginning">처음부터 재생</string>
     <string name="recording_still_recording">계속 녹화 중</string>
     <string name="recording_duration_unavailable">길이 사용 불가</string>
+    <string name="recording_playback_start_failed">다음 녹화를 재생하지 못했습니다</string>
+    <string name="recording_continue_with">이어서 재생: %1$s</string>
+    <string name="recording_play_next_episode">다음 에피소드 재생</string>
+    <string name="recording_title_ends_in">%1$s 종료까지 %2$s</string>
+    <string name="recording_episode_ends_in">에피소드 종료까지 %1$s</string>
     <string name="recording_timeline_status_description">경과 %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, 대상 위치 %2$s. %3$s.</string>
     <string name="recording_known_duration">총 %1$s</string>
@@ -757,6 +762,8 @@
     <string name="skip_ad_break">광고 구간 건너뛰기</string>
     <string name="skip_to_program_start">프로그램 시작으로 건너뛰기</string>
     <string name="skip_to_program_start_description">프로그램 시작 전에 녹화가 시작되면 영상 위에 건너뛰기 버튼을 표시합니다</string>
+    <string name="continue_automatically">자동으로 계속 재생</string>
+    <string name="continue_automatically_description">녹화 재생이 끝나면 다음 부분이나 에피소드를 재생합니다</string>
     <string name="settings_section_recording_marks">녹화 마커</string>
     <string name="ad_breaks_setting">광고 구간</string>
     <string name="ad_breaks_ask">물어보기</string>
@@ -1045,6 +1052,20 @@
     <string name="channel_schedule_loading_more">이후 날짜 불러오는 중</string>
     <string name="recording_choice_play">녹화 재생</string>
     <string name="context_resume_from">%1$s부터</string>
+    <string name="recording_end_continue_at">%1$s에 끊김 없이 이어집니다</string>
+    <string name="recording_end_resume_at">%1$s부터 이어서 재생합니다</string>
+    <string name="recording_end_continue">계속</string>
+    <string name="recording_end_play">재생</string>
+    <string name="recording_end_continue_in">%1$d초 후 계속</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="other">%1$d초 후 재생을 계속합니다</item>
+    </plurals>
+    <string name="recording_end_recorded">녹화: %1$s · %2$s</string>
+    <string name="recording_end_on_now">%1$s에서 방송 중</string>
+    <string name="recording_end_live_badge">실시간</string>
+    <string name="recording_end_more_on">%1$s의 다른 프로그램</string>
+    <string name="recording_end_more_to_watch">다른 볼거리</string>
+    <string name="recording_up_next">다음</string>
     <string name="home_all_scheduled">모든 예약</string>
     <string name="nav_home">홈</string>
     <string name="home_now_playing">현재 활동</string>

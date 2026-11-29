@@ -104,6 +104,7 @@ internal fun PlayerChannelBrowser(
     runningRecordingForEvent: (EpgEvent) -> DvrEntry? = { null },
     playbackIndicator: ChannelPlaybackIndicator =
         if (playingChannelId != null) ChannelPlaybackIndicator.PLAYING else ChannelPlaybackIndicator.NONE,
+    currentEventForAction: ((ChannelId) -> EpgEvent?)? = null,
 ) {
     var activationKeyCode by remember(state) { mutableStateOf<Int?>(null) }
     // A remote key can still be held when session-specific browser state is replaced.
@@ -218,6 +219,7 @@ internal fun PlayerChannelBrowser(
                             playbackIndicator = playbackIndicator,
                             recordingChannelIds = recordingChannelIds, nowEvent = nowEvent, nowSec = nowSec,
                             runningRecordingForEvent = runningRecordingForEvent,
+                            currentEventForAction = currentEventForAction,
                             active = active && row == current,
                             browserState = state.collection(row),
                             onFocusChannel = { if (owns(row)) onFocusChannel(it) },

@@ -753,6 +753,11 @@
     <string name="recording_play_from_beginning">Reproduzir do início</string>
     <string name="recording_still_recording">Ainda gravando</string>
     <string name="recording_duration_unavailable">Duração indisponível</string>
+    <string name="recording_playback_start_failed">Não foi possível reproduzir a próxima gravação</string>
+    <string name="recording_continue_with">Continuar com %1$s</string>
+    <string name="recording_play_next_episode">Reproduzir o próximo episódio</string>
+    <string name="recording_title_ends_in">%1$s termina em %2$s</string>
+    <string name="recording_episode_ends_in">O episódio termina em %1$s</string>
     <string name="recording_timeline_status_description">Decorrido %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, destino %2$s. %3$s.</string>
     <string name="recording_known_duration">Total %1$s</string>
@@ -771,6 +776,8 @@
     <string name="skip_ad_break">Pular intervalo comercial</string>
     <string name="skip_to_program_start">Pular para o início do programa</string>
     <string name="skip_to_program_start_description">Mostra sobre o vídeo um botão para pular quando a gravação começa antes do programa</string>
+    <string name="continue_automatically">Continuar automaticamente</string>
+    <string name="continue_automatically_description">Reproduzir a próxima parte ou o próximo episódio quando a gravação acabar</string>
     <string name="settings_section_recording_marks">Marcadores de gravação</string>
     <string name="ad_breaks_setting">Intervalos comerciais</string>
     <string name="ad_breaks_ask">Perguntar</string>
@@ -1054,6 +1061,22 @@
     <string name="channel_schedule_loading_more">Carregando os próximos dias</string>
     <string name="recording_choice_play">Reproduzir gravação</string>
     <string name="context_resume_from">a partir de %1$s</string>
+    <string name="recording_end_continue_at">Continua sem interrupção às %1$s</string>
+    <string name="recording_end_resume_at">Retoma a partir de %1$s</string>
+    <string name="recording_end_continue">Continuar</string>
+    <string name="recording_end_play">Reproduzir</string>
+    <string name="recording_end_continue_in">Continua em %1$d</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">A reprodução continua em %1$d segundo</item>
+        <item quantity="many">A reprodução continua em %1$d segundos</item>
+        <item quantity="other">A reprodução continua em %1$d segundos</item>
+    </plurals>
+    <string name="recording_end_recorded">Gravado em %1$s · %2$s</string>
+    <string name="recording_end_on_now">Passando agora em %1$s</string>
+    <string name="recording_end_live_badge">AO VIVO</string>
+    <string name="recording_end_more_on">Mais em %1$s</string>
+    <string name="recording_end_more_to_watch">Mais para assistir</string>
+    <string name="recording_up_next">A seguir</string>
     <string name="home_all_scheduled">Todas as agendadas</string>
     <string name="nav_home">Início</string>
     <string name="home_now_playing">No momento</string>

@@ -11,6 +11,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,7 +139,8 @@ internal class LivePlayerServerWaitState(
 
 @Composable
 internal fun rememberLivePlayerServerWait(
-    observation: SessionObservation,
+    observation: State<SessionObservation>,
+    sessionReady: Boolean,
     connectionUiState: ConnectionUiState?,
     close: PlayerClose,
     onReconnect: () -> Unit,
@@ -145,11 +148,15 @@ internal fun rememberLivePlayerServerWait(
     channelStartAtMillis: Long?,
     playerRecovery: Boolean = false,
 ): LivePlayerServerWaitState {
-    val hasSession = rememberUpdatedState(observation.currentSession != null)
+    val hasSession = rememberUpdatedState(sessionReady)
     // Ordinary entries wait only for their first session, never again for a later loss.
-    val sessionSeen = remember(close) { mutableStateOf(observation.currentSession != null) }
-    val latest = rememberUpdatedState(observation)
-    val connection = rememberUpdatedState(connectionUiState ?: observation.sessionState.toConnectionUiState())
+    val sessionSeen = remember(close) { mutableStateOf(sessionReady) }
+    val suppliedConnection = rememberUpdatedState(connectionUiState)
+    val connection = remember(observation) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            suppliedConnection.value ?: observation.value.sessionState.toConnectionUiState()
+        }
+    }
     val reconnect = rememberUpdatedState(onReconnect)
     val connectionSettings = rememberUpdatedState(onOpenConnectionSettings)
     val now = remember(channelStartAtMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
@@ -160,9 +167,9 @@ internal fun rememberLivePlayerServerWait(
             now.value = channelStartAtMillis + CHANNEL_START_CONNECTION_GRACE_MILLIS
         }
     }
-    val state = remember(close, channelStartAtMillis) {
+    val state = remember(close, channelStartAtMillis, observation, connection) {
         LivePlayerServerWaitState(
-            hasSession, latest, connection, close, reconnect, connectionSettings,
+            hasSession, observation, connection, close, reconnect, connectionSettings,
             channelStartAtMillis, now, recovery, sessionSeen,
         )
     }

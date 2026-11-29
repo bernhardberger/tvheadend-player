@@ -774,6 +774,11 @@
     <string name="recording_play_from_beginning">Lejátszás az elejétől</string>
     <string name="recording_still_recording">Még tart a felvétel</string>
     <string name="recording_duration_unavailable">Az időtartam nem érhető el</string>
+    <string name="recording_playback_start_failed">Nem sikerült lejátszani a következő felvételt</string>
+    <string name="recording_continue_with">Folytatás: %1$s</string>
+    <string name="recording_play_next_episode">Következő epizód lejátszása</string>
+    <string name="recording_title_ends_in">%1$s véget ér %2$s múlva</string>
+    <string name="recording_episode_ends_in">Az epizód véget ér %1$s múlva</string>
     <string name="recording_timeline_status_description">Eltelt: %1$s. %2$s.</string>
     <string name="recording_seek_preview_description">%1$s, cél: %2$s. %3$s.</string>
     <string name="recording_known_duration">Összesen %1$s</string>
@@ -792,6 +797,8 @@
     <string name="skip_ad_break">Reklámszünet átugrása</string>
     <string name="skip_to_program_start">Ugrás a műsor elejére</string>
     <string name="skip_to_program_start_description">Átugrási gombot jelenít meg a videó fölött, ha a felvétel a műsor kezdete előtt indul</string>
+    <string name="continue_automatically">Automatikus folytatás</string>
+    <string name="continue_automatically_description">A felvétel végén elindul a következő rész vagy epizód</string>
     <string name="settings_section_recording_marks">Felvételjelölők</string>
     <string name="ad_breaks_setting">Reklámszünetek</string>
     <string name="ad_breaks_ask">Rákérdezés</string>
@@ -1089,6 +1096,21 @@
     <string name="channel_schedule_loading_more">Későbbi napok betöltése</string>
     <string name="recording_choice_play">Felvétel lejátszása</string>
     <string name="context_resume_from">innen: %1$s</string>
+    <string name="recording_end_continue_at">Megszakítás nélkül folytatódik ekkor: %1$s</string>
+    <string name="recording_end_resume_at">Lejátszás folytatása innen: %1$s</string>
+    <string name="recording_end_continue">Folytatás</string>
+    <string name="recording_end_play">Lejátszás</string>
+    <string name="recording_end_continue_in">Folytatás %1$d mp múlva</string>
+    <plurals name="recording_end_autoplay_announcement">
+        <item quantity="one">A lejátszás %1$d másodperc múlva folytatódik</item>
+        <item quantity="other">A lejátszás %1$d másodperc múlva folytatódik</item>
+    </plurals>
+    <string name="recording_end_recorded">Felvétel ideje: %1$s · %2$s</string>
+    <string name="recording_end_on_now">Most ezen a csatornán: %1$s</string>
+    <string name="recording_end_live_badge">ÉLŐ</string>
+    <string name="recording_end_more_on">További műsorok itt: %1$s</string>
+    <string name="recording_end_more_to_watch">További műsorok</string>
+    <string name="recording_up_next">Következik</string>
     <string name="home_all_scheduled">Összes ütemezett</string>
     <string name="nav_home">Kezdőlap</string>
     <string name="home_now_playing">Éppen most</string>
