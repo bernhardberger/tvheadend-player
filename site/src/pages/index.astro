@@ -1,0 +1,247 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Mark from '../components/Mark.astro';
+import StoreButtons from '../components/StoreButtons.astro';
+
+const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
+
+// Made-up channels from the capture fixtures, as if it were 20:15.
+const onNow = [
+  { slug: 'ridge-light', no: 1, channel: 'Ridge Earth', title: 'Ridge Light', time: '20:00 – 21:00 · 45m left', progress: 25 },
+  { slug: 'harbor-kickoff', no: 2, channel: 'Harbor Sport', title: 'Harbor Kickoff', time: '19:55 – 20:55 · 40m left', progress: 33 },
+  { slug: 'paper-kite-tales', no: 4, channel: 'Kite Kids', title: 'Paper Kite Tales', time: '20:05 – 20:50 · 35m left', progress: 22 },
+  { slug: 'ion-wake', no: 5, channel: 'Ion Frame', title: 'Ion Wake', time: '19:20 – 21:20 · 65m left', progress: 46 },
+  { slug: 'harbor-lights-live', no: 7, channel: 'Harbor Lights', title: 'Harbor Lights Live', time: '20:00 – 22:00 · 105m left', progress: 12 },
+];
+
+type Shot = { label?: string; src: string; alt: string };
+const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
+  {
+    id: 'home',
+    title: 'Home',
+    text: "Home opens on what's on right now and the channels you watched last. Further down are everything on now, programs by genre and your recordings. OK on a card starts the channel or plays the recording.",
+    shots: [
+      { label: 'Right now', src: 'home', alt: 'Home with two programs under Right now and a row of recent channels' },
+      { label: 'On now', src: 'home-on-now', alt: "Home scrolled down: the focused program's details above a row of what's on now and a row of genres" },
+    ],
+  },
+  {
+    id: 'channels',
+    title: 'Channels',
+    text: "All your channels with what's on now. Immersive is the default layout; Grid and List show more channels at once. The Tags button switches between all channels and your own tags, like a favorites list.",
+    shots: [
+      { label: 'Immersive', src: 'channels', alt: "Channels in the Immersive layout: the focused program's picture and details above a row of channels" },
+      { label: 'Grid', src: 'channels-grid', alt: 'Channels in the Grid layout: program pictures in four columns' },
+      { label: 'List', src: 'channels-list', alt: "Channels in the List layout: channel names and programs on the left, the focused program's details on the right" },
+    ],
+  },
+  {
+    id: 'guide',
+    title: 'Guide',
+    text: 'A channel-by-time grid, colored by genre, with a filter for the genres you care about. Left and Right move through time, OK opens a program, Record schedules it.',
+    shots: [{ src: 'guide', alt: 'Guide grid with channels down the side and a time line across the top' }],
+  },
+  {
+    id: 'player',
+    title: 'Watching TV',
+    text: "Pause and rewind live TV with Tvheadend's timeshift, flip channels with CH+ and CH−, or type a channel number. The channel list and this channel's schedule open over the picture without stopping it.",
+    shots: [
+      { label: 'Controls', src: 'player', alt: 'Live TV with the player controls: program title, time bar and buttons' },
+      { label: 'Channel list', src: 'player-rail', alt: 'Live TV with the channel list open over the picture' },
+      { label: 'Schedule', src: 'player-schedule', alt: "Live TV with this channel's schedule open on the right" },
+    ],
+  },
+  {
+    id: 'recordings',
+    title: 'Recordings',
+    text: "Browse recordings by folder, channel or genre and watch them while they're still recording. Ad breaks and cuts marked by Comskip or an EDL file show on the timeline, and the app skips them or asks first.",
+    shots: [
+      { label: 'Folders', src: 'recordings-folders', alt: 'Recordings sorted into folders, with one recording in progress' },
+      { label: 'Details', src: 'recordings', alt: 'A folder of documentaries with the details of the focused recording' },
+      { label: 'Ad breaks', src: 'recording-marks', alt: 'Playing a recording, with ad breaks and cuts marked on the timeline' },
+      { label: 'Skipping', src: 'recording-skip', alt: 'Playing a recording with the Skip ad break button showing' },
+    ],
+  },
+];
+---
+<Base
+  title="Tvheadend Player: a Tvheadend client for Android TV"
+  fullTitle
+  description="A Tvheadend client for Android TV, built around the remote. Live TV, the program guide and recordings from your own Tvheadend server."
+  overlay
+>
+  <Fragment slot="head">
+    <link rel="preload" as="image" href="/screenshots/hero-landscape.webp" imagesrcset="/screenshots/hero-landscape-960.webp 960w, /screenshots/hero-landscape.webp 1280w" imagesizes="100vw" />
+  </Fragment>
+  <main id="main">
+    <div class="stage" data-theme="dark">
+      <section class="hero-stage" aria-labelledby="hero-h">
+        <div class="hero-media" aria-hidden="true">
+          <img src="/screenshots/hero-landscape.webp" srcset="/screenshots/hero-landscape-960.webp 960w, /screenshots/hero-landscape.webp 1280w" sizes="100vw" width="1280" height="720" alt="" fetchpriority="high" />
+        </div>
+        <div class="wrap hero-copy">
+          <p class="kicker"><span class="kicker-mark" aria-hidden="true"></span>For Android TV and Google TV</p>
+          <h1 id="hero-h" class="wordmark">Tvheadend <span class="p">Player</span></h1>
+          <p class="tagline">A Tvheadend client for Android TV, built around the remote.</p>
+          <p class="intro">Live TV, the program guide and recordings from your own Tvheadend server. Everything works with the D-pad, OK and Back.</p>
+          <StoreButtons glass />
+          <p class="fine">Free and open source, under the GPLv3.</p>
+        </div>
+        <div class="onnow">
+          <div class="wrap"><h2 class="row-title">On now</h2></div>
+          <div class="cards-scroller" tabindex="0" role="region" aria-label="On now: sample programs">
+            <ul class="cards">
+              {onNow.map((c) => (
+                <li class="ch-card">
+                  <div class="ch-media">
+                    <video class="motion" muted loop playsinline preload="none" poster={`/video/${c.slug}.jpg`} aria-hidden="true">
+                      <source src={`/video/${c.slug}.webm`} type="video/webm" />
+                      <source src={`/video/${c.slug}.mp4`} type="video/mp4" />
+                    </video>
+                    <span class="ch-progress"><span style={`width: ${c.progress}%`}></span></span>
+                  </div>
+                  <p class="ch-line"><span class="ch-no">{c.no}</span> {c.channel}</p>
+                  <p class="ch-title">{c.title}</p>
+                  <p class="ch-time">{c.time}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p class="wrap row-note">Made-up channels and programs, as in all screenshots here. On your TV it's your server's channels.</p>
+        </div>
+        <button class="motion-toggle" type="button" hidden aria-pressed="false"><span class="when-playing">Pause motion</span><span class="when-paused">Play motion</span></button>
+      </section>
+    </div>
+
+    <section class="section" id="tour" aria-labelledby="tour-h">
+      <div class="wrap">
+        <h2 id="tour-h">A look around</h2>
+        <ul class="tour">
+          {tour.map((item) => (
+            <li>
+              {item.shots.length > 1 ? (
+                <div class="tv-switch">
+                  {item.shots.map((_, i) => (
+                    <input class="visually-hidden" type="radio" name={`${item.id}-view`} id={`${item.id}-v${i}`} checked={i === 0} />
+                  ))}
+                  <div class="switch" role="group" aria-label={`${item.title}: show layout`}>
+                    {item.shots.map((shot, i) => <label for={`${item.id}-v${i}`}>{shot.label}</label>)}
+                  </div>
+                  <figure class="tv">
+                    {item.shots.map((shot, i) => (
+                      <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt={shot.alt} loading="lazy" />
+                    ))}
+                  </figure>
+                </div>
+              ) : (
+                <figure class="tv">
+                  <img src={`/screenshots/${item.shots[0].src}.webp`} width="1280" height="720" alt={item.shots[0].alt} loading="lazy" />
+                </figure>
+              )}
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="need-h">
+      <div class="wrap">
+        <h2 id="need-h">What you need</h2>
+        <ul class="needs">
+          <li class="card">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
+            <h3>A Tvheadend server</h3>
+            <p class="req">Tvheadend 4.3, which speaks HTSP 36 or newer.</p>
+            <p>4.2 is too old. <a href="/help/server-setup/">Set up your server for the app</a>.</p>
+          </li>
+          <li class="card">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>
+            <h3>An Android TV or Google TV</h3>
+            <p class="req">Android 9 or newer.</p>
+            <p>Phones and tablets aren't supported.</p>
+          </li>
+          <li class="card">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="5"></rect><circle cx="12" cy="8.5" r="2.2"></circle><path d="M10 14h.01M14 14h.01M10 17h.01M14 17h.01"></path></svg>
+            <h3>The TV's remote</h3>
+            <p class="req">D-pad, OK and Back do everything.</p>
+            <p>The other keys are shortcuts. <a href="/help/remote/">What each key does</a>.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section get-band" id="get" aria-labelledby="get-h" data-theme="dark">
+      <div class="band-mark" aria-hidden="true"><Mark class="big-mark" /></div>
+      <div class="wrap get">
+        <div>
+          <h2 id="get-h">Get it</h2>
+          <p class="lede">Install it from Google Play on the TV, or download the APK from the GitHub releases.</p>
+          <StoreButtons />
+          <p class="fine">The GitHub releases also have the optional <a href="/help/appliance/">appliance companion</a>, which isn't on Google Play.</p>
+        </div>
+        <div>
+          <h2 id="privacy-h">Privacy</h2>
+          <p class="lede">The app talks to your Tvheadend server and to the web addresses your server gives for channel logos and program pictures. It has no analytics, advertising or crash reporting, and it sends nothing to me.</p>
+          <p class="fine"><a href="/privacy/">Read the privacy policy</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="manual-h">
+      <div class="wrap">
+        <h2 id="manual-h">The manual</h2>
+        <p class="lede">Most questions from testers started with “how do I”, so I wrote the answers down.</p>
+        <ul class="manual-teaser">
+          {manual.map((p) => (
+            <li><a href={`/help/${p.id}/`}><strong>{p.data.title}</strong><span>{p.data.description}</span></a></li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<script>
+  // Motion: muted looping clips. Posters show without JavaScript, with reduced motion,
+  // and until a clip is on screen. One button pauses all of them (WCAG 2.2.2).
+  const vids = [...document.querySelectorAll<HTMLVideoElement>('video.motion')];
+  if (vids.length) {
+    const btn = document.querySelector<HTMLButtonElement>('.motion-toggle');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let paused = reduce.matches;
+    const visible = new Set<Element>();
+    const sync = () => {
+      for (const v of vids) {
+        if (!paused && visible.has(v)) v.play().catch(() => {});
+        else v.pause();
+      }
+      btn?.setAttribute('aria-pressed', String(paused));
+      btn?.classList.toggle('is-paused', paused);
+      document.documentElement.classList.toggle('motion-paused', paused);
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) e.isIntersecting ? visible.add(e.target) : visible.delete(e.target);
+        sync();
+      },
+      { threshold: 0.25 },
+    );
+    vids.forEach((v) => io.observe(v));
+    if (btn) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        paused = !paused;
+        sync();
+      });
+    }
+    reduce.addEventListener('change', (e) => {
+      paused = e.matches;
+      sync();
+    });
+  }
+</script>

@@ -1,0 +1,18 @@
+---
+// The policy lives in the repository root: the app bundles the same file under
+// Settings → About, and the Play listing links to it on GitHub.
+import Manual from '../layouts/Manual.astro';
+import * as policy from '../../../privacy-policy.md';
+
+// The file starts with its own "# Privacy Policy"; the layout draws the title.
+const html = (await policy.compiledContent()).replace(/^\s*<h1[^>]*>.*?<\/h1>\s*/s, '');
+const headings = policy.getHeadings();
+---
+<Manual
+  title="Privacy policy"
+  description="What Tvheadend Player stores on the TV and what it sends over the network."
+  headings={headings}
+  showBreadcrumb={false}
+>
+  <Fragment set:html={html} />
+</Manual>

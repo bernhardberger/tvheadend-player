@@ -1,0 +1,21 @@
+---
+import Mark from './Mark.astro';
+import { playBadge, playStore, releases } from '../site';
+
+interface Props {
+  /** Glass plate for the GitHub button over the hero picture. */
+  glass?: boolean;
+}
+const { glass = false } = Astro.props;
+---
+<div class="stores">
+  {playBadge ? (
+    <a class="store store--badge" href={playStore}><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
+  ) : (
+    <a class="store store--play" href={playStore}><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>
+  )}
+  <a class:list={['store', { 'store--glass': glass }]} href={releases}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"></path></svg>
+    <span><small>Download the APK from</small>GitHub releases</span>
+  </a>
+</div>

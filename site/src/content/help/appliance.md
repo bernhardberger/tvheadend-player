@@ -22,7 +22,7 @@ of ours: TCL Google TVs, Sony Bravia 8 and A80J TVs, and an Nvidia Shield. The
 companion is still a work in progress, so expect rough edges and changes
 between releases.
 
-![The companion saying All set, with Tvheadend Player, the accessibility service and the home app ready, and the start of Functions below](/screenshots/companion-all-set.png)
+![The companion saying All set, with Tvheadend Player, the accessibility service and the home app ready, and the start of Functions below](/screenshots/companion-all-set.webp)
 
 ## Setup
 
@@ -57,7 +57,7 @@ the remote. Arrows, OK, Back and HOME can't be used, and Back cancels. Some
 buttons, like power and a few app buttons, never reach apps; when nothing
 arrives, the companion says *No button arrived*.
 
-![The companion waiting for a button to open live TV, with a countdown bar and a note that arrows, OK, Back and HOME can't be used](/screenshots/companion-capture-waiting.png)
+![The companion waiting for a button to open live TV, with a countdown bar and a note that arrows, OK, Back and HOME can't be used](/screenshots/companion-capture-waiting.webp)
 
 The button you pick no longer does what it did before on this TV. To get that
 back, choose *Remove button*, or *Restore default* to go back to the TV, Guide

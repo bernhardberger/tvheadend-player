@@ -1,0 +1,116 @@
+---
+// Manual search, run by Pagefind in the browser. The form stays hidden until the
+// script has loaded the index, so nobody sees a field that does nothing.
+interface Props {
+  large?: boolean;
+}
+const { large = false } = Astro.props;
+---
+<form class:list={['search', { 'search--large': large }]} role="search" action="/help/" method="get" data-search hidden>
+  <label>
+    <span class="visually-hidden">Search the manual</span>
+    <span class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input type="search" name="q" placeholder="Search the manual" autocomplete="off" />
+    </span>
+  </label>
+</form>
+
+<script>
+  type SubResult = { title: string; url: string; excerpt: string };
+  type ResultData = { url: string; meta: { title?: string }; sub_results: SubResult[] };
+  type Pagefind = {
+    debouncedSearch: (term: string, options?: object, ms?: number) =>
+      Promise<{ results: { data: () => Promise<ResultData> }[] } | null>;
+  };
+
+  const MAX_HITS = 6;
+  const esc = (s: string) =>
+    s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  async function loadPagefind(): Promise<Pagefind | null> {
+    // Built next to the site by `pagefind --site dist`; missing in `astro dev`.
+    const url = '/pagefind/pagefind.js';
+    try {
+      return await import(/* @vite-ignore */ url);
+    } catch {
+      return null;
+    }
+  }
+
+  function render(list: HTMLElement, hits: { page: string; sub: SubResult }[]) {
+    list.innerHTML = hits.length
+      ? hits
+          .map(
+            ({ page, sub }) =>
+              `<li><a href="${esc(sub.url)}"><span class="r-page">${esc(page)}</span>` +
+              `<span class="r-title">${esc(sub.title)}</span>` +
+              // Pagefind's excerpt is escaped text with <mark> around the match.
+              `<span class="r-excerpt">${sub.excerpt}</span></a></li>`,
+          )
+          .join('')
+      : '<li class="r-empty">Nothing in the manual matches that.</li>';
+    list.hidden = false;
+  }
+
+  async function search(pagefind: Pagefind, term: string, list: HTMLElement) {
+    if (term.length < 2) {
+      list.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    const response = await pagefind.debouncedSearch(term, {}, 150);
+    if (response === null) return; // superseded by a newer keystroke
+    const hits: { page: string; sub: SubResult }[] = [];
+    for (const result of response.results) {
+      if (hits.length >= MAX_HITS) break;
+      const data = await result.data();
+      const page = data.meta.title ?? '';
+      const subs = data.sub_results.length
+        ? data.sub_results
+        : [{ title: page, url: data.url, excerpt: '' }];
+      for (const sub of subs.slice(0, MAX_HITS - hits.length)) hits.push({ page, sub });
+    }
+    render(list, hits);
+  }
+
+  const forms = [...document.querySelectorAll<HTMLFormElement>('form[data-search]')];
+  if (forms.length) {
+    const pagefind = await loadPagefind();
+    if (pagefind) {
+      const query = new URLSearchParams(location.search).get('q')?.trim() ?? '';
+      for (const form of forms) {
+        const input = form.querySelector('input')!;
+        const list = document.createElement('ul');
+        list.className = 'search-results';
+        list.hidden = true;
+        list.setAttribute('aria-live', 'polite');
+        form.appendChild(list);
+        form.hidden = false;
+
+        input.addEventListener('input', () => search(pagefind, input.value.trim(), list));
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          list.querySelector('a')?.focus();
+        });
+        form.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && !list.hidden) {
+            list.hidden = true;
+            input.focus();
+          }
+        });
+        document.addEventListener('click', (event) => {
+          if (!form.contains(event.target as Node)) list.hidden = true;
+        });
+        input.addEventListener('focus', () => {
+          if (list.innerHTML) list.hidden = false;
+        });
+        // /help/?q=… from a form submitted before the script ran.
+        if (query && form.classList.contains('search--large')) {
+          input.value = query;
+          search(pagefind, query, list);
+        }
+      }
+    }
+  }
+</script>

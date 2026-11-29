@@ -1,0 +1,18 @@
+{
+  "name": "tvheadend-player-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "images": "node scripts/images.mjs",
+    "predev": "npm run images",
+    "dev": "astro dev",
+    "prebuild": "npm run images",
+    "build": "astro build && pagefind --site dist",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "7.4.13",
+    "pagefind": "1.6.0",
+    "sharp": "0.35.6"
+  }
+}

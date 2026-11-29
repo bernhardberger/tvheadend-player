@@ -1,0 +1,75 @@
+---
+import '../styles/site.css';
+import Mark from '../components/Mark.astro';
+import Search from '../components/Search.astro';
+import { github, issues, playBadge, releases } from '../site';
+
+interface Props {
+  /** Page name; " · Tvheadend Player" is added unless [fullTitle] is set. */
+  title: string;
+  fullTitle?: boolean;
+  description: string;
+  /** The landing page's header sits over the dark hero. */
+  overlay?: boolean;
+  /** Show the manual search in the header. */
+  search?: boolean;
+  /** Mark Manual in the header as the current section. */
+  inManual?: boolean;
+}
+
+const { title, fullTitle = false, description, overlay = false, search = false, inManual = false } = Astro.props;
+const pageTitle = fullTitle ? title : `${title} · Tvheadend Player`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0F1014" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F7F7F9" media="(prefers-color-scheme: light)" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class:list={['site-header', { 'site-header--overlay': overlay }]} data-theme={overlay ? 'dark' : undefined}>
+      <div class="wrap">
+        <a class="brand" href="/"><Mark /><span class="wordmark">Tvheadend <span class="p">Player</span></span></a>
+        {search && <Search />}
+        <nav class="site-nav" aria-label="Site">
+          <ul>
+            <li><a href="/help/" aria-current={inManual ? 'page' : undefined}>Manual</a></li>
+            <li class="nav-wide"><a href={github}>Source code</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <slot />
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="/"><Mark /><span class="wordmark">Tvheadend <span class="p">Player</span></span></a>
+        <nav aria-label="Footer">
+          <ul>
+            <li><a href="/help/">Manual</a></li>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href={github}>Source code</a></li>
+            <li><a href={releases}>Releases</a></li>
+            <li><a href={issues}>Report a bug</a></li>
+          </ul>
+        </nav>
+        <p>Tvheadend Player is free software under the GPLv3. It grew out of <a href="https://github.com/Preclikos/tvhstream">TVHStream</a>. It is not part of the Tvheadend project.</p>
+        {playBadge && <p>Google Play and the Google Play logo are trademarks of Google LLC.</p>}
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+---
+import { getCollection, render } from 'astro:content';
+import Manual from '../../layouts/Manual.astro';
+
+export async function getStaticPaths() {
+  const pages = await getCollection('help');
+  return pages.map((page) => ({ params: { slug: page.id }, props: { page } }));
+}
+
+const { page } = Astro.props;
+const { Content, headings } = await render(page);
+---
+<Manual title={page.data.title} description={page.data.description} headings={headings} current={page.id}>
+  <Content />
+</Manual>

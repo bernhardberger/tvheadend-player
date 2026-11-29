@@ -1,0 +1,84 @@
+{
+  "programs": [
+    {
+      "slug": "ridge-light",
+      "title": "Ridge Light",
+      "channel": "Ridge Earth",
+      "genre": "Nature",
+      "files": {
+        "webm": "ridge-light.webm",
+        "mp4": "ridge-light.mp4"
+      },
+      "poster": "ridge-light.jpg",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/nat-ridge-light/video/clip.mp4",
+      "source_sha256": "2014b168e3d80e49594ab1718318cd69de5a9bba633cd30b94c044f871c5a2a8",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "harbor-kickoff",
+      "title": "Harbor Kickoff",
+      "channel": "Harbor Sport",
+      "genre": "Sport",
+      "files": {
+        "webm": "harbor-kickoff.webm",
+        "mp4": "harbor-kickoff.mp4"
+      },
+      "poster": "harbor-kickoff.jpg",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/sport-harbor-kickoff/video/clip.mp4",
+      "source_sha256": "5a205e7e72235e3290e95f1e8b6e75ee61cfeadbee1ac540aebd1a4385922c28",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "paper-kite-tales",
+      "title": "Paper Kite Tales",
+      "channel": "Kite Kids",
+      "genre": "Kids",
+      "files": {
+        "webm": "paper-kite-tales.webm",
+        "mp4": "paper-kite-tales.mp4"
+      },
+      "poster": "paper-kite-tales.jpg",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/kids-paper-kite/video/clip.mp4",
+      "source_sha256": "75091e4584bb4de3aee629ac3e48921f77a10c76c1f9d890c0407584312f5ab6",
+      "source_start_s": 1,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "ion-wake",
+      "title": "Ion Wake",
+      "channel": "Ion Frame",
+      "genre": "Animation",
+      "files": {
+        "webm": "ion-wake.webm",
+        "mp4": "ion-wake.mp4"
+      },
+      "poster": "ion-wake.jpg",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/anime-ion-wake/video/clip.mp4",
+      "source_sha256": "0c9d107ffd456f41fb82fb4bcb48b2d5dd199e03c4522b89f26721d6f4272d2d",
+      "source_start_s": 0.5,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    },
+    {
+      "slug": "harbor-lights-live",
+      "title": "Harbor Lights Live",
+      "channel": "Harbor Lights",
+      "genre": "Music",
+      "files": {
+        "webm": "harbor-lights-live.webm",
+        "mp4": "harbor-lights-live.mp4"
+      },
+      "poster": "harbor-lights-live.jpg",
+      "source": "tvheadend-creative-assets/batches/grok-broadcast-20260911T004615Z/programmes/live-harbor-lights/video/clip.mp4",
+      "source_sha256": "8fd5063503876551e912cf518a99210fdfd6ba59159c3d6d5bea6aa6f3b76b72",
+      "source_start_s": 1,
+      "generator": "grok-imagine-video-1.5",
+      "length_s": 3.917
+    }
+  ]
+}

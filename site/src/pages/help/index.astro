@@ -1,0 +1,30 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Search from '../../components/Search.astro';
+import { issues } from '../../site';
+
+const pages = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
+---
+<Base title="Manual" description="How to set up and use Tvheadend Player, a Tvheadend client for Android TV." inManual>
+  <main id="main">
+    <div class="wrap help-wrap">
+      <section class="help-hero" aria-labelledby="help-h">
+        <h1 id="help-h">Manual</h1>
+        <p>How to set up and use Tvheadend Player.</p>
+        <Search large />
+      </section>
+      <ul class="help-list">
+        {pages.map((p) => (
+          <li>
+            <a href={`/help/${p.id}/`}>
+              <span class="hl-text"><strong>{p.data.title}</strong><span>{p.data.description}</span></span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"></path></svg>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="help-foot">Still stuck? <a href={issues}>Open an issue on GitHub</a>. For what to include, see <a href="/help/playback-problems/#reporting-a-bug">Reporting a bug</a>. · <a href="/privacy/">Privacy policy</a></p>
+    </div>
+  </main>
+</Base>
