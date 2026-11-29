@@ -45,13 +45,14 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
+import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
 import at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.notices.NoticeContext
 import org.koin.dsl.module
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import at.bernhardberger.tvhplayer.testutil.awaitScheduledWork
+import at.bernhardberger.tvhplayer.testutil.setContentWithBrowsePreparation
 import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
@@ -857,21 +858,28 @@ class HomeActionsTest {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun rapidOptionsChangesSurviveDelayedStoreWritesWithoutRenderedPreferencesCatchingUp() {
+    @Test
+    @Config(instrumentedPackages = ["at.bernhardberger.tvhplayer.ui.common"])
+    fun rapidOptionsChangesSurviveDelayedStoreWritesWithoutRenderedPreferencesCatchingUp() {
         val dispatcher = kotlinx.coroutines.test.StandardTestDispatcher()
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
         var writesStarted = 0
         val store = at.bernhardberger.tvhplayer.settings.UiSettingsStore(
             at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(beforeUpdate = { writesStarted++; release.await() }))
-        val input = homeInput(listOf(channel), now, recentChannelIds = listOf(channel.id))
-        compose.setContent { TVHeadendPlayerTheme {
-            val settings by store.settings.collectAsState(at.bernhardberger.tvhplayer.settings.UiSettings())
-            val saveScope = rememberCoroutineScope()
-            homeScreen(input.copy(hiddenSections = settings.hiddenHomeSections),
-                onPlay = { _, _ -> fail("options tuned") },
-                onSectionVisibleChange = { section, visible -> saveScope.launch(dispatcher) { store.setHomeSectionVisible(section, visible) } })
-        } }
-        compose.onNodeWithTag("home-recent-0").performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionRight); pressKey(Key.Enter) }
+        assertTrue(android.os.SystemClock.setCurrentTimeMillis(now * 1000))
+        val event = homeProgramme(1, now - 60, now + 60, "On now")
+        val session = FakeTvheadendSession(homeObservation(listOf(event)))
+        var hold = false
+        val held = ArrayDeque<Runnable>()
+        val preparation = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                if (hold) held.addLast(block) else dispatcher.dispatch(context, block)
+            }
+        }
+        setContentWithPreparedHome(session, preparation, settings = store)
+        val shelf = compose.onNodeWithTag("home-onnow-0")
+        compose.awaitScheduledWork(dispatcher) { compose.onAllNodesWithTag("home-onnow-0").fetchSemanticsNodes().isNotEmpty() }
+        shelf.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionRight); pressKey(Key.Enter) }
         compose.onNodeWithTag("home-view-CURRENT_ACTIVITY").assertIsFocused()
             .performKeyInput { pressKey(Key.Enter); pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("home-view-RECENT_CHANNELS").assertIsFocused().performKeyInput { pressKey(Key.Enter) }
@@ -887,6 +895,38 @@ class HomeActionsTest {
             assertEquals(setOf(HomeSectionKind.CURRENT_ACTIVITY, HomeSectionKind.RECENT_CHANNELS),
                 kotlinx.coroutines.runBlocking { store.settings.first().hiddenHomeSections })
         }
+        compose.onNodeWithTag("home-view-RECENT_CHANNELS").performKeyInput { pressKey(Key.Back) }
+        fun showShelf(visible: Boolean) = compose.runOnIdle {
+            kotlinx.coroutines.runBlocking { store.setHomeSectionVisible(HomeSectionKind.ON_NOW, visible) }
+        }
+        showShelf(false)
+        compose.awaitScheduledWork(dispatcher) { compose.onAllNodesWithTag("home-onnow-0").fetchSemanticsNodes().isEmpty() }
+
+        compose.mainClock.autoAdvance = false
+        // Drain a possible duplicate wakeup from the hide before queuing the reversal.
+        compose.runOnIdle { dispatcher.scheduler.runCurrent() }
+        compose.settleFrames(2, frameMillis = 16)
+        compose.runOnIdle { hold = true }
+        showShelf(true)
+        compose.settleFrames(2, frameMillis = 16)
+        showShelf(false)
+        compose.settleFrames(2, frameMillis = 16)
+        // Release the visible result, but hold its replacement and inspect the intervening frame.
+        compose.runOnIdle {
+            dispatcher.dispatch(kotlin.coroutines.EmptyCoroutineContext, held.removeFirst())
+            dispatcher.scheduler.runCurrent()
+        }
+        repeat(2) {
+            compose.settleFrames(1, frameMillis = 16)
+            shelf.assertDoesNotExist()
+        }
+        compose.runOnIdle {
+            hold = false
+            while (held.isNotEmpty()) dispatcher.dispatch(kotlin.coroutines.EmptyCoroutineContext, held.removeFirst())
+            dispatcher.scheduler.runCurrent()
+        }
+        compose.settleFrames(2, frameMillis = 16)
+        shelf.assertDoesNotExist()
     }
 
     @Test fun channelsWithoutHistoryRecordingsOrEpgAreNotReportedAsNoChannels() {
@@ -1025,6 +1065,7 @@ class HomeActionsTest {
     }
 
     @Test fun firstHomeFrameAfterANewSessionWithEqualChannelsDrawsOnNow() {
+        val dispatcher = StandardTestDispatcher()
         val now = kotlin.time.Clock.System.now().epochSeconds
         val artId = ArtworkId(1)
         fun observation(title: String) = SessionObservation.create(
@@ -1052,29 +1093,36 @@ class HomeActionsTest {
                 }
             }
         }
-        val vm = at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel(staggeredSession,
-            at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore()), kotlinx.coroutines.flow.MutableStateFlow<at.bernhardberger.tvheadend.sdk.core.ServerProfileId?>(null))
-        val viewModels = androidx.lifecycle.ViewModelStore().apply { put("channels", vm) }
+        val preferences = InMemoryPreferencesDataStore()
+        val profiles = FakeServerProfileStore()
+        val endpoint = compose.activity.packageName
+        val nextProfile = kotlinx.coroutines.runBlocking {
+            profiles.addAnonymous(endpoint, 1, null, activate = true)
+            (profiles.addAnonymous(endpoint, 2, null, activate = false) as ServerProfileWriteResult.Applied).id
+        }
+        val owner = AppProfileOwner(session, profiles, PlayerSettingsStore(preferences), dispatcher,
+            readProfileForEditing = { ServerProfileEditReadResult.Missing })
         val requests = java.util.concurrent.ConcurrentLinkedQueue<at.bernhardberger.tvhplayer.core.AppArtworkSource>()
         images.install(FixtureArt.imageLoader(compose.activity, mapOf(artId to FixtureArt.art("ridge-light"))) {
             requests.add(it)
         })
-        val dependencies = org.koin.dsl.koinApplication { modules(module {
-            single<TvheadendSession> { session }
-            single { NoticeCenter({ 0L }) { NoticeContext(0, session.observation.value.currentSession?.generationIdentity) } }
-            single { at.bernhardberger.tvhplayer.settings.UiSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore()) }
-        }) }
-        compose.setContent { org.koin.compose.KoinIsolatedContext(dependencies) {
-            DisposableEffect(Unit) { onDispose { viewModels.clear(); dependencies.close() } }
-            TVHeadendPlayerTheme { ProvideAppArtwork(session) {
-                HomeScreen(null, PaddingValues(), true, vm, null, null,
-                    onPlay = { _, _ -> }, onPlayRecording = { _, _ -> }, onReturnToRecording = { _, _ -> false },
-                    onShowGuide = { _, _ -> }, onGenre = {}, onRecordings = { _, _ -> },
-                    lastPlayedStore = at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore(
-                        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()))
-            } }
-        } }
-        compose.mainClock.advanceTimeBy(1_000)
+        val switchEntered = CompletableDeferred<Unit>()
+        val switchRequested = CompletableDeferred<Unit>()
+        val allowConnect = CompletableDeferred<Unit>()
+        setContentWithPreparedHome(staggeredSession, dispatcher, preferences, owner, setup = {
+            LaunchedEffect(Unit) { owner.run() }
+            LaunchedEffect(Unit) {
+                switchRequested.await()
+                owner.switchActive(nextProfile, beforeConnect = {
+                    switchEntered.complete(Unit)
+                    allowConnect.await()
+                })
+            }
+        })
+        fun shows(title: String) = compose.onAllNodes(
+            hasTestTag("home-onnow-0") and hasContentDescription(title, substring = true),
+        ).fetchSemanticsNodes().isNotEmpty()
+        compose.awaitScheduledWork(dispatcher) { shows("Old programme") }
         compose.onNodeWithTag("home-header").assertExists()
         compose.onNodeWithTag("home-onnow-0").assertIsDisplayed()
         compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("Old programme", substring = true))
@@ -1082,7 +1130,6 @@ class HomeActionsTest {
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { session.replaceGeneration(observation("New programme")) }
-        compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("Old programme", substring = true))
         val replacement = session.captureCurrentSession()
@@ -1090,10 +1137,149 @@ class HomeActionsTest {
         assertFalse(requests.any { it.id == artId && it.currentSession === replacement })
 
         compose.runOnIdle { releaseScope.complete(Unit) }
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
+        compose.awaitScheduledWork(dispatcher) { shows("New programme") }
         compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("New programme", substring = true))
         assertTrue(requests.any { it.id == artId && it.currentSession === replacement })
+
+        // Queue a result with the same card and artwork IDs, then revoke the
+        // profile before the preparation dispatcher is allowed to complete it.
+        val late = observation("Late programme")
+        compose.runOnIdle { session.replaceGeneration(late) }
+        compose.mainClock.advanceTimeByFrame()
+        val retired = session.captureCurrentSession()
+        compose.runOnIdle { switchRequested.complete(Unit) }
+        assertTrue(switchEntered.isCompleted)
+        dispatcher.scheduler.runCurrent()
+        compose.awaitScheduledWork(dispatcher) { !shows("New programme") || shows("Late programme") }
+        compose.onNodeWithTag("home-onnow-0").assertDoesNotExist()
+        assertFalse(requests.any { it.id == artId && it.currentSession === retired })
+
+        val connects = session.calls.count { it == FakeSessionCall.CONNECT }
+        compose.runOnIdle { allowConnect.complete(Unit) }
+        compose.awaitScheduledWork(dispatcher) { session.calls.count { it == FakeSessionCall.CONNECT } > connects }
+        compose.runOnIdle { session.replaceGeneration(observation("Next profile programme")) }
+        val next = session.captureCurrentSession()
+        compose.awaitScheduledWork(dispatcher) {
+            shows("Next profile programme") && requests.any { it.id == artId && it.currentSession === next }
+        }
+        assertEquals(nextProfile, owner.liveProfile.value)
+        assertFalse(requests.any { it.id == artId && it.currentSession === retired })
+    }
+
+    @Test
+    @Config(instrumentedPackages = ["at.bernhardberger.tvhplayer.ui.common"])
+    fun pendingHomeDrawSurvivesEquivalentObservationReplacement() {
+        val dispatcher = StandardTestDispatcher()
+        assertTrue(android.os.SystemClock.setCurrentTimeMillis(now * 1000))
+        val event = homeProgramme(1, now - 60, now + 60, "Latest programme")
+        val initial = homeObservation(listOf(event))
+        val session = FakeTvheadendSession(initial)
+        val alternate = Channel.create(ChannelId(2), name = "Interim channel")
+        val interim = homeObservation(emptyList(), channelForCatalog = alternate)
+        val staggeredSession = object : TvheadendSession by session {
+            override val observation = object : StateFlow<SessionObservation> by session.observation {
+                override suspend fun collect(collector: FlowCollector<SessionObservation>): Nothing {
+                    val alreadySubscribed = session.observation.value.channelState != interim.channelState
+                    return session.observation.collect(object : FlowCollector<SessionObservation> {
+                        override suspend fun emit(value: SessionObservation) {
+                            // Existing collectors can conflate away B; raw .value still sees it.
+                            if (!alreadySubscribed || value.channelState != interim.channelState) collector.emit(value)
+                        }
+                    })
+                }
+            }
+        }
+        var drawn = false
+        compose.mainClock.autoAdvance = false
+        setContentWithPreparedHome(staggeredSession, dispatcher) { drawn = true }
+        compose.settleFrames(3, frameMillis = 16)
+        val captured = session.observation.value
+        compose.runOnIdle { session.publish(interim) }
+        dispatcher.scheduler.runCurrent()
+        compose.settleFrames(2, frameMillis = 16)
+        assertFalse(drawn)
+        compose.runOnIdle {
+            session.publish(homeObservation(listOf(event)))
+            assertEquals(captured, session.observation.value)
+            assertNotSame(captured, session.observation.value)
+        }
+        compose.awaitScheduledWork(dispatcher) { drawn }
+        compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("Latest programme", substring = true))
+    }
+
+    @Test
+    @Config(instrumentedPackages = ["at.bernhardberger.tvhplayer.ui.common"])
+    fun heldHomeFrameKeepsItsProgrammeAndSuccessorAtTheClockBoundary() {
+        val dispatcher = StandardTestDispatcher()
+        assertTrue(android.os.SystemClock.setCurrentTimeMillis(now * 1000))
+        val sample = now
+        val boundary = sample + 60
+        val session = FakeTvheadendSession(homeObservation(listOf(
+            homeProgramme(1, sample - 60, boundary, "First programme"),
+            homeProgramme(2, boundary, boundary + 60, "Successor programme"),
+            homeProgramme(3, boundary + 60, boundary + 120, "Later programme"),
+        )))
+        var drawn = false
+        compose.mainClock.autoAdvance = false
+        setContentWithPreparedHome(session, dispatcher) { drawn = true }
+        fun shows(title: String) = onNowInfo(title).fetchSemanticsNodes().isNotEmpty()
+        compose.awaitScheduledWork(dispatcher) { drawn }
+        compose.onNodeWithTag("home-onnow-0").assertIsFocused()
+        onNowInfo("Successor programme").assertCountEquals(1)
+        compose.runOnIdle {
+            assertTrue(android.os.SystemClock.setCurrentTimeMillis(boundary * 1000))
+        }
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("First programme", substring = true))
+        assertTrue("The held programme must keep its successor", shows("Successor programme"))
+        assertFalse(shows("Later programme"))
+        compose.awaitScheduledWork(dispatcher) { shows("Later programme") }
+        compose.onNodeWithTag("home-onnow-0").assert(hasContentDescription("Successor programme", substring = true))
+    }
+
+    private fun homeProgramme(id: Long, start: Long, stop: Long, title: String) =
+        EpgEvent.create(EventId(id), channel.id, Instant.fromEpochSeconds(start), Instant.fromEpochSeconds(stop), title = title)
+
+    private fun homeObservation(events: List<EpgEvent>, channelForCatalog: Channel = channel) = SessionObservation.create(
+        sessionState = SessionState.Ready(ServerCapabilities.create(
+            streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED,
+        )),
+        channelState = ChannelRepositoryState.Current(ChannelCatalog.create(listOf(channelForCatalog))),
+        epgState = EpgRepositoryState.Current(EpgSnapshot.create(events)),
+        dvrState = DvrRepositoryState.Current(DvrSnapshot.create()),
+    )
+
+    private fun setContentWithPreparedHome(
+        session: TvheadendSession,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        preferences: InMemoryPreferencesDataStore = InMemoryPreferencesDataStore(),
+        owner: AppProfileOwner = AppProfileOwner(session, FakeServerProfileStore(), PlayerSettingsStore(preferences),
+            dispatcher, readProfileForEditing = { ServerProfileEditReadResult.Missing }),
+        settings: at.bernhardberger.tvhplayer.settings.UiSettingsStore =
+            at.bernhardberger.tvhplayer.settings.UiSettingsStore(InMemoryPreferencesDataStore()),
+        setup: @Composable () -> Unit = {},
+        onDrawn: () -> Unit = {},
+    ) {
+        val vm = at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel(session,
+            at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore(preferences), owner.liveProfile)
+        val viewModels = androidx.lifecycle.ViewModelStore().apply { put("channels", vm) }
+        val dependencies = org.koin.dsl.koinApplication { modules(module {
+            single<TvheadendSession> { session }
+            single { owner }
+            single { NoticeCenter({ 0L }) { NoticeContext(0, session.observation.value.currentSession?.generationIdentity) } }
+            single { settings }
+        }) }
+        compose.setContentWithBrowsePreparation(dispatcher) { org.koin.compose.KoinIsolatedContext(dependencies) {
+            setup()
+            DisposableEffect(Unit) { onDispose { viewModels.clear(); dependencies.close() } }
+            TVHeadendPlayerTheme { ProvideAppArtwork(session) {
+                HomeScreen(null, PaddingValues(), true, vm, null, null,
+                    onPlay = { _, _ -> }, onPlayRecording = { _, _ -> }, onReturnToRecording = { _, _ -> false },
+                    onShowGuide = { _, _ -> }, onGenre = {}, onRecordings = { _, _ -> },
+                    lastPlayedStore = at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore(preferences),
+                    onContentDrawn = onDrawn)
+            } }
+        } }
     }
 
     @Test fun savedHiddenSectionsNeverRenderOrEnterRootFocusMemoryWhileSettingsLoad() {
@@ -1119,8 +1305,10 @@ class HomeActionsTest {
             single<TvheadendSession> { session }
             single { NoticeCenter({ 0L }) { NoticeContext(0, session.observation.value.currentSession?.generationIdentity) } }
             single { at.bernhardberger.tvhplayer.settings.UiSettingsStore(preferences) }
+            single { AppProfileOwner(session, FakeServerProfileStore(), PlayerSettingsStore(InMemoryPreferencesDataStore()),
+                StandardTestDispatcher(), readProfileForEditing = { ServerProfileEditReadResult.Missing }) }
         }) }
-        compose.setContent { org.koin.compose.KoinIsolatedContext(dependencies) {
+        compose.setContentWithBrowsePreparation { org.koin.compose.KoinIsolatedContext(dependencies) {
             DisposableEffect(Unit) { onDispose { viewModels.clear(); dependencies.close() } }
             TVHeadendPlayerTheme {
                 HomeScreen(null, PaddingValues(), true, vm, channel.id, null,
@@ -1133,8 +1321,9 @@ class HomeActionsTest {
         compose.onNodeWithTag("home-view-button").assertDoesNotExist()
         compose.onNodeWithTag("home-activity-0").assertDoesNotExist()
         compose.runOnIdle { assertNull(memory.value); release.complete(Unit) }
-        // Home browse preparation runs on Dispatchers.Default, outside the Compose clock.
-        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("home-onnow-0") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeUntil(1_000) {
+            compose.onAllNodes(hasTestTag("home-onnow-0") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("home-activity-0").assertDoesNotExist()
         compose.runOnIdle { assertEquals(HomeSectionKind.ON_NOW, memory.value?.section) }
     }
@@ -1208,8 +1397,14 @@ class HomeActionsTest {
         val third = Channel.create(ChannelId(3), name = "Third")
         var input by mutableStateOf(homeInput(listOf(channel, second, third), now, recentChannelIds = listOf(channel.id, second.id, third.id)))
         val tuned = mutableListOf<ChannelId>()
+        val recorded = mutableListOf<ChannelId>()
+        fun observation(vararg channels: Channel) = SessionObservation.create(
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(channels.toList())),
+        )
+        var latest = observation(channel, second, third)
         compose.setContent { TVHeadendPlayerTheme {
-            homeScreen(input, onPlay = { id, _ -> tuned += id })
+            homeScreen(input, onPlay = { id, _ -> tuned += id },
+                onRecordKey = { recorded += it; null }, latestObservation = { latest })
         } }
         compose.onNodeWithTag("home-recent-0").performKeyInput { pressKey(Key.DirectionRight) }
         compose.onNodeWithTag("home-recent-1").assertIsFocused()
@@ -1217,6 +1412,17 @@ class HomeActionsTest {
         compose.runOnIdle { input = input.copy(recentChannelIds = listOf(second.id, third.id)) }
         compose.onNodeWithTag("home-recent-0").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.runOnIdle { assertEquals(listOf(second.id), tuned) }
+        compose.runOnIdle { latest = observation(channel, third) }
+        compose.onNodeWithTag("home-recent-0").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.Menu)
+            pressKey(Key(android.view.KeyEvent.KEYCODE_MEDIA_RECORD))
+        }
+        compose.onNodeWithTag("browse-context-menu").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(second.id), tuned)
+            assertTrue(recorded.isEmpty())
+        }
     }
 
     @Test fun removingFocusedSectionRestoresTheFirstRemainingCard() {

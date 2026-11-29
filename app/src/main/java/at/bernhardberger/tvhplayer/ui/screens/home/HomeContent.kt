@@ -381,6 +381,7 @@ internal fun HomeContent(
     emptyContent: @Composable () -> Unit = {},
     updateHintShown: Boolean = false,
     onWhatsNewOpened: () -> Unit = {},
+    liveNowSec: Long? = null,
 ) {
     var readingWhatsNew by remember { mutableStateOf(false) }
     var hintFocused by remember { mutableStateOf(false) }
@@ -419,6 +420,8 @@ internal fun HomeContent(
     val clock = rememberCurrentEpochSeconds()
     val nowSec = input?.nowSec ?: clock()
     val shelfClock = rememberUpdatedState(nowSec)
+    val labelNowSec = liveNowSec ?: nowSec
+    val labelClock = rememberUpdatedState(labelNowSec)
     val latestObservation = rememberUpdatedState(observation)
     val latestSections by rememberUpdatedState(sections)
     // The rail target changes on each step; keep shelves skippable and resolve it during focus search.
@@ -626,7 +629,7 @@ internal fun HomeContent(
                     hintRequester = hintRequester,
                     onHintFocusChanged = { hintFocused = it },
                     onWhatsNew = { hintFocused = false; readingWhatsNew = true; onWhatsNewOpened() },
-                    nowSec = wallClockMinute(nowSec),
+                    nowSec = wallClockMinute(labelNowSec),
                     endMargin = endMargin,
                     viewRequester = viewRequester,
                     firstSectionRequester = firstSection?.let(requesters::get) ?: emptyFocus,
@@ -834,6 +837,7 @@ internal fun HomeContent(
                                 rail = rail,
                                 ltr = ltr,
                                 clock = shelfClock,
+                                labelClock = labelClock,
                                 systemZone = systemZone,
                                 locale = locale,
                                 onCardFocus = onCardFocus,
@@ -854,6 +858,7 @@ internal fun HomeContent(
                                 rail = rail,
                                 ltr = ltr,
                                 clock = shelfClock,
+                                labelClock = labelClock,
                                 systemZone = systemZone,
                                 locale = locale,
                                 onCardFocus = onCardFocus,
@@ -868,7 +873,7 @@ internal fun HomeContent(
                                 entry = entry,
                                 entryIndex = entryIndex,
                                 followInitialFocus = followInitialFocus && focusEnabled,
-                                clock = shelfClock,
+                                clock = labelClock,
                                 zone = zone,
                                 systemZone = systemZone,
                                 locale = locale,
@@ -904,7 +909,7 @@ internal fun HomeContent(
         val immersiveClock by remember { derivedStateOf { motion.background.value > 0f } }
         if (onNow != null && immersiveClock) {
             WallClock(
-                { nowSec },
+                { labelNowSec },
                 Modifier.align(Alignment.TopEnd).padding(top = TvGridVerticalMargin, end = endMargin)
                     .graphicsLayer {
                         alpha = motion.background.value
@@ -1491,6 +1496,7 @@ private fun HomeShelfRow(
     rail: State<FocusRequester>,
     ltr: Boolean,
     clock: State<Long>,
+    labelClock: State<Long>,
     systemZone: ZoneId,
     locale: Locale,
     onCardFocus: (Int, String) -> Unit,
@@ -1534,9 +1540,9 @@ private fun HomeShelfRow(
             )
         } else {
             val (recording, picon, admission) = item
-            val expiry by remember(recording, clock) {
+            val expiry by remember(recording, labelClock) {
                 derivedStateOf(structuralEqualityPolicy()) {
-                    val nowSec = clock.value
+                    val nowSec = labelClock.value
                     recordingExpiryTimeLeft(recordingExpiryTime(recording, nowSec), nowSec)
                 }
             }
@@ -1555,9 +1561,9 @@ private fun HomeShelfRow(
                 onOpen = { onContextMenu(index, "recording:${recording.id.value}") },
             )
             val subtitle = if (continueWatching) {
-                continueSubtitle(recording, admission, clock, systemZone, locale)
+                continueSubtitle(recording, admission, labelClock, systemZone, locale)
             } else {
-                recordedSubtitle(recording, clock, systemZone, locale)
+                recordedSubtitle(recording, clock, labelClock, systemZone, locale)
             }
             StandardProgrammeCard(
                 width = width,
@@ -1778,9 +1784,11 @@ private fun continueSubtitle(
 }
 
 @Composable
-private fun recordedSubtitle(entry: DvrEntry, clock: State<Long>, systemZone: ZoneId, locale: Locale): String {
+private fun recordedSubtitle(
+    entry: DvrEntry, clock: State<Long>, labelClock: State<Long>, systemZone: ZoneId, locale: Locale,
+): String {
     val resources = LocalContext.current.resources
-    val whenText = entry.start?.let { relativeDayTime(it.epochSeconds, clock, systemZone, systemZone, locale) }
+    val whenText = entry.start?.let { relativeDayTime(it.epochSeconds, labelClock, systemZone, systemZone, locale) }
     val lengthSec by remember(entry, clock) {
         derivedStateOf(structuralEqualityPolicy()) { recordingLengthSeconds(entry, clock.value) }
     }

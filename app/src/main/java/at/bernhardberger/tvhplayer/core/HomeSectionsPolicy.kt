@@ -356,7 +356,7 @@ private fun upcomingSection(input: HomeInput): HomeSection.Upcoming? {
 private fun isRunningAt(event: EpgEventEntry, nowSec: Long): Boolean =
     event.start.epochSeconds <= nowSec && nowSec < event.stop.epochSeconds
 
-private fun HomeSection.itemKeys(): List<String> = when (this) {
+internal fun HomeSection.itemKeys(): List<String> = when (this) {
     is HomeSection.CurrentActivity -> items.map { it.itemKey() }
     is HomeSection.RecentChannels -> items.map { "channel:${it.channel.id.value}" }
     is HomeSection.OnNow -> items.map { "onnow:${it.channel.id.value}" }
