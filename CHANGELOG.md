@@ -5,6 +5,8 @@
 ### Player
 
 - The first Up or Down after a channel starts opens the controls or the channel rows several times faster, and the channel rows open and close in about half the time.
+- Browsing is smoother: Channels no longer stalls while it analyzes program pictures, a step in the side menu no longer redraws the screen you leave, and Home redraws only the rows that change while it starts.
+- The focus ring pulses three times and then stays lit, so a screen you leave alone no longer redraws all the time.
 - On some streaming sticks, a channel change could fail with error 4003 before the first picture. The player now tries that channel once more by itself, and when the device can't play a channel, the error screen says why.
 - After the device has been asleep, the live position and the program's progress no longer fall behind by the time it slept.
 
