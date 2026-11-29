@@ -384,8 +384,8 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
     layout();
   }
 
-  // Parallax in the hero: scrolling away, the picture stays behind and the copy rises and fades
-  // ahead of the On now row. Not with reduced motion.
+  // Parallax in the hero, kept subtle: scrolling away, the picture lags a little behind the page
+  // and the copy fades gently. Not with reduced motion.
   const hero = document.querySelector<HTMLElement>('.hero-stage');
   const heroMedia = hero?.querySelector<HTMLElement>('.hero-media');
   const heroCopy = hero?.querySelector<HTMLElement>('.hero-copy');
@@ -396,9 +396,9 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
       queued = false;
       const h = hero.offsetHeight;
       const y = still.matches ? 0 : Math.min(Math.max(0, window.scrollY), h);
-      heroMedia.style.translate = y ? `0 ${(y * 0.5).toFixed(1)}px` : '';
-      heroCopy.style.translate = y ? `0 ${(-y * 0.25).toFixed(1)}px` : '';
-      heroCopy.style.opacity = y ? String(Math.max(0, 1 - y / (h * 0.55))) : '';
+      heroMedia.style.translate = y ? `0 ${(y * 0.18).toFixed(1)}px` : '';
+      heroCopy.style.translate = y ? `0 ${(-y * 0.06).toFixed(1)}px` : '';
+      heroCopy.style.opacity = y ? String(Math.max(0, 1 - y / h)) : '';
     };
     window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(apply); } }, { passive: true });
     still.addEventListener('change', apply);
