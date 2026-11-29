@@ -1314,9 +1314,7 @@ class PlayerScreenTest {
         text(R.string.channels_watch).assertDoesNotExist()
         if (details) {
             button(R.string.channels_details).performClick()
-            if (canvas == TouchCanvas.TABLET_UPRIGHT) {
-                tag("player-info-dialog").assertIsDisplayed()
-            }
+            tag("player-info-dialog").assertIsDisplayed()
             compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
             text(R.string.channels_watch).assertDoesNotExist()
             text(R.string.channels_show_in_guide).assertDoesNotExist()

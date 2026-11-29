@@ -209,6 +209,11 @@ internal fun PlayerSheets(
         SheetBody(shown.panel, state, onPanel, onAction, onChoice, onChannel, info, done, onSeek, shown.detailId)
     }
     when {
+        layout == PlayerLayout.Phone && panel.isDialogPanel -> PlayerFullScreenInfo(
+            title = title, back = back, leading = leading, onDismiss = close,
+        ) {
+            SheetTransition(pageKey, Modifier.weight(1f).fillMaxWidth(), fullHeight = true, body)
+        }
         layout == PlayerLayout.Phone -> PlayerBottomSheet(title, back, leading, close, phoneSheetHeight) {
             SheetTransition(pageKey, Modifier.weight(1f, fill = false).fillMaxWidth(), fullHeight = false, body)
         }
@@ -269,6 +274,59 @@ private fun PlayerDockedSheet(
         ) {
             val slot = if (fullHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth()
             SheetTransition(pageKey, slot, fullHeight = fullHeight, body)
+        }
+    }
+}
+
+@Composable
+private fun PlayerFullScreenInfo(
+    title: String,
+    back: (() -> Unit)?,
+    leading: (@Composable () -> Unit)?,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    BackHandler { (back ?: onDismiss)() }
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("player-info-dialog")
+            .semantics {
+                paneTitle = title
+                isTraversalGroup = true
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                    }
+                }
+            },
+        color = colors.surface,
+        contentColor = colors.onSurface,
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = back ?: onDismiss) {
+                    Icon(painterResource(R.drawable.connect_back_outline), stringResource(R.string.side_sheet_back))
+                }
+                leading?.let { Box(Modifier.padding(start = 4.dp, end = 12.dp)) { it() } }
+                Text(
+                    title,
+                    Modifier.weight(1f).padding(start = if (leading != null) 0.dp else 4.dp)
+                        .semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = INFO_DIALOG_BORDER_ALPHA))
+            content()
         }
     }
 }

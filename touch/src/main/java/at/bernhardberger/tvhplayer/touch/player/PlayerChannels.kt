@@ -77,8 +77,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.touch.R
-import at.bernhardberger.tvhplayer.touch.channels.ChannelRows
-import at.bernhardberger.tvhplayer.touch.channels.ChannelsActions
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsLayout
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsLoadingLine
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsSkeleton
@@ -544,7 +542,6 @@ internal fun PlayerChannelsContent(
     onRetry: () -> Unit,
     compactBanner: Boolean = !layout.tablet,
 ) {
-    val rows = ChannelsActions(onPlay = onChannel, onTag = onTag, onRetry = onRetry, onOpenConnectionSettings = {})
     when (state) {
         ChannelsState.Loading -> Column {
             ChannelsLoadingLine(layout)
@@ -556,19 +553,13 @@ internal fun PlayerChannelsContent(
         is ChannelsState.Failed -> ListFailure(state.error, onRetry, onSettings = null)
         is ChannelsState.Offline -> Column {
             OfflineBanner(compactBanner, PlayerChannelsOfflineTexts, onSettings = null, retryIn = state.retryIn)
-            ChannelRows(
-                state.list, layout, rows, offline = true, showColumnLabels = false,
-                itemContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            )
+            PlayerChannelRows(state.list, offline = true, onChannel = onChannel)
         }
         is ChannelsState.Ready -> if (state.list.rows.isEmpty()) {
             val kind = if (state.list.selectedTagId == null) MessageKind.Empty else MessageKind.EmptyTag
             ListMessage(kind, onSettings = null, onShowAll = { onTag(null) })
         } else {
-            ChannelRows(
-                state.list, layout, rows, showColumnLabels = false,
-                itemContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            )
+            PlayerChannelRows(state.list, offline = false, onChannel = onChannel)
         }
     }
 }
