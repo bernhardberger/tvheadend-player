@@ -37,15 +37,18 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import at.bernhardberger.tvheadend.sdk.android.TvheadendDiscoveryState
-import at.bernhardberger.tvheadend.sdk.core.ServerProfileAuthenticationMode
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
-import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
-import at.bernhardberger.tvheadend.sdk.core.ServerProfileSummary
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
-import at.bernhardberger.tvhplayer.settings.serverProfileDisplayName
-import at.bernhardberger.tvhplayer.ui.screens.settings.rememberSavedConnectionRestore
+import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.touch.connect.ConnectViewModel
+import at.bernhardberger.tvhplayer.touch.connect.FirstRunFlow
+import at.bernhardberger.tvhplayer.touch.connect.connectionStatus
+import at.bernhardberger.tvhplayer.touch.settings.SettingsCategory
+import at.bernhardberger.tvhplayer.touch.settings.SettingsPageHost
+import at.bernhardberger.tvhplayer.touch.settings.connectionHealthFor
+import at.bernhardberger.tvhplayer.touch.ui.ConnectionHealth
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.SessionGenerationIdentity
@@ -67,13 +70,6 @@ import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 import kotlin.time.Instant
-import at.bernhardberger.tvhplayer.touch.connect.ActiveConnectionUiState
-import at.bernhardberger.tvhplayer.touch.connect.ConnectViewModel
-import at.bernhardberger.tvhplayer.touch.connect.ConnectionStatus
-import at.bernhardberger.tvhplayer.touch.connect.ConnectionsScreen
-import at.bernhardberger.tvhplayer.touch.connect.EditConnectionFlow
-import at.bernhardberger.tvhplayer.touch.connect.FirstRunFlow
-import at.bernhardberger.tvhplayer.touch.connect.connectionStatus
 import at.bernhardberger.tvhplayer.touch.ui.Destination
 import at.bernhardberger.tvhplayer.touch.guide.ChannelPageModel
 import at.bernhardberger.tvhplayer.touch.guide.ProgramPageStack
@@ -102,12 +98,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private enum class Page { Frame, Connections }
+private enum class Page { Frame, Settings }
 
 /**
- * The app's pages: first run while no connection is saved, else the frame with the Connections
- * page over it. First run stays until its save has finished, so the save is not cut short when
- * the saved connection appears.
+ * The app's pages: first run while no connection is saved, else the frame with Settings over it.
+ * First run stays until its save has finished, so the save is not cut short when the saved
+ * connection appears.
  */
 @Suppress("LongParameterList", "LongMethod") // The activity's owners and the two page entries are wired here.
 @Composable
@@ -127,10 +123,11 @@ internal fun TouchApp(
     behindLiveId: String? = null,
     onChannelWatch: ((String, BrowseContextAction, String?) -> Unit)? = null,
     channelsDispatcher: CoroutineDispatcher = ChannelsMappingDispatcher,
+    playerSettings: PlayerSettingsStore? = null,
+    onClearCache: (suspend () -> Unit)? = null,
     discovery: () -> Flow<TvheadendDiscoveryState>,
 ) {
     val profile by owner.serverProfile.collectAsStateWithLifecycle()
-    val profiles by owner.profiles.collectAsStateWithLifecycle()
     val presentation by connection.uiState.collectAsStateWithLifecycle()
     val connectedAt = rememberArtworkConnectedAt(session)
     val connect = viewModel { ConnectViewModel(session, owner) }
@@ -162,16 +159,22 @@ internal fun TouchApp(
     }
     SideEffect { connect.discovery = discovery }
     var backStack by rememberSaveable { mutableStateOf(listOf(Page.Frame)) }
-    // Sign-in is an editor in the Connections entry, not a second page to animate to.
+    // Sign-in is an editor in Settings -> Servers, not a second page to animate to.
     var signIn by rememberSaveable { mutableStateOf(false) }
-    val closeConnections = {
+    var settingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var directSection by rememberSaveable { mutableStateOf(false) }
+    val closeSettings = {
         signIn = false
+        settingsCategory = null
+        directSection = false
         backStack = listOf(Page.Frame)
     }
-    val openConnections: (Boolean) -> Unit = { openOnPassword ->
+    val openSettings: (SettingsCategory?, Boolean, Boolean) -> Unit = { category, openPassword, direct ->
         if (backStack.last() == Page.Frame) {
-            signIn = openOnPassword
-            backStack = backStack + Page.Connections
+            settingsCategory = category
+            signIn = openPassword
+            directSection = direct
+            backStack = backStack + Page.Settings
         }
     }
     // First run follows the settled profile: a removal's passing "no connection" does not open it,
@@ -179,7 +182,7 @@ internal fun TouchApp(
     val firstRun = (profile == ServerProfileReadResult.Missing && !connect.removing) || connect.firstRunSettling
     LaunchedEffect(firstRun) {
         // Whatever was open belonged to the removed connection; nothing stays behind first run.
-        if (firstRun) closeConnections() else connect.releaseFirstRun()
+        if (firstRun) closeSettings() else connect.releaseFirstRun()
     }
     FrameNotices(notices, owner, session) {
         when {
@@ -191,6 +194,7 @@ internal fun TouchApp(
             else -> {
                 val forward = pageMove(forward = true)
                 val backward = pageMove(forward = false)
+                val health = connectionHealthFor(connectionStatus(profile, presentation))
                 // NavDisplay can retain a scene across recompositions. Its entry must read current
                 // inputs (notably the playing IDs), even when that scene's key has not changed.
                 val frame by rememberUpdatedState<@Composable () -> Unit> {
@@ -207,15 +211,17 @@ internal fun TouchApp(
                             lastWatchedId = lastWatchedId,
                             behindLiveId = behindLiveId,
                             onChannelWatch = onChannelWatch,
-                            onOpenConnections = { openConnections(false) },
-                            onSignIn = { openConnections(true) },
+                            onOpenSettings = { openSettings(null, false, false) },
+                            onOpenConnections = { openSettings(SettingsCategory.Servers, false, true) },
+                            onSignIn = { openSettings(SettingsCategory.Servers, true, true) },
+                            connectionHealth = health,
                         )
                     }
                 }
                 NavDisplay(
                     backStack = backStack,
                     modifier = Modifier.fillMaxSize(),
-                    onBack = closeConnections,
+                    onBack = closeSettings,
                     entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
                     transitionSpec = { forward },
                     popTransitionSpec = { backward },
@@ -223,19 +229,21 @@ internal fun TouchApp(
                         NavEntry(page) {
                             when (page) {
                                 Page.Frame -> frame()
-                                Page.Connections -> {
-                                    val active = (profiles as? ServerProfileListResult.Available)?.let { list ->
-                                        list.profiles.firstOrNull { it.id == list.activeId }
-                                    }
-                                    ConnectionsPage(
-                                        session, owner, connect,
-                                        active?.uiState(connectionStatus(profile, presentation)), active,
-                                        listed = profiles is ServerProfileListResult.Available,
-                                        signIn = signIn,
-                                        onBack = closeConnections,
-                                        onSaved = { signIn = false },
-                                    )
-                                }
+                                Page.Settings -> SettingsPageHost(
+                                    session = session,
+                                    owner = owner,
+                                    connect = connect,
+                                    connection = connection,
+                                    channels = channels,
+                                    notices = notices,
+                                    playerSettings = playerSettings,
+                                    onClearCache = onClearCache,
+                                    initialCategory = settingsCategory,
+                                    directSection = directSection,
+                                    signIn = signIn,
+                                    onBack = closeSettings,
+                                    onSaved = { signIn = false },
+                                )
                             }
                         }
                     },
@@ -244,74 +252,6 @@ internal fun TouchApp(
         }
     }
 }
-
-/**
- * The Connections page. With [signIn] the editor of the connection in use is open at once on
- * Password, and its Cancel leaves the page.
- */
-@Composable
-private fun ConnectionsPage(
-    session: TvheadendSession,
-    owner: AppProfileOwner,
-    connect: ConnectViewModel,
-    card: ActiveConnectionUiState?,
-    active: ServerProfileSummary?,
-    /** False while the owner can't list connections, as after a write it could not read back. */
-    listed: Boolean,
-    signIn: Boolean,
-    onBack: () -> Unit,
-    onSaved: () -> Unit,
-) = Box(Modifier.fillMaxSize()) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    ConnectionsScreen(
-        active = card,
-        onBack = onBack,
-        onEdit = { if (!connect.removing) editing = true },
-        onRemove = { if (active != null) connect.remove(active.id) },
-    )
-    // An open editor stays on its connection while the list can't be read; only an accepted close,
-    // a finished save or the connection's removal takes it away.
-    val kept = connect.openEditor.takeIf { active == null && !listed }
-    val editorShown = (editing || signIn) && (active != null || kept != null) && !connect.removing
-    LaunchedEffect(editorShown) { if (!editorShown) connect.releaseEditor() }
-    val editorLoaded = if (editorShown) {
-        val restoreSaved = rememberSavedConnectionRestore(session, owner)
-        val setup = if (active != null) {
-            connect.editor(active.id, active.label.orEmpty(), active.requiresSignIn, restoreSaved)
-        } else checkNotNull(kept)
-        // The editor closes once the change and its name are saved.
-        LaunchedEffect(setup, setup.finished) {
-            if (setup.finished) {
-                connect.releaseEditor()
-                editing = false
-                onSaved()
-            }
-        }
-        EditConnectionFlow(
-            setup,
-            onClose = {
-                connect.releaseEditor()
-                if (signIn) onBack() else editing = false
-            },
-            focusPassword = signIn,
-        )
-        setup.loaded
-    } else false
-    // The editor is a separate window. Once it is open, only that window consumes notices.
-    if (!editorLoaded) BottomWindowNotices()
-}
-
-// An unreadable saved sign-in keeps a password connection one, whichever way the editor opened.
-private val ServerProfileSummary.requiresSignIn: Boolean
-    get() = authenticationMode == ServerProfileAuthenticationMode.PASSWORD && !credentialsAvailable
-
-private fun ServerProfileSummary.uiState(status: ConnectionStatus) = ActiveConnectionUiState(
-    name = serverProfileDisplayName(this),
-    address = host,
-    port = port,
-    username = username.takeIf { authenticationMode == ServerProfileAuthenticationMode.PASSWORD }.orEmpty(),
-    status = status,
-)
 
 @Composable
 @Suppress("LongParameterList")
@@ -520,12 +460,14 @@ private fun AppDestinations(
     lastWatchedId: ChannelId?,
     behindLiveId: String?,
     onChannelWatch: ((String, BrowseContextAction, String?) -> Unit)?,
+    onOpenSettings: () -> Unit,
     onOpenConnections: () -> Unit,
     onSignIn: () -> Unit,
+    connectionHealth: ConnectionHealth,
 ) {
     ConfirmDvrChange(dvr)
     CompositionLocalProvider(LocalArtworkModels provides channelsCache.artwork) {
-        DestinationFrame { destination ->
+        DestinationFrame(onOpenSettings = onOpenSettings, connectionHealth = connectionHealth) { destination ->
             when (destination) {
                 Destination.Recordings ->
                     RecordingsDestination(

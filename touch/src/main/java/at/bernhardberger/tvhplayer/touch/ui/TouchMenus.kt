@@ -2,8 +2,12 @@ package at.bernhardberger.tvhplayer.touch.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -22,16 +26,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.R
 
 private val MenuGap = 4.dp
+private const val HEALTH_CONNECTED_HEX = 0xFF4ADE80
+
+/** Compact status indicator rendered on the persistent Settings action / rail footer. */
+internal enum class ConnectionHealth { Connected, Working, Failed }
+
+@Composable
+internal fun ConnectionHealthDot(health: ConnectionHealth, modifier: Modifier = Modifier) {
+    val color = when (health) {
+        ConnectionHealth.Connected -> Color(HEALTH_CONNECTED_HEX)
+        ConnectionHealth.Working -> MaterialTheme.colorScheme.outline
+        ConnectionHealth.Failed -> MaterialTheme.colorScheme.error
+    }
+    Box(
+        modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
 
 /** Segmented card colors stepped above an opaque `surface` sheet backdrop with M3 selection tonal ink. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -45,14 +72,22 @@ internal fun touchSegmentedItemColors() = ListItemDefaults.segmentedColors(
     selectedSupportingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** Top-bar action button for connection settings across top-level destinations. */
+/** Top-bar action button for Settings (hidden on tablet landscape where Settings is pinned in the rail). */
 @Composable
 internal fun SettingsActionButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
-        Icon(
-            painterResource(R.drawable.channels_settings),
-            stringResource(R.string.channels_connection_settings),
-        )
+    if (LocalHasRailSettings.current) return
+    val open = LocalOpenSettings.current ?: onClick
+    val health = LocalConnectionHealth.current
+    IconButton(onClick = open, modifier = modifier) {
+        Box {
+            Icon(
+                painterResource(R.drawable.channels_settings),
+                stringResource(SharedR.string.nav_settings),
+            )
+            health?.let {
+                ConnectionHealthDot(it, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+            }
+        }
     }
 }
 

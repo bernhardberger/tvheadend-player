@@ -188,7 +188,7 @@ class RecordingsScreenTest {
         show()
         val options = compose.onNodeWithText("View options").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val settings = compose.onNode(
-            hasContentDescription(compose.activity.getString(R.string.channels_connection_settings)) and !hasClickAction(),
+            hasContentDescription(compose.activity.getString(SharedR.string.nav_settings)) and !hasClickAction(),
             useUnmergedTree = true,
         ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val pane = compose.onNodeWithTag("recordings-pane").fetchSemanticsNode().boundsInRoot

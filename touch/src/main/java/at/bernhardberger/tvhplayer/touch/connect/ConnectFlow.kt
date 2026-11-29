@@ -11,7 +11,7 @@ import at.bernhardberger.tvhplayer.ui.screens.onboarding.SetupStep
  * the setup has finished.
  */
 @Composable
-internal fun FirstRunFlow(setup: ConnectionSetupHolder) {
+internal fun FirstRunFlow(setup: ConnectionSetupHolder, onCancel: (() -> Unit)? = null) {
     val state = setup.state
     when (state.step) {
         SetupStep.WELCOME, SetupStep.FIND_SERVER -> {
@@ -21,6 +21,7 @@ internal fun FirstRunFlow(setup: ConnectionSetupHolder) {
                 onServerPicked = state::chooseServer,
                 onEnterManually = state::enterAddressManually,
                 onSearchAgain = state::findServer,
+                onBack = onCancel,
             )
         }
         // Back cancels a running test; the account form and the address are one screen here.
@@ -31,7 +32,7 @@ internal fun FirstRunFlow(setup: ConnectionSetupHolder) {
             onBack = setup::backToSearch,
         )
     }
-    FailureDialog(setup, SetupMode.FIRST_RUN)
+    FailureDialog(setup, if (onCancel == null) SetupMode.FIRST_RUN else SetupMode.ADD)
 }
 
 /**

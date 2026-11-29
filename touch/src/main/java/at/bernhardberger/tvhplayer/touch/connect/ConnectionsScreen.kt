@@ -106,7 +106,7 @@ internal fun ConnectionsScreen(
 }
 
 @Composable
-private fun ActiveConnectionCard(active: ActiveConnectionUiState, onEdit: () -> Unit, onRemove: () -> Unit) {
+internal fun ActiveConnectionCard(active: ActiveConnectionUiState, onEdit: () -> Unit, onRemove: () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -149,7 +149,7 @@ private fun ActiveConnectionCard(active: ActiveConnectionUiState, onEdit: () -> 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusLine(status: ConnectionStatus) {
+internal fun StatusLine(status: ConnectionStatus) {
     val color = when (status.kind) {
         ConnectionStatus.Kind.Connected -> MaterialTheme.colorScheme.primary
         ConnectionStatus.Kind.Working -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -178,7 +178,7 @@ private fun StatusLine(status: ConnectionStatus) {
  * places every child it is given, so a separator kept with either neighbour shows at a line's start or end.
  */
 @Composable
-private fun ConnectionDetails(address: String, port: String, username: String) {
+internal fun ConnectionDetails(address: String, port: String, username: String) {
     Layout(content = {
         DetailPart(address)
         DetailPart(" • ", Modifier.semantics { hideFromAccessibility() })
@@ -225,7 +225,7 @@ private fun DetailPart(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RemoveConnectionDialog(name: String, onCancel: () -> Unit, onRemove: () -> Unit) {
+internal fun RemoveConnectionDialog(name: String, onCancel: () -> Unit, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onCancel,

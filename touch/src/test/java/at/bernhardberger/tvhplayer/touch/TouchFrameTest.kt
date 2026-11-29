@@ -66,6 +66,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
+import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsActions
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsScreen
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsState
@@ -392,13 +393,13 @@ class TouchFrameTest {
         val guide = if (compact) phoneOverviewFixture() else overviewFixture()
         val recordings = flatFixture()
         setBrowseDestinationsContent(channels, guide, recordings)
-        val settingsEnd = symbolEnd(R.string.channels_connection_settings)
+        val settingsEnd = symbolEnd(SharedR.string.nav_settings)
         val channelsMatch = !compact || rowSharesKeyline("Channels", "Ridge Earth", settingsEnd)
         compose.onNode(destination and hasText("Guide")).performClick()
-        val guideEnd = symbolEnd(R.string.channels_connection_settings)
+        val guideEnd = symbolEnd(SharedR.string.nav_settings)
         val overviewMatch = !compact || rowSharesKeyline("Guide", "Ridge Light", guideEnd)
         compose.onNode(destination and hasText("Recordings")).performClick()
-        val recordingsEnd = symbolEnd(R.string.channels_connection_settings)
+        val recordingsEnd = symbolEnd(SharedR.string.nav_settings)
         val keyline = if (compact) settingsEnd else compose.onNodeWithTag("recordings-pane")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.right
         assertEquals(
@@ -547,7 +548,7 @@ class TouchFrameTest {
                                 IconButton(onClick = {}) {
                                     Icon(
                                         painterResource(R.drawable.channels_settings),
-                                        stringResource(R.string.channels_connection_settings),
+                                        stringResource(SharedR.string.nav_settings),
                                     )
                                 }
                             }

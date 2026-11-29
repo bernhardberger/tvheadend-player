@@ -53,6 +53,15 @@ internal class ConnectViewModel(
         requireSignIn = false,
     ).also { firstRun = it }
 
+    fun adder(restoreSaved: suspend () -> Unit): ConnectionSetupHolder =
+        editor?.takeIf { it.target == null && !it.finished } ?: run {
+            releaseEditor()
+            ConnectionSetupHolder(
+                session, owner, SetupMode.ADD, viewModelScope, { discovery() }, target = null, name = "",
+                requireSignIn = false, restoreSaved = restoreSaved,
+            ).also { editor = it }
+        }
+
     /** First run is settling while its save runs or failed; it stays until it finished. */
     val firstRunSettling: Boolean get() = firstRun?.settling == true
 
@@ -83,6 +92,11 @@ internal class ConnectViewModel(
     fun releaseEditor() {
         editor?.close()
         editor = null
+    }
+
+    fun switchActive(id: ServerProfileId) {
+        if (removing) return
+        viewModelScope.launch { owner.switchActive(id) }
     }
 
     fun remove(id: ServerProfileId) {
@@ -310,7 +324,7 @@ private class SetupProfileEditor(
         target = id
         val active = (owner.profiles.value as? ServerProfileListResult.Available)?.activeId
         val published = (owner.serverProfile.value as? ServerProfileReadResult.Available)?.id
-        val inUse = active == id && (mode == SetupMode.EDIT || published == id)
+        val inUse = active == id && (mode != SetupMode.FIRST_RUN || published == id)
         check(inUse) { "Connection saved but not read back" }
         owner.setSetupTrialConnection(false)
     }

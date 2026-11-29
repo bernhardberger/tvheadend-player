@@ -27,9 +27,12 @@ import at.bernhardberger.tvhplayer.core.BrowseContextAction
 import at.bernhardberger.tvhplayer.core.timeshiftPositionPresentation
 import at.bernhardberger.tvhplayer.di.SdkRuntimeOwner
 import at.bernhardberger.tvhplayer.images.ChannelAccents
+import at.bernhardberger.tvhplayer.images.RemoteLogoCache
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.touch.player.PlayerActivity
 import at.bernhardberger.tvhplayer.touch.player.WatchLiveOutcome
@@ -115,6 +118,12 @@ class MainActivity : ComponentActivity() {
                         behindLiveId = behindLive?.value?.toString(),
                         onChannelWatch = ::watchChannelWay,
                         discovery = { discoverServers(context) },
+                        playerSettings = get<PlayerSettingsStore>(),
+                        onClearCache = {
+                            session.cache.clear()
+                            get<RemoteLogoCache>().clear()
+                            get<ChannelAccentStore>().clear()
+                        },
                     )
                 }
             }

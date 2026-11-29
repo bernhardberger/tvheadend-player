@@ -21,8 +21,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -72,6 +76,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.R
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -123,6 +128,9 @@ internal val CompactBrowseMargin = 16.dp
 internal val WideBrowseMargin = 24.dp
 
 internal val LocalBrowseMargin = staticCompositionLocalOf { WideBrowseMargin }
+internal val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalHasRailSettings = staticCompositionLocalOf { false }
+internal val LocalConnectionHealth = staticCompositionLocalOf<ConnectionHealth?> { null }
 
 private val WindowSizeClass.hasNavigationRail: Boolean
     get() = isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ||
@@ -155,6 +163,8 @@ private const val DESTINATION_ENTER_MILLIS = 220
 @Composable
 internal fun DestinationFrame(
     initialDestination: Destination = Destination.Channels,
+    onOpenSettings: (() -> Unit)? = null,
+    connectionHealth: ConnectionHealth? = null,
     content: @Composable (Destination) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(initialDestination) }
@@ -168,7 +178,8 @@ internal fun DestinationFrame(
     }
     val canHandleBack = LocalDestinationBackEnabled.current
     BackHandler(enabled = canHandleBack && selected != Destination.Channels) { selected = Destination.Channels }
-    FrameShell(Modifier, Destination.entries, selected, select, bars) { padding ->
+    FrameShell(Modifier, Destination.entries, selected, select, bars, onOpenSettings = onOpenSettings,
+        connectionHealth = connectionHealth) { padding ->
         AnimatedContent(
             targetState = selected,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
@@ -216,7 +227,7 @@ internal fun TouchFrame(
         Scaffold(
             modifier = modifier.fillMaxSize(),
             topBar = { FrameTop(bars.top, initialDestination, lastActionIsIconOnly, actions, belowTopBar) },
-            contentWindowInsets = frameInsets(bars.top),
+            contentWindowInsets = if (bars.top) ScaffoldDefaults.contentWindowInsets else WindowInsets(0, 0, 0, 0),
         ) { innerPadding ->
             Box(Modifier.fillMaxSize().padding(innerPadding)) { content(initialDestination) }
         }
@@ -243,6 +254,8 @@ private fun FrameShell(
     selected: Destination,
     select: (Destination) -> Unit,
     bars: FrameBars,
+    onOpenSettings: (() -> Unit)? = null,
+    connectionHealth: ConnectionHealth? = null,
     top: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -250,50 +263,68 @@ private fun FrameShell(
     val mediumOrWider = window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val hasRail = window.hasNavigationRail
 
-    val hasBottomBar = !hasRail && destinations.size > 1
-    val bottomBar = hasBottomBar && bars.navigation
-    val navigation = if (hasBottomBar) updateTransition(bottomBar, label = "Bottom navigation") else null
-    val barOccupiesSlot = bottomBar || navigation?.currentState == true || navigation?.isRunning == true
+    val hasBar = !hasRail && destinations.size > 1
+    val bottomBar = hasBar && bars.navigation
+    val navigation = if (hasBar) updateTransition(bottomBar, "Bottom navigation") else null
+    val barOccupiesSlot = bottomBar || navigation?.isRunning == true
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val notices = LocalFrameNotices.current
     val browseMargin = if (mediumOrWider) WideBrowseMargin else CompactBrowseMargin
-    Row(modifier.fillMaxSize()) {
-        if (hasRail && bars.navigation) DestinationRail(destinations, selected, select)
-        Scaffold(
-            modifier = Modifier.weight(1f),
-            topBar = {
-                CompositionLocalProvider(LocalBrowseMargin provides browseMargin) { top?.invoke() }
-            },
-            bottomBar = {
-                // Reserve the full bar on entry so a returning list doesn't lose its scroll position.
-                navigation?.AnimatedVisibility(
-                    visible = { it },
-                    enter = fadeIn(effects),
-                    exit = fadeOut(effects),
-                ) {
-                    DestinationBar(destinations, selected, mediumOrWider, bottomBar, select)
-                }
-            },
-            snackbarHost = {
-                // Above the bar, or above the system bar when a page takes the whole window; at the
-                // start beside the rail on wider windows, across on the phone.
-                val insets = if (!bars.top && !barOccupiesSlot) {
-                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                } else {
-                    Modifier
-                }
-                Box(
-                    Modifier.fillMaxWidth().then(insets),
-                    contentAlignment = if (mediumOrWider) Alignment.BottomStart else Alignment.BottomCenter,
-                ) {
-                    notices(if (mediumOrWider) Modifier else Modifier.fillMaxWidth())
-                }
-            },
-            contentWindowInsets = frameInsets(top != null && bars.top),
-            content = { padding ->
-                CompositionLocalProvider(LocalBrowseMargin provides browseMargin) { content(padding) }
-            },
-        )
+    val showRail = hasRail && bars.navigation
+    val showTopInsets = top != null && bars.top
+    CompositionLocalProvider(
+        LocalOpenSettings provides onOpenSettings,
+        LocalHasRailSettings provides (showRail && onOpenSettings != null),
+        LocalConnectionHealth provides connectionHealth,
+    ) {
+        Row(modifier.fillMaxSize()) {
+            if (showRail) {
+                DestinationRail(destinations, selected, select, onOpenSettings, connectionHealth)
+            }
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                topBar = {
+                    CompositionLocalProvider(LocalBrowseMargin provides browseMargin) { top?.invoke() }
+                },
+                bottomBar = {
+                    navigation?.AnimatedVisibility(
+                        visible = { it },
+                        enter = fadeIn(effects),
+                        exit = fadeOut(effects),
+                    ) {
+                        DestinationBar(destinations, selected, mediumOrWider, bottomBar, select)
+                    }
+                },
+                snackbarHost = {
+                    FrameSnackbarSlot(!bars.top && !barOccupiesSlot, mediumOrWider, notices)
+                },
+                contentWindowInsets = if (showTopInsets) {
+                    ScaffoldDefaults.contentWindowInsets
+                } else WindowInsets(0, 0, 0, 0),
+                content = { padding ->
+                    CompositionLocalProvider(LocalBrowseMargin provides browseMargin) { content(padding) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrameSnackbarSlot(
+    padBottom: Boolean,
+    mediumOrWider: Boolean,
+    notices: @Composable (Modifier) -> Unit,
+) {
+    val insets = if (padBottom) {
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+    } else {
+        Modifier
+    }
+    Box(
+        Modifier.fillMaxWidth().then(insets),
+        contentAlignment = if (mediumOrWider) Alignment.BottomStart else Alignment.BottomCenter,
+    ) {
+        notices(if (mediumOrWider) Modifier else Modifier.fillMaxWidth())
     }
 }
 
@@ -315,10 +346,6 @@ private fun FrameTop(
         }
     }
 }
-
-@Composable
-private fun frameInsets(top: Boolean) =
-    if (top) ScaffoldDefaults.contentWindowInsets else WindowInsets(0, 0, 0, 0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -360,29 +387,59 @@ private fun DestinationRail(
     destinations: List<Destination>,
     selected: Destination,
     onSelect: (Destination) -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    connectionHealth: ConnectionHealth?,
 ) {
-    WideNavigationRail(
-        header = {
-            Box(Modifier.size(width = 96.dp, height = 64.dp), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.startup_brand_symbol),
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp).testTag("browse-app-mark"),
+    Box(Modifier.fillMaxHeight()) {
+        WideNavigationRail(
+            header = {
+                Box(Modifier.size(width = 96.dp, height = 64.dp), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.startup_brand_symbol),
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp).testTag("browse-app-mark"),
+                    )
+                }
+            },
+            arrangement = Arrangement.Center,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            destinations.forEach { destination ->
+                WideNavigationRailItem(
+                    selected = destination == selected,
+                    onClick = { onSelect(destination) },
+                    icon = { DestinationIcon(destination, selected) },
+                    label = { Text(stringResource(destination.label)) },
+                    railExpanded = false,
+                    iconPosition = NavigationItemIconPosition.Top,
                 )
             }
-        },
-        arrangement = Arrangement.Center,
-        contentPadding = PaddingValues(0.dp),
-    ) {
-        destinations.forEach { destination ->
-            WideNavigationRailItem(
-                selected = destination == selected,
-                onClick = { onSelect(destination) },
-                icon = { DestinationIcon(destination, selected) },
-                label = { Text(stringResource(destination.label)) },
-                railExpanded = false,
-                iconPosition = NavigationItemIconPosition.Top,
-            )
+        }
+        if (onOpenSettings != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(96.dp)
+                    .padding(bottom = 12.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                contentAlignment = Alignment.Center,
+            ) {
+                WideNavigationRailItem(
+                    selected = false,
+                    onClick = onOpenSettings,
+                    icon = {
+                        Box {
+                            Icon(painterResource(R.drawable.channels_settings), contentDescription = null)
+                            connectionHealth?.let {
+                                ConnectionHealthDot(it, Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp))
+                            }
+                        }
+                    },
+                    label = { Text(stringResource(SharedR.string.nav_settings)) },
+                    railExpanded = false,
+                    iconPosition = NavigationItemIconPosition.Top,
+                )
+            }
         }
     }
 }

@@ -67,6 +67,7 @@ internal fun FindServerScreen(
     onServerPicked: (DiscoveredTvheadendServer) -> Unit,
     onEnterManually: () -> Unit,
     onSearchAgain: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     SetupLayout(
         intro = { compact ->
@@ -79,6 +80,7 @@ internal fun FindServerScreen(
             )
         },
         actions = { _, _ -> DiscoveredServers(state, onServerPicked, onEnterManually, onSearchAgain) },
+        onBack = onBack,
     )
 }
 

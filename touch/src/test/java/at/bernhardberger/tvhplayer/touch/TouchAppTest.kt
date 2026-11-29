@@ -261,7 +261,7 @@ class TouchAppTest {
     fun removingTheConnectionInUseReturnsToFirstRun() {
         runBlocking { connection.store.addAnonymous(server.host, server.port, "Home server", true) }
         show()
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        openSettingsServers()
         compose.onNodeWithContentDescription(label(SharedR.string.server_remove)).performClick()
         compose.onNodeWithText(label(R.string.connect_remove)).performClick()
 
@@ -279,7 +279,7 @@ class TouchAppTest {
     fun aFailedRemovalKeepsTheConnection() {
         runBlocking { connection.store.addAnonymous(server.host, server.port, "Home server", true) }
         show()
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        openSettingsServers()
         connection.store.scriptMutationUnavailable()
         connection.writesHeld.value = true
         compose.onNodeWithContentDescription(label(SharedR.string.server_remove)).performClick()
@@ -444,7 +444,7 @@ class TouchAppTest {
     fun connectionsCardFollowsTheConnection() {
         runBlocking { connection.store.addAnonymous(server.host, server.port, "Home server", true) }
         show()
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        openSettingsServers()
         compose.onNodeWithText(label(SharedR.string.connection_overview_connecting)).assertExists()
 
         unavailable(SessionFailure.SERVER_UNREACHABLE)
@@ -474,6 +474,7 @@ class TouchAppTest {
         openEditor()
         refusesToSaveWithoutSignIn(id)
         compose.onNodeWithContentDescription(label(SharedR.string.close)).performClick()
+        back()
         back()
         compose.onNode(hasClickAction() and hasText(label(R.string.channels_connection_settings))).performClick()
         refusesToSaveWithoutSignIn(id)
@@ -605,22 +606,22 @@ class TouchAppTest {
         assertTrue(images.requested.toString(), logo in images.requested)
         assertTrue(AppArtworkSource(session, guide.picture) !in images.requested)
 
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        compose.onNodeWithContentDescription(label(SharedR.string.nav_settings)).performClick()
         recreate()
-        compose.onNode(heading and hasText(label(SharedR.string.server_list_title))).assertIsDisplayed()
+        compose.onNode(heading and hasText(label(SharedR.string.nav_settings))).assertIsDisplayed()
         back()
         next.assertIsDisplayed()
 
-        val connections = compose.onNode(heading and hasText(label(SharedR.string.server_list_title)))
-        val openConnections = compose.onNodeWithContentDescription(label(R.string.channels_connection_settings))
+        val settings = compose.onNode(heading and hasText(label(SharedR.string.nav_settings)))
+        val openSettings = compose.onNodeWithContentDescription(label(SharedR.string.nav_settings))
         compose.mainClock.autoAdvance = false
-        openConnections.performClick()
+        openSettings.performClick()
         advance(64)
-        connections.assertExists()
+        settings.assertExists()
         next.assertExists()
         back()
         compose.mainClock.autoAdvance = true
-        connections.assertDoesNotExist()
+        settings.assertDoesNotExist()
         next.assertIsDisplayed()
         compose.onNode(heading and hasText(label(R.string.nav_channels))).assertIsDisplayed()
     }
@@ -755,8 +756,8 @@ class TouchAppTest {
         loading.assertDoesNotExist()
         mappedAfterStop.assertIsDisplayed()
 
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
-        compose.onNode(heading and hasText(label(SharedR.string.server_list_title))).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(SharedR.string.nav_settings)).performClick()
+        compose.onNode(heading and hasText(label(SharedR.string.nav_settings))).assertIsDisplayed()
         back()
         loading.assertDoesNotExist()
         mappedAfterStop.assertIsDisplayed()
@@ -1728,8 +1729,13 @@ class TouchAppTest {
         compose.waitForIdle()
     }
 
+    private fun openSettingsServers() {
+        compose.onNodeWithContentDescription(label(SharedR.string.nav_settings)).performClick()
+        compose.onNode(hasClickAction() and hasText(label(SharedR.string.server_list_title))).performClick()
+    }
+
     private fun openEditor() {
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        openSettingsServers()
         compose.onNode(hasClickAction() and hasText(label(SharedR.string.setup_connection))).performClick()
         compose.waitForIdle()
     }
@@ -1826,7 +1832,7 @@ class TouchAppTest {
         showSavedConnectionForNotices()
         motionScale.scaleFactor = 0f
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithContentDescription(label(R.string.channels_connection_settings)).performClick()
+        compose.onNode(hasClickAction() and hasText(label(SharedR.string.nav_settings))).performClick()
         compose.onNode(heading and hasText(label(SharedR.string.server_list_title))).assertIsDisplayed()
         compose.mainClock.autoAdvance = false
 
