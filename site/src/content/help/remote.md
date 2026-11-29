@@ -58,9 +58,10 @@ With nothing on screen:
 
 The controls have a row of buttons: *Pause*, *Stop playback*, *Record*,
 *Audio* (when there's more than one track), *Program details*, *Schedule* and
-*Settings*. **Down** from that row opens the channel list. In the channel list,
-Left and Right move through the channels without switching, OK switches to the
-focused one, holding OK shows what's on it, and Up closes the list.
+*Settings*. **Down** from that row opens the quick zap rail, a row of channels
+over the picture. In the rail, Left and Right move through the channels without
+switching, OK switches to the focused one, holding OK shows what's on it, and Up
+closes the rail.
 
 On the seekbar, Left and Right move 30 seconds. Holding them takes steps of 2
 minutes, then 5 minutes.
