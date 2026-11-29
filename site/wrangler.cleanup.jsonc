@@ -12,6 +12,6 @@
   "d1_databases": [{
     "binding": "CONSENT_DB",
     "database_name": "tvhplayer-consent",
-    "database_id": "00000000-0000-0000-0000-000000000000"
+    "database_id": "c7cfb537-6763-49f7-bc17-f7f120cce3c9"
   }]
 }
