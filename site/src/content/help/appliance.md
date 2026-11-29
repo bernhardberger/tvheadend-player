@@ -1,6 +1,6 @@
 ---
 title: The appliance companion
-order: 4
+order: 5
 description: Set up Tvheadend Player Appliance, the optional app that opens Tvheadend Player when the TV turns on and takes over the TV, Guide and Recordings buttons.
 ---
 

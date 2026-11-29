@@ -1,6 +1,6 @@
 ---
 title: When something doesn't play
-order: 3
+order: 4
 description: What Tvheadend Player's error messages mean, what to check on your server, and what to send me with a bug report.
 ---
 

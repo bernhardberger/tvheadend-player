@@ -27,6 +27,7 @@ const unescapeXml = (s) =>
   s
     .replace(/<[^>]+>/g, '')
     .replace(/\\n/g, ' ')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\(['"@?])/g, '$1')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
