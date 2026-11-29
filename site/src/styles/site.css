@@ -338,7 +338,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .site-header--overlay .wrap { max-width: var(--stage-max); padding-inline: var(--stage-gutter); }
 
 .hero-stage {
-  position: relative; isolation: isolate; overflow: hidden;
+  position: relative; isolation: isolate; overflow: hidden; overflow: clip;  /* clip: focus can't scroll it sideways */
   min-height: min(100svh, 1080px); display: flex; flex-direction: column; justify-content: flex-end;
   padding: calc(var(--header-h) + clamp(24px, 6vh, 80px)) 0 16px;
 }
@@ -389,6 +389,16 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   padding: 16px 0 14px; scroll-padding-inline: var(--edge);
 }
 .cards-scroller::-webkit-scrollbar { display: none; }
+/* With Embla the row starts at the keyline and runs to the screen edge; earlier cards stay visible
+   to the left of it, as in the app */
+.cards-scroller.is-embla {
+  overflow: visible; scroll-snap-type: none; margin-left: var(--edge);
+  cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none;
+}
+.cards-scroller.is-embla:active { cursor: grabbing; }
+.cards-scroller.is-embla .cards { width: auto; padding-inline: 0; }
+.cards-scroller.is-embla .ch-card { flex: none; }
+.cards-scroller.is-embla img { -webkit-user-drag: none; }
 .cards {
   list-style: none; margin: 0; display: flex; gap: clamp(14px, 1.6vw, 22px); width: max-content;
   padding-inline: var(--edge);

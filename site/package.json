@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "astro": "7.4.13",
+    "embla-carousel": "8.6.0",
+    "embla-carousel-wheel-gestures": "8.1.0",
     "pagefind": "1.6.0",
     "sharp": "0.35.6"
   }

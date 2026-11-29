@@ -222,6 +222,8 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
 </Base>
 
 <script>
+  import EmblaCarousel from 'embla-carousel';
+  import { WheelGesturesPlugin } from 'embla-carousel-wheel-gestures';
   // On now: the selected channel plays behind the hero, the way the app keeps the picture
   // running behind its screens. Pointing at or focusing a card previews it in place; a click
   // switches the background. Hovering or keyboard focus in the row holds the rotation. The orange line fills while a channel is
@@ -262,16 +264,19 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       playBg();
     };
     bg.addEventListener('playing', () => bg.classList.add('is-on'));
-    // Auto-advance scrolls the row, never the page, so the next card is in view.
+    // The row works like the app's Home rows (StartKeylineBringIntoViewSpec): the card you're on
+    // moves to the start keyline, earlier cards peek in from the left, and at the end the row stops
+    // while the selection moves on. Embla adds drag, snapping and trackpad swipes; without
+    // JavaScript the row scrolls natively.
     const scroller = root.querySelector<HTMLElement>('.cards-scroller')!;
-    const reveal = (i: number) => {
-      const box = scroller.getBoundingClientRect();
-      const card = cards[i].getBoundingClientRect();
-      const pad = parseFloat(getComputedStyle(scroller).scrollPaddingLeft) || 0;
-      if (i === 0) scroller.scrollTo({ left: 0, behavior: 'smooth' });
-      else if (card.right > box.right || card.left < box.left + pad)
-        scroller.scrollBy({ left: card.left - box.left - pad, behavior: 'smooth' });
-    };
+    scroller.classList.add('is-embla');
+    const embla = EmblaCarousel(scroller, {
+      align: 'start',
+      containScroll: 'keepSnaps',
+      skipSnaps: true,
+      duration: 30,
+    }, [WheelGesturesPlugin()]);
+    const reveal = (i: number) => embla.scrollTo(i, reduce.matches);
 
     const preview = (c: HTMLButtonElement, on: boolean) => {
       const v = c.querySelector('video')!;
@@ -288,15 +293,19 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       c.addEventListener('pointerleave', () => preview(c, false));
       c.addEventListener('focus', () => preview(c, true));
       c.addEventListener('blur', () => preview(c, false));
-      c.addEventListener('click', () => select(i));
+      c.addEventListener('click', () => {
+        cards.forEach((x, n) => (x.tabIndex = n === i ? 0 : -1));
+        select(i);
+        reveal(i);
+      });
       // The row moves like the remote's D-pad: one tab stop, arrows between cards.
       c.addEventListener('keydown', (e) => {
         const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: cards.length - 1 }[e.key];
         if (to === undefined || to < 0 || to >= cards.length) return;
         e.preventDefault();
         cards.forEach((x, n) => (x.tabIndex = n === to ? 0 : -1));
-        cards[to].focus();
-        cards[to].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        cards[to].focus({ preventScroll: true });
+        reveal(to);
       });
     });
     const hold = (on: boolean) => {
