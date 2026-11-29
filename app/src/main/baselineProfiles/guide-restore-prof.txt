@@ -1,0 +1,15 @@
+# Start-up restores the stored guide: one JSON record per programme. The emulator's generation
+# journeys restore too few programmes for these methods to reach the hot threshold, so on a
+# real guide they ran interpreted until JIT caught up mid-restore. Kept by hand so that a
+# profile refresh cannot drop them.
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/FileMetadataCacheStore;->loadEpg*(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/FileMetadataCacheStore;->readNearEvents(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/CacheDtosKt;->toModel(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/EpgEventDto;->**(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/EpgEventDto$$serializer;->**(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/EpgRatingDto$$serializer;->**(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/EpgEpisodeDto$$serializer;->**(**)**
+HSPLat/bernhardberger/tvheadend/sdk/core/cache/EpgCreditsDto$$serializer;->**(**)**
+HSPLkotlinx/serialization/json/internal/StreamingJsonDecoder;->**(**)**
+HSPLkotlinx/serialization/json/internal/AbstractJsonLexer;->**(**)**
+HSPLkotlinx/serialization/json/internal/StringJsonLexer;->**(**)**

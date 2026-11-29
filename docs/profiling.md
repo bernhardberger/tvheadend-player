@@ -92,6 +92,12 @@ the minified releases (`assets/dexopt/baseline.prof` and `baseline.profm`).
 Commit the regenerated text only for an authorized final generation, not a
 trial run, and time it on the G10 before release.
 
+Hand-written rules live beside it in `app/src/main/baselineProfiles/` and are
+merged into every build without being touched by a refresh. They are for hot
+paths the emulator journeys cannot heat: `guide-restore-prof.txt` covers the
+stored-guide restore, which decodes thousands of programmes on a real TV but too
+few on the emulator to cross the hot threshold.
+
 Play applies the profile on install. A sideloaded install only gets it at the
 next background dexopt, so before timing a sideloaded build run the
 `ProfileInstallReceiver` broadcast and `cmd package compile -m speed-profile -f`
