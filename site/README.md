@@ -22,12 +22,13 @@ Astro needs Node.js 22.23.4 or newer.
 - Privacy policy: `../privacy-policy.md`, the same file the app shows under
   Settings → About.
 - Screenshots: `npm run images` converts `../artwork/screenshots/*.png` to WebP
-  in `public/screenshots/` (ignored by Git). The landing page's background is the
-  fictional programme still
-  `../app/src/test/resources/fixture-art/art/still-ridge-light.jpg`.
-- Video: the clips in `public/video/` are cut from fictional programmes generated
-  for the capture fixtures. `video-sources.json` lists their sources and
-  checksums.
+  in `public/screenshots/` (ignored by Git). It also writes the On now cards'
+  key art and channel logos to `public/art/` from the fictional capture fixtures
+  in `../app/src/test/resources/fixture-art/`.
+- Video: the card previews in `public/video/` and the 1280×720 backgrounds in
+  `public/video/bg/` (each with its first frame as a WebP still) are cut from
+  fictional programmes generated for the capture fixtures. `video-sources.json`
+  lists their sources and checksums.
 - Font: `public/fonts/outfit-latin.woff2` is Outfit (SIL Open Font License,
   `public/fonts/OFL.txt`), subset to Latin from `../artwork/fonts/Outfit-variable.ttf`.
 - Google Play badge: Google's badge can't be redistributed from this repository.

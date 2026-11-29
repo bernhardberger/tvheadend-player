@@ -1,4 +1,4 @@
-// Writes the site's WebP images into public/screenshots/ from the repo's own
+// Writes the site's WebP images into public/screenshots/ and public/art/ from the repo's own
 // sources, so the site never carries a second copy of a screenshot.
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,11 +8,16 @@ const path = (url) => fileURLToPath(url);
 
 const out = new URL('../public/screenshots/', import.meta.url);
 const screenshots = new URL('../../artwork/screenshots/', import.meta.url);
-// The landing page's background: a fictional programme still from the capture fixtures.
-const hero = new URL('../../app/src/test/resources/fixture-art/art/still-ridge-light.jpg', import.meta.url);
+// The landing page's On now cards: fictional key art and channel marks from the capture fixtures.
+const fixtures = new URL('../../app/src/test/resources/fixture-art/', import.meta.url);
+const artOut = new URL('../public/art/', import.meta.url);
+const art = ['ridge-light', 'harbor-kickoff', 'paper-kite-tales', 'ion-wake', 'harbor-lights-live'];
+const picons = ['ridge-earth', 'harbor-sport', 'kite-kids', 'ion-frame', 'harbor-lights'];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
+await rm(artOut, { recursive: true, force: true });
+await mkdir(artOut, { recursive: true });
 
 const jobs = [];
 for (const name of await readdir(screenshots)) {
@@ -24,14 +29,21 @@ for (const name of await readdir(screenshots)) {
       .toFile(path(new URL(name.replace(/\.png$/, '.webp'), out))),
   );
 }
-for (const width of [1280, 960]) {
-  const suffix = width === 1280 ? '' : `-${width}`;
+for (const name of art) {
   jobs.push(
-    sharp(path(hero))
-      .resize({ width, withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .toFile(path(new URL(`hero-landscape${suffix}.webp`, out))),
+    sharp(path(new URL(`art/${name}.jpg`, fixtures)))
+      .resize({ width: 640 })
+      .webp({ quality: 78 })
+      .toFile(path(new URL(`${name}.webp`, artOut))),
+  );
+}
+for (const name of picons) {
+  jobs.push(
+    sharp(path(new URL(`picons/${name}.png`, fixtures)))
+      .resize({ width: 200 })
+      .webp({ quality: 90 })
+      .toFile(path(new URL(`logo-${name}.webp`, artOut))),
   );
 }
 await Promise.all(jobs);
-console.log(`images: ${jobs.length} files in public/screenshots/`);
+console.log(`images: ${jobs.length} files in public/screenshots/ and public/art/`);

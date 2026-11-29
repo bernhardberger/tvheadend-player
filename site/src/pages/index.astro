@@ -6,14 +6,16 @@ import StoreButtons from '../components/StoreButtons.astro';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
 
-// Made-up channels from the capture fixtures, as if it were 20:15.
+// Made-up channels from the capture fixtures, as if it were 20:15 (the line-up of
+// PlayerChromeCaptureTest). progress: share of the program already on air.
 const onNow = [
-  { slug: 'ridge-light', no: 1, channel: 'Ridge Earth', title: 'Ridge Light', time: '20:00 – 21:00 · 45m left', progress: 25 },
-  { slug: 'harbor-kickoff', no: 2, channel: 'Harbor Sport', title: 'Harbor Kickoff', time: '19:55 – 20:55 · 40m left', progress: 33 },
-  { slug: 'paper-kite-tales', no: 4, channel: 'Kite Kids', title: 'Paper Kite Tales', time: '20:05 – 20:50 · 35m left', progress: 22 },
-  { slug: 'ion-wake', no: 5, channel: 'Ion Frame', title: 'Ion Wake', time: '19:20 – 21:20 · 65m left', progress: 46 },
-  { slug: 'harbor-lights-live', no: 7, channel: 'Harbor Lights', title: 'Harbor Lights Live', time: '20:00 – 22:00 · 105m left', progress: 12 },
+  { slug: 'ridge-light', no: 1, channel: 'Ridge Earth', logo: 'ridge-earth', title: 'Ridge Light', time: '20:00 – 21:00', progress: 25 },
+  { slug: 'harbor-kickoff', no: 2, channel: 'Harbor Sport', logo: 'harbor-sport', title: 'Harbor Kickoff', time: '19:30 – 21:45', progress: 33 },
+  { slug: 'paper-kite-tales', no: 4, channel: 'Kite Kids', logo: 'kite-kids', title: 'Paper Kite Tales', time: '20:05 – 20:50', progress: 22 },
+  { slug: 'ion-wake', no: 5, channel: 'Ion Frame', logo: 'ion-frame', title: 'Ion Wake', time: '19:20 – 20:25', progress: 85 },
+  { slug: 'harbor-lights-live', no: 7, channel: 'Harbor Lights', logo: 'harbor-lights', title: 'Harbor Lights Live', time: '19:00 – 22:00', progress: 42 },
 ];
+const first = onNow[0];
 
 type Shot = { label?: string; src: string; alt: string };
 const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
@@ -72,13 +74,14 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   overlay
 >
   <Fragment slot="head">
-    <link rel="preload" as="image" href="/screenshots/hero-landscape.webp" imagesrcset="/screenshots/hero-landscape-960.webp 960w, /screenshots/hero-landscape.webp 1280w" imagesizes="100vw" />
+    <link rel="preload" as="image" href={`/video/bg/${first.slug}.webp`} />
   </Fragment>
   <main id="main">
     <div class="stage" data-theme="dark">
       <section class="hero-stage" aria-labelledby="hero-h">
         <div class="hero-media" aria-hidden="true">
-          <img src="/screenshots/hero-landscape.webp" srcset="/screenshots/hero-landscape-960.webp 960w, /screenshots/hero-landscape.webp 1280w" sizes="100vw" width="1280" height="720" alt="" fetchpriority="high" />
+          <img class="hero-still" src={`/video/bg/${first.slug}.webp`} width="1280" height="720" alt="" fetchpriority="high" />
+          <video class="hero-video" muted loop playsinline preload="none"></video>
         </div>
         <div class="wrap hero-copy">
           <p class="kicker"><span class="kicker-mark" aria-hidden="true"></span>For Android TV and Google TV</p>
@@ -88,29 +91,33 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
           <StoreButtons glass />
           <p class="fine">Free and open source, under the GPLv3.</p>
         </div>
-        <div class="onnow">
-          <div class="wrap"><h2 class="row-title">On now</h2></div>
-          <div class="cards-scroller" tabindex="0" role="region" aria-label="On now: sample programs">
-            <ul class="cards">
-              {onNow.map((c) => (
+        <div class="onnow" data-onnow>
+          <div class="wrap row-head">
+            <h2 class="row-title">On now</h2>
+            <button class="motion-toggle" type="button" hidden aria-pressed="false"><span class="when-playing">Pause motion</span><span class="when-paused">Play motion</span></button>
+          </div>
+          <div class="cards-scroller">
+            <ul class="cards" aria-label="On now: sample channels">
+              {onNow.map((c, i) => (
                 <li class="ch-card">
-                  <div class="ch-media">
-                    <video class="motion" muted loop playsinline preload="none" poster={`/video/${c.slug}.jpg`} aria-hidden="true">
+                  <button class="ch-media" type="button" tabindex={i === 0 ? 0 : -1} aria-pressed={i === 0 ? 'true' : 'false'}
+                    aria-label={`${c.no} ${c.channel}: ${c.title}, ${c.time}`}
+                    data-slug={c.slug}>
+                    <img class="ch-art" src={`/art/${c.slug}.webp`} width="640" height="360" alt="" loading={i < 3 ? 'eager' : 'lazy'} />
+                    <video class="ch-preview" muted loop playsinline preload="none" aria-hidden="true">
                       <source src={`/video/${c.slug}.webm`} type="video/webm" />
                       <source src={`/video/${c.slug}.mp4`} type="video/mp4" />
                     </video>
-                    <span class="ch-progress"><span style={`width: ${c.progress}%`}></span></span>
-                  </div>
-                  <p class="ch-line"><span class="ch-no">{c.no}</span> {c.channel}</p>
-                  <p class="ch-title">{c.title}</p>
-                  <p class="ch-time">{c.time}</p>
+                    <img class="ch-logo" src={`/art/logo-${c.logo}.webp`} width="200" height="120" alt="" loading="lazy" />
+                    <span class="ch-progress" aria-hidden="true"><span style={`width: ${c.progress}%`}></span></span>
+                    <span class="ch-timer" aria-hidden="true"><span></span></span>
+                  </button>
                 </li>
               ))}
             </ul>
           </div>
           <p class="wrap row-note">Made-up channels and programs, as in all screenshots here. On your TV it's your server's channels.</p>
         </div>
-        <button class="motion-toggle" type="button" hidden aria-pressed="false"><span class="when-playing">Pause motion</span><span class="when-paused">Play motion</span></button>
       </section>
     </div>
 
@@ -207,31 +214,106 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
 </Base>
 
 <script>
-  // Motion: muted looping clips. Posters show without JavaScript, with reduced motion,
-  // and until a clip is on screen. One button pauses all of them (WCAG 2.2.2).
-  const vids = [...document.querySelectorAll<HTMLVideoElement>('video.motion')];
-  if (vids.length) {
-    const btn = document.querySelector<HTMLButtonElement>('.motion-toggle');
+  // On now: the selected channel plays behind the hero, the way the app keeps the picture
+  // running behind its screens. Pointing at or focusing a card previews it in place; a click
+  // switches the background. Hovering or keyboard focus in the row holds the rotation. The orange line fills while a channel is
+  // in the background, then the next one takes over. Stills show without JavaScript, with
+  // reduced motion and with Save-Data; one button pauses all motion (WCAG 2.2.2).
+  const root = document.querySelector<HTMLElement>('[data-onnow]');
+  const stage = document.querySelector<HTMLElement>('.hero-stage');
+  if (root && stage) {
+    const cards = [...root.querySelectorAll<HTMLButtonElement>('.ch-media')];
+    const row = root.querySelector<HTMLElement>('.cards')!;
+    const still = stage.querySelector<HTMLImageElement>('.hero-still')!;
+    const bg = stage.querySelector<HTMLVideoElement>('.hero-video')!;
+    const btn = root.querySelector<HTMLButtonElement>('.motion-toggle');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let paused = reduce.matches;
-    const visible = new Set<Element>();
-    const sync = () => {
-      for (const v of vids) {
-        if (!paused && visible.has(v)) v.play().catch(() => {});
-        else v.pause();
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    const DWELL = 9000;
+    const ext = bg.canPlayType('video/webm; codecs="vp9"') ? 'webm' : 'mp4';
+    let paused = reduce.matches || saveData;
+    let selected = 0;
+    let elapsed = 0;
+    let last = 0;
+    let holding = false;
+    let onScreen = true;
+
+    const timer = (i: number) => cards[i].querySelector<HTMLElement>('.ch-timer > span')!;
+    const playBg = () => {
+      if (!paused && onScreen && bg.getAttribute('src')) bg.play().catch(() => {});
+    };
+    const select = (i: number) => {
+      timer(selected).style.width = '0';
+      selected = i;
+      elapsed = 0;
+      cards.forEach((c, n) => c.setAttribute('aria-pressed', String(n === i)));
+      const slug = cards[i].dataset.slug;
+      bg.classList.remove('is-on');
+      still.src = `/video/bg/${slug}.webp`;
+      bg.src = `/video/bg/${slug}.${ext}`;
+      playBg();
+    };
+    bg.addEventListener('playing', () => bg.classList.add('is-on'));
+
+    const preview = (c: HTMLButtonElement, on: boolean) => {
+      const v = c.querySelector('video')!;
+      if (on && !paused) {
+        v.play().then(() => c.classList.add('is-previewing')).catch(() => {});
+      } else {
+        v.pause();
+        c.classList.remove('is-previewing');
       }
+    };
+
+    cards.forEach((c, i) => {
+      c.addEventListener('pointerenter', () => preview(c, true));
+      c.addEventListener('pointerleave', () => preview(c, false));
+      c.addEventListener('focus', () => preview(c, true));
+      c.addEventListener('blur', () => preview(c, false));
+      c.addEventListener('click', () => select(i));
+      // The row moves like the remote's D-pad: one tab stop, arrows between cards.
+      c.addEventListener('keydown', (e) => {
+        const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: cards.length - 1 }[e.key];
+        if (to === undefined || to < 0 || to >= cards.length) return;
+        e.preventDefault();
+        cards.forEach((x, n) => (x.tabIndex = n === to ? 0 : -1));
+        cards[to].focus();
+        cards[to].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    });
+    const hold = (on: boolean) => {
+      holding = on;
+    };
+    row.addEventListener('pointerenter', () => hold(true));
+    row.addEventListener('pointerleave', () => { if (!document.activeElement?.matches('.cards :focus-visible')) hold(false); });
+    // Keyboard focus holds the row like hovering does; a mouse click leaves auto-advance running.
+    row.addEventListener('focusin', (e) => { if ((e.target as Element).matches(':focus-visible')) hold(true); });
+    row.addEventListener('focusout', (e) => { if (!row.contains(e.relatedTarget as Node | null)) hold(false); });
+
+    const tick = (t: number) => {
+      const dt = last ? Math.min(t - last, 100) : 0;
+      last = t;
+      if (!paused && !holding && onScreen && !document.hidden && bg.classList.contains('is-on')) {
+        elapsed += dt;
+        if (elapsed >= DWELL) select((selected + 1) % cards.length);
+        else timer(selected).style.width = `${(elapsed / DWELL) * 100}%`;
+      }
+      requestAnimationFrame(tick);
+    };
+
+    const sync = () => {
+      if (paused) {
+        bg.pause();
+        cards.forEach((c) => preview(c, false));
+      } else playBg();
+      if (!onScreen) bg.pause();
       btn?.setAttribute('aria-pressed', String(paused));
       btn?.classList.toggle('is-paused', paused);
-      document.documentElement.classList.toggle('motion-paused', paused);
     };
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) e.isIntersecting ? visible.add(e.target) : visible.delete(e.target);
-        sync();
-      },
-      { threshold: 0.25 },
-    );
-    vids.forEach((v) => io.observe(v));
+    new IntersectionObserver(([e]) => {
+      onScreen = e.isIntersecting;
+      sync();
+    }, { threshold: 0.2 }).observe(stage);
     if (btn) {
       btn.hidden = false;
       btn.addEventListener('click', () => {
@@ -243,5 +325,9 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
       paused = e.matches;
       sync();
     });
+
+    select(0);
+    sync();
+    requestAnimationFrame(tick);
   }
 </script>

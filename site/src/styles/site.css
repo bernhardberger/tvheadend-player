@@ -1,6 +1,6 @@
 /* Tvheadend Player site: one stylesheet for the landing page, /help/ and manual pages.
-   Theme follows the browser (prefers-color-scheme). Dark is the default and matches the app.
-   [data-theme] on any element forces a theme (used for previews only). */
+   Dark is the default and matches the app. The head script in Base.astro sets data-theme on <html>
+   from the visitor's pick (Dark, Light, Same as device); [data-theme] on an element forces a theme there. */
 
 @font-face {
   font-family: "Outfit";
@@ -34,19 +34,6 @@
   --focus: #FA7F00;
   --bezel: #000;
   --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -18px rgba(0,0,0,.9);
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --md-primary: #00658D; --md-on-primary: #FFFFFF;
-    --md-primary-container: #C5E7FF; --md-on-primary-container: #001E2D;
-    --md-secondary-container: #D3E6F4; --md-on-secondary-container: #0B1D29;
-    --md-surface: #F7F9FC; --md-surface-container-low: #F1F4F7; --md-surface-container: #EBEEF2;
-    --md-surface-container-high: #E5E8EC; --md-surface-container-highest: #DFE3E7;
-    --md-on-surface: #181C1F; --md-on-surface-variant: #41484D;
-    --md-outline: #71787E; --md-outline-variant: #C1C7CE;
-    --focus: #C25200; --bezel: #0F1014; --shadow: 0 18px 40px -22px rgba(15,16,20,.45);
-  }
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -140,23 +127,51 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   padding-block: 10px;
 }
 .site-nav { margin-left: auto; }
-.site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
-.site-nav a {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px;
-  color: var(--text); text-decoration: none; font-weight: 500;
+.site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; }
+/* Tonal pill buttons, like the app's buttons on TV: a quiet container, brighter on hover,
+   inverted on keyboard focus the way Material for TV marks focus */
+.nav-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text);
+  font: 500 .9375rem/1 var(--font-body); text-decoration: none; cursor: pointer;
+  transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std);
 }
-.site-nav a:hover { background: var(--surface-2); color: var(--text); }
-.site-nav a[aria-current] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
+.nav-btn .icon { width: 20px; height: 20px; flex: none; }
+.nav-btn:hover { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
+.nav-btn:focus-visible { background: var(--text); color: var(--bg); outline-offset: 2px; border-radius: 999px; }
+.nav-btn[aria-current] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.nav-btn--icon { padding: 0; width: 40px; justify-content: center; }
+.site-header--overlay .nav-btn { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.when-dark, .when-light, .when-system { display: none; }
+:root[data-theme-pref="dark"] .when-dark, :root:not([data-theme-pref]) .when-dark,
+:root[data-theme-pref="light"] .when-light, :root[data-theme-pref="system"] .when-system { display: contents; }
+.theme-pick[hidden] { display: none; }
+.theme-menu {
+  position: fixed; inset: auto; margin: 0; padding: 8px 0; min-width: 210px;
+  border: 0; border-radius: var(--shape-l); background: var(--md-surface-container-high); color: var(--text);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.theme-menu button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; border: 0;
+  background: none; color: inherit; font: 400 .9375rem/1 var(--font-body); text-align: left; cursor: pointer;
+}
+.theme-menu button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.theme-menu button:focus-visible { outline-offset: -3px; border-radius: 0; }
+.theme-menu .icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.theme-menu .tick { margin-left: auto; display: inline-flex; visibility: hidden; color: var(--link); }
+.theme-menu [aria-pressed="true"] .tick { visibility: visible; }
+.theme-menu [aria-pressed="true"] { font-weight: 600; }
 
 /* Header search (manual pages). Hidden until Pagefind's script loads; shown in previews. */
 .site-header .search { flex: 0 1 300px; }
 @media (max-width: 719px) {
   .site-header .brand .wordmark { font-size: 1.05rem; }
-  .site-nav a { padding: 0 10px; }
   .site-header .search { order: 3; flex: 1 1 100%; }
 }
 @media (max-width: 479px) {
-  .site-nav .nav-wide { display: none; }   /* Source code stays in the footer */
+  /* Icons only; the labels stay for screen readers */
+  .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-btn { padding: 0; width: 40px; justify-content: center; }
 }
 
 /* ---------- Search ---------- */
@@ -221,9 +236,9 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .store--play small { color: #C9CBD3; }
 .store--play:hover { background: #000; color: #fff; border-color: var(--link); }
 .store--play .store-mark { width: 28px; height: 28px; }
-[data-theme="dark"] .store--play, :root:not([data-theme="light"]) .store--play { border-color: #3A3F4B; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .store--play { border-color: #000; } }
+.store--play { border-color: #3A3F4B; }
 [data-theme="light"] .store--play { border-color: #000; }
+[data-theme="dark"] .store--play { border-color: #3A3F4B; }
 .hero .stores, .get .stores { margin-top: 4px; }
 .get .stores { margin-top: 24px; }
 
@@ -317,20 +332,17 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* ---------- Landing stage: always dark, built like the app's own screens ---------- */
 .stage, .get-band { background: var(--bg); color: var(--text); }
 .site-header--overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: transparent; border-bottom: 0; }
-.site-header--overlay .site-nav a:hover { background: rgba(255,255,255,.08); }
 
 .hero-stage {
   position: relative; isolation: isolate; overflow: hidden;
   min-height: min(100svh, 1000px); display: flex; flex-direction: column; justify-content: flex-end;
-  padding: calc(var(--header-h) + clamp(40px, 10vh, 140px)) 0 20px;
+  padding: calc(var(--header-h) + clamp(24px, 6vh, 80px)) 0 16px;
 }
 .hero-media { position: absolute; inset: 0; z-index: -1; background: #0F1014; }
-.hero-media video, .hero-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* A still landscape with a very slow push-in; the app's scrim keeps the text side dark */
-.hero-media img { animation: hero-drift 40s ease-in-out infinite alternate; transform-origin: 70% 45%; }
-@keyframes hero-drift { from { transform: scale(1); } to { transform: scale(1.08); } }
-.motion-paused .hero-media img { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .hero-media img { animation: none; } }
+.hero-media img, .hero-media video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The selected channel's clip fades in over its first frame once it plays */
+.hero-video { opacity: 0; transition: opacity var(--dur-l) var(--ease-std); }
+.hero-video.is-on { opacity: 1; }
 .hero-media::after {
   content: ""; position: absolute; inset: 0;
   background:
@@ -344,15 +356,14 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   font-size: .875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
 }
 .kicker-mark { width: 9px; height: 9px; border: 2px solid var(--link); transform: rotate(45deg); border-radius: 2px; flex: none; }
-.hero-copy h1 { font-size: clamp(3rem, 8.5vw, 6.25rem); letter-spacing: -0.025em; line-height: 1; }
-.hero-copy .tagline { font-family: var(--font-brand); font-weight: 450; font-size: clamp(1.25rem, 2.6vw, 1.75rem); line-height: 1.25; margin: 18px 0 0; }
-.hero-copy .intro { color: #C3C5CD; margin: 16px 0 28px; line-height: 1.75; }
+.hero-copy h1 { font-size: clamp(3rem, 7vw, 5.25rem); letter-spacing: -0.025em; line-height: 1; }
+.hero-copy .tagline { font-family: var(--font-brand); font-weight: 450; font-size: clamp(1.25rem, 2.6vw, 1.75rem); line-height: 1.25; margin: 14px 0 0; }
+.hero-copy .intro { color: #C3C5CD; margin: 12px 0 24px; line-height: 1.7; }
 .hero-copy .fine { color: var(--muted); font-size: .875rem; margin: 14px 0 0; }
 .store--glass { background: rgba(15,16,20,.55); border-color: rgba(227,227,232,.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .store--glass:hover { background: rgba(30,33,41,.85); }
 
 .motion-toggle {
-  position: absolute; right: var(--gutter); top: calc(var(--header-h) + 12px); z-index: 2;
   min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
   background: rgba(15,16,20,.6); color: var(--text); border: 1px solid rgba(227,227,232,.35); font: 500 .8125rem var(--font-body);
 }
@@ -360,36 +371,48 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .motion-toggle .when-paused, .motion-toggle.is-paused .when-playing { display: none; }
 .motion-toggle.is-paused .when-paused { display: inline; }
 
-/* On now: the app's channel cards, with the TV focus ring */
-.onnow { margin-top: clamp(40px, 9vh, 96px); --edge: max(var(--gutter), calc((100vw - var(--page-max)) / 2 + var(--gutter))); }
+/* On now: a row of channel cards, as on the app's Home */
+.onnow { margin-top: clamp(28px, 5vh, 56px); --edge: max(var(--gutter), calc((100vw - var(--page-max)) / 2 + var(--gutter))); }
+.row-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .row-title { font-family: var(--font-brand); font-weight: 500; font-size: 1.25rem; margin: 0; }
 .cards-scroller {
   overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
-  padding: 14px 0 12px; scroll-padding-inline: var(--edge);
+  padding: 16px 0 14px; scroll-padding-inline: var(--edge);
 }
 .cards-scroller::-webkit-scrollbar { display: none; }
-.cards-scroller:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 12px; }
 .cards {
   list-style: none; margin: 0; display: flex; gap: clamp(14px, 1.6vw, 22px); width: max-content;
   padding-inline: var(--edge);
 }
-.ch-card { width: clamp(210px, 21vw, 290px); scroll-snap-align: start; }
-.ch-media {
-  position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1E2129;
-  outline: 3px solid transparent; outline-offset: 3px; transition: transform .2s ease, outline-color .2s ease;
+.ch-card { width: clamp(220px, 24vw, 290px); scroll-snap-align: start; }
+/* All five fit inside the page width on desktop, so the row stays in the column */
+@media (min-width: 1100px) {
+  .cards { width: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ch-card { width: auto; }
 }
-.ch-media video, .ch-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ch-card:first-child .ch-media { outline-color: #FFFFFF; }
-.cards:hover .ch-card:first-child .ch-media { outline-color: transparent; }
-.cards .ch-card:hover .ch-media { outline-color: #FFFFFF; transform: scale(1.035); }
-.ch-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(227,227,232,.25); }
+.ch-media {
+  position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; cursor: pointer;
+  border-radius: 12px; overflow: hidden; background: #1E2129; color: inherit;
+  outline: 3px solid transparent; outline-offset: 3px;
+}
+.ch-media > img.ch-art, .ch-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ch-preview { opacity: 0; transition: opacity var(--dur-m) var(--ease-std); }
+.ch-media.is-previewing .ch-preview { opacity: 1; }
+/* The app's card marks: a soft shade, the channel logo bottom left, the progress line along the bottom */
+.ch-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(20deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 45%); pointer-events: none; }
+.ch-logo { position: absolute; z-index: 1; left: 6%; bottom: 9%; width: 28%; height: auto; }
+.ch-progress, .ch-timer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 4px; }
+.ch-progress { background: rgba(227,227,232,.25); }
 .ch-progress > span { display: block; height: 100%; background: #00BCFA; }
-.ch-card p { margin: 0; }
-.ch-line { margin-top: 12px !important; font-size: .8125rem; color: var(--muted); }
-.ch-no { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; margin-right: 2px; }
-.ch-title { font-family: var(--font-brand); font-weight: 500; font-size: 1.0625rem; line-height: 1.3; margin-top: 2px !important; }
-.ch-time { font-size: .8125rem; color: var(--muted); }
-.row-note { color: var(--muted); font-size: .8125rem; margin: 6px auto 0; }
+/* The channel in the background: white ring, and orange for where you are, as in the player */
+.ch-timer { display: none; background: rgba(227,227,232,.25); }
+.ch-timer > span { display: block; width: 0; height: 100%; background: #FA7F00; }
+.ch-media[aria-pressed="true"] { outline-color: #FFFFFF; }
+.ch-media[aria-pressed="true"] .ch-timer { display: block; }
+.ch-media[aria-pressed="true"] .ch-progress { display: none; }
+.ch-media:hover, .ch-media:focus-visible { outline-color: #FFFFFF; transform: scale(1.06); box-shadow: 0 10px 30px rgba(0,0,0,.55); z-index: 1; }
+.ch-media:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; border-radius: 12px; }
+.row-note { color: var(--muted); font-size: .8125rem; margin: 2px auto 0; }
 
 /* Remote keys in running text */
 kbd {
@@ -410,7 +433,6 @@ kbd {
   .hero-media::after {
     background: linear-gradient(180deg, rgba(15,16,20,.55) 0%, rgba(15,16,20,.75) 40%, rgba(15,16,20,.95) 75%, #0F1014 100%);
   }
-  .motion-toggle { top: auto; bottom: 12px; }
   .onnow { margin-top: 44px; padding-bottom: 32px; }
 }
 
@@ -606,23 +628,19 @@ kbd {
    the way the app follows Material for TV. Colors and type stay the brand's. */
 
 /* State layers: an overlay of the content color, 8% on hover, 12% when pressed */
-.site-nav a, .manual-nav a, .store, .help-list a, .pager a, .manual-teaser a, .tv-switch label,
+.manual-nav a, .store, .help-list a, .pager a, .manual-teaser a, .tv-switch label,
 .toc-inline summary, .search-results a, .motion-toggle, .toc-side a {
   transition: background-color var(--dur-s) var(--ease-std), color var(--dur-s) var(--ease-std);
 }
-.site-nav a:hover, .manual-nav a:hover, .store:hover, .help-list a:hover, .pager a:hover, .manual-teaser a:hover,
+.manual-nav a:hover, .store:hover, .help-list a:hover, .pager a:hover, .manual-teaser a:hover,
 .tv-switch label:hover, .toc-inline summary:hover, .search-results a:hover, .motion-toggle:hover {
   background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0);
 }
-.site-nav a:active, .manual-nav a:active, .store:active, .help-list a:active, .pager a:active, .manual-teaser a:active,
+.manual-nav a:active, .store:active, .help-list a:active, .pager a:active, .manual-teaser a:active,
 .tv-switch label:active, .toc-inline summary:active, .search-results a:active, .motion-toggle:active {
   background-image: linear-gradient(color-mix(in srgb, currentColor 12%, transparent) 0 0);
 }
 
-/* Top app bar navigation: the active item gets Material's primary indicator */
-.site-nav a { border-radius: var(--shape-full); }
-.site-nav a:hover { background-color: transparent; }
-.site-nav a[aria-current] { border-radius: var(--shape-full); box-shadow: none; background-color: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 
 /* Segmented buttons */
 .tv-switch .switch {
@@ -675,12 +693,8 @@ kbd {
 /* Assist chip */
 .motion-toggle { min-height: 32px; border-radius: var(--shape-s); padding: 0 12px; }
 
-/* Material for TV focus on the channel cards: scale up with the emphasized curve, white ring, soft glow */
+/* Material for TV focus on the channel cards: scale up with the emphasized curve */
 .ch-media { transition: transform var(--dur-m) var(--ease-emph), outline-color var(--dur-s) var(--ease-std), box-shadow var(--dur-m) var(--ease-emph); }
-.cards .ch-card:hover .ch-media { transform: scale(1.06); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-.ch-card:first-child .ch-media { box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-.cards:hover .ch-card:first-child .ch-media { box-shadow: none; }
-.cards:hover .ch-card:first-child:hover .ch-media { box-shadow: 0 10px 30px rgba(0,0,0,.55); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media print {

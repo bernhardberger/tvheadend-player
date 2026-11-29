@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css';
+import Icon from '../components/Icon.astro';
 import Mark from '../components/Mark.astro';
 import Search from '../components/Search.astro';
 import { github, issues, playBadge, releases } from '../site';
@@ -29,8 +30,29 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0F1014" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#F7F7F9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F1014" />
+    <script is:inline>
+      // Theme before first paint: dark unless the visitor picked Light or System.
+      (() => {
+        const root = document.documentElement;
+        const light = matchMedia('(prefers-color-scheme: light)');
+        let pref = 'dark';
+        try { pref = localStorage.getItem('theme') || 'dark'; } catch {}
+        const apply = () => {
+          const theme = pref === 'system' ? (light.matches ? 'light' : 'dark') : pref;
+          root.dataset.theme = theme;
+          root.dataset.themePref = pref;
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#F7F9FC' : '#0F1014');
+        };
+        apply();
+        light.addEventListener('change', () => pref === 'system' && apply());
+        window.setTheme = (value) => {
+          pref = value;
+          try { localStorage.setItem('theme', value); } catch {}
+          apply();
+        };
+      })();
+    </script>
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -48,8 +70,18 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
         {search && <Search />}
         <nav class="site-nav" aria-label="Site">
           <ul>
-            <li><a href="/help/" aria-current={inManual ? 'page' : undefined}>Manual</a></li>
-            <li class="nav-wide"><a href={github}>Source code</a></li>
+            <li><a class="nav-btn" href="/help/" aria-current={inManual ? 'page' : undefined}><Icon name="manual" /><span class="nav-label">Manual</span></a></li>
+            <li><a class="nav-btn" href={github}><Icon name="github" /><span class="nav-label">Source code</span></a></li>
+            <li class="theme-pick" hidden>
+              <button class="nav-btn nav-btn--icon" type="button" popovertarget="theme-menu" aria-label="Theme" title="Theme">
+                <span class="when-dark"><Icon name="dark" /></span><span class="when-light"><Icon name="light" /></span><span class="when-system"><Icon name="system" /></span>
+              </button>
+              <div class="theme-menu" id="theme-menu" popover aria-label="Theme">
+                <button type="button" data-pick="dark" aria-pressed="false"><Icon name="dark" />Dark<span class="tick"><Icon name="check" /></span></button>
+                <button type="button" data-pick="light" aria-pressed="false"><Icon name="light" />Light<span class="tick"><Icon name="check" /></span></button>
+                <button type="button" data-pick="system" aria-pressed="false"><Icon name="system" />Same as device<span class="tick"><Icon name="check" /></span></button>
+              </div>
+            </li>
           </ul>
         </nav>
       </div>
@@ -71,5 +103,46 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
         {playBadge && <p>Google Play and the Google Play logo are trademarks of Google LLC.</p>}
       </div>
     </footer>
+    <script>
+      // Theme menu: a popover under its button. Without JavaScript the site stays dark and the button stays hidden.
+      const pick = document.querySelector<HTMLElement>('.theme-pick');
+      const menu = document.querySelector<HTMLElement>('#theme-menu');
+      const opener = pick?.querySelector<HTMLButtonElement>('[popovertarget]');
+      const setTheme = (window as Window & { setTheme?: (v: string) => void }).setTheme;
+      if (pick && menu && opener && setTheme && 'popover' in HTMLElement.prototype) {
+        pick.hidden = false;
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+        const mark = () => {
+          const pref = document.documentElement.dataset.themePref ?? 'dark';
+          items.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === pref)));
+          const label = items.find((b) => b.dataset.pick === pref)?.textContent?.trim();
+          opener.setAttribute('aria-label', `Theme: ${label}`);
+          opener.title = `Theme: ${label}`;
+        };
+        mark();
+        menu.addEventListener('toggle', (e) => {
+          if ((e as ToggleEvent).newState !== 'open') return;
+          const r = opener.getBoundingClientRect();
+          menu.style.top = `${r.bottom + 8}px`;
+          menu.style.right = `${Math.max(8, document.documentElement.clientWidth - r.right)}px`;
+          (items.find((b) => b.getAttribute('aria-pressed') === 'true') ?? items[0]).focus();
+        });
+        menu.addEventListener('keydown', (e) => {
+          const i = items.indexOf(document.activeElement as HTMLButtonElement);
+          const to = { ArrowDown: i + 1, ArrowUp: i - 1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          items[(to + items.length) % items.length].focus();
+        });
+        items.forEach((b) =>
+          b.addEventListener('click', () => {
+            setTheme(b.dataset.pick ?? 'dark');
+            mark();
+            menu.hidePopover();
+            opener.focus();
+          }),
+        );
+      }
+    </script>
   </body>
 </html>
