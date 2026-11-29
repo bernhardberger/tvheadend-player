@@ -197,6 +197,10 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   /* Icons only; the labels stay for screen readers */
   .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-btn { padding: 0; width: 40px; justify-content: center; }
+  /* Brand and three buttons stay on one line, also with the phone's large text */
+  .site-header .wrap { gap: 8px 12px; }
+  .site-nav ul { gap: 4px; }
+  .site-header .brand .wordmark { font-size: min(1.05rem, 4.4vw); }
 }
 
 /* ---------- Search ---------- */
@@ -337,7 +341,8 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   font-size: .875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
 }
 .kicker .icon { width: 1.25em; height: 1.25em; color: var(--link); flex: none; }
-.hero-copy h1 { font-size: clamp(3rem, 7vw, 5.25rem); letter-spacing: -0.025em; line-height: 1; }
+/* The wordmark doesn't wrap: it is 7.7em wide, so on a phone it takes the width it has, even with large text. */
+.hero-copy h1 { font-size: min(clamp(3rem, 7vw, 5.25rem), calc((100vw - 2 * var(--stage-gutter)) / 7.9)); letter-spacing: -0.025em; line-height: 1; }
 .hero-copy .tagline { font-family: var(--font-brand); font-weight: 450; font-size: clamp(1.25rem, 2.6vw, 1.75rem); line-height: 1.25; margin: 14px 0 0; }
 .hero-copy .intro { color: #C3C5CD; margin: 12px 0 24px; line-height: 1.7; }
 .hero-copy .fine { color: var(--muted); font-size: .875rem; margin: 14px 0 0; }
@@ -837,6 +842,7 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M256-240l-56-56 384-384H240v-80h480v480h-80v-344L256-240Z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M256-240l-56-56 384-384H240v-80h480v480h-80v-344L256-240Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.nav-btn[href^="http"]::after { margin-left: -4px; width: 14px; height: 14px; vertical-align: 0; }
-@media (max-width: 479px) { .nav-btn[href^="http"]::after { display: none; } }
+/* .site-header .site-nav outweighs the general external-link rule above */
+.site-header .site-nav .nav-btn[href^="http"]::after { margin-left: -4px; width: 14px; height: 14px; vertical-align: 0; }
+@media (max-width: 479px) { .site-header .site-nav .nav-btn[href^="http"]::after { display: none; } }
 @media print { a[href^="http"]::after { display: none; } }
