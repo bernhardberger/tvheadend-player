@@ -739,9 +739,6 @@ kbd {
 /* Small label above the hero headline: Material's label style, sentence case */
 .kicker { text-transform: none; letter-spacing: .01em; font-size: .9375rem; font-weight: 500; }
 
-/* Assist chip */
-.motion-toggle { min-height: 32px; border-radius: var(--shape-s); padding: 0 12px; }
-
 /* Material for TV focus on the channel cards: scale up with the emphasized curve */
 .ch-media { transition: transform var(--dur-m) var(--ease-emph), outline-color var(--dur-s) var(--ease-std), box-shadow var(--dur-m) var(--ease-emph); }
 
