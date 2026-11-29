@@ -709,3 +709,15 @@ kbd {
 .store--badge { padding: 0; border: 0; background: none; min-height: 0; }
 .store--badge:hover { background: none; }
 .store--badge img { display: block; height: 56px; width: auto; }
+
+/* Links that leave the site end in Material's arrow_outward. Store buttons are left alone:
+   they already read as leaving, and the Play badge must stay unmodified. */
+a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::after {
+  content: ""; display: inline-block; width: .8em; height: .8em; margin-left: .2em; vertical-align: -.05em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M256-240l-56-56 384-384H240v-80h480v480h-80v-344L256-240Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M256-240l-56-56 384-384H240v-80h480v480h-80v-344L256-240Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.nav-btn[href^="http"]::after { margin-left: -4px; width: 14px; height: 14px; vertical-align: 0; }
+@media (max-width: 479px) { .nav-btn[href^="http"]::after { display: none; } }
+@media print { a[href^="http"]::after { display: none; } }
