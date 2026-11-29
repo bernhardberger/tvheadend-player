@@ -226,7 +226,7 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
   import { WheelGesturesPlugin } from 'embla-carousel-wheel-gestures';
   // On now: the selected channel plays behind the hero, the way the app keeps the picture
   // running behind its screens. Pointing at or focusing a card previews it in place; a click
-  // switches the background. Hovering or keyboard focus in the row holds the rotation. The orange line fills while a channel is
+  // switches the background. Keyboard focus in the row holds the rotation. The orange line fills while a channel is
   // in the background, then the next one takes over. Stills show without JavaScript, with
   // reduced motion and with Save-Data; one button pauses all motion (WCAG 2.2.2).
   const root = document.querySelector<HTMLElement>('[data-onnow]');
@@ -312,9 +312,7 @@ const tour: { id: string; title: string; text: string; shots: Shot[] }[] = [
     const hold = (on: boolean) => {
       holding = on;
     };
-    row.addEventListener('pointerenter', () => hold(true));
-    row.addEventListener('pointerleave', () => { if (!document.activeElement?.matches('.cards :focus-visible')) hold(false); });
-    // Keyboard focus holds the row like hovering does; a mouse click leaves auto-advance running.
+    // Keyboard focus in the row holds the rotation; pointing and clicking leave it running.
     row.addEventListener('focusin', (e) => { if ((e.target as Element).matches(':focus-visible')) hold(true); });
     row.addEventListener('focusout', (e) => { if (!row.contains(e.relatedTarget as Node | null)) hold(false); });
 
