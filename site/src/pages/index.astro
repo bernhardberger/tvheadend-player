@@ -27,7 +27,7 @@ const onNow = [
 ];
 const first = onNow[0];
 
-type Shot = { label?: string; src: string; alt: string };
+type Shot = { label?: string; src: string; alt: string; caption: string };
 // The app's icons (app/src/main/res/drawable), one per section of the app; live TV for the player.
 const icons: Record<string, string> = {
   player: 'M442,580L608,474Q626,462 626,440Q626,418 608,406L442,300Q422,287 401,298Q380,309 380,333L380,547Q380,571 401,582Q422,593 442,580ZM160,760Q127,760 103.5,736.5Q80,713 80,680L80,200Q80,167 103.5,143.5Q127,120 160,120L800,120Q833,120 856.5,143.5Q880,167 880,200L880,680Q880,713 856.5,736.5Q833,760 800,760L640,760L640,800Q640,817 628.5,828.5Q617,840 600,840L360,840Q343,840 331.5,828.5Q320,817 320,800L320,760L160,760ZM160,680L800,680Q800,680 800,680Q800,680 800,680L800,200Q800,200 800,200Q800,200 800,200L160,200Q160,200 160,200Q160,200 160,200L160,680Q160,680 160,680Q160,680 160,680ZM160,680Q160,680 160,680Q160,680 160,680L160,200Q160,200 160,200Q160,200 160,200L160,200Q160,200 160,200Q160,200 160,200L160,680Q160,680 160,680Q160,680 160,680L160,680Z',
@@ -44,9 +44,9 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     headline: "Feels like Android TV.",
     text: "Built from Google's Material Design for TV components. Home opens on what's on now and your last channels, and what's playing keeps running behind the menus.",
     shots: [
-      { label: 'Right now', src: 'home', alt: 'Home with two programs under Right now and a row of recent channels' },
-      { label: 'On now', src: 'home-on-now', alt: "Home scrolled down: the focused program's details above a row of what's on now and a row of genres" },
-      { label: 'Side menu', src: 'drawer', alt: 'The side menu over Channels, with the playing channel and its buttons above Home, Channels, Guide and Recordings' },
+      { label: 'Right now', src: 'home', alt: 'Home with two programs under Right now and a row of recent channels', caption: "Right now holds what you're watching and what's recording at the moment." },
+      { label: 'On now', src: 'home-on-now', alt: "Home scrolled down: the focused program's details above a row of what's on now and a row of genres", caption: "Further down: what's on every channel now, and programs by genre." },
+      { label: 'Side menu', src: 'drawer', alt: 'The side menu over Channels, with the playing channel and its buttons above Home, Channels, Guide and Recordings', caption: "Left at the edge of a screen opens the side menu, with the playing channel on top." },
     ],
   },
   {
@@ -55,10 +55,10 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     headline: "Rich program art.",
     text: "Program pictures and channel logos from your server, in Immersive, Grid or List. When Tvheadend sends separate backdrops, big backgrounds show the artwork without its title lettering.",
     shots: [
-      { label: 'Immersive', src: 'channels', alt: "Channels in the Immersive layout: the focused program's picture and details above a row of channels" },
-      { label: 'Logos', src: 'channels-logos', alt: 'Channels in the Immersive layout with channel logos instead of program pictures' },
-      { label: 'Grid', src: 'channels-grid', alt: 'Channels in the Grid layout: program pictures in four columns' },
-      { label: 'List', src: 'channels-list', alt: "Channels in the List layout: channel names and programs on the left, the focused program's details on the right" },
+      { label: 'Immersive', src: 'channels', alt: "Channels in the Immersive layout: the focused program's picture and details above a row of channels", caption: "Immersive fills the screen with the focused program's picture." },
+      { label: 'Logos', src: 'channels-logos', alt: 'Channels in the Immersive layout with channel logos instead of program pictures', caption: "Turn off Program art in View options, and channel logos take the pictures' place." },
+      { label: 'Grid', src: 'channels-grid', alt: 'Channels in the Grid layout: program pictures in four columns', caption: "Grid puts more channels on the screen, each with its program picture." },
+      { label: 'List', src: 'channels-list', alt: "Channels in the List layout: channel names and programs on the left, the focused program's details on the right", caption: "List keeps channels and programs on the left and the details of the focused one on the right." },
     ],
   },
   {
@@ -67,8 +67,8 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     headline: "D-pad, OK, Back.",
     text: "That's all the Guide needs: the arrows move through a genre-colored grid, OK opens the details and Record records. The other keys are shortcuts.",
     shots: [
-      { label: 'Guide', src: 'guide', alt: 'Guide grid with channels down the side and a time line across the top' },
-      { label: 'Details', src: 'details', alt: 'Program details with Watch, Record and Show in Guide, and other airings below' },
+      { label: 'Guide', src: 'guide', alt: 'Guide grid with channels down the side and a time line across the top', caption: "Left and Right move through time, and Back jumps to now." },
+      { label: 'Details', src: 'details', alt: 'Program details with Watch, Record and Show in Guide, and other airings below', caption: "OK on a program opens its details, with Watch, Record and the other times it airs." },
     ],
   },
   {
@@ -77,9 +77,9 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     headline: "The TV does the picture.",
     text: "Video goes to the TV's own decoder and display, at the channel's frame rate, with surround sound passed through. Pause and rewind live TV with your server's timeshift.",
     shots: [
-      { label: 'Controls', src: 'player', alt: 'Live TV with the player controls: program title, time bar and buttons' },
-      { label: 'Quick zap', src: 'player-rail', alt: 'Live TV with the quick zap rail of channels open over the picture' },
-      { label: 'Schedule', src: 'player-schedule', alt: "Live TV with this channel's schedule open on the right" },
+      { label: 'Controls', src: 'player', alt: 'Live TV with the player controls: program title, time bar and buttons', caption: "Up or Down brings up the time bar and the buttons: pause, record, audio and more." },
+      { label: 'Quick zap', src: 'player-rail', alt: 'Live TV with the quick zap rail of channels open over the picture', caption: "Down from the buttons opens a row of channels over the picture. OK switches to the one you pick." },
+      { label: 'Schedule', src: 'player-schedule', alt: "Live TV with this channel's schedule open on the right", caption: "The Guide key or the Schedule button lists this channel's programs beside the picture." },
     ],
   },
   {
@@ -88,10 +88,10 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     headline: "Skip ad breaks with one press.",
     text: "Watch a recording while it's still recording. Ad breaks marked by Comskip or an EDL file show on the timeline, and the app skips them or asks first.",
     shots: [
-      { label: 'Folders', src: 'recordings-folders', alt: 'Recordings sorted into folders, with one recording in progress' },
-      { label: 'Details', src: 'recordings', alt: 'A folder of documentaries with the details of the focused recording' },
-      { label: 'Ad breaks', src: 'recording-marks', alt: 'Playing a recording, with ad breaks and cuts marked on the timeline' },
-      { label: 'Skipping', src: 'recording-skip', alt: 'Playing a recording with the Skip ad break button showing' },
+      { label: 'Folders', src: 'recordings-folders', alt: 'Recordings sorted into folders, with one recording in progress', caption: "Group recordings by folder, channel or genre, or keep one list." },
+      { label: 'Details', src: 'recordings', alt: 'A folder of documentaries with the details of the focused recording', caption: "Open a folder to see its recordings, with the details of the one in focus." },
+      { label: 'Ad breaks', src: 'recording-marks', alt: 'Playing a recording, with ad breaks and cuts marked on the timeline', caption: "Ad breaks and cuts show on the time bar. Cuts are skipped without asking." },
+      { label: 'Skipping', src: 'recording-skip', alt: 'Playing a recording with the Skip ad break button showing', caption: "At an ad break, Skip ad break shows for 10 seconds, and OK jumps past it." },
     ],
   },
 ];
@@ -184,8 +184,12 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
           {tour.map((item, n) => (
             <article class:list={['scene', { 'scene--flip': n % 2 === 1, 'is-active': n === 0 }]} id={`scene-${item.id}`} aria-labelledby={`${item.id}-h`} data-scene>
               {item.shots.map((_, i) => (
-                <input class="visually-hidden" type="radio" name={`${item.id}-view`} id={`${item.id}-v${i}`} checked={i === 0} aria-label={item.shots[i].label ?? item.title} />
+                <input class="visually-hidden" type="radio" name={`${item.id}-view`} id={`${item.id}-v${i}`} checked={i === 0} aria-label={item.shots[i].label ?? item.title} aria-describedby={`${item.id}-c${i}`} />
               ))}
+              <div class="scene-head">
+                <p class="scene-kicker">{item.title}</p>
+                <h3 id={`${item.id}-h`}>{item.headline}</h3>
+              </div>
               <div class="scene-media">
                 <div class="scene-glow" aria-hidden="true">
                   {item.shots.map((shot, i) => <img class={`v${i}`} src={`/screenshots/${shot.src}.webp`} width="1280" height="720" alt="" loading="lazy" />)}
@@ -196,16 +200,18 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
                   ))}
                 </figure>
               </div>
-              <div class="scene-copy">
-                <p class="scene-kicker">{item.title}</p>
-                <h3 id={`${item.id}-h`}>{item.headline}</h3>
-                <p class="scene-text">{item.text}</p>
+              <!-- Chips right under the screen on phones; each shot has its own line, all stacked in one cell so switching doesn't move the page -->
+              <div class="scene-pick">
                 {item.shots.length > 1 && (
                   <div class="chips" role="group" aria-label={`${item.title}: show`}>
                     {item.shots.map((shot, i) => <label for={`${item.id}-v${i}`}>{shot.label}</label>)}
                   </div>
                 )}
+                <div class="captions">
+                  {item.shots.map((shot, i) => <p class={`caption v${i}`} id={`${item.id}-c${i}`}>{shot.caption}</p>)}
+                </div>
               </div>
+              <p class="scene-text">{item.text}</p>
             </article>
           ))}
         </div>
