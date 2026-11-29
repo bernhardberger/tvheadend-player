@@ -67,6 +67,8 @@ internal class NavigationJourneyFixture(
     val guidePosition = GuidePositionStore()
     var playerVisible = false
         private set
+    var playerVisibilityReports = 0
+        private set
     var startupKeyMode: MainStartupKeyMode = MainStartupKeyMode.Inactive
         private set
     val launchRequests = ApplianceLaunchRequests()
@@ -100,7 +102,7 @@ internal class NavigationJourneyFixture(
     }
 
     fun app(withRecording: Boolean = false, emptyEpg: Boolean = false, scheduled: List<DvrEntry> = emptyList(), autoStartPlayback: Boolean = false,
-        guideEntry: Boolean = false, emptyChannels: Boolean = false) {
+        guideEntry: Boolean = false, emptyChannels: Boolean = false, recentChannels: List<ChannelId> = emptyList()) {
         val now = kotlin.time.Clock.System.now().epochSeconds
         val catalog = ChannelCatalog.create((1..if (emptyChannels) 0L else if (withRecording) 8L else 3L).map {
             Channel.create(ChannelId(it), name = "Name $it", number = it)
@@ -127,8 +129,15 @@ internal class NavigationJourneyFixture(
             else scriptLivePlaybackSuccess()
             if (withRecording) scriptRecordingPlaybackSuccess()
         }
-        val settings = PlayerSettingsStore(InMemoryData())
-        val profiles = AppProfileOwner(session, FakeServerProfileStore(ServerProfileReadResult.anonymous(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate(), server.host, server.htspPort)),
+        val playerData = InMemoryData()
+        val settings = PlayerSettingsStore(playerData)
+        val profileId = ServerProfileId.generate()
+        val lastPlayed = LastPlayedChannelStore(playerData)
+        if (recentChannels.isNotEmpty()) runBlocking {
+            playerData.edit { it[stringPreferencesKey("activeServerProfileId")] = profileId.value }
+            recentChannels.asReversed().forEach { lastPlayed.setChannelId(profileId, it) }
+        }
+        val profiles = AppProfileOwner(session, FakeServerProfileStore(ServerProfileReadResult.anonymous(profileId, server.host, server.htspPort)),
             settings, Dispatchers.IO, readProfileForEditing = { ServerProfileEditReadResult.Missing })
         scope.launch { profiles.run() }
         player = ExoPlayer.Builder(context).build()
@@ -147,9 +156,9 @@ internal class NavigationJourneyFixture(
             single { runtime }
             single { profiles }
             single { settings }
-            single { ChannelTagSettingsStore(InMemoryData()) }
+            single { ChannelTagSettingsStore(playerData) }
             single { UiSettingsStore(InMemoryData()).apply { runBlocking { setChannelsView(ChannelsView(ChannelsLayout.LIST)); setGuideView(GuideView(GuideRows.REGULAR)) } } }
-            single { LastPlayedChannelStore(context) }
+            single { lastPlayed }
             single { ChannelSelectionStore() }
             single { guidePosition }
             single { notices }
@@ -180,7 +189,7 @@ internal class NavigationJourneyFixture(
                         back = requireNotNull(androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
                         AppRoot(startupState = MainStartupState.Ready(server, autoStartPlayback = autoStartPlayback),
                             runtimeServerSettings = server, applianceLaunchRequests = launchRequests,
-                            onPlayerVisibilityChanged = { playerVisible = it }, onRequestExit = {},
+                            onPlayerVisibilityChanged = { playerVisible = it; playerVisibilityReports++ }, onRequestExit = {},
                             registerActivityKeyContract = { contract ->
                                 startupKeyMode = contract.mode
                                 {}

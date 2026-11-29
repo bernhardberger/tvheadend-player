@@ -75,6 +75,7 @@ import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.testutil.awaitScheduledWork
+import at.bernhardberger.tvhplayer.testutil.setContentWithBrowsePreparation
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.player.LivePlayerServerWaitTag
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
@@ -320,8 +321,18 @@ class StartupOfflineTest {
     @Test fun savedChannelsWithinTheGraceLeadStraightToTheShell() {
         coldApp(SessionObservation.create(sessionState = SessionState.Connecting))
         advance(200)
+        assertEquals(0, statusTexts())
         session.publish(connecting(catalog))
-        advance(100)
+        // Home's prepared frame and its draw hand-off do not move the Handler grace deadline.
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(0, statusTexts())
+        repeat(2) {
+            compose.settleFrames(1, frameMillis = 16)
+            assertEquals(0, statusTexts())
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        compose.waitForIdle()
+        assertEquals(0, statusTexts())
         assertEquals(0, startupScreens())
         compose.onNodeWithTag("home-header").fetchSemanticsNode()
         openChannels()
@@ -802,7 +813,7 @@ class StartupOfflineTest {
         initial: SessionObservation = connecting(catalog),
         awaitRows: Boolean = true,
         profile: ServerProfileReadResult = ServerProfileReadResult.anonymous(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate(), "offline.invalid", 9982),
-        tagData: InMemoryData = InMemoryData(),
+        tagData: InMemoryData? = null,
         holdLive: Boolean = false,
         autoplay: Boolean = false,
         persistedChannel: ChannelId? = null,
@@ -831,6 +842,8 @@ class StartupOfflineTest {
         scope.launch { profiles.run() }
         // Establish the active profile before setChannelId; without it the store does not write.
         profileDispatcher.scheduler.runCurrent()
+        // Fault-injected tag reads have their own gate, not a separate profile.
+        tagData?.state?.value = data.state.value
         val lastPlayed = LastPlayedChannelStore(data)
         if (persistedChannel != null) runBlocking { lastPlayed.setChannelId(persistedChannel) }
         data.readGate = initialReadGate
@@ -857,7 +870,7 @@ class StartupOfflineTest {
             single { runtime }
             single { profiles }
             single { settings }
-            single { ChannelTagSettingsStore(tagData) }
+            single { ChannelTagSettingsStore(tagData ?: data) }
             // These journeys walk the list's rows.
             single { uiStore }
             viewModel {
@@ -880,7 +893,7 @@ class StartupOfflineTest {
         val fixtureFreshStart = androidx.compose.runtime.mutableStateOf(true)
         // Startup timing is checked against the frame and Handler clocks.
         if (!awaitRows) compose.mainClock.autoAdvance = false
-        compose.setContent {
+        compose.setContentWithBrowsePreparation {
             KoinIsolatedContext(koinApplication { modules(dependencies) }) {
                 TVHeadendPlayerTheme {
                     val bootstrap = if (bootstrapHandle != null)

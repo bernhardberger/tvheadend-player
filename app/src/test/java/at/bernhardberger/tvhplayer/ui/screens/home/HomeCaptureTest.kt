@@ -928,6 +928,7 @@ class HomeCaptureTest {
                                 nowSecProvider = { scene.nowSec },
                             ) { padding, _ ->
                                 if (screen) HomeScreenContent(scene.input, scene.observation, padding, true,
+                                    sections = sections,
                                     onRecordKey = { null },
                                     onPlay = { _, _ -> }, onPlayRecording = { _, _ -> }, onReturnToRecording = { _, _ -> false },
                                     onShowGuide = { _, _ -> }, onGenre = {}, onRecordings = { _, _ -> },
@@ -1175,6 +1176,7 @@ class HomeCaptureTest {
                         channelName = if (portrait) "Amber Stage" else "Harbor Lights Live",
                         state = DvrEntryState.COMPLETED,
                         title = "Glass Harbor",
+                        subtitle = "The Night Ferry",
                         start = Instant.fromEpochSeconds(now - 26 * 3600),
                         stop = Instant.fromEpochSeconds(now - 24 * 3600),
                         image = ArtworkId(201),
@@ -1236,6 +1238,7 @@ class HomeCaptureTest {
                         eventId = EventId(101),
                         state = DvrEntryState.SCHEDULED,
                         title = "Tide Watch",
+                        subtitle = "The Long Way Home",
                         start = Instant.fromEpochSeconds(now + 45 * 60),
                         stop = Instant.fromEpochSeconds(now + 105 * 60),
                     ),

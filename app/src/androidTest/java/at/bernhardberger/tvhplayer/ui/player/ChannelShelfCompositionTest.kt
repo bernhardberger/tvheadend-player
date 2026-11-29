@@ -77,7 +77,7 @@ class ChannelShelfCompositionTest {
                 }) {
                     PlayerChrome(
                         mode = if (layers.core.chrome.controlsVisible || layers.channelDrawerOpen) PlayerChromeMode.CONTROLS else PlayerChromeMode.HIDDEN,
-                        content = PlayerChromeContent(0L, liveInfoBarData(androidx.compose.ui.platform.LocalContext.current.resources, 1, "Channel", null, null, false, 0, "")),
+                        content = PlayerChromeContent(0L, liveInfoBarData(androidx.compose.ui.platform.LocalContext.current.resources, 1, "Channel", null, null, 0, "")),
                         timeline = PlayerChromeTimeline.Live(
                             at.bernhardberger.tvhplayer.playback.AppTimeshiftState(
                             available = true, bufferStartMs = -3_600_000, positionMs = -900_000, liveEdgeMs = 0),
@@ -179,7 +179,7 @@ class ChannelShelfCompositionTest {
                         selectedId = ChannelId(2), playingChannelId = ChannelId(1),
                         recordingChannelIds = emptySet(),
                         nowEvent = { if (it == ChannelId(1)) event(programmeTitle) else null },
-                        nowSec = 900,
+                        nowSec = { 900L },
                         onFocusChannel = {}, onPickChannel = { picks++ }, onCloseDrawer = { closes++ },
                     )
                 }

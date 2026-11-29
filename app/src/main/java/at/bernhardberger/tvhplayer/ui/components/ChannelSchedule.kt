@@ -42,7 +42,8 @@ import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
 import at.bernhardberger.tvhplayer.core.programmeCategory
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeStill
+import at.bernhardberger.tvhplayer.core.ProgrammePicture
 import at.bernhardberger.tvhplayer.ui.TvSpacing8
 import at.bernhardberger.tvhplayer.ui.TvNavigationRailGradientRunout
 import at.bernhardberger.tvhplayer.ui.TvSpacing12
@@ -415,9 +416,11 @@ private fun ScheduleSkeletonRow(timeWidth: Dp) {
  * keeps only the picture's height so rows with and without one stand equally tall.
  */
 @Composable
-private fun ScheduleArtworkSlot(image: ChannelIcon?) {
+private fun ScheduleArtworkSlot(picture: ProgrammePicture?) {
+    val artwork = rememberProgrammePicture(picture)
     Box(Modifier.height(ScheduleArtworkSize.height), contentAlignment = Alignment.Center) {
-        if (image != null) ProgrammeArtwork(image, null, null, Modifier.size(ScheduleArtworkSize.width, ScheduleArtworkSize.height))
+        if (picture != null) ProgrammeArtwork(artwork.image, null, null,
+            Modifier.size(ScheduleArtworkSize.width, ScheduleArtworkSize.height), pictureLoad = artwork)
     }
 }
 
@@ -501,7 +504,7 @@ private fun ChannelScheduleRow(
                 }
             }
         },
-        trailingContent = { ScheduleArtworkSlot(programmeArtwork(event)) },
+        trailingContent = { ScheduleArtworkSlot(programmeStill(event)) },
         modifier = modifier.then(contextMenu.modifier).fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }.testTag("schedule-row-${event.id.value}"),
     )

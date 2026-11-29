@@ -85,7 +85,7 @@ data class CurrentActivityItem(
     val recording: DvrEntry?,
 )
 
-data class RecentChannelItem(val channel: Channel)
+data class RecentChannelItem(val channel: Channel, val event: EpgEventEntry? = null)
 
 data class OnNowItem(
     val channel: Channel,
@@ -135,20 +135,37 @@ private const val RECENTLY_RECORDED_WINDOW_SECONDS = 7L * 24 * 60 * 60
  * Guide and DVR detail cards draw themselves from these items; the All recordings card belongs to the UI.
  */
 fun homeSections(input: HomeInput, observation: SessionObservation): List<HomeSection> {
+    val liveEvent = (input.playing as? HomePlaying.LiveChannel)?.channelId?.let(input.currentEvents::get)
+    return homeSections(input, observation.runningRecordingForEvent(liveEvent)?.id, genresSection(input),
+        homeRecordingSections(input))
+}
+
+internal fun homeSections(
+    input: HomeInput,
+    linkedLiveRecordingId: DvrEntryId?,
+    genres: HomeSection.Genres?,
+    recordings: List<HomeSection>,
+): List<HomeSection> = buildList {
+    currentActivitySection(input, linkedLiveRecordingId)?.let(::add)
+    recentChannelsSection(input)?.let(::add)
+    onNowSection(input)?.let(::add)
+    genres?.let(::add)
+    addAll(recordings)
+}.filterNot { it.kind in input.hiddenSections }
+
+internal fun homeRecordingSections(
+    input: HomeInput,
+): List<HomeSection> {
     val resumeOffered = input.dvrEntries
         .associate { it.id to (offeredResumePosition(input.admission(it)) != null) }
     val continueWatching = continueWatchingSection(input, resumeOffered)
         .takeUnless { HomeSectionKind.CONTINUE_WATCHING in input.hiddenSections }
     return buildList {
-        currentActivitySection(input, observation)?.let(::add)
-        recentChannelsSection(input)?.let(::add)
-        onNowSection(input)?.let(::add)
-        genresSection(input)?.let(::add)
         continueWatching?.let(::add)
         expiringSoonSection(input, continueWatching?.items.orEmpty().map { it.entry.id }.toSet())?.let(::add)
         recentlyRecordedSection(input, resumeOffered)?.let(::add)
         upcomingSection(input)?.let(::add)
-    }.filterNot { it.kind in input.hiddenSections }
+    }
 }
 
 /**
@@ -182,13 +199,13 @@ fun homeRestoreFocus(sections: List<HomeSection>, previous: HomeFocusKey): HomeF
  * (or the exact DVR entry being played) can share the playback card.
  */
 @OptIn(ExperimentalTvheadendApi::class)
-private fun currentActivitySection(input: HomeInput, observation: SessionObservation): HomeSection.CurrentActivity? {
+private fun currentActivitySection(input: HomeInput, linkedLiveRecordingId: DvrEntryId?): HomeSection.CurrentActivity? {
     val running = input.dvrEntries
         .filter(::recordingIsRunning)
         .sortedBy { it.start?.epochSeconds ?: Long.MAX_VALUE }
     val playing = input.playing
     val playingEntryId = when (playing) {
-        is HomePlaying.LiveChannel -> observation.runningRecordingForEvent(input.currentEvents[playing.channelId])?.id
+        is HomePlaying.LiveChannel -> linkedLiveRecordingId
         is HomePlaying.Recording -> playing.entryId
         null -> null
     }
@@ -214,7 +231,9 @@ private fun recentChannelsSection(input: HomeInput): HomeSection.RecentChannels?
         .filter { it != playingChannelId }
         .mapNotNull(channelsById::get)
         .take(RECENT_CHANNEL_LIMIT)
-        .map(::RecentChannelItem)
+        .map { channel ->
+            RecentChannelItem(channel, input.currentEvents[channel.id]?.takeIf { isRunningAt(it, input.nowSec) })
+        }
         .toList()
     if (items.isEmpty()) return null
     return HomeSection.RecentChannels(items)
@@ -241,7 +260,7 @@ private fun onNowSection(input: HomeInput): HomeSection.OnNow? {
  * The Guide's genre families in its fixed order, each kept while at least one genre-coded programme is on
  * in the shared scope or starts within the next 24 hours. No genre codes mean no row.
  */
-private fun genresSection(input: HomeInput): HomeSection.Genres? {
+internal fun genresSection(input: HomeInput): HomeSection.Genres? {
     val channelIds = input.channels.map { it.id }.toSet()
     val categories = buildSet {
         input.currentEvents.forEach { (channelId, event) ->
@@ -337,7 +356,7 @@ private fun upcomingSection(input: HomeInput): HomeSection.Upcoming? {
 private fun isRunningAt(event: EpgEventEntry, nowSec: Long): Boolean =
     event.start.epochSeconds <= nowSec && nowSec < event.stop.epochSeconds
 
-private fun HomeSection.itemKeys(): List<String> = when (this) {
+internal fun HomeSection.itemKeys(): List<String> = when (this) {
     is HomeSection.CurrentActivity -> items.map { it.itemKey() }
     is HomeSection.RecentChannels -> items.map { "channel:${it.channel.id.value}" }
     is HomeSection.OnNow -> items.map { "onnow:${it.channel.id.value}" }

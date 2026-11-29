@@ -826,6 +826,7 @@
     <string name="recording_mark_program_ends">Sfârșitul emisiunii</string>
     <string name="skip_ad_break">Sari peste pauza publicitară</string>
     <string name="skip_to_program_start">Sari la începutul programului</string>
+    <string name="skip_to_program_start_description">Afișează peste videoclip un buton de salt când înregistrarea începe înaintea programului</string>
     <string name="settings_section_recording_marks">Marcajele înregistrării</string>
     <string name="ad_breaks_setting">Pauze publicitare</string>
     <string name="ad_breaks_ask">Întreabă</string>
@@ -935,7 +936,6 @@
     <string name="player_recording">Se înregistrează</string>
     <string name="channel_recording_spoken">Se înregistrează pe acest canal</string>
     <string name="player_recorded_on">Înregistrat %1$s</string>
-    <string name="player_recorded_ends">Înregistrat %1$s • Se termină %2$s</string>
     <string name="player_recording_until">Se înregistrează până la %1$s</string>
     <string name="recordings_until">până la %1$s</string>
     <string name="recordings_stopped_early">Oprită mai devreme</string>

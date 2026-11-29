@@ -350,7 +350,7 @@ Paths below are relative to `app/src/main/java/at/bernhardberger/tvhplayer/ui/`.
 | Picon | `components/PiconBox.kt` — dimmed TV icon while loading, normal-strength TV icon when there is no logo or it fails |
 | Focused card's info above a row | `components/FocusedInfo.kt` — on Home's On now, Channels Immersive and List (with the List's picture), the Guide's headline and the zap rail: a 300 ms linear swap in which old and new text meet faintly, the List's picture crossfading over the same 300 ms; while a direction is held, Home, Channels Immersive/List and the Guide keep the last text and picture until focus rests (300 ms, with the backdrop), and the zap rail hides its info and brings it back 250 ms after release; a new programme on the same card updates in place |
 | Channel logo on a programme picture | `components/ProgrammeArtwork.kt` — `ArtworkCornerLogo` and `ArtworkChannelName`; the corner and ground come from `artworkLogoPlaces` in `../images/ProgrammeArtworkPolicy.kt`, noted with the decoded picture by `ArtworkLogoCornerTransformation` |
-| Now-playing plate | `player/NowPlayingStrip.kt` — `NowPlayingPlate`: 48×27 picon plate (channel number without a logo) with the 2dp viewer-position strip, shared by the player strip and the rail's playing slot |
+| Now-playing plate | `player/NowPlayingStrip.kt` — `NowPlayingPlate`: 48×27 picon plate (channel number without a logo) with the 2dp viewer-position strip. The strip above the player's channel rail uses the top identity's trimmed picon in a 42×21 box; the browse side rail keeps its normal picon |
 | Image load fade | `../images/TvheadendArtworkLoader.kt` — the shared loader fades every logo and programme picture in over 200 ms when actually loaded; memory-cache hits show at once |
 | Reading box | `components/ProgrammeDetailsLayout.kt` — `ProgrammeDetailsFullDescription` |
 | Context menu | `components/BrowseContextMenu.kt` |
@@ -875,9 +875,11 @@ only.
 - **Immersive backdrop.** With programme art, the focused programme's
   picture fills the top-end corner from the screen's top edge, as the kit's
   immersive list does, under its cinematic scrim over the programme's ambient
-  tint. Without art, the channel's logo colour fills the screen behind a blurred
-  copy of the logo, and the 240×135 logo stands at the top end. The backdrop stays
-  in place when the drawer opens; only the sharp logo moves with the content.
+  tint. Without art, the channel's logo colour glows from the top right over
+  the logo's ambient tint, at the same strength as the picture's tint. With no
+  usable logo colour the base stays neutral. The sharp 240×135 logo stands
+  at the top end. The backdrop stays in place when the drawer opens; only the
+  sharp logo moves with the content.
 - **Grid.** Four columns of the immersive row's compact cards form a wall,
   without a programme headline or backdrop. The header scrolls away with the
   rows and returns at the first row, with no fade or scrim. At rest on the
@@ -899,8 +901,7 @@ only.
   picture and then fades in over the old one in 225ms, growing from 97% about its middle as on the Google TV launcher, so there is no dip to grey.
   While focus rests, the backdrops one step away along the row load unseen, so a
   first visit starts as quickly as a return.
-  Before a session, saved logos give their stored colour and blur from the first
-  frame.
+  Before a session, saved logos can supply their stored colour for the backdrop.
 
 ### Guide and Recordings • browse cohesion
 
@@ -1033,16 +1034,18 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 
 ### Player chrome (revised 2026-09-30)
 
-- The page top band shares the clock's center line: passive now-playing strip
-  left at the 58dp grid keyline, up affordance centered, clock right. The strip
-  always identifies the watched channel, with a small picon, two-line identity
-  and programme text, and programme progress. Without a picon there is no logo
-  slot: the name starts on the keyline and carries the number once. It stays pinned between rail and
-  rail schedule; controls-to-details fades it in over 200–400 ms (reversed on Back).
-  Program-details tabs start on the 58dp keyline; only their body keeps the 72dp
-  content inset (x=130dp). Rail-schedule heading and rows remain at x=58dp.
+- The top band shares the clock's center line. The live identity stands at the
+  58dp keyline; as the channel rail rises, its logo and name move separately
+  into the now-playing strip. The plate follows the logo, and the strip's labels
+  follow the name's first baseline until they arrive. The motion reverses from
+  its current position, including when the chrome fades before the rail closes.
+  The strip keeps the watched channel above the rail, with its current programme,
+  playback marker, and progress.
+  Without a logo the identity's name starts on the keyline and the strip keeps
+  its decorative number plate. The up affordance is centered above the rail;
+  the clock is at the trailing edge. Programme details do not show a now-playing strip.
 - Live TV and recordings share one chrome with four modes: hidden; the passive
-  **Banner** (clock, info bar, timeline; nothing focusable); the **Banner step**
+  **Banner** (clock, info bar, timeline; its contents do not take focus); the **Banner step**
   (a quick step's preview inside the Banner, without a thumb); and the
   **controls** (the Banner's layout plus a focusable seekbar with thumb and the
   action row). Banner to controls is layout continuity: the info bar and timeline
@@ -1056,9 +1059,20 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   layer at a time (the Banner too, also while paused) and then closes. Entering
   the player or a zap shows the Banner; it hides 5 s after the tune's first
   presented frame (a positively audio-only service lets its playing state stand in).
+  A recording's Skip offer can take focus over the passive Banner without delaying it.
 - The shared wall clock stands alone at the top right over its scrim, where it
   stands on the browse screens: its block is centred on the header band's centre
-  line, which the identity shares. There are no status tags. The info bar holds the identity card and the programme block.
+  line, which the identity shares. Live TV puts the trimmed picon in a 72×36dp
+  box on the 58dp keyline, with the channel 20dp after it. The channel is a
+  single 24sp line: the number is regular at 80% on-surface and the name is
+  medium at full on-surface. Without a picon the text starts on the keyline.
+  The channel-number plate uses the same logo and type and settles on the
+  identity, and both the identity and strip fade under number entry. The layouts
+  mirror in right-to-left locales. A recording replaces the channel lockup with a library symbol
+  or, while growing, a red recording mark. Its headline is `Recorded <date>`
+  or `Recording until HH:MM`; the unnumbered channel sits below it when its name
+  is known, even if the channel no longer exists on the server,
+  on the same baselines as the clock's time and date.
 - The info bar's artwork tile is 196×110dp (three grid columns), 8dp corners, and
   takes no focus. It shows the programme's artwork with the channel's logo in
   the picture's own corner (section 2), so the channel reads beside the
@@ -1071,11 +1085,16 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 - The programme block has four lines that keep their places whether they have
   content or not, so nothing moves between programmes. It is bottom-aligned with
   the fixed-size card and may be slightly taller. The lines are a metadata row
-  (live: programme times and genre; recordings:
-  `Recorded <date> • Ends HH:MM`, or `Recording until HH:MM` while growing), the title,
+  (live: programme times and genre; recordings: `Ends at HH:MM` when known,
+  or the recording's time range while growing), the title,
   the subtitle, and Next. A recording's episode stands under its title
-  and its last line stays empty. Nothing in the info bar shows tuning or
+  and its last line stays empty. The spoken description includes the subtitle
+  and a finished recording's displayed playback end. Nothing in the info bar shows tuning or
   buffering.
+- When a recording's Banner has a Skip offer, its metadata, title, and
+  subtitle leave a 20dp gutter before the focused button. The room stays
+  reserved until that Banner leaves, even if the offer goes away first. The
+  controls use the full width.
 - The programme block groups its title and subtitle closely: 4dp from the
   metadata row to the title, 2dp from title to subtitle, and 8dp before Next.
   The metadata row's text is followed by passive compact outlined StatusBadges for resolution and declared scan type,
@@ -1118,9 +1137,9 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
     target. Without EPG and without timeshift there is no track.
   - Recordings: the start label is the playback position, never a step target; the
     end is the length. Completed recordings have no remaining-time label; their
-    information row retains `Ends HH:MM`. A growing recording shows its current
+    information row shows `Ends at HH:MM` when known. A growing recording shows its current
     length and the same `3:23 behind live` annotation above it when behind its
-    recording head; the `● REC` badge starting its facts line names it. At the head the annotation is hidden.
+    recording head; the red mark in the top identity names it. At the head the annotation is hidden.
     Without a known length there is no end or behind-live annotation.
   - A zap shows the new channel's airing programme (bar, title, Next) from the
     channel change until the committed programme window resolves; only a pause or
@@ -1405,11 +1424,21 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   offered when playback naturally enters the lead-in, including when opening
   or resuming there. A deliberate seek into the lead-in does not offer it.
   The lead-in is never skipped automatically, regardless of the Ad breaks
-  setting. When shown, the prompt takes focus: OK accepts it, and Back dismisses
-  it without seeking.
+  setting. Playback → Recording marks can turn off the program-start offer
+  without removing Skip from the controls. The prompt takes focus after the
+  first frame: OK accepts it, and Back dismisses it before the Banner.
+  At the trailing side of the Banner, the focused button ends at the info
+  bar's bottom edge for a finished recording. For a growing recording it
+  clears the behind-live box by 8dp, even when that label is not drawn. It
+  moves to the trailing bottom corner as the Banner leaves.
+  Opening the controls with Up or Down passes on the current offer, even
+  if playback is paused. Skip remains in the control row while the position
+  is in the marked span. An offer that arrives with the controls already
+  open waits until they close.
   Each skip prompt has 10 seconds of shown time. The countdown pauses
-  behind the Banner or controls and while playback is paused, buffering, or
-  unseekable, then resumes with the time left. The program-start offer holds
+  behind Info or options (including quick lists) and while playback is
+  paused, buffering, or unseekable, then resumes with the time left.
+  The program-start offer holds
   back an overlapping Ask ad-break prompt. Dismissing it lets the ad-break
   prompt appear; accepting it can land inside the break, which then gets its
   own offer in Ask mode.
@@ -1561,6 +1590,9 @@ timeshift window is listed; this display estimate is not a seek grant.
   averaging the picture, run off the UI thread, and relax a protective veil
   through the existing page motion after a decode. Intentionally quiet rows
   retain their existing emphasis; they become readable when focused.
+- Details without artwork uses the same logo-sourced ambient tint and
+  top-right glow as Channels Immersive. The logo scrolls away and the glow
+  gives way to an even wash of the logo colour over that tint.
 - Option lists inside the player stay in the modal side panel above.
 
 ## 11. Icons

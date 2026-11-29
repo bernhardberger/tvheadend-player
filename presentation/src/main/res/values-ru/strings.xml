@@ -861,6 +861,7 @@
     <string name="recording_mark_program_ends">Конец передачи</string>
     <string name="skip_ad_break">Пропустить рекламу</string>
     <string name="skip_to_program_start">Пропустить до начала передачи</string>
+    <string name="skip_to_program_start_description">Если запись начинается до начала передачи, поверх видео появляется кнопка пропуска</string>
     <string name="settings_section_recording_marks">Метки записи</string>
     <string name="ad_breaks_setting">Рекламные паузы</string>
     <string name="ad_breaks_ask">Спрашивать</string>
@@ -970,7 +971,6 @@
     <string name="player_recording">Идёт запись</string>
     <string name="channel_recording_spoken">На этом канале идёт запись</string>
     <string name="player_recorded_on">Записано %1$s</string>
-    <string name="player_recorded_ends">Записано %1$s • Конец %2$s</string>
     <string name="player_recording_until">Запись до %1$s</string>
     <string name="recordings_until">до %1$s</string>
     <string name="recordings_stopped_early">Остановлена досрочно</string>

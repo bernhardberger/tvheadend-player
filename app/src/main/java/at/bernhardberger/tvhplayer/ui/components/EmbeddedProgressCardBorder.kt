@@ -3,8 +3,6 @@ package at.bernhardberger.tvhplayer.ui.components
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.Interaction
@@ -55,6 +53,9 @@ internal const val CardFocusRingPulseLow = 0.45f
 /** One way of the pulse, solid to faint; a whole breath takes twice as long. */
 internal const val CardFocusRingPulseMs = 1500
 
+/** The number of full breaths before the focused ring rests solid. */
+internal const val CARD_FOCUS_RING_BREATH_COUNT = 3
+
 private val PulseEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
 // TV Material 1.1.0's card scale motion, which the card no longer runs itself.
@@ -77,7 +78,7 @@ internal fun cardFocusScaleMillis(interaction: Interaction): Int = when (interac
 @Stable
 internal class CardFocusRing {
     internal val scale = Animatable(1f)
-    /** Solid at 1; breathes toward [CardFocusRingPulseLow] while focused. */
+    /** Breathes toward [CardFocusRingPulseLow] on focus, then rests solid at 1. */
     internal val alpha = Animatable(1f)
     internal var shown by mutableStateOf(false)
 }
@@ -85,8 +86,8 @@ internal class CardFocusRing {
 /**
  * Follows [interactionSource] as TV Material's card would: the ring shows while focused or
  * pressed, and the card grows to [TvCardFocusedScale] while focused but not pressed. A focused
- * card's ring starts solid and breathes slowly between solid and see-through; pressed, or with
- * [motionEnabled] off, it stays solid. Only a focused card runs the pulse.
+ * card's ring starts solid, breathes slowly between solid and see-through, then rests solid.
+ * While pressed or with [motionEnabled] off, it stays solid.
  */
 @Composable
 internal fun rememberCardFocusRing(
@@ -98,15 +99,20 @@ internal fun rememberCardFocusRing(
     val focuses = remember(interactionSource) { mutableListOf<FocusInteraction.Focus>() }
     val presses = remember(interactionSource) { mutableListOf<PressInteraction.Press>() }
     LaunchedEffect(ring, interactionSource, motionEnabled) {
+        suspend fun breathe() {
+            val halfBreath = tween<Float>(CardFocusRingPulseMs, easing = PulseEasing)
+            repeat(CARD_FOCUS_RING_BREATH_COUNT) {
+                ring.alpha.animateTo(CardFocusRingPulseLow, halfBreath)
+                ring.alpha.animateTo(1f, halfBreath)
+            }
+        }
+
         ring.alpha.snapTo(1f)
         ring.shown = focuses.isNotEmpty() || presses.isNotEmpty()
         val restingFocus = focuses.isNotEmpty() && presses.isEmpty()
         ring.scale.snapTo(if (restingFocus) TvCardFocusedScale else 1f)
         var scaling: Job? = null
-        var pulse: Job? = if (restingFocus && motionEnabled) launch {
-            ring.alpha.animateTo(CardFocusRingPulseLow,
-                infiniteRepeatable(tween(CardFocusRingPulseMs, easing = PulseEasing), RepeatMode.Reverse))
-        } else null
+        var pulse: Job? = if (restingFocus && motionEnabled) launch { breathe() } else null
         interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is FocusInteraction.Focus -> focuses += interaction
@@ -125,8 +131,7 @@ internal fun rememberCardFocusRing(
             pulse?.cancel()
             pulse = launch {
                 ring.alpha.snapTo(1f)
-                if (focused && !pressed && motionEnabled) ring.alpha.animateTo(CardFocusRingPulseLow,
-                    infiniteRepeatable(tween(CardFocusRingPulseMs, easing = PulseEasing), RepeatMode.Reverse))
+                if (focused && !pressed && motionEnabled) breathe()
             }
         }
     }

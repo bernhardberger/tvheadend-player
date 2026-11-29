@@ -826,6 +826,7 @@
     <string name="recording_mark_program_ends">סוף התוכנית</string>
     <string name="skip_ad_break">דילוג על הפסקת הפרסומות</string>
     <string name="skip_to_program_start">דילוג לתחילת התוכנית</string>
+    <string name="skip_to_program_start_description">כפתור דילוג מופיע מעל הווידאו כשההקלטה מתחילה לפני תחילת התוכנית</string>
     <string name="settings_section_recording_marks">סמני ההקלטה</string>
     <string name="ad_breaks_setting">הפסקות פרסומות</string>
     <string name="ad_breaks_ask">לשאול</string>
@@ -935,7 +936,6 @@
     <string name="player_recording">הקלטה פעילה</string>
     <string name="channel_recording_spoken">הקלטה פעילה בערוץ הזה</string>
     <string name="player_recorded_on">הקלטת %1$s</string>
-    <string name="player_recorded_ends">הקלטת %1$s • מסתיימת ב-%2$s</string>
     <string name="player_recording_until">הקלטה עד %1$s</string>
     <string name="recordings_until">עד %1$s</string>
     <string name="recordings_stopped_early">נעצרה מוקדם</string>

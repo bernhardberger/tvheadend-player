@@ -15,6 +15,9 @@ import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.datastore.preferences.core.edit
@@ -104,20 +107,20 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
         publishInfoRecording(DvrEntryState.RECORDING, linked = false)
         assertTrue(description(PlayerTopIdentityTag).contains(channelRecording))
         assertFalse(description("player-info-bar").contains(programmeRecording))
-        assertTrue(exists("player-identity-recording-mark"))
-        assertFalse(exists("player-info-timing-mark"))
+        assertTrue(exists("player-identity-recording-mark", useUnmergedTree = true))
+        assertFalse(exists("player-info-timing-mark", useUnmergedTree = true))
 
         val now = System.currentTimeMillis() / 1_000
         val untitled = EpgEvent.create(EventId(11), ChannelId(1), Instant.fromEpochSeconds(now - 1_800),
             Instant.fromEpochSeconds(now + 3_600), title = "")
         publishInfoRecording(DvrEntryState.RECORDING, eventOverride = untitled)
         assertTrue(description("player-info-bar").contains(context.getString(R.string.no_epg)))
-        val mark = compose.onNodeWithTag("player-info-timing-mark", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val time = compose.onNodeWithTag("player-info-programme", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val mark = chromeNode("player-info-timing-mark").fetchSemanticsNode().boundsInRoot
+        val time = chromeNode("player-info-programme").fetchSemanticsNode().boundsInRoot
         assertTrue("the programme placeholder keeps its own timing badge", mark.right < time.left)
         assertFalse(description(PlayerTopIdentityTag).contains(channelRecording))
         assertTrue(description("player-info-bar").contains(programmeRecording))
-        assertFalse(exists("player-identity-recording-mark"))
+        assertFalse(exists("player-identity-recording-mark", useUnmergedTree = true))
     }
 
     @Test fun liveScrubTicksAndCommitsAtLiveEdge() = timeshiftPlaying(mapPosition = true) { pauses ->
@@ -132,10 +135,10 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
         compose.pressKey(Key.MediaRewind, settleFrames = 2, frameMillis = 16)
         repeat(2) { compose.pressKey(Key.MediaRewind, settleFrames = 2, frameMillis = 16) }
         assertTrue(description("timeshift-seek-preview").contains(context.getString(R.string.player_scrub_backward, 8)))
-        val first = compose.onNodeWithTag("player-timeline-fill", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+        val first = chromeNode("player-timeline-fill").fetchSemanticsNode().boundsInRoot.width
         compose.settleFrames(40, frameMillis = 16)
         assertTrue("the automatic target moves backward while playback stays paused",
-            compose.onNodeWithTag("player-timeline-fill", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width < first)
+            chromeNode("player-timeline-fill").fetchSemanticsNode().boundsInRoot.width < first)
         assertFalse(pauses.last())
         compose.pressKey(Key.DirectionDown, settleFrames = 2, frameMillis = 16)
         compose.pressKey(Key.MediaRewind, settleFrames = 2, frameMillis = 16)
@@ -272,6 +275,7 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
     }
 
     // Instrumented, the player's System.currentTimeMillis reads the Robolectric clock pinned below.
+    @OptIn(InternalComposeTracingApi::class)
     @Test @org.robolectric.annotation.Config(instrumentedPackages = ["at.bernhardberger.tvhplayer.ui.player.LiveTimelinePresentationState"])
     fun playerEntersWithAPassiveBannerAndDownLandsOnTheControls() {
         // Pinned inside a minute, the clock shows that minute.
@@ -314,6 +318,35 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("player-top-cluster")) or
                 (hasTestTag("player-top-cluster") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)))
                 .fetchSemanticsNodes().size)
+
+        key(Key.Back)
+        assertFalse(exists("player-top-cluster"))
+        val recomposed = mutableSetOf<String>()
+        val observed = setOf("VideoPlayerScreen", "PlayerContent", "PlayerChrome", "PlayerChromeControls")
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventEnd() = Unit
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                val name = info.substringBefore(" (").substringAfterLast('.')
+                if (name in observed) recomposed += name
+            }
+        })
+        try {
+            assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 65) * 1_000L))
+            compose.settleFrames(1, frameMillis = 1_032)
+            assertTrue("a hidden clock tick recomposed $recomposed", recomposed.isEmpty())
+            assertTrue("hidden Play/Pause stays mounted", exists("player-pause", useUnmergedTree = true))
+
+            key(Key.DirectionUp)
+            assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 60)))
+            recomposed.clear()
+            assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 125) * 1_000L))
+            compose.settleFrames(1, frameMillis = 1_032)
+            assertTrue("the tracer detects a visible clock tick: $recomposed", "PlayerChrome" in recomposed)
+            assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 120)))
+        } finally {
+            Composer.setTracer(null)
+        }
     }
 
     @Test fun theAudioButtonStandsBesideInfoOnlyWithAChoiceAndReturnsFocusFromItsList() = timeshiftPlaying {
@@ -412,7 +445,7 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
             for (direction in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) {
                 press(direction)
                 assertTrue("$direction moved focus into the controls: ${focused()}", focused().none { it in controls })
-                assertTrue("the controls stay up under the entry", exists("player-actions"))
+                assertTrue("the controls stay up under the entry", exists("player-actions", useUnmergedTree = true))
                 assertFalse("$direction opened the channel rail", exists("player-now-playing"))
             }
             // Nor can an accessibility service move focus into them.

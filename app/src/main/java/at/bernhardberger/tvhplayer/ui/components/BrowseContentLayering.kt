@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
@@ -50,7 +51,7 @@ internal class BrowseContentLayering {
 }
 
 internal val LocalBrowseContentLayering = staticCompositionLocalOf<BrowseContentLayering?> { null }
-private val LocalBrowseDeparture = staticCompositionLocalOf { false }
+private val LocalBrowseDeparture = compositionLocalOf { false }
 
 /** An ancestor's departure wins, even when a nested visit is still locally current. */
 @Composable

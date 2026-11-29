@@ -85,8 +85,8 @@ internal class PictureLoad {
         if (state.result.dataSource == DataSource.MEMORY_CACHE) covered = true else fadingIn = true
     }
 
-    fun onError() {
-        failed = true
+    fun onError(picture: ProgrammePictureLoad? = null, image: ChannelIcon? = null) {
+        if (picture?.advance(image) != true) failed = true
     }
 
     fun onFadedIn() {
@@ -95,15 +95,45 @@ internal class PictureLoad {
     }
 }
 
-/** A [model] of null is a card without a picture; a changed model starts over. */
+/** A null [model] means no picture. Only a changed model starts a new load. */
 @Composable
-internal fun rememberPictureLoad(model: Any?): PictureLoad {
+internal fun rememberPictureLoad(
+    model: Any?,
+    selection: ProgrammePictureLoad? = null,
+    image: ChannelIcon? = null,
+): PictureLoad {
     val load = remember(model) { PictureLoad() }
+    // Coil keeps the current result when only the fallback changes.
+    if (load.failed && selection != null) LaunchedEffect(load, selection, image) {
+        selection.advance(image)
+    }
     if (load.fadingIn) LaunchedEffect(load) {
         delay(PlayerMotion.MediumMs.toLong())
         load.onFadedIn()
     }
     return load
+}
+
+@Stable
+internal class ProgrammePictureLoad(private val picture: ProgrammePicture?) {
+    private var useFallback by mutableStateOf(false)
+    val image: ChannelIcon? get() = if (useFallback) picture?.fallback else picture?.preferred
+
+    /** True if there is a replacement, or the error belongs to an already replaced request. */
+    fun advance(failed: ChannelIcon?): Boolean = when {
+        failed != image -> true
+        useFallback || picture?.fallback == null -> false
+        else -> {
+            useFallback = true
+            true
+        }
+    }
+}
+
+@Composable
+internal fun rememberProgrammePicture(picture: ProgrammePicture?): ProgrammePictureLoad {
+    val session = LocalArtworkContext.current.currentSession
+    return remember(picture, session) { ProgrammePictureLoad(picture) }
 }
 
 /** One request policy for programme pictures only; picons keep their own decode path. */
@@ -142,24 +172,27 @@ internal fun ProgrammeArtwork(
     progressColor: Color = MaterialTheme.colorScheme.primary,
     /** Corners the caller draws its own marks in right now, such as a card's recording mark. */
     takenCorners: Set<ArtworkLogoCorner> = emptySet(),
+    pictureLoad: ProgrammePictureLoad? = null,
 ) {
     val session = LocalArtworkContext.current.currentSession
-    val model = remember(session, image) {
-        if (image != null && session != null) programmeArtworkModel(image, session) else null
+    val activeImage = if (pictureLoad != null) pictureLoad.image else image
+    val model = remember(session, activeImage) {
+        if (activeImage != null && session != null) programmeArtworkModel(activeImage, session) else null
     }
-    val load = rememberPictureLoad(model)
+    val load = rememberPictureLoad(model, pictureLoad, activeImage)
+    val pictured = model != null && !load.failed
     val request = rememberProgrammeImageRequest(model, avoidPlate = channelIcon != null,
         logoShare = if (channelIcon != null) ArtworkLogoShare else 0.0)
     var widthPx by remember { mutableIntStateOf(0) }
     Box(modifier.onSizeChanged { widthPx = it.width }
         .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)) {
-        if (model == null || load.failed || (channelIcon != null && load.needsFallback)) {
+        if (!pictured || (channelIcon != null && load.needsFallback)) {
             PiconBox(channelIcon, Modifier.align(Alignment.Center).size(100.dp, 45.dp))
         }
-        if (model != null && !load.failed) {
+        if (pictured) {
             AsyncImage(request, null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                onSuccess = load::onSuccess, onError = { load.onError() })
+                onSuccess = load::onSuccess, onError = { load.onError(pictureLoad, activeImage) })
             if (load.loaded && channelIcon != null) ArtworkCornerLogo(
                 channelIcon, load.logoPlace(takenCorners), plateModifier,
                 scale = widthPx / (LocalDensity.current.density * AiringCardWidth.value),

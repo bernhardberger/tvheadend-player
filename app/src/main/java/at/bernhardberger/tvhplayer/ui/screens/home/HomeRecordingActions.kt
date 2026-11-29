@@ -199,7 +199,8 @@ internal fun HomeRecordingActions(
                 }
             },
             artwork = { ProvideArtworkSession(capability, observation) {
-                ProgrammeArtwork(recordingArtwork(opened), channel?.icon, null, Modifier.fillMaxSize())
+                val artwork = rememberProgrammePicture(recordingStill(opened))
+                ProgrammeArtwork(artwork.image, channel?.icon, null, Modifier.fillMaxSize(), pictureLoad = artwork)
             } },
         )
     } else {

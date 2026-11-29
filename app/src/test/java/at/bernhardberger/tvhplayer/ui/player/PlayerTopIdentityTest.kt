@@ -111,7 +111,7 @@ class PlayerTopIdentityTest {
         for (mode in listOf(PlayerChromeMode.CONTROLS, PlayerChromeMode.BANNER, PlayerChromeMode.HIDDEN)) {
             compose.runOnIdle { shownMode = mode; numberEntry = "12"; numberTarget = ChannelNumberTarget.Channel("12", "Twelve", null) }
             compose.settleFrames(20)
-            if (mode == PlayerChromeMode.HIDDEN) assertFalse("hidden chrome has no identity", compose.tagExists(PlayerTopIdentityTag))
+            if (mode == PlayerChromeMode.HIDDEN) compose.onNodeWithTag(PlayerTopIdentityTag).assertDoesNotExist()
             else assertEquals("$mode: the identity under the entry is not read out", null, identityDescription())
             val entry = compose.tagBounds("number-entry")
             assertEquals("$mode: the entry starts where the identity does", identity.left, entry.left, 0.5f)
@@ -296,6 +296,9 @@ class PlayerTopIdentityTest {
         for (mode in listOf(PlayerChromeMode.CONTROLS, PlayerChromeMode.BANNER)) {
             compose.runOnIdle { shownMode = mode }
             compose.settleFrames(20)
+            val speech = compose.onNodeWithTag("player-info-bar").fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription].joinToString()
+            assertEquals(1, speech.split(requireNotNull(info.subtitle)).size - 1)
             val tile = compose.tagBounds("player-info-artwork-tile")
             val title = compose.onNode(hasTestTag("player-info-title") and hasAnyAncestor(hasTestTag("player-info-bar")), useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
@@ -353,31 +356,52 @@ class PlayerTopIdentityTest {
         assertTrue("details remains reachable", compose.tagExists("player-info"))
     }
 
-    @Test fun recordingInfoKeepsTheRecordedDateAndStartTimeWhileGrowing() {
+    @Test fun recordingIdentityNamesTheDateAndChannelWhileTheInfoBarStillSpeaksTheFacts() {
         var growing by mutableStateOf(false)
         val start = kotlin.time.Instant.parse("2026-09-15T19:00:00Z")
         val entry = at.bernhardberger.tvheadend.sdk.core.DvrEntry.create(
-            at.bernhardberger.tvheadend.sdk.core.DvrEntryId(1), title = "Ridge Light", start = start,
+            at.bernhardberger.tvheadend.sdk.core.DvrEntryId(1), title = "Ridge Light", channelName = "Ridge Earth", start = start,
             stop = kotlin.time.Instant.parse("2026-09-15T21:00:00Z"))
         lateinit var info: PlayerInfoBarData
         compose.setContent {
             TVHeadendPlayerTheme {
                 info = recordingInfoBarData(entry, 101, start.epochSeconds + 8000, 300_000, 7_200_000, growing)
-                PlayerInfoBar(info, Modifier.testTag("recorded-info"), identity = {})
+                    .copy(subtitle = "An episode")
+                RecordingChromeFixture(mode = PlayerChromeMode.BANNER, growing = growing, info = info)
             }
         }
         for (stillRecording in listOf(false, true)) {
             compose.runOnIdle { growing = stillRecording }
             compose.waitForIdle()
-            val date = requireNotNull(info.recordedDate)
+            val date = requireNotNull(info.recording?.recordedDate)
             assertTrue("recorded time follows the local clock", date.endsWith(at.bernhardberger.tvhplayer.ui.common.formatClock(start.epochSeconds)))
-            assertTrue("the growing status never replaces the recorded date", requireNotNull(info.metadata).contains(date))
+            val headline = if (stillRecording) R.string.player_recording_until else R.string.player_recorded_on
+            val time = if (stillRecording) at.bernhardberger.tvhplayer.ui.common.formatClock(requireNotNull(entry.stop).epochSeconds) else date
+            val expected = ApplicationProvider.getApplicationContext<Application>().getString(headline, time)
+            assertEquals("$expected, ${entry.channelName}", identitySpeech(compose))
             compose.onNodeWithTag("player-info-programme", useUnmergedTree = true).assertExists()
-            compose.onNodeWithTag("recorded-info")
+            compose.onNodeWithTag("player-info-bar")
                 .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString().let {
                     assertTrue("the recorded date and time are spoken", it.contains(date))
+                    assertTrue("the time range is spoken", it.contains(info.spokenTimeRange))
+                    assertTrue("the title is spoken", it.contains(info.title))
+                    assertEquals(1, it.split(requireNotNull(info.subtitle)).size - 1)
+                    if (!stillRecording) assertEquals(1, it.split(requireNotNull(info.metadata)).size - 1)
+                    assertEquals(1, it.split(info.spokenTimeRange).size - 1)
                 }
         }
+    }
+
+    @Test fun recordingIdentityKeepsTheStoredChannelNameWhenItsChannelIsGone() {
+        compose.setContent {
+            TVHeadendPlayerTheme {
+                RecordingChromeFixture(withoutChannel = true, info = PlayerInfoBarData(
+                    "", "Former channel", "Programme", "", recording = RecordingIdentity("Recorded yesterday", null),
+                ))
+            }
+        }
+        assertEquals("Recorded yesterday, Former channel", identitySpeech(compose))
+        compose.onNodeWithText("Former channel", useUnmergedTree = true).assertExists()
     }
 
     private var timeshift by mutableStateOf(
@@ -401,7 +425,7 @@ class PlayerTopIdentityTest {
         timeshift: AppTimeshiftState = this.timeshift,
         livePause: LivePauseAvailability? = null,
         restore: String? = null,
-        info: PlayerInfoBarData = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", null, null, false, 1_800, "Programme"),
+        info: PlayerInfoBarData = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", null, null, 1_800, "Programme"),
         /** Composed beside the chrome. */
         extra: @androidx.compose.runtime.Composable () -> Unit = {},
     ) {

@@ -770,6 +770,7 @@
     <string name="recording_mark_program_ends">Fim do programa</string>
     <string name="skip_ad_break">Saltar intervalo publicitário</string>
     <string name="skip_to_program_start">Saltar para o início do programa</string>
+    <string name="skip_to_program_start_description">Mostra sobre o vídeo um botão para saltar quando a gravação começa antes do programa</string>
     <string name="settings_section_recording_marks">Marcadores de gravação</string>
     <string name="ad_breaks_setting">Intervalos publicitários</string>
     <string name="ad_breaks_ask">Perguntar</string>
@@ -879,7 +880,6 @@
     <string name="player_recording">A gravar</string>
     <string name="channel_recording_spoken">A gravar neste canal</string>
     <string name="player_recorded_on">Gravado em %1$s</string>
-    <string name="player_recorded_ends">Gravado em %1$s • Termina às %2$s</string>
     <string name="player_recording_until">A gravar até %1$s</string>
     <string name="recordings_until">até %1$s</string>
     <string name="recordings_stopped_early">Parada antes do fim</string>

@@ -10,6 +10,9 @@ package at.bernhardberger.tvhplayer.playback
 import at.bernhardberger.tvheadend.sdk.playback.TvheadendFailure
 
 import android.app.Application
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.PlaybackException
@@ -18,18 +21,288 @@ import at.bernhardberger.tvheadend.sdk.core.*
 import at.bernhardberger.tvheadend.sdk.media3.*
 import at.bernhardberger.tvheadend.sdk.playback.*
 import at.bernhardberger.tvheadend.sdk.testing.*
+import at.bernhardberger.tvhplayer.core.deviceFaultDetail
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
+    @Test fun liveStartHandlesADecoderErrorReportedBeforeTheInstallCommits() = exercise {
+        settings.setTimeshiftEnabled(false)
+        val failedItem = reportRendererErrorOnNextPrepare(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, C.TRACK_TYPE_VIDEO)
+        val selection = requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(1)))
+        val start = scope.async { runtime.playLive(selection) }
+        await { start.isCompleted }
+        settle()
+        assertNotSame("the startup error must restart the installed item", failedItem.await(), player.currentMediaItem)
+    }
+
+    @Test fun firstDecoderFailureAfterAZapRestartsTheSameChannelWithoutExposingFailure() = exercise {
+        settings.setTunnelingEnabled(true)
+        live(timeshift = false)
+        live(timeshift = false, channel = 2, firstPicture = false)
+        val states = mutableListOf<AppPlaybackState>()
+        val observing = scope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(scheduler)) {
+            runtime.state.collect { states += it }
+        }
+        player.failVideoDecoder()
+        try {
+            await("decoder retry or failure") {
+                connection.subscribeCount == 3 || runtime.state.value is AppPlaybackState.Failed
+            }
+            assertEquals("a first decoder failure before picture must restart the target", 3, connection.subscribeCount)
+            assertEquals(AppPlaybackState.Starting, runtime.state.value)
+            startSubscription(connection.awaitCollectionRegistered())
+            await { player.playerError == null && player.playWhenReady }
+            reportedPlaybackState = Player.STATE_READY
+            reportedIsPlaying = true
+            markReady()
+            signalFirstFrame()
+            signalIsPlaying()
+            assertEquals(AppPlaybackState.Playing, runtime.state.value)
+            assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+            assertTrue(player.trackSelectionParameters.tunnelingRequested)
+            assertFalse(runtime.tunnelingFallbackActive.value)
+            assertTrue(settings.playerSettings.first().tunnelingEnabled)
+            assertFalse(states.any { it is AppPlaybackState.Failed })
+        } finally {
+            observing.cancelAndJoin()
+        }
+    }
+
+    @Test fun aDecoderFailureOnTheRetryShowsTheDeviceError() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val failedItem = reportRendererErrorOnNextPrepare(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+        reportRendererError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, C.TRACK_TYPE_VIDEO)
+        settle()
+        val failed = runtime.state.value as? AppPlaybackState.Failed
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED, failed?.playerErrorNumber)
+        assertTrue(failed?.deviceFaultDetail().orEmpty().startsWith("DECODING_FAILED (4003)"))
+        assertSame(failedItem.await(), player.currentMediaItem)
+        assertEquals(2, connection.subscribeCount)
+    }
+
+    @Test fun aTunnelingRefusalWhileTheDecoderRetryIsStartingStillFallsBack() = exercise {
+        settings.setTunnelingEnabled(true)
+        live(timeshift = false, firstPicture = false)
+        val refusedItem = reportRendererErrorOnNextPrepare(
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, C.TRACK_TYPE_AUDIO,
+        )
+        player.failVideoDecoder()
+        await("tunneling fallback") { runtime.tunnelingFallbackActive.value && player.playWhenReady }
+        // A failure in prepare can replace this item before it ever opens a subscription.
+        assertNotSame(refusedItem.await(), checkNotNull(player.currentMediaItem))
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+        assertFalse(player.trackSelectionParameters.tunnelingRequested)
+        assertTrue(settings.playerSettings.first().tunnelingEnabled)
+        assertFalse(runtime.state.value is AppPlaybackState.Failed)
+    }
+
+    @Test fun aDecoderFailureAfterTheFirstFrameDoesNotRetryEvenIfTheCoverHasNotLifted() = exercise {
+        live(timeshift = false, firstPicture = false)
+        signalFirstFrame()
+        player.failVideoDecoder()
+        await("decoder failure or unwanted retry") {
+            runtime.state.value is AppPlaybackState.Failed || connection.subscribeCount != 1
+        }
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
+        assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun aRecoveryRetuneAfterTheFirstPictureShowsTheDecoderErrorWithoutAnotherRetry() = exercise {
+        live(timeshift = false, firstPicture = false)
+        signalFirstFrame()
+        runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
+        await { connection.subscribeCount == 2 }
+        startSubscription(connection.awaitCollectionRegistered())
+        settle()
+        reportRendererError(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+        await("decoder retry or published failure") {
+            connection.subscribeCount > 2 || runtime.state.value is AppPlaybackState.Failed
+        }
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
+    }
+
+    @Test fun aViewerStopDuringDecoderRetryPreventsRestartingTheTarget() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        beforeSettingsRead = { entered.complete(Unit); release.await() }
+        player.failVideoDecoder()
+        await("retry reading settings or failure") { entered.isCompleted || runtime.state.value is AppPlaybackState.Failed }
+        assertTrue(entered.isCompleted)
+        val stopping = scope.async(start = CoroutineStart.UNDISPATCHED) { runtime.stop() }
+        release.complete(Unit)
+        await("viewer stop or unwanted retry") { stopping.isCompleted || connection.subscribeCount != 1 }
+        assertEquals(1, connection.subscribeCount)
+        assertEquals(PlaybackStopOutcome.STOPPED, stopping.await().outcome)
+        assertEquals(AppPlaybackState.Idle, runtime.state.value)
+        assertNull(runtime.activeTarget.value)
+    }
+
+    @Test fun aStopAtTheDecoderRetryBindingDoesNotRestartTheTarget() {
+        exercise { stopAtDecoderRetryBinding { scope.launch(start = CoroutineStart.UNDISPATCHED) { runtime.stop() } } }
+        exercise { stopAtDecoderRetryBinding { runtime.stopFromSession { true } } }
+    }
+
+    private suspend fun Fixture.stopAtDecoderRetryBinding(stop: () -> Job) {
+        live(timeshift = false, firstPicture = false)
+        var stopping: Job? = null
+        var replacementInstalled = false
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem != null) replacementInstalled = true
+            }
+        })
+        val states = mutableListOf<AppPlaybackState>()
+        val observing = scope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(scheduler)) {
+            runtime.state.collect { states += it }
+        }
+        beforeLiveBinding = { stopping = stop() }
+        player.failVideoDecoder()
+        try {
+            await("viewer stop at the binding") { stopping?.isCompleted == true && pendingSessions == 0 }
+            assertFalse("a stop queued before SDK installation must prevent replacing the media item", replacementInstalled)
+            assertEquals(1, connection.subscribeCount)
+            assertEquals(AppPlaybackState.Idle, runtime.state.value)
+            assertNull(runtime.activeTarget.value)
+            assertNull(player.currentMediaItem)
+            assertFalse(player.playWhenReady)
+            assertFalse(states.contains(AppPlaybackState.Playing))
+        } finally {
+            observing.cancelAndJoin()
+        }
+    }
+
+    @Test fun aDeclinedSessionStopAtTheDecoderRetryBindingShowsTheOriginalFailure() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val originalItem = player.currentMediaItem
+        var stopping: Job? = null
+        beforeLiveBinding = { stopping = runtime.stopFromSession { false } }
+        player.failVideoDecoder()
+        await("session Stop declined at the binding") { stopping?.isCompleted == true }
+        val failed = runtime.state.value as? AppPlaybackState.Failed
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED, failed?.playerErrorNumber)
+        assertTrue(failed?.deviceFaultDetail().orEmpty().startsWith("DECODING_FAILED (4003)"))
+        assertSame(originalItem, player.currentMediaItem)
+        assertFalse(player.playWhenReady)
+        assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun aPreviouslyDeclinedSessionStopDoesNotBlockDecoderRetry() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val stopping = runtime.stopFromSession { false }
+        await { stopping.isCompleted }
+        player.failVideoDecoder()
+        await { connection.subscribeCount == 2 || runtime.state.value is AppPlaybackState.Failed }
+        assertEquals("a completed Stop no longer blocks retry", 2, connection.subscribeCount)
+    }
+
+    @Test fun backgroundArrivalDuringDecoderRetrySettingsReadPreventsBinding() = exercise {
+        live(timeshift = false, firstPicture = false)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        beforeSettingsRead = { entered.complete(Unit); release.await() }
+        var bindings = 0
+        beforeLiveBinding = { bindings++ }
+        player.failVideoDecoder()
+        await { entered.isCompleted }
+        runtime.onAppBackgrounded()
+        release.complete(Unit)
+        await { runtime.activeTarget.value == null }
+        assertEquals("backgrounding must abort the retry before requesting a live binding", 0, bindings)
+    }
+
+    @Test fun clearedDecoderErrorDuringInstallSetupPreventsBinding() = exercise {
+        live(timeshift = false, firstPicture = false)
+        outputs.beforeOutputRead = { clearReportedPlayerError() }
+        var bindings = 0
+        beforeLiveBinding = { bindings++ }
+        reportRendererError(PlaybackException.ERROR_CODE_DECODING_FAILED, C.TRACK_TYPE_VIDEO)
+        settle()
+        assertEquals("a cleared decoder error must not replace the live source", 0, bindings)
+    }
+
+    @Test fun aDeclinedSessionStopDuringDecoderRetryInstallDoesNotLeaveAPausedReplacement() = exercise {
+        live(timeshift = false, firstPicture = false)
+        var stopping: Job? = null
+        var playedReplacement = false
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem != null && stopping == null) stopping = runtime.stopFromSession { false }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (stopping != null && playWhenReady) playedReplacement = true
+            }
+        })
+        player.failVideoDecoder()
+        await("session Stop declined during the install") { stopping?.isCompleted == true }
+        assertFalse("a pending Stop must withhold Play after SDK installation", playedReplacement)
+        assertNull(player.currentMediaItem)
+        assertNull(runtime.activeTarget.value)
+        assertEquals(0, pendingSessions)
+        val failed = runtime.state.value as? AppPlaybackState.Failed
+        assertTrue(failed?.deviceFaultDetail().orEmpty().startsWith("DECODING_FAILED (4003)"))
+    }
+
+    @Test fun aSettingsUpdateDuringDecoderRetryBindingDoesNotLeaveTheRetryPaused() = exercise {
+        live(timeshift = false, firstPicture = false)
+        beforeLiveBinding = {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { settings.setKeepChannelMinutes(10) }
+            scheduler.runCurrent()
+        }
+        player.failVideoDecoder()
+        await("replacement subscription") { connection.subscribeCount == 2 }
+        startSubscription(connection.awaitCollectionRegistered())
+        settle()
+        assertTrue("the settings observer must not interrupt the decoder retry's play", player.playWhenReady)
+        reportedPlaybackState = Player.STATE_READY
+        reportedIsPlaying = true
+        markReady()
+        signalFirstFrame()
+        signalIsPlaying()
+        assertEquals(AppPlaybackState.Playing, runtime.state.value)
+    }
+
+    @Test fun aDecoderFailureAfterTheTunneledCoverLiftsDoesNotRetryWithoutAFrameCallback() = exercise {
+        settings.setTunnelingEnabled(true)
+        live(timeshift = false, firstPicture = false)
+        reportedPlaybackState = Player.STATE_READY
+        markReady()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(TUNNELED_COVER_FALLBACK_MILLIS))
+        assertTrue(runtime.videoPresentation.value.visible)
+        player.failVideoDecoder()
+        await("failure or unwanted retry") {
+            runtime.state.value is AppPlaybackState.Failed || connection.subscribeCount != 1
+        }
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
+        assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun anAudioRendererDecoderFailureDoesNotRetry() = exercise {
+        live(timeshift = false, firstPicture = false)
+        player.failVideoDecoder(trackType = C.TRACK_TYPE_AUDIO)
+        await("failure or unwanted retry") {
+            runtime.state.value is AppPlaybackState.Failed || connection.subscribeCount != 1
+        }
+        assertEquals(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            (runtime.state.value as? AppPlaybackState.Failed)?.playerErrorNumber)
+        assertEquals(1, connection.subscribeCount)
+    }
+
     @Test fun refusedTunneledAudioRetunesOnceWithoutChangingTheSettingOrAudioChoice() = exercise {
         runtime.setDiagnosticsClaim(this, true)
         settings.setTunnelingEnabled(true)
@@ -71,6 +344,21 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         await { player.trackSelectionParameters.tunnelingRequested }
         assertEquals(AppTunnelingState.REQUESTED_NOT_ACTIVE, runtime.diagnostics.value.tunneling)
         observing.cancelAndJoin()
+    }
+
+    @OptIn(ExperimentalTvheadendApi::class)
+    @Test fun aTunnelingRefusalEndsAnInFlightPausedSeekRefresh() = exercise {
+        settings.setTunnelingEnabled(true)
+        live(timeshift = true)
+        player.pause()
+        settle()
+        runtime.nudgePausedSeek(confirmation = PausedSeekConfirmation.KEY_FRAME_QUEUED)
+        await { runtime.livePause.value.pausedSeekRefresh }
+        reportRendererError(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, C.TRACK_TYPE_AUDIO)
+        // The cleared error must not mask whether fallback superseded the refresh.
+        clearReportedPlayerError()
+        advanceRecoveryTime(MOTION_POLL_MILLIS)
+        assertFalse("tunneling refusal must interrupt the paused-seek refresh", runtime.livePause.value.pausedSeekRefresh)
     }
 
     @Test fun anAudioInitializationFailureWithoutTunnelingDoesNotRetryAgain() = exercise {
@@ -242,7 +530,34 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         assertFalse(runtime.liveStartUndisturbed.value)
     }
 
-    @Test fun sessionPauseQueuedDuringARecoveryRetuneHoldsTheRecoveredChannel() = exercise {
+    @Test fun sessionPauseQueuedDuringARecoveryRetuneHoldsTheRecoveredChannel() {
+        exercise { sessionPauseHoldsTheRecoveredTimeshiftChannel() }
+        exercise { sessionPauseWithoutTimeshiftDoesNotBlockDecoderRetryStartup() }
+    }
+
+    private suspend fun Fixture.sessionPauseWithoutTimeshiftDoesNotBlockDecoderRetryStartup() {
+        live(timeshift = false, firstPicture = false)
+        var pause: Job? = null
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem != null && pause == null) pause = runtime.setSessionPlayWhenReady(false) { true }
+            }
+        })
+        player.failVideoDecoder()
+        await("decoder retry with a declined system pause") { pause?.isCompleted == true }
+        startSubscription(connection.awaitCollectionRegistered())
+        settle()
+        assertEquals(2, connection.subscribeCount)
+        assertTrue("a declined system Pause must not block the retry's startup Play", player.playWhenReady)
+        reportedPlaybackState = Player.STATE_READY
+        reportedIsPlaying = true
+        markReady()
+        signalFirstFrame()
+        signalIsPlaying()
+        assertEquals(AppPlaybackState.Playing, runtime.state.value)
+    }
+
+    private suspend fun Fixture.sessionPauseHoldsTheRecoveredTimeshiftChannel() {
         live(timeshift = true)
         // The system's Pause arrives while the automatic retune is under way, before it commits.
         var pause: Job? = null

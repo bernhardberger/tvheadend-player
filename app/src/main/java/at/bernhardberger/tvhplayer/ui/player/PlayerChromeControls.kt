@@ -145,10 +145,13 @@ internal fun PlayerChromeControls(
         LivePauseAvailability.OFF -> stringResource(R.string.pause_timeshift_off)
         else -> null
     }?.takeUnless { pausable }
+    val behindBanner = LocalControlsBehindBanner.current
+    val hidden = LocalPlayerControlsMotion.current?.hidden == true || behindBanner
     var timingUnavailable by remember(identity) { mutableStateOf(false) }
-    LaunchedEffect(identity, pausable, seekable) {
+    LaunchedEffect(identity, pausable, seekable, hidden) {
         timingUnavailable = false
-        if (live != null && pausable && !seekable) {
+        val waitingForLiveTiming = live != null && pausable && !seekable
+        if (!hidden && waitingForLiveTiming) {
             kotlinx.coroutines.delay(1_500L)
             timingUnavailable = true
         }
@@ -156,8 +159,8 @@ internal fun PlayerChromeControls(
     // The action row's entry is Play/Pause: where a reveal lands and where Down from the timeline leads.
     val initialFocus = pauseFocus
     var focusInitialized by remember { mutableStateOf(false) }
-    var lastFocusedControl by remember { mutableStateOf<String?>(null) }
-    var relocatingKey by remember { mutableStateOf<Key?>(null) }
+    var lastFocusedControl by remember(hidden) { mutableStateOf<String?>(null) }
+    var relocatingKey by remember(hidden) { mutableStateOf<Key?>(null) }
     var timelineFocused by remember { mutableStateOf(false) }
     val repeatInterval = remember { mutableStateOf<Int?>(null) }
     val settlingHold = remember { mutableStateOf(false) }
@@ -226,7 +229,7 @@ internal fun PlayerChromeControls(
     }
     if (recording != null) {
         // Closing the markers returns focus to the timeline; a later reveal starts on Pause.
-        val restorationBaseline = remember { markerNavigation.restoration }
+        val restorationBaseline = remember(hidden) { markerNavigation.restoration }
         LaunchedEffect(markerNavigation.restoration) {
             if (markerNavigation.restoration > restorationBaseline && actions.active) {
                 if (seekable) timelineFocus.requestFocus() else initialFocus.requestFocus()
@@ -237,7 +240,7 @@ internal fun PlayerChromeControls(
         }
     }
     // Down from the timeline returns to the action last focused.
-    var lastAction by remember { mutableStateOf("player-pause") }
+    var lastAction by remember(hidden) { mutableStateOf("player-pause") }
     val actionFocus = when (lastAction) {
         "player-stop" -> stopFocus
         "player-record" -> if (onRecord != null) recordFocus else pauseFocus
@@ -387,11 +390,18 @@ internal fun PlayerChromeControls(
         // The info bar rests right above the timeline. A seek label or feedback paints over the
         // bar, so the bar fades out meanwhile instead of anything moving.
         val statusTextShown = if (seekable) previewing || seekFeedback != null else scheduleFeedback != null
-        val infoAlpha by animateFloatAsState(if (statusTextShown) 0f else 1f,
-            tween(PlayerMotion.ShortMs, easing = PlayerMotion.Standard), label = "player-info-bar-seek")
+        val targetInfoAlpha = if (statusTextShown) 0f else 1f
+        // Recreate only the animation on handoff, with its initial value already at the target.
+        val infoAlpha = if (behindBanner) {
+            remember(targetInfoAlpha) { { targetInfoAlpha } }
+        } else {
+            val animated = animateFloatAsState(targetInfoAlpha,
+                tween(PlayerMotion.ShortMs, easing = PlayerMotion.Standard), label = "player-info-bar-seek")
+            remember(animated) { { animated.value } }
+        }
         val barStatus = if (previewing) live.barStatus(state, window = live.programmeWindow)
             else rememberPlayerBarStatus(state, liveBar?.end).takeIf { live.liveAvailable }
-        infoBar({ infoAlpha }, Modifier) {
+        infoBar(infoAlpha, Modifier) {
         if (seekable) {
             PlaybackSeekbar(
                 range = timeshiftSeekbarRange(timeshiftState).let { range ->

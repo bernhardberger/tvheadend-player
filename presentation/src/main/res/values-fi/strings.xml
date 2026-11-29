@@ -791,6 +791,7 @@
     <string name="recording_mark_program_ends">Ohjelma päättyy</string>
     <string name="skip_ad_break">Ohita mainoskatko</string>
     <string name="skip_to_program_start">Ohita ohjelman alkuun asti</string>
+    <string name="skip_to_program_start_description">Näyttää ohituspainikkeen videon päällä, kun tallenne alkaa ennen ohjelmaa</string>
     <string name="settings_section_recording_marks">Tallenteen merkit</string>
     <string name="ad_breaks_setting">Mainoskatkot</string>
     <string name="ad_breaks_ask">Kysy</string>
@@ -900,7 +901,6 @@
     <string name="player_recording">Tallennetaan</string>
     <string name="channel_recording_spoken">Tallennetaan tällä kanavalla</string>
     <string name="player_recorded_on">Tallennettu %1$s</string>
-    <string name="player_recorded_ends">Tallennettu %1$s • Päättyy %2$s</string>
     <string name="player_recording_until">Tallennetaan, kunnes kello on %1$s</string>
     <string name="recordings_until">päättyy %1$s</string>
     <string name="recordings_stopped_early">Pysäytetty ennen loppua</string>

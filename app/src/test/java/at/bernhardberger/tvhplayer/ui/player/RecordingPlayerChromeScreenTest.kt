@@ -7,9 +7,9 @@ import at.bernhardberger.tvhplayer.di.PlayerStatsLevel
 
 import androidx.compose.ui.test.requestFocus
 import at.bernhardberger.tvhplayer.testutil.focusedTags
-import at.bernhardberger.tvhplayer.testutil.tagExists
 import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.testutil.settleFrames
+import at.bernhardberger.tvhplayer.testutil.tagExists
 import at.bernhardberger.tvhplayer.testutil.holdBack
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.AudioChoice
@@ -32,6 +32,20 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.foundation.layout.padding
+import at.bernhardberger.tvhplayer.core.RecordingMark
+import at.bernhardberger.tvhplayer.core.RecordingMarkKind
+import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
+import at.bernhardberger.tvhplayer.ui.TvGridGutter
+import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -78,6 +92,11 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.DvrCutpoint
+import at.bernhardberger.tvheadend.sdk.core.DvrCutpointAction
+import at.bernhardberger.tvheadend.sdk.core.DvrCutpointsResult
+import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
+import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.TvheadendTestResultFactory
@@ -94,6 +113,7 @@ import at.bernhardberger.tvheadend.sdk.media3.TvheadendAudioOutputProvider
 import at.bernhardberger.tvheadend.sdk.media3.createTvheadendPlaybackCoordinator
 import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
+import kotlin.time.Duration.Companion.seconds
 import at.bernhardberger.tvhplayer.data.ConnectionState
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
@@ -141,6 +161,7 @@ import org.robolectric.annotation.Config
 class RecordingPlayerChromeScreenTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var rootView: View
+    private lateinit var focusManager: FocusManager
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
@@ -215,7 +236,8 @@ class RecordingPlayerChromeScreenTest {
     }
 
     @Test fun loadingStaysUntilTheFirstFrameAndDoesNotReturnForBuffering() {
-        val server = screen(settleEntry = false)
+        positionMs = 1_000
+        val server = screen(settleEntry = false, leadIn = true)
         compose.mainClock.advanceTimeBy(800)
         compose.waitForIdle()
         assertTrue("startup uses the loading ring after admission", startingRingShown())
@@ -226,6 +248,11 @@ class RecordingPlayerChromeScreenTest {
         settle()
         assertFalse(runtime.videoPresentation.value.visible)
         assertFalse("audio-only presentation dismisses loading without a video frame", startingRingShown())
+        compose.onNodeWithTag("recording-skip-prompt").assertIsFocused()
+        publishTracks(Tracks.EMPTY)
+        assertTrue(runtime.state.value is AppPlaybackState.Playing)
+        assertFalse("without audio-only evidence or a video frame, the offer leaves", exists("recording-skip-prompt"))
+        assertFalse("the starting status stays dismissed", startingRingShown())
         compose.runOnIdle {
             forcedReady = false
             playerListeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_BUFFERING) }
@@ -622,7 +649,7 @@ class RecordingPlayerChromeScreenTest {
         assertTrue("at the bottom start: $chip in $root", chip.left < root.right * 0.1f && chip.top > root.bottom * 0.75f)
     }
 
-    @Test fun theInfoBarSaysWhenPlaybackEndsOrUntilWhenItRecords() {
+    @Test fun theInfoBarSaysWhenPlaybackEndsOrShowsTheRecordingTimeRange() {
         lateinit var finished: PlayerInfoBarData
         lateinit var growing: PlayerInfoBarData
         lateinit var padded: PlayerInfoBarData
@@ -633,26 +660,165 @@ class RecordingPlayerChromeScreenTest {
                 stopExtra = kotlin.time.Duration.parse("2h"))
         }
         compose.waitForIdle()
-        assertEquals("Recorded ${finished.recordedDate} • Ends ${formatClock(1_700_010_000 + 1_800)}", finished.metadata)
-        assertEquals("Recorded ${growing.recordedDate} • Recording until ${formatClock(1_700_003_600)}", growing.metadata)
-        // Tvheadend stops after the post-padding, not at the programme's end.
-        assertEquals("Recorded ${padded.recordedDate} • Recording until ${formatClock(1_700_003_600 + 7_200)}", padded.metadata)
+        assertEquals(context.getString(R.string.player_ends_in, formatClock(1_700_010_000 + 1_800)), finished.metadata)
+        assertEquals(growing.timeRange, growing.metadata)
+        assertEquals(padded.timeRange, padded.metadata)
+        assertEquals(context.getString(R.string.player_recording_until, formatClock(1_700_003_600 + 7_200)),
+            padded.recording?.headline)
     }
 
-    @Test fun bannerHidesFiveSecondsAfterTheFirstFrame() {
-        screen()
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun bannerHidesFiveSecondsAfterTheFirstFrame() {
+        positionMs = 1_000
+        screen(leadIn = true, title = "A very long title that needs all of the available width in the recording player ".repeat(3))
         repeat(8) { settle() }
         assertTrue("loading: the Banner stays", exists("player-banner"))
         playingWithoutFrame()
         repeat(8) { settle() }
         assertTrue("playing without a presented frame: the Banner stays", exists("player-banner"))
+        assertFalse(exists("recording-skip-prompt"))
         presentFirstFrame()
-        compose.mainClock.advanceTimeBy(4_800)
+        compose.settleFrames(20, frameMillis = 16)
+        val offer = compose.onNodeWithTag("recording-skip-prompt")
+        offer.assertIsFocused()
+        val info = compose.onNodeWithTag("player-info-bar").fetchSemanticsNode().boundsInRoot
+        val pill = offer.fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithTag("player-info-title", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("the long title leaves one grid gutter before the focused pill",
+            with(compose.density) { TvGridGutter.toPx() }, pill.left - pill.width * .05f - title.right, 1f)
+        assertEquals("the focused pill ends at the bottom of the info bar", info.bottom, pill.bottom + pill.height * .05f, 1f)
+        compose.mainClock.advanceTimeBy(4_000)
         compose.waitForIdle()
         assertTrue("before 5000 ms after the first frame", exists("player-banner"))
-        settle()
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.settleFrames(20, frameMillis = 16)
         assertFalse("5000 ms after the first frame the Banner hides", exists("player-banner"))
         assertFalse(exists("player-actions"))
+        offer.assertIsFocused()
+        assertTrue(offer.fetchSemanticsNode().boundsInRoot.top > info.top)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theBannerMakesRoomForSkipUntilItLeavesButControlsDoNot() {
+        val title = "A very long title that needs all of the available width in the recording player ".repeat(3)
+        val ad = RecordingMark(RecordingMarkKind.AD_BREAK, 900_000, 910_000)
+        val start = RecordingMark(RecordingMarkKind.PROGRAM_START, 120_000, 120_000)
+        var offer by mutableStateOf<RecordingMark?>(ad)
+        var shown by mutableStateOf(false)
+        var mode by mutableStateOf(PlayerChromeMode.BANNER)
+        compose.setContent {
+            TVHeadendPlayerTheme {
+                var inset by remember { mutableStateOf(0) }
+                var reserve by remember { mutableStateOf(0.dp) }
+                androidx.compose.foundation.layout.Box {
+                    RecordingChromeFixture(mode = mode, info = fixtureRecordingInfo(title = title),
+                        bannerSkipTextReserve = if (offer != null) reserve else 0.dp,
+                        onBannerSkipBottomInset = { inset = it })
+                    offer?.let {
+                        val action = at.bernhardberger.tvhplayer.playback.RecordingSkipAction(it, it.endMs)
+                        RecordingSkipReserve(action) { reserve = it }
+                        RecordingSkipPrompt(action, shown, {}, {},
+                            Modifier.align(Alignment.BottomEnd).padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
+                            bannerShown = true, bannerSkipBottomInset = { inset })
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun titleBounds() = bounds("player-info-title")
+        fun update(change: () -> Unit) {
+            compose.runOnIdle(change)
+            compose.settleFrames(20, frameMillis = 16)
+        }
+        update {}
+        val narrow = titleBounds()
+        update { shown = true }
+        assertEquals("room is reserved before the offer appears", narrow, titleBounds())
+        update { offer = start }
+        val wide = titleBounds()
+        assertTrue("the wider offer reserves more space", wide.right < narrow.right)
+        val pill = bounds("recording-skip-prompt")
+        val gap = with(compose.density) { 20.dp.toPx() }
+        assertTrue("the title ends before the focused offer",
+            wide.right <= pill.left - pill.width * .05f - gap + 1)
+        update { offer = ad }
+        assertEquals("the narrower offer cannot take back room", wide, titleBounds())
+        update { offer = null }
+        assertEquals("dismissing the offer must not change the Banner text", wide, titleBounds())
+        update { mode = PlayerChromeMode.CONTROLS }
+        assertTrue(exists("player-actions"))
+        assertTrue("controls use the full width", titleBounds().right > wide.right)
+    }
+
+    @Test fun backDismissesTheOfferBeforeTheBanner() {
+        positionMs = 1_000
+        screen(leadIn = true)
+        playingWithoutFrame()
+        presentFirstFrame()
+        compose.settleFrames(20, frameMillis = 16)
+        compose.onNodeWithTag("recording-skip-prompt").assertIsFocused()
+        compose.pressKey(Key.Back, settleFrames = 14, frameMillis = 16)
+        assertFalse(exists("recording-skip-prompt"))
+        assertTrue(exists("player-banner"))
+        compose.pressKey(Key.Back, settleFrames = 20, frameMillis = 16)
+        assertFalse(exists("player-banner"))
+    }
+
+    @Test fun openingControlsPassesOnProgramStart() = openingControlsPassesOn(RecordingMarkKind.PROGRAM_START)
+
+    @Test fun openingControlsPassesOnAdBreakWhilePaused() = openingControlsPassesOn(RecordingMarkKind.AD_BREAK, paused = true)
+
+    private fun openingControlsPassesOn(kind: RecordingMarkKind, paused: Boolean = false) {
+        positionMs = 1_000
+        screen(leadIn = kind == RecordingMarkKind.PROGRAM_START, adBreak = kind == RecordingMarkKind.AD_BREAK)
+        playing()
+        compose.settleFrames(20, frameMillis = 16)
+        compose.onNodeWithTag("recording-skip-prompt").assertIsFocused()
+        assertEquals(kind, runtime.recordingSkipPrompt.value?.mark?.kind)
+        if (paused) {
+            compose.pressKey(Key.MediaPause, settleFrames = 20, frameMillis = 16)
+            assertFalse(player.playWhenReady)
+            assertFalse(exists("recording-skip-prompt"))
+            assertEquals(kind, runtime.recordingSkipPrompt.value?.mark?.kind)
+        }
+        compose.pressKey(if (paused) Key.DirectionDown else Key.DirectionUp, settleFrames = 35, frameMillis = 16)
+        assertEquals("opening controls passes on the pending offer", null, runtime.recordingSkipPrompt.value)
+        assertTrue(exists("player-actions"))
+        assertTrue(exists("recording-skip"))
+        assertEquals("opening controls does not toggle playback", !paused, player.playWhenReady)
+        assertEquals("opening controls does not skip", 1_000L, positionMs)
+        compose.pressKey(Key.Back, settleFrames = 20, frameMillis = 16)
+        assertFalse(exists("player-actions"))
+        compose.pressKey(Key.DirectionCenter, settleFrames = 20, frameMillis = 16)
+        assertEquals("the next OK toggles playback", paused, player.playWhenReady)
+        assertFalse("the offer does not return after controls close", exists("recording-skip-prompt"))
+    }
+
+    @Test fun resumingWithOkDrainsTheOpeningKeyBeforeTheNextPress() {
+        positionMs = 1_000
+        screen(leadIn = true)
+        playing()
+        compose.pressKey(Key.MediaPause, settleFrames = 20, frameMillis = 16)
+        assertFalse(player.playWhenReady)
+        assertFalse(exists("recording-skip-prompt"))
+        val surface = compose.onNodeWithContentDescription(context.getString(R.string.player_recording_surface))
+        surface.assertIsFocused()
+        compose.runOnIdle { focusManager.moveFocus(FocusDirection.Enter) }
+        surface.assertIsFocused()
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        compose.settleFrames(20, frameMillis = 16)
+        assertTrue(player.playWhenReady)
+        compose.onNodeWithTag("recording-skip-prompt").assertIsFocused()
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.settleFrames(2, frameMillis = 16)
+        assertEquals("the opening OK must not skip", 1_000L, positionMs)
+        compose.pressKey(Key.Back, settleFrames = 20, frameMillis = 16)
+        assertFalse(exists("recording-skip-prompt"))
+        compose.pressKey(Key.DirectionCenter, settleFrames = 2, frameMillis = 16)
+        assertFalse("the next OK pauses playback", player.playWhenReady)
     }
 
     @Test fun aStepQueuedAndCommittedBetweenTwoCompositionsIsAnnouncedAfresh() {
@@ -927,20 +1093,32 @@ class RecordingPlayerChromeScreenTest {
         assertEquals("closing details shows the controls on Info", listOf("player-info"), focused())
     }
 
-    @Test fun aGrowingRecordingShowsItsLengthAndBehindLiveAndMarksItsTimingLine() {
+    @Test fun aGrowingRecordingShowsItsLengthAndBehindLiveAndMarksOnlyItsIdentity() {
+        var inset by mutableStateOf(0)
         compose.setContent {
             TVHeadendPlayerTheme {
-                RecordingChromeFixture(mode = PlayerChromeMode.BANNER, growing = true,
-                    info = fixtureRecordingInfo(growing = true, state = DvrEntryState.SCHEDULED))
+                androidx.compose.foundation.layout.Box {
+                    RecordingChromeFixture(mode = PlayerChromeMode.BANNER, growing = true,
+                        info = fixtureRecordingInfo(growing = true, state = DvrEntryState.SCHEDULED),
+                        onBannerSkipBottomInset = { inset = it })
+                    val mark = RecordingMark(RecordingMarkKind.AD_BREAK, 900_000, 2_700_000)
+                    RecordingSkipPrompt(at.bernhardberger.tvhplayer.playback.RecordingSkipAction(mark, 2_700_000),
+                        true, {}, {}, Modifier.align(Alignment.BottomEnd)
+                            .padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
+                        bannerShown = true, bannerSkipBottomInset = { inset })
+                }
             }
         }
         compose.waitForIdle()
         assertTrue("the annotation names the distance from the recording head", texts("30:00 behind live"))
+        val distance = compose.onNodeWithTag("player-live-state", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val pill = compose.onNodeWithTag("recording-skip-prompt").assertIsFocused().fetchSemanticsNode().boundsInRoot
+        assertEquals("the focused pill clears the distance box by 8 dp",
+            distance.top - with(compose.density) { 8.dp.toPx() }, pill.bottom + pill.height * .05f, 1f)
         assertEquals("Behind live", description("player-live-state"))
         assertEquals("the length carries no recording dot", "1:00:00", endClock())
-        val mark = compose.onNodeWithTag("player-info-timing-mark", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val facts = compose.onNodeWithTag("player-info-programme", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(mark.right < facts.left && mark.center.y in facts.top..facts.bottom)
+        compose.onNodeWithTag("player-info-timing-mark", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("player-identity-recording-mark", useUnmergedTree = true).assertExists()
         assertTrue(description("player-info-bar").contains("Recording now"))
         assertFalse(identitySpeech(compose).contains("Recording now"))
     }
@@ -1190,8 +1368,7 @@ class RecordingPlayerChromeScreenTest {
         settle()
     }
 
-    private fun exists(tag: String) =
-        compose.tagExists(tag)
+    private fun exists(tag: String) = compose.tagExists(tag, useUnmergedTree = false)
 
     private fun endClock(): String = compose.onNodeWithTag("player-end-clock", useUnmergedTree = true).fetchSemanticsNode()
         .config[SemanticsProperties.Text].joinToString { it.text }
@@ -1240,19 +1417,32 @@ class RecordingPlayerChromeScreenTest {
         compose.settleFrames(20)
     }
 
+    @OptIn(TvheadendTestingApi::class)
+    private fun sessionWithAdBreak(session: FakeTvheadendSession): TvheadendSession = object : TvheadendSession by session {
+        override fun bindRecordingPlayback(currentSession: CurrentSessionObservation, recordingId: DvrEntryId) =
+            TvheadendTestResultFactory.boundCompletedRecordingPlayback(session, currentSession, recordingId, cutpoints = {
+                DvrCutpointsResult.Available.create(listOf(DvrCutpoint(0.seconds, 90.seconds, DvrCutpointAction.COMMERCIAL_BREAK)))
+            })
+    }
+
     /** [listed] false: the server never lists the recording, so the screen stays in its loading state. */
     private fun screen(onClose: () -> Unit = {}, listed: Boolean = true, refusedEntry: DvrEntry? = null,
-        settleEntry: Boolean = true, inheritedAudio: AudioTrackChoice? = null): FakeTvheadendSession {
+        settleEntry: Boolean = true, inheritedAudio: AudioTrackChoice? = null, leadIn: Boolean = false, adBreak: Boolean = false,
+        title: String = "Zeit im Bild",
+    ): FakeTvheadendSession {
         val recording = DvrEntryId(7)
         val session = FakeTvheadendSession(SessionObservation.create(
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
             channelState = ChannelRepositoryState.Current(ChannelCatalog.create(listOf(Channel.create(ChannelId(1), name = "Documentary")))),
             epgState = EpgRepositoryState.Current(EpgSnapshot.create()),
             dvrState = DvrRepositoryState.Current(DvrSnapshot.create(listOfNotNull(refusedEntry ?: DvrEntry.create(
-                id = recording, state = DvrEntryState.COMPLETED, title = "Zeit im Bild", channelName = "Documentary",
+                id = recording, state = DvrEntryState.COMPLETED, title = title, channelName = "Documentary",
                 channelId = ChannelId(1).takeIf { inheritedAudio != null },
+                start = kotlin.time.Instant.fromEpochSeconds(1_800).takeIf { leadIn },
+                startExtraMinutes = kotlin.time.Duration.parse("2m").takeIf { leadIn },
             ).takeIf { listed }))),
         )).apply { scriptRecordingPlaybackSuccess() }
+        val playbackSession = if (adBreak) sessionWithAdBreak(session) else session
         val settings = PlayerSettingsStore(trackChoiceData)
         val profile = inheritedAudio?.let {
             ServerProfileReadResult.anonymous(
@@ -1301,7 +1491,7 @@ class RecordingPlayerChromeScreenTest {
                 base.removeListener(listener)
             }
         }
-        runtime = AppPlaybackRuntime(controlled, session, coordinator, settings, profiles, scope,
+        runtime = AppPlaybackRuntime(controlled, playbackSession, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None,
             PlaybackRuntimePolicy.fromPlayerSettings(object : PlaybackTrace {}),
             noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) })
@@ -1332,6 +1522,7 @@ class RecordingPlayerChromeScreenTest {
         if (!settleEntry) compose.mainClock.autoAdvance = false
         compose.setContent {
             rootView = LocalView.current
+            focusManager = LocalFocusManager.current
             KoinApplication(application = { modules(noticeModule) }) {
             val target by runtime.activeTarget.collectAsState()
             val selection by runtime.recordingSelection.collectAsState()

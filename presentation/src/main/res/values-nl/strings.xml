@@ -791,6 +791,7 @@
     <string name="recording_mark_program_ends">Einde programma</string>
     <string name="skip_ad_break">Reclameblok overslaan</string>
     <string name="skip_to_program_start">Overslaan tot het programmabegin</string>
+    <string name="skip_to_program_start_description">Toont een knop om over te slaan boven de video als de opname vóór het programmabegin start</string>
     <string name="settings_section_recording_marks">Opnamemarkeringen</string>
     <string name="ad_breaks_setting">Reclameblokken</string>
     <string name="ad_breaks_ask">Vragen</string>
@@ -900,7 +901,6 @@
     <string name="player_recording">Wordt opgenomen</string>
     <string name="channel_recording_spoken">Er wordt opgenomen op deze zender</string>
     <string name="player_recorded_on">Opgenomen %1$s</string>
-    <string name="player_recorded_ends">Opgenomen %1$s • Eindigt %2$s</string>
     <string name="player_recording_until">Opname tot %1$s</string>
     <string name="recordings_until">tot %1$s</string>
     <string name="recordings_stopped_early">Voortijdig gestopt</string>

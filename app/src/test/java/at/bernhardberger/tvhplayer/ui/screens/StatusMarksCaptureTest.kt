@@ -439,8 +439,8 @@ class StatusMarksCaptureTest(
         PlayerChrome(PlayerChromeMode.BANNER,
             PlayerChromeContent(captureNow,
                 liveInfoBarData(context().resources, channel.number, names.first(), programme, following,
-                    scenario == "next-scheduled", captureNow, stringResource(R.string.no_epg),
-                    observation.runningRecordingForEvent(programme), observation.runningRecordingForEvent(following)),
+                    captureNow, stringResource(R.string.no_epg),
+                    observation.runningRecordingForEvent(programme), observation.nextRecordingForEvent(following)),
                 badges = glanceBadges(1080, "audio/ac3", 6, audioDescription = true, scan = VideoScan.INTERLACED),
                 picon = channel.icon, artwork = programme?.image?.let(ChannelIcon::ImageCache),
                 channelId = channel.id, channelRecording = channel.id in recordingIds),
@@ -451,19 +451,19 @@ class StatusMarksCaptureTest(
 
     @Composable
     private fun Rail() {
+        val rail = rememberQuickZapRail(expanded = true)
         if (watching) {
-            PlayerPage<Unit>(details = null, railExpanded = true, nowPlaying = {
+            PlayerPage<Unit>(details = null, rail = rail, nowPlaying = {
                 NowPlayingStrip(channel.id, channel.number?.toString(), names.first(), channel.icon,
                     current.first(), captureNow, playbackIndicator = ChannelPlaybackIndicator.PLAYING)
-            }, player = { ZapContent() }) {}
+            }, player = { ZapContent(rail) }) {}
         } else {
-            ZapContent()
+            ZapContent(rail)
         }
     }
 
     @Composable
-    private fun ZapContent() {
-        val rail = rememberQuickZapRail(expanded = true)
+    private fun ZapContent(rail: QuickZapRailState) {
         val state = remember { PlayerChannelBrowserState() }
         // Focus pins to the start keyline; put the unfocused watched card on the visible side.
         val railChannels = if (otherFocus) listOf(channels[1], channels[0]) + channels.drop(2) else channels
@@ -475,7 +475,7 @@ class StatusMarksCaptureTest(
         QuickZapRail(rail,
             channelContent = {
                 PlayerChannelBrowser(state, railChannels, emptyList(), viewer, recordingIds,
-                    { id -> current.firstOrNull { it.channelId == id } }, captureNow, true,
+                    { id -> current.firstOrNull { it.channelId == id } }, { captureNow }, true,
                     { selected = it }, {}, { _, _, _ -> }, {},
                     runningRecordingForEvent = observation::runningRecordingForEvent)
             },
@@ -486,8 +486,7 @@ class StatusMarksCaptureTest(
                 QuickZapTrayPreview(previewChannel, nowEvent, nextEvent, captureNow,
                     Modifier.padding(horizontal = TvGridHorizontalMargin),
                     scrolling = state.scrolling,
-                    nextScheduled = scenario == "next-scheduled" && selected == channel.id,
-                    nextRecording = observation.runningRecordingForEvent(nextEvent),
+                    nextRecording = observation.nextRecordingForEvent(nextEvent),
                     nowRecording = observation.runningRecordingForEvent(nowEvent))
             },
             header = { PlayerChannelBrowserHint(state, hasRecent = false, channelsTitle = "All channels") },

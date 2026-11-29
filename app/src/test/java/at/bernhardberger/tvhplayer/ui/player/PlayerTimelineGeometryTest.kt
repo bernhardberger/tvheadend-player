@@ -332,7 +332,7 @@ class PlayerTimelineGeometryTest {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.setContent {
             TVHeadendPlayerTheme {
-                val info = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", airing, airing, false, now, "Programme")
+                val info = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", airing, airing, now, "Programme")
                 PlayerInfoBar(info, Modifier.testTag("player-info-bar"), lastLineEndReserve = reserve) {
                     Box(it.size(124.dp, 70.dp))
                 }
@@ -381,9 +381,10 @@ class PlayerTimelineGeometryTest {
                 val texts = compose.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("player-timeline-labels")), useUnmergedTree = true)
                     .fetchSemanticsNodes().flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" ") { it.text }
                 assertFalse("$case: no recording dot in the row: $texts", texts.contains("●"))
-                assertEquals("$case: the entry timing line carries the mark",
-                    stillRecording, compose.tagExists("player-info-timing-mark"))
-                assertFalse("$case: the channel identity does not announce an entry's mark", identitySpeech(compose).contains("Recording now"))
+                assertFalse("$case: no recording mark in the facts line", compose.tagExists("player-info-timing-mark"))
+                assertEquals("$case: only a growing recording has a mark in its identity",
+                    stillRecording, compose.tagExists("player-identity-recording-mark"))
+                assertFalse("$case: the recording mark does not announce state twice", identitySpeech(compose).contains("Recording now"))
             }
             assertEquals("${if (stillRecording) "growing" else "finished"} recording, $layer: a paused row was shown", 1, pausedFrames)
         }
@@ -620,7 +621,7 @@ class PlayerTimelineGeometryTest {
             displayedProgrammeEvent(false, timeline.committedWindow, timeline.committedWindow, timeline.committedTimeshift,
                 timeline.programme, timeline.liveStart),
             displayedNextEvent(false, timeline.committedWindow, timeline.committedTimeshift, next, timeline.liveStart, timeline.programme) { next },
-            false, timeline.nowSec, unavailable,
+            timeline.nowSec, unavailable,
         )
         fun zapped(state: AppTimeshiftState, tuning: Boolean = false, window: ProgrammeWindow? = null) = live(
             state, programme = newAiring, tuning = tuning, fresh = true, window = window, channel = ChannelId(2),
@@ -1169,7 +1170,7 @@ class PlayerTimelineGeometryTest {
             Box(Modifier.fillMaxSize()) {
             PlayerChrome(
                 mode = frame.mode,
-                content = PlayerChromeContent(PlayerChromeClockSec, frame.info ?: liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", airing, airing, false, now, "Programme"),
+                content = PlayerChromeContent(PlayerChromeClockSec, frame.info ?: liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 1, "One", airing, airing, now, "Programme"),
                     state = frame.cell),
                 timeline = frame.timeline,
                 actions = PlayerChromeActions(active = frame.mode == PlayerChromeMode.CONTROLS, paused = frame.cell == PlayerStateCell.PAUSED),

@@ -4,7 +4,6 @@ import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
 import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import at.bernhardberger.tvhplayer.ui.TvIconButtonSize
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -76,12 +75,14 @@ internal fun PlayerOverlayChrome(
     val railExpansion = LocalRailExpansion.current
     val peekLift = LocalChannelPeekLift.current
     val viewport = LocalPlayerPageScrim.current.takeIf { motion != null }
+    val behindBanner = LocalControlsBehindBanner.current
     var footerHeight by remember { mutableIntStateOf(0) }
+    val scrimFooterHeight = remember { { footerHeight.toFloat() } }
     SideEffect {
-        viewport?.footerHeight = { footerHeight.toFloat() }
+        if (!behindBanner) viewport?.footerHeight = scrimFooterHeight
     }
     val travels = LocalPlayerControlsEntry.current == PlayerControlsEntry.TRAVEL
-    val entering = motion?.animateEnterAfterFirstFrames(tween(PlayerMotion.MediumMs, easing = PlayerMotion.EmphasizedDecelerate))
+    val entering = motion?.appear
     fun GraphicsLayerScope.enterFrom(offset: Dp) {
         if (travels && entering != null && motion.transition.targetState == EnterExitState.Visible) {
             translationY = offset.toPx() * (1f - entering.value)
@@ -109,9 +110,7 @@ internal fun PlayerOverlayChrome(
                 }
                 .drawWithContent { if (railExpansion() < 1f) drawContent() }
                 .testTag("player-footer")
-                .onSizeChanged { size ->
-                    footerHeight = size.height
-                }
+                .onSizeChanged { footerHeight = it.height }
                 .then(if (viewport != null) Modifier else Modifier.drawWithCache {
                     val scrim = PlayerChromeTokens.bottomScrim(size.height, this)
                     onDrawBehind { drawRect(scrim) }

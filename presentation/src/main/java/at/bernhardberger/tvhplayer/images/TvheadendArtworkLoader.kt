@@ -6,6 +6,7 @@ import at.bernhardberger.tvheadend.sdk.android.addTvheadendArtwork
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
 import coil3.ImageLoader
+import coil3.bitmapFactoryMaxParallelism
 import coil3.map.Mapper
 import coil3.request.Options
 import coil3.request.crossfade
@@ -49,5 +50,7 @@ fun buildImageLoader(
         // Every logo and programme picture fades in over its placeholder when it is actually
         // loaded; Coil shows memory-cache hits and failures at once, so scrolling never fades.
         .crossfade(crossfadeMillis)
+        // Decodes map memory; on the TV, parallel decodes stall the main thread.
+        .bitmapFactoryMaxParallelism(1)
         .build()
         .also { remoteLogos.memoryCache = it.memoryCache }

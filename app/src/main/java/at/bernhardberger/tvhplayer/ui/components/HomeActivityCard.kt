@@ -46,9 +46,9 @@ import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
-import at.bernhardberger.tvhplayer.core.programmeArtwork
-import at.bernhardberger.tvhplayer.core.recordingArtwork
 import at.bernhardberger.tvhplayer.core.programmeArtworkModel
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
+import at.bernhardberger.tvhplayer.core.recordingBackdrop
 import at.bernhardberger.tvhplayer.core.recordingElapsedProgress
 import at.bernhardberger.tvhplayer.core.visibleChannelNumber
 import at.bernhardberger.tvhplayer.ui.TvCardProgressStripHeight
@@ -100,11 +100,12 @@ internal fun HomeActivityCard(
     }
     val viewer = if (playingRecording) recordingViewerPosition(entry?.id) else null
     val session = LocalArtworkContext.current.currentSession
-    val image = (if (recordingOnly) entry?.let(::recordingArtwork)
-        else running?.let(::programmeArtwork) ?: entry?.let(::recordingArtwork))?.takeIf { session != null }
+    val artwork = rememberProgrammePicture((if (recordingOnly) entry?.let(::recordingBackdrop)
+        else running?.let(::programmeBackdrop) ?: entry?.let(::recordingBackdrop))?.takeIf { session != null })
+    val image = artwork.image
     val icon = channel?.icon
     val model = remember(session, image) { image?.let { programmeArtworkModel(it, session) } }
-    val load = rememberPictureLoad(model)
+    val load = rememberPictureLoad(model, artwork, image)
     val request = rememberProgrammeImageRequest(model, mode = ProgrammeArtworkMode.TITLE_CARD)
     val pictured = model != null && !load.failed
     val interaction = remember { MutableInteractionSource() }
@@ -156,7 +157,7 @@ internal fun HomeActivityCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     onSuccess = load::onSuccess,
-                    onError = { load.onError() },
+                    onError = { load.onError(artwork, image) },
                 )
             }
             // The scrim carries the labels; the picture stays readable above it.

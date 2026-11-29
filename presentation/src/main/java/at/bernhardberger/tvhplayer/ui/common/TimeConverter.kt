@@ -190,8 +190,8 @@ fun formatRecordingDate(
     locale: Locale = Locale.getDefault(),
     nowSec: Long = System.currentTimeMillis() / 1000L,
     uses24Hour: Boolean = AppClock.uses24Hour,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    val zone = ZoneId.systemDefault()
     val date = Instant.ofEpochSecond(epochSec).atZone(zone)
     val currentYear = Instant.ofEpochSecond(nowSec).atZone(zone).year
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale,

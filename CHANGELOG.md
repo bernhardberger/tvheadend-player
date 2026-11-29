@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.7
+
+### Player
+
+- Right after the app starts, Home no longer stalls for up to a second while the guide and program pictures arrive. Its rows fill in one after another from the top.
+
+## 0.5.6
+
+### Player
+
+- The first Up or Down after a channel starts opens the controls or the channel rows several times faster, and the channel rows open and close in about half the time.
+- Browsing is smoother: Channels no longer stalls while it analyzes program pictures, a step in the side menu no longer redraws the screen you leave, and Home redraws only the rows that change while it starts.
+- The focus ring pulses three times and then stays lit, so a screen you leave alone no longer redraws all the time.
+- On some streaming sticks, a channel change could fail with error 4003 before the first picture. The player now tries that channel once more by itself, and when the device can't play a channel, the error screen says why.
+- After the device has been asleep, the live position and the program's progress no longer fall behind by the time it slept.
+
+### Program pictures
+
+- With Tvheadend versions that send separate backdrop and episode pictures, details pages, the Guide's top area, the Home and Channels backgrounds and the cards at the top of Home show the program's artwork without its title lettering, beside our own title. Other airings, schedule rows, menus, confirmations and the automatic recording editor show a picture from the episode. On-now cards, the player's info, quick zap and the play and record choices keep their picture. Programs without these pictures look as before.
+
+### Recordings
+
+- Program details say *Broadcast: Repeat* only when the guide marks the program as a repeat. Before, every program not marked new counted as a repeat. With no mark either way, the line is left out.
+- The preview of an automatic recording now shows what *Repeats only* and *New or unknown* will record, as Tvheadend decides it. It warns only when the guide doesn't say which programs are repeats.
+- The *Recording now* folder follows the list's sort order instead of always showing the oldest first.
+
+## 0.5.5
+
+### Player
+
+- The channel at the top of the live player is larger, and wide logos such as ORF's no longer look tiny next to others. When you open the channel rows, the channel moves into the strip above them.
+- A recording says so at the top: *Recorded* with its date and time, or *Recording until* while it's still running, with the channel below.
+- *Skip to program start* appears with the first picture, inside the player's info. Before, it waited until the info had gone. It moves to the corner when the info hides. Ad break offers work the same way.
+- Opening the controls with Up or Down dismisses the skip offer. *Skip* stays in the controls.
+- Settings → Playback → Recording marks can turn off the *Skip to program start* offer.
+
+### Home and Channels
+
+- Continue watching, Expiring soon, New recordings and Upcoming recordings name the episode.
+- Recent channels show what's on now.
+- *Next* lines on Home, in Channels and in the player show the stacked clocks when a rule scheduled the recording, and the skipped mark when that recording is turned off.
+- Pages without a program picture take their tint from the channel logo.
+
 ## 0.5.4
 
 ### Browse and player

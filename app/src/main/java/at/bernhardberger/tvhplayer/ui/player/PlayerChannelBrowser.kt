@@ -93,7 +93,7 @@ internal fun PlayerChannelBrowser(
     playingChannelId: ChannelId?,
     recordingChannelIds: Set<ChannelId>,
     nowEvent: (ChannelId) -> EpgEvent?,
-    nowSec: Long,
+    nowSec: () -> Long,
     active: Boolean,
     onFocusChannel: (ChannelId) -> Unit,
     onPickChannel: (Channel) -> Unit,
@@ -106,6 +106,8 @@ internal fun PlayerChannelBrowser(
         if (playingChannelId != null) ChannelPlaybackIndicator.PLAYING else ChannelPlaybackIndicator.NONE,
 ) {
     var activationKeyCode by remember(state) { mutableStateOf<Int?>(null) }
+    // A remote key can still be held when session-specific browser state is replaced.
+    val retiredActivationKeys = remember { mutableSetOf<Key>() }
     val pageActive = LocalPlayerPageActive.current
     LaunchedEffect(state, active, pageActive) {
         // A hold that ended while the rail was away left no release behind.
@@ -147,6 +149,10 @@ internal fun PlayerChannelBrowser(
         .testTag("player-channel-browser")
         .relocatedKeys(state)
         .onPreviewKeyEvent { event ->
+            if (retiredActivationKeys.consumeRetiredActivation(event)) {
+                if (activationKeyCode == event.nativeKeyEvent.keyCode) activationKeyCode = null
+                return@onPreviewKeyEvent true
+            }
             if (event.key in listOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)) {
                 if (event.type == KeyEventType.KeyDown) activationKeyCode = event.nativeKeyEvent.keyCode
                 else if (event.type == KeyEventType.KeyUp && activationKeyCode == event.nativeKeyEvent.keyCode) activationKeyCode = null
@@ -216,6 +222,7 @@ internal fun PlayerChannelBrowser(
                             browserState = state.collection(row),
                             onFocusChannel = { if (owns(row)) onFocusChannel(it) },
                             onPickChannel = { if (owns(row)) onPickChannel(it) },
+                            retiredActivationKeys = retiredActivationKeys,
                             onLongClickChannel = { channel, event -> if (owns(row)) {
                                 val heldKey = activationKeyCode
                                 // The screen takes over this cycle, including its release while details own focus.

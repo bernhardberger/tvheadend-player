@@ -191,6 +191,7 @@ class JourneyProfileActivity : AppCompatActivity() {
                                             onGenre = { backStack.navigateTopLevel(GuideKey) },
                                             onRecordings = { _, _ -> backStack.navigateTopLevel(RecordingsKey) },
                                             lastPlayedStore = lastPlayed,
+                                            profileOwner = profiles,
                                             lastUpdateTime = 0L, // The fixture has no app update to announce.
                                         )
                                     }

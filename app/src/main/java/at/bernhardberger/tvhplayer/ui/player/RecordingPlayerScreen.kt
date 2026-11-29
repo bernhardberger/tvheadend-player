@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -355,6 +356,7 @@ fun RecordingPlayerScreen(
             if (timelineState.seekPending) {
                 timelineState.commitPendingSeek()
             }
+            skipPrompt?.let(session::dismissRecordingSkipPrompt)
             layers.restoreInfoFocus = false
             chrome.showControls()
             true
@@ -426,6 +428,23 @@ fun RecordingPlayerScreen(
         chrome.updateAutoHideEligibility(autoHideEligible)
     }
 
+    val trackFactsAvailable = playbackAvailable && activeTarget == AppPlaybackTarget.Recording(recordingId) &&
+        retainedSelection != null && retainedSelection.currentSession === currentSession
+    val trackGlance = rememberTrackGlance(player, rememberPlayerTracks(player), available = trackFactsAvailable)
+    val bannerFramePresented = at.bernhardberger.tvhplayer.core.bannerFramePresented(
+        tuneConfirmed = trackFactsAvailable,
+        videoFrameVisible = videoPresentation.visible,
+        playing = playbackState is AppPlaybackState.Playing,
+        audioOnly = trackGlance.audioOnly,
+    )
+    val busyTarget = AppPlaybackTarget.Recording(recordingId)
+    val busyKey = Triple(busyTarget, currentSession, videoPresentation.epoch)
+    var recordingPresented by remember(busyKey) { mutableStateOf(false) }
+    LaunchedEffect(busyKey, bannerFramePresented) {
+        if (bannerFramePresented) recordingPresented = true
+    }
+    var bannerSkipBottomInset by remember { mutableIntStateOf(0) }
+    var bannerSkipTextReserve by remember(skipPrompt?.mark?.kind) { mutableStateOf(0.dp) }
     fun currentPlayerForegroundContext() =
         PlayerForegroundContext(
             confirmationVisible = false,
@@ -445,7 +464,7 @@ fun RecordingPlayerScreen(
                 offered = skipPrompt != null && playbackAvailable,
                 playing = isPlaying,
                 canSeek = timelineState.canSeek,
-                bannerVisible = chrome.bannerVisible,
+                presented = bannerFramePresented,
             ),
         )
     val foregroundContext = currentPlayerForegroundContext()
@@ -458,28 +477,13 @@ fun RecordingPlayerScreen(
             layer == PlayerForegroundLayer.DISPATCHED_SEEK_PREVIEW
         return playerChromeMode(
             controls = layer == PlayerForegroundLayer.CONTROLS,
-            banner = bannerStep || (chrome.bannerVisible && layer == PlayerForegroundLayer.NONE),
+            banner = bannerStep || (chrome.bannerVisible &&
+                (layer == PlayerForegroundLayer.NONE || layer == PlayerForegroundLayer.SKIP_PROMPT)),
             stepPreview = bannerStep,
         )
     }
     val recordedLengthMs = durationMs.takeIf { it != C.TIME_UNSET && it > 0L }
     val chromeState = playerStateCell(paused = !playWhenReady)
-    val trackFactsAvailable = playbackAvailable && activeTarget == AppPlaybackTarget.Recording(recordingId) &&
-        retainedSelection != null && retainedSelection.currentSession === currentSession
-    val trackGlance = rememberTrackGlance(player, rememberPlayerTracks(player), available = trackFactsAvailable)
-    // The Banner hides after the first frame of the loaded recording; a newly loading one keeps it.
-    val bannerFramePresented = at.bernhardberger.tvhplayer.core.bannerFramePresented(
-        tuneConfirmed = trackFactsAvailable,
-        videoFrameVisible = videoPresentation.visible,
-        playing = playbackState is AppPlaybackState.Playing,
-        audioOnly = trackGlance.audioOnly,
-    )
-    val busyTarget = AppPlaybackTarget.Recording(recordingId)
-    val busyKey = Triple(busyTarget, currentSession, videoPresentation.epoch)
-    var recordingPresented by remember(busyKey) { mutableStateOf(false) }
-    LaunchedEffect(busyKey, bannerFramePresented) {
-        if (bannerFramePresented) recordingPresented = true
-    }
     val busyBlocked = foregroundContext.recoveryVisible || foregroundContext.terminalErrorVisible
     val startingEligible = tuningStatusEligible(
         playbackState, playWhenReady, activeTarget, busyTarget,
@@ -584,9 +588,9 @@ fun RecordingPlayerScreen(
                             else foregroundLayer to layers.optionsPage)) return@onPreviewKeyEvent true
                 val keyCode = event.nativeKeyEvent.keyCode
                 if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) return@onPreviewKeyEvent true
-                // OK belongs to the focused prompt; everywhere else it keeps pausing.
+                // Only a fresh OK belongs to the prompt; the opening key still completes its cycle.
                 if (foregroundLayer == PlayerForegroundLayer.SKIP_PROMPT && event.key in RecordingSkipActivationKeys) {
-                    return@onPreviewKeyEvent false
+                    return@onPreviewKeyEvent layers.consumesRevealingKey(event)
                 }
                 if (markerNavigation.handle(event, markers, ::seekMarker)) {
                     chrome.onUserInteraction()
@@ -732,6 +736,8 @@ fun RecordingPlayerScreen(
             // The chrome shows its pictures with the session of the recording it plays.
             ProvideArtworkSession(retainedSelection?.currentSession, targetObservation) { PlayerChrome(
                 mode = chromeMode(foregroundLayer),
+                onBannerSkipBottomInset = { bannerSkipBottomInset = it },
+                bannerSkipTextReserve = bannerSkipTextReserve,
                 content = PlayerChromeContent(
                     clockSec = wallClockMinute(nowSec),
                     info = recordingInfoBarData(entry, channel?.number, nowSec, timelineState.playbackPositionMs,
@@ -814,9 +820,19 @@ fun RecordingPlayerScreen(
                     }, onClose = ::closeInfo)
             }
 
+            skipPrompt?.takeIf {
+                chromeMode(foregroundLayer).isBanner &&
+                    (it.mark.kind != RecordingMarkKind.PROGRAM_START || playerSettings.offerProgramStart)
+            }?.let { offer ->
+                RecordingSkipReserve(offer, Modifier.padding(end = TvGridHorizontalMargin)) {
+                    bannerSkipTextReserve = it
+                }
+            }
             RecordingSkipPrompt(
                 prompt = skipPrompt,
                 shown = foregroundLayer == PlayerForegroundLayer.SKIP_PROMPT,
+                bannerShown = chrome.bannerVisible,
+                bannerSkipBottomInset = { bannerSkipBottomInset },
                 onSkip = { if (session.skipRecordingAdBreak(it)) timelineState.cancelPendingSeek() },
                 onTimeout = session::dismissRecordingSkipPrompt,
                 modifier = Modifier

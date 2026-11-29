@@ -24,7 +24,6 @@ import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.GlanceBadge
-import at.bernhardberger.tvhplayer.ui.components.ScheduledIndicator
 import at.bernhardberger.tvhplayer.ui.components.RecordingStatusIndicator
 import at.bernhardberger.tvhplayer.ui.components.RecordingBadge
 import at.bernhardberger.tvhplayer.ui.components.channelTitleText
@@ -34,8 +33,8 @@ import at.bernhardberger.tvhplayer.ui.components.rule
 private val InfoBarFactsBadgeGap = 12.dp
 
 /**
- * Presentation strings follow the displayed programme/seek target. Callers pass no next for
- * recordings; a recording's [metadata] is its whole eyebrow (`Recorded 14 Nov • Ends 23:45`).
+ * Presentation strings follow the displayed programme/seek target. A recording's [metadata]
+ * is its entire facts line, and it has no Next.
  */
 data class PlayerInfoBarData(
     val channelNumber: String,
@@ -46,13 +45,14 @@ data class PlayerInfoBarData(
     val subtitle: String? = null,
     val remainingMinutes: Int? = null,
     val next: String? = null,
-    val nextScheduled: Boolean = false,
-    val recordedDate: String? = null,
+    val recording: RecordingIdentity? = null,
     val spokenTimeRange: String = "",
     val nowRecording: DvrEntry? = null,
     val nextRecording: DvrEntry? = null,
     val nowRecordingStateOverride: DvrEntryState? = null,
 )
+
+data class RecordingIdentity(val headline: String?, val recordedDate: String?)
 
 /**
  * The [identity] slot (the programme's artwork) one grid gutter before the programme block, both
@@ -74,35 +74,37 @@ fun PlayerInfoBar(
     contentAlpha: () -> Float = { 1f },
     lastLineEndReserve: Dp = 0.dp,
     badges: List<GlanceBadge> = emptyList(),
+    textEndReserve: Dp = 0.dp,
     identity: @Composable (Modifier) -> Unit,
 ) {
-    val recorded = data.recordedDate != null
+    val recorded = data.recording != null
     // A recording's metadata is its whole line; live's is the time range followed by the metadata.
-    val facts = if (data.recordedDate != null) data.metadata ?: stringResource(R.string.player_recorded_on, data.recordedDate)
-        else listOfNotNull(data.timeRange.takeIf(String::isNotBlank), data.metadata?.takeIf(String::isNotBlank)).joinToString(" • ")
+    val facts = if (recorded) data.metadata.orEmpty()
+        else listOfNotNull(data.timeRange, data.metadata).filter(String::isNotBlank).joinToString(" • ")
     val next = data.next?.let { stringResource(R.string.player_next, it) }
     val remaining = data.remainingMinutes?.let { playerMinutesLeft(it, spoken = true) }
     val nextRecording = data.nextRecording.takeIf { next != null && !recorded }
     val nowRecordingState = data.nowRecordingStateOverride ?: data.nowRecording?.state
-    val nextStatus = when {
-        nextRecording != null -> recordingStatusSpoken(nextRecording.state, nextRecording.rule)
-        data.nextScheduled && next != null && !recorded -> stringResource(R.string.player_scheduled)
-        else -> null
-    }
+    val subtitle = data.subtitle?.takeIf(String::isNotBlank)
     val description = listOfNotNull(
         if (data.channelNumber.isBlank()) data.channelName else stringResource(R.string.player_channel_spoken,
             channelTitleText(data.channelNumber.toLongOrNull(), data.channelName)),
-        if (data.recordedDate == null) stringResource(R.string.player_now_spoken, data.title, data.spokenTimeRange)
-        else stringResource(R.string.player_recorded_spoken, data.title, data.recordedDate, data.spokenTimeRange),
+        when {
+            !recorded -> stringResource(R.string.player_now_spoken, data.title, data.spokenTimeRange)
+            data.recording?.recordedDate != null -> stringResource(
+                R.string.player_recorded_spoken, data.title, data.recording.recordedDate, data.spokenTimeRange,
+            )
+            else -> listOf(data.title, data.spokenTimeRange).filter(String::isNotBlank).joinToString(", ")
+        },
+        subtitle,
+        facts.takeIf { recorded && data.nowRecording == null && it.isNotBlank() },
         data.nowRecording?.let { recordingStatusSpoken(nowRecordingState, it.rule) },
-        remaining, next, nextStatus,
+        remaining, next, nextRecording?.let { recordingStatusSpoken(it.state, it.rule, skipped = it.enabled == false) },
         badges.takeIf { it.isNotEmpty() }?.map { glanceBadgeSpoken(it) }?.joinToString(". "),
     ).joinToString(". ")
     val faded = Modifier.graphicsLayer { alpha = contentAlpha() }
     // Live ends on Next; a recording has none, its episode stands on the subtitle's line.
     val lastText = next.takeIf { !recorded }
-    val subtitle = data.subtitle?.takeIf(String::isNotBlank)
-    val reserved = Modifier.reserveEnd(lastLineEndReserve)
     // Without a last row, the lowest present line leaves the distance its room.
     val reserveOn = when {
         lastText != null -> "last"
@@ -110,27 +112,29 @@ fun PlayerInfoBar(
         facts.isNotEmpty() -> "facts"
         else -> "title"
     }
+    fun lineReserve(line: String) =
+        Modifier.reserveEnd(if (reserveOn == line) maxOf(textEndReserve, lastLineEndReserve) else textEndReserve)
     // The bar speaks for itself.
     Row(modifier.height(IntrinsicSize.Min).semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(TvGridGutter), verticalAlignment = Alignment.Top) {
         identity(faded)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            PlayerInfoFacts(facts, badges, data.nowRecording, nowRecordingState,
-                faded.then(if (reserveOn == "facts") reserved else Modifier))
+            PlayerInfoFacts(facts, badges, data.nowRecording.takeUnless { recorded }, nowRecordingState,
+                faded.then(lineReserve("facts")))
             Spacer(Modifier.height(4.dp))
             Text(data.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface,
-                modifier = faded.then(if (reserveOn == "title") reserved else Modifier)
+                modifier = faded.then(lineReserve("title"))
                     .testTag("player-info-title").clearAndSetSemantics {})
             Spacer(Modifier.height(2.dp))
             Text(subtitle.orEmpty(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = TvTextSecondaryAlpha),
-                modifier = faded.then(if (reserveOn == "subtitle") reserved else Modifier)
+                modifier = faded.then(lineReserve("subtitle"))
                     .then(if (subtitle != null) Modifier.testTag("player-info-subtitle") else Modifier).clearAndSetSemantics {})
             // Now above, Next on the artwork's bottom edge.
             Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
             if (lastText != null) {
-                PlayerInfoNext(lastText, nextRecording, data.nextScheduled, lastLineEndReserve, faded)
+                PlayerInfoNext(lastText, nextRecording, lastLineEndReserve, faded)
             } else {
                 Text("", style = MaterialTheme.typography.labelLarge, maxLines = 1,
                     modifier = Modifier.clearAndSetSemantics {})
@@ -143,7 +147,6 @@ fun PlayerInfoBar(
 private fun PlayerInfoNext(
     title: String,
     recording: DvrEntry?,
-    scheduled: Boolean,
     endReserve: Dp,
     modifier: Modifier,
 ) {
@@ -158,11 +161,10 @@ private fun PlayerInfoNext(
                 .testTag("player-info-last-text").clearAndSetSemantics {})
         // Centred on the text line without adding to its height: the row is as tall as its text.
         if (recording != null) RecordingStatusIndicator(
-            recording.state, Modifier.noHeight(), rule = recording.rule, announceState = false,
-            textStyle = MaterialTheme.typography.labelLarge)
-        else if (scheduled) ScheduledIndicator(
-            Modifier.noHeight().testTag("player-scheduled-marker"), tint = secondary,
-            textStyle = MaterialTheme.typography.labelLarge)
+            recording.state, Modifier.noHeight()
+                .then(if (recording.state == DvrEntryState.SCHEDULED) Modifier.testTag("player-scheduled-marker") else Modifier),
+            rule = recording.rule, announceState = false, skipped = recording.enabled == false,
+            textStyle = MaterialTheme.typography.labelLarge, scheduledTint = secondary)
     }
 }
 

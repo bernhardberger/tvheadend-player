@@ -791,6 +791,7 @@
     <string name="recording_mark_program_ends">Programmet slutter</string>
     <string name="skip_ad_break">Hopp over reklamepause</string>
     <string name="skip_to_program_start">Hopp til programstart</string>
+    <string name="skip_to_program_start_description">Viser en knapp for å hoppe over oppå videoen når opptaket starter før programmet</string>
     <string name="settings_section_recording_marks">Opptaksmarkører</string>
     <string name="ad_breaks_setting">Reklamepauser</string>
     <string name="ad_breaks_ask">Spør</string>
@@ -900,7 +901,6 @@
     <string name="player_recording">Tar opp nå</string>
     <string name="channel_recording_spoken">Tar opp på denne kanalen</string>
     <string name="player_recorded_on">Tatt opp %1$s</string>
-    <string name="player_recorded_ends">Tatt opp %1$s • Slutter %2$s</string>
     <string name="player_recording_until">Tar opp til %1$s</string>
     <string name="recordings_until">til %1$s</string>
     <string name="recordings_stopped_early">Stoppet tidlig</string>

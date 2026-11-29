@@ -861,6 +861,7 @@
     <string name="recording_mark_program_ends">Koniec programu</string>
     <string name="skip_ad_break">Pomiń przerwę reklamową</string>
     <string name="skip_to_program_start">Pomiń do początku programu</string>
+    <string name="skip_to_program_start_description">Wyświetla na obrazie przycisk pomijania, gdy nagranie zaczyna się przed początkiem programu</string>
     <string name="settings_section_recording_marks">Znaczniki nagrania</string>
     <string name="ad_breaks_setting">Przerwy reklamowe</string>
     <string name="ad_breaks_ask">Pytaj</string>
@@ -970,7 +971,6 @@
     <string name="player_recording">Trwa nagrywanie</string>
     <string name="channel_recording_spoken">Trwa nagrywanie na tym kanale</string>
     <string name="player_recorded_on">Nagrano %1$s</string>
-    <string name="player_recorded_ends">Nagrano %1$s • Koniec %2$s</string>
     <string name="player_recording_until">Nagrywanie do %1$s</string>
     <string name="recordings_until">do %1$s</string>
     <string name="recordings_stopped_early">Zatrzymane wcześniej</string>

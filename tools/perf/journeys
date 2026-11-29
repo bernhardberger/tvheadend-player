@@ -42,6 +42,35 @@ JOURNEYS = {
     + [("DPAD_RIGHT", 0.4)] * 12 + [("DPAD_LEFT", 0.4)] * 12
     + [("BACK", 1.0), ("BACK", 2.0)],
     "player-zap": [("CHANNEL_UP", 2.5), ("CHANNEL_DOWN", 2.5)] * 5,
+    # The controls auto-hide after 5 s, so each press after the first starts from the bare player again.
+    "first-up": [("DPAD_UP", 7.0)] * 3,
+    "first-down": [("DPAD_DOWN", 7.0)] * 3,
+    # Down, Down opens the channel rows; Back closes them to the action row, Back hides the controls.
+    "first-rows": [("DPAD_DOWN", 1.5), ("DPAD_DOWN", 3.0), ("BACK", 1.5), ("BACK", 4.0)] * 3,
+    "rows-zap": [("DPAD_DOWN", 1.5), ("DPAD_DOWN", 3.0), ("DPAD_RIGHT", 1.5), ("DPAD_CENTER", 10.0)],
+    # Tune from Home and stay on the bare player: the first picture and whatever the player builds meanwhile.
+    "tune-open": [("DPAD_CENTER", 20.0)],
+    # The first Down soon after a tune, as after autostart: during the banner, and just after it.
+    "tune-down-4": [("DPAD_CENTER", 4.0), ("DPAD_DOWN", 4.0), ("BACK", 2.0)],
+    "tune-down-8": [("DPAD_CENTER", 8.0), ("DPAD_DOWN", 4.0), ("BACK", 2.0)],
+    # Untouched bare player: what the player does every second while someone just watches.
+    "watch-idle": [("UNKNOWN", 20.0)],
+    # App-wide survey: each starts on Home after a fresh launch has settled.
+    "home-idle": [("UNKNOWN", 8.0)],
+    "home-browse": [("DPAD_DOWN", 0.8)] * 3 + [("DPAD_RIGHT", 0.6)] * 6
+    + [("DPAD_LEFT", 0.6)] * 6 + [("DPAD_UP", 0.8)] * 3,
+    "rail-tour": [("DPAD_LEFT", 2.0)] + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4
+    + [("DPAD_DOWN", 3.0)] * 4 + [("DPAD_UP", 3.0)] * 4,
+    "rail-step": [("DPAD_DOWN", 3.0)],
+    "channels-browse": [("DPAD_LEFT", 1.5), ("DPAD_DOWN", 3.0), ("DPAD_RIGHT", 2.0)]
+    + [("DPAD_RIGHT", 0.5)] * 10 + [("DPAD_LEFT", 0.5)] * 10 + [("DPAD_DOWN", 0.8)] * 3
+    + [("DPAD_UP", 0.8)] * 3,
+    "guide-browse": [("DPAD_LEFT", 1.5)] + [("DPAD_DOWN", 3.0)] * 2 + [("DPAD_RIGHT", 2.5)]
+    + [("DPAD_DOWN", 0.5)] * 8 + [("DPAD_RIGHT", 0.5)] * 6 + [("DPAD_LEFT", 0.5)] * 6
+    + [("DPAD_UP", 0.5)] * 8,
+    "recordings-folder": [("DPAD_LEFT", 1.5)] + [("DPAD_DOWN", 3.0)] * 3
+    + [("DPAD_RIGHT", 2.5), ("DPAD_DOWN", 1.0), ("DPAD_CENTER", 3.0)]
+    + [("DPAD_DOWN", 0.4)] * 15 + [("DPAD_UP", 0.4)] * 15 + [("BACK", 2.0)],
 }
 
 PRECONDITIONS = {
@@ -64,6 +93,21 @@ PRECONDITIONS = {
     "controls": "Settled playback; passive banner and controls hidden.",
     "rail": "Settled playback; passive banner and controls hidden; enough channels for scrolling.",
     "player-zap": "Settled playback, controls hidden; two playable adjacent channels.",
+    "first-up": "Fresh process, one channel tuned and settled; no Up/Down pressed yet; banner and controls hidden.",
+    "first-down": "Fresh process, one channel tuned and settled; no Up/Down pressed yet; banner and controls hidden.",
+    "first-rows": "Fresh process, one channel tuned and settled; rows not yet opened; banner and controls hidden.",
+    "rows-zap": "Settled playback on channel 1, banner and controls hidden; the next channel in the rows is playable.",
+    "tune-open": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
+    "tune-down-4": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
+    "tune-down-8": "Fresh process on Home with the Recent channels card of a playable channel focused; nothing playing.",
+    "watch-idle": "One channel tuned and settled, banner and controls hidden; no key for the whole window.",
+    "home-idle": "Fresh process on Home, untouched since launch; records the idle redraw.",
+    "home-browse": "Fresh process on Home, first Recent channels card focused; rows long enough to move six cards.",
+    "rail-tour": "Fresh process on Home, first Recent channels card focused; rail order Home, Channels, Guide, Recordings, Settings.",
+    "rail-step": "Side rail open with focus on the item above the screen to measure.",
+    "channels-browse": "Fresh process on Home, first Recent channels card focused; Channels opens on its card row.",
+    "guide-browse": "Fresh process on Home, first Recent channels card focused; Guide has more than eight channels.",
+    "recordings-folder": "Fresh process on Home, first Recent channels card focused; Recordings opens on Folders with a large second folder (opened, never played).",
 }
 
 
@@ -141,7 +185,7 @@ def main():
 
     args_serial = args.serial
     trace = None
-    remote_trace = f"/data/local/tmp/player-perf-{stamp}.perfetto-trace"
+    remote_trace = f"/data/misc/perfetto-traces/player-perf-{stamp}.perfetto-trace"
     if args.journey == "cold-start":
         adb("shell", "am", "force-stop", PACKAGE)
     try:

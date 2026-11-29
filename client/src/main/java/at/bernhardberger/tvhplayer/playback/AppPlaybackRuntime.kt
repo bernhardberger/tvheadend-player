@@ -12,6 +12,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
@@ -56,6 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -303,6 +305,10 @@ class AppPlaybackRuntime(
     @Volatile
     private var ownedMediaItem: MediaItem? = null
     private val tunnelingRecoveryError = MutableStateFlow<PlaybackException?>(null)
+    // A retry or a first picture spends this option for the rest of the zap/start, across retunes.
+    private var decoderRetrySpentContinuity: Long? = null
+    // Unlike command arrivals, these are viewer transport/lifecycle changes, not settings work.
+    private val decoderRetryTransportGeneration = AtomicLong()
     private var departedEpoch: Long? = null
     private var bufferRecovery: LiveRecoveryFence? = null
     @Volatile
@@ -771,9 +777,12 @@ class AppPlaybackRuntime(
         recoveryFence: LiveRecoveryFence? = null,
         // retuneAfterReconnect: the profile generation it admitted, which must hold until install.
         reconnectGeneration: Long? = null,
+        decoderRetryArrival: Long? = null,
     ): PlaybackTargetResult? {
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
         val recoveryIntent = playbackRequests.get()
+        fun canContinueRecovery() = recoveryFence == null ||
+            canContinueRecoveryLocked(recoveryFence, playWhenReady, decoderRetryArrival)
         val reconnectAdmitted = { reconnectGeneration == null || profileStillCurrent(reconnectGeneration) }
         val keptTarget = if (reconnectGeneration != null) ::reconnectingActiveTarget else ::healthyActiveTarget
         presentationEpoch.publishIfCurrent(expectedPresentationEpoch) {
@@ -783,7 +792,7 @@ class AppPlaybackRuntime(
         }
         val playerSettings = settings.playerSettings.first()
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
-        if (recoveryFence != null && !canContinueRecoveryLocked(recoveryFence, playWhenReady)) return null
+        if (!canContinueRecovery()) return null
         // An explicit first request configures persisted output even when its target is
         // unavailable. Recovery defers all Player configuration until its reads are rechecked.
         if (recoveryFence == null) audioTracks.configureAudioOutputBeforeFirstTargetLocked(effectiveAudioPassthrough(
@@ -818,15 +827,11 @@ class AppPlaybackRuntime(
         }
         val streamProfileId = profileOwner.selectedStreamProfileIdFor(profileSelection.currentSession, channelId)
         val liveTarget = AppPlaybackTarget.Live(channelId)
-        val audioResult = audioTracks.loadStoredAudioLocked(liveTarget) {
-            recoveryFence == null || canContinueRecoveryLocked(recoveryFence, playWhenReady)
-        }
-        if (recoveryFence != null && !canContinueRecoveryLocked(recoveryFence, playWhenReady)) return null
+        val audioResult = audioTracks.loadStoredAudioLocked(liveTarget, canApply = ::canContinueRecovery)
+        if (!canContinueRecovery()) return null
         audioResult?.let { return it }
-        val subtitleResult = subtitleTracks.loadStoredSubtitlesLocked(liveTarget) {
-            recoveryFence == null || canContinueRecoveryLocked(recoveryFence, playWhenReady)
-        }
-        if (recoveryFence != null && !canContinueRecoveryLocked(recoveryFence, playWhenReady)) return null
+        val subtitleResult = subtitleTracks.loadStoredSubtitlesLocked(liveTarget, canApply = ::canContinueRecovery)
+        if (!canContinueRecovery()) return null
         subtitleResult?.let { return it }
         val selection = currentLivePlaybackSelection(session.observation.value, channelId)
         if (selection == null) {
@@ -851,14 +856,19 @@ class AppPlaybackRuntime(
                 keptTarget = keptTarget,
             )
         }
+        fun decoderRetrySuperseded() = decoderRetryArrival != null &&
+            decoderRetryOvertaken(decoderRetryArrival, recoveryIntent, selection.currentSession)
+        fun decoderRetryStopPending() = decoderRetryArrival != null && hasPendingSessionStop(recoveryIntent)
         val retainInterruptionMute = recovering && !viewerRetry && audioInterruptions.interruptionMuted
         if (recoveryFence != null) audioTracks.configureAudioOutputBeforeFirstTargetLocked(effectiveAudioPassthrough(
             playerSettings.audioPassthroughEnabled, audioOutputs.personalOutputConnected.value,
         ))
         val timeshiftPeriod = policy.liveTimeshiftPeriod(playerSettings)
+        val liveOptions = LivePlaybackOptions(streamProfileId = streamProfileId, timeshiftPeriod = timeshiftPeriod)
         var committed = false
         // The viewer paused this channel before it started: that Pause replaces the startup Play.
         var heldPause = false
+        var checkStartupError = false
         // The load control must know the target kind before the source is prepared.
         startupBuffer?.targetInstalling(live = true)
         backgroundRecordingEpoch = null
@@ -867,10 +877,7 @@ class AppPlaybackRuntime(
         liveInstall = install
         val result = try { installTargetForPresentation(
             expectedPresentationEpoch = expectedPresentationEpoch,
-            canInstall = {
-                reconnectAdmitted() &&
-                    (recoveryFence == null || canContinueRecoveryLocked(recoveryFence, playWhenReady))
-            },
+            canInstall = { reconnectAdmitted() && canContinueRecovery() },
             keptTarget = keptTarget,
             installTarget = {
                 if (!targetCommands.isOpen()) {
@@ -882,6 +889,10 @@ class AppPlaybackRuntime(
                         livePlaybackObservation.value == LivePlaybackObservation.Departed)
                 ) {
                     PlaybackTargetResult.NOT_READY
+                } else if (decoderRetryArrival != null) {
+                    installDecoderRetry(selection, liveOptions) {
+                        decoderRetrySuperseded() || decoderRetryStopPending()
+                    }
                 } else {
                     stopOtherKindBeforeInstall(live = true, expectedPresentationEpoch)
                     stopForFreshDecoder(recoveryFence, liveZap = true)
@@ -890,10 +901,7 @@ class AppPlaybackRuntime(
                             session = session,
                             currentSession = selection.currentSession,
                             channelId = selection.channelId,
-                            options = LivePlaybackOptions(
-                                streamProfileId = streamProfileId,
-                                timeshiftPeriod = timeshiftPeriod,
-                            ),
+                            options = liveOptions,
                         )
                     ) {
                         is LivePlaybackTargetResult.Bound -> target.result
@@ -918,6 +926,9 @@ class AppPlaybackRuntime(
                     val continuesTarget = (recoverySelection != null || reconnectGeneration != null) &&
                         activeTargetEpoch == expectedPresentationEpoch &&
                         _activeTarget.value == AppPlaybackTarget.Live(selection.channelId)
+                    if (continuesTarget && presentation.hasStartedPicture(expectedPresentationEpoch)) {
+                        decoderRetrySpentContinuity = targetContinuity
+                    }
                     activeTargetEpoch = epoch
                     activeLiveSelection = selection
                     installedLiveStreamProfileId = streamProfileId
@@ -939,12 +950,17 @@ class AppPlaybackRuntime(
                     presentation.publishStarting()
                     if (policy.trace.enabled) policy.trace.tuneBound(epoch)
                     presentation.beginTargetPresentationLocked(epoch)
-                    presentation.publishInstalledPlayerStateLocked()
+                    // Installation deliberately pauses the player. Judge a decoder error
+                    // already on the committed item after applying the intended Play/Pause.
+                    checkStartupError = player.playerError?.let(::isStartupDecoderError) == true
+                    if (!checkStartupError && !decoderRetrySuperseded() && !decoderRetryStopPending()) {
+                        presentation.publishInstalledPlayerStateLocked()
+                    }
                     livePauseController.publishLivePause()
                 }
             },
             onFailed = { targetResult ->
-                publishTargetFailure(
+                if (!decoderRetrySuperseded() && !decoderRetryStopPending()) publishTargetFailure(
                     expectedPresentationEpoch = expectedPresentationEpoch,
                     reason = AppPlaybackFailureReason.OTHER,
                     targetResult = targetResult,
@@ -955,6 +971,13 @@ class AppPlaybackRuntime(
             if (liveInstall === install) liveInstall = null
         }
         if (committed) {
+            val stopPending = decoderRetryStopPending()
+            // An SDK install already completed: keep ownership for the queued command, but
+            // don't hand the superseded replacement's picture or Play intent to presentation.
+            if (stopPending || decoderRetrySuperseded()) {
+                if (stopPending) retireDecoderRetryForPendingStop(recoveryIntent)
+                return result
+            }
             // STATE_READY reported while installation was in progress was not observed.
             if (player.playbackState == Player.STATE_READY) livePauseController.onTargetReady(activeTargetEpoch)
             // A start cut short leaves the install's stopped player: only a start meant to play
@@ -967,11 +990,49 @@ class AppPlaybackRuntime(
                 applied = true
             } finally {
                 presentation.presentStartedTargetLocked(install.committedEpoch, playStillPending = plays && !applied)
+                if (checkStartupError) publishPlayerError()
             }
             // Only a start the viewer is waiting for opens a start-up buffer window.
             startupBuffer?.liveStartApplied()
         }
         return result
+    }
+
+    private suspend fun installDecoderRetry(
+        selection: LivePlaybackSelection, options: LivePlaybackOptions, superseded: () -> Boolean,
+    ): PlaybackTargetResult {
+        currentCoroutineContext().ensureActive()
+        val binding = session.bindLivePlayback(selection.currentSession, selection.channelId)
+        currentCoroutineContext().ensureActive()
+        // Binding does not replace the source. A queued viewer command can still prevent install.
+        if (superseded()) return PlaybackTargetResult.NOT_READY
+        return when (binding) {
+            is PlaybackBindingResult.Bound -> coordinator.setLiveTarget(binding.binding, options)
+            PlaybackBindingResult.ObservationExpired -> PlaybackTargetResult.NOT_READY
+            PlaybackBindingResult.TargetUnavailable -> PlaybackTargetResult.TARGET_UNAVAILABLE
+        }
+    }
+
+    private fun hasPendingSessionStop(intent: Long): Boolean = synchronized(intentLock) {
+        pendingStops > 0 && pendingStopIntent == intent && playbackRequests.get() == intent
+    }
+
+    private suspend fun retireDecoderRetryForPendingStop(intent: Long) {
+        // A Stop that arrived inside SDK installation can still decline (e.g. its session
+        // detached). Retire our replacement before yielding and leave the original failure.
+        val error = checkNotNull(tunnelingRecoveryError.value)
+        val failure = AppPlaybackState.Failed(
+            reason = AppPlaybackFailureReason.OTHER,
+            playerErrorCode = error.errorCodeName,
+            playerErrorNumber = error.errorCode,
+            playerErrorClassification = classifyPlaybackError(error),
+            deviceFault = isDevicePlaybackFault(error),
+            target = _activeTarget.value,
+        )
+        stopPlayback()
+        targetCommands.runIfOpen {
+            if (playbackRequests.get() == intent) presentation.publishFailed(failure)
+        }
     }
 
     suspend fun playRecording(
@@ -1446,6 +1507,7 @@ class AppPlaybackRuntime(
      * recording, the root exit. Recorded under the intent current when it was asked for.
      */
     suspend fun stop(): PlaybackStopResult {
+        decoderRetryTransportGeneration.incrementAndGet()
         val intent = playbackRequests.get()
         return targetCommands.serialize(
             onClosed = { PlaybackStopResult.SHUT_DOWN },
@@ -1499,6 +1561,7 @@ class AppPlaybackRuntime(
     fun onLivePlayerClosed(owner: Any) = presentation.unregisterLivePlayer(owner)
 
     fun onAppBackgrounded(interactive: Boolean = true) {
+        if (foreground) decoderRetryTransportGeneration.incrementAndGet()
         scope.launch {
             targetCommands.serialize(onClosed = {}) {
                 if (!foreground) {
@@ -1902,12 +1965,16 @@ class AppPlaybackRuntime(
         player.pause()
         presentation.settlePausedPictureLocked()
         // The interruption already holds the server; a second pause adds nothing.
-        if (audioInterruptions.interruptionPaused) return null
+        if (audioInterruptions.interruptionPaused) {
+            decoderRetryTransportGeneration.incrementAndGet()
+            return null
+        }
         val epoch = activeTargetEpoch
         if (epoch != null && audioInterruptions.interruption == null && targetCommands.isOpen() &&
             livePauseController.awaitsFirstPicture(epoch, livePauseController.currentLivePauseAvailability())
         ) {
             if (livePauseController.pendingLivePauseEpoch != epoch) livePauseController.startPendingLivePauseLocked(epoch, wasPlaying = wasPlaying, failClosed = false)
+            decoderRetryTransportGeneration.incrementAndGet()
             return null
         }
         return coordinator.pauseTimeshift().also { result ->
@@ -1916,7 +1983,7 @@ class AppPlaybackRuntime(
             ) {
                 player.playWhenReady = wasPlaying
                 if (wasPlaying) resumeInterruptedLiveRecoveryLocked()
-            }
+            } else decoderRetryTransportGeneration.incrementAndGet()
         }
     }
 
@@ -2114,6 +2181,7 @@ class AppPlaybackRuntime(
             audioInterruptions.playWithAudioFocusLocked()
             return false
         }
+        decoderRetryTransportGeneration.incrementAndGet()
         audioInterruptions.forgetInterruptionResumeLocked()
         player.pause()
         presentation.settlePausedPictureLocked()
@@ -2376,6 +2444,7 @@ class AppPlaybackRuntime(
 
     private suspend fun retryLiveRecoveryLocked(
         fence: LiveRecoveryFence, playWhenReady: Boolean = true,
+        decoderRetryArrival: Long? = null,
     ): PlaybackTargetResult? {
         if (recoveryPlaybackBlocked(fence.targetEpoch, allowPaused = !playWhenReady) ||
             !liveRecoveryFenceMatches(fence)
@@ -2389,6 +2458,7 @@ class AppPlaybackRuntime(
             playWhenReady = playWhenReady,
             // A reconnect retry stays within the profile its retune was admitted for.
             reconnectGeneration = activeLiveProfileGeneration.takeIf { reconnectRecoveryEpoch == fence.targetEpoch },
+            decoderRetryArrival = decoderRetryArrival,
         )
     }
 
@@ -2409,6 +2479,10 @@ class AppPlaybackRuntime(
     private fun viewerPausedLocked(epoch: Long): Boolean =
         !player.playWhenReady || livePauseController.pendingLivePauseEpoch == epoch
 
+    private fun decoderRetryOvertaken(arrival: Long, intent: Long, currentSession: CurrentSessionObservation): Boolean =
+        arrival != decoderRetryTransportGeneration.get() || intent != playbackRequests.get() ||
+            session.observation.value.currentSession !== currentSession || isPlaybackIntentStopped(intent)
+
     private fun recoveryPlaybackBlocked(epoch: Long, allowPaused: Boolean = false): Boolean =
         !foreground || audioInterruptions.interruptionPaused || (!allowPaused && viewerPausedLocked(epoch)) ||
             player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
@@ -2420,15 +2494,24 @@ class AppPlaybackRuntime(
                 it.reason == PlaybackRecoveryReason.LIVE_BUFFER_EXHAUSTED_PLAYER_CLEANUP_FAILED
         }
 
-    private fun canContinueRecoveryLocked(fence: LiveRecoveryFence, playWhenReady: Boolean = true): Boolean {
+    private fun canContinueRecoveryLocked(
+        fence: LiveRecoveryFence, playWhenReady: Boolean, decoderRetryArrival: Long?,
+    ): Boolean {
         if (!liveRecoveryFenceMatches(fence)) return false
+        if (decoderRetryArrival != null) {
+            if (decoderRetryOvertaken(decoderRetryArrival, checkNotNull(fence.viewingIntent), fence.selection.currentSession)) {
+                return false
+            }
+            if (player.playerError !== tunnelingRecoveryError.value) return false
+            if (presentation.hasStartedPicture(fence.targetEpoch)) return false
+        }
         if (player.currentMediaItem?.let { it !== ownedMediaItem } == true) {
             withdrawDepartedTargetLocked()
             return false
         }
         if (!playWhenReady && player.playWhenReady) return false
         if (recoveryPlaybackBlocked(fence.targetEpoch, allowPaused = !playWhenReady)) {
-            liveRecovery.oweAgainLocked(fence)
+            if (decoderRetryArrival == null) liveRecovery.oweAgainLocked(fence)
             return false
         }
         return true
@@ -3273,7 +3356,7 @@ class AppPlaybackRuntime(
 
     private fun publishPlayerErrorFromPlayer() {
         val error = player.playerError ?: return
-        if (error === tunnelingRecoveryError.value || holdInterruptedTunnelingError(error)) return
+        if (holdOrRecoverPlayerError(error)) return
         // A failed target never completes a pause pressed before its grant. A paused kept-channel
         // retune still has to fail closed, so its pending pause resolves (and stops) serialized.
         val failClosedPauseEpoch = livePauseController.onPlayerErrorUnderAccessLock()
@@ -3306,6 +3389,16 @@ class AppPlaybackRuntime(
         if (failClosedPauseEpoch != null) livePauseController.launchPendingLivePauseResolution(failClosedPauseEpoch)
     }
 
+    private fun holdOrRecoverPlayerError(error: PlaybackException): Boolean {
+        val held = tunnelingRecoveryError.value
+        return when {
+            error === held || holdInterruptedTunnelingError(error) -> true
+            // The retry can report its own error while the old claim is still held.
+            held?.let(::isStartupDecoderError) == true -> targetContinuity == decoderRetrySpentContinuity
+            else -> held == null && isStartupDecoderError(error) && recoverLiveStartupDecoder(error)
+        }
+    }
+
     private fun holdInterruptedTunnelingError(error: PlaybackException): Boolean {
         val interrupted = liveRecovery.interruptedRecovery
         val held = interrupted != null && interrupted.reason == null && interrupted.targetEpoch == activeTargetEpoch
@@ -3332,6 +3425,36 @@ class AppPlaybackRuntime(
 
     private fun recoverRefusedTunneling(error: PlaybackException) {
         if (!canFallbackFrom(error)) return
+        recoverPlayerStartup(error)
+    }
+
+    private fun isStartupDecoderError(error: PlaybackException): Boolean =
+        (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) &&
+            error is ExoPlaybackException && error.type == ExoPlaybackException.TYPE_RENDERER &&
+            error.rendererIndex in 0 until player.rendererCount &&
+            player.getRendererType(error.rendererIndex) == C.TRACK_TYPE_VIDEO
+
+    private fun recoverLiveStartupDecoder(error: PlaybackException): Boolean {
+        val epoch = activeTargetEpoch
+        val selection = activeLiveSelection
+        val item = ownedMediaItem
+        if (epoch == null || selection == null || item == null) return false
+        val unused = decoderRetrySpentContinuity != targetContinuity &&
+            !presentation.hasStartedPicture(epoch) && !recoveryPlaybackBlocked(epoch)
+        val intent = servedIntent.get()
+        val target = AppPlaybackTarget.Live(selection.channelId)
+        val fence = LiveRecoveryFence(null, selection, epoch, intent)
+        return if (unused && tunnelingRecoveryMatches(target, epoch, selection.currentSession, item, intent) &&
+            liveRecoveryFenceMatches(fence)
+        ) {
+            decoderRetrySpentContinuity = targetContinuity
+            recoverPlayerStartup(error, decoderFence = fence)
+            true
+        } else false
+    }
+
+    private fun recoverPlayerStartup(error: PlaybackException, decoderFence: LiveRecoveryFence? = null) {
         val target = checkNotNull(_activeTarget.value)
         val epoch = checkNotNull(activeTargetEpoch)
         val currentSession = checkNotNull(session.observation.value.currentSession)
@@ -3339,29 +3462,49 @@ class AppPlaybackRuntime(
         val intent = if (target is AppPlaybackTarget.Live) servedIntent.get() else playbackRequests.get()
         val playWhenReady = player.playWhenReady
         val allowPaused = !playWhenReady
+        val arrival = decoderRetryTransportGeneration.get()
+        val decoderContinuity = targetContinuity.takeIf { decoderFence != null }
         fun canRecover() = tunnelingRecoveryMatches(target, epoch, currentSession, item, intent) &&
             player.playWhenReady == playWhenReady && !recoveryPlaybackBlocked(epoch, allowPaused)
         val selection = activeLiveSelection
         tunnelingRecoveryError.value = error
-        audioTracks.noteTunnelingRefused()
+        if (decoderFence == null) audioTracks.noteTunnelingRefused()
         presentation.publishDiagnostics()
         if (target is AppPlaybackTarget.Recording) noteRecordingInterruptionLocked()
         if (!recoveryPlaybackBlocked(epoch, allowPaused)) presentation.publishStarting()
         scope.launch {
             try {
-                targetCommands.serialize(onClosed = {}) {
-                    if (tunnelingFallbackActive.value && canRecover()) {
+                targetCommands.serialize(onClosed = {}, countsAsArrival = decoderFence == null) {
+                    if (!canRecover()) return@serialize
+                    if (decoderFence != null) {
+                        if (!decoderRetryOvertaken(arrival, intent, currentSession) && player.playerError === error) {
+                            // Media3 resets failed renderers before it reports a fatal decoder error.
+                            retryLiveRecoveryLocked(decoderFence, decoderRetryArrival = arrival)
+                        }
+                    } else if (tunnelingFallbackActive.value) {
                         retryWithoutTunnelingLocked(target, epoch, intent, selection, playWhenReady, ::canRecover)
                     }
                 }
             } finally {
                 tunnelingRecoveryError.value = null
-                targetCommands.runIfOpen {
-                    if (player.playerError === error && _activeTarget.value == target && activeTargetEpoch == epoch) {
-                        publishPlayerErrorFromPlayer()
-                    }
-                }
+                targetCommands.runIfOpen { publishStartupRecoveryResult(error, target, epoch, decoderContinuity) }
             }
+        }
+    }
+
+    private fun publishStartupRecoveryResult(
+        error: PlaybackException, target: AppPlaybackTarget, epoch: Long, decoderContinuity: Long?,
+    ) {
+        val currentError = player.playerError ?: return
+        if (_activeTarget.value != target) return
+        if (currentError === error && activeTargetEpoch == epoch) {
+            publishPlayerErrorFromPlayer()
+        } else if (decoderContinuity != null && targetContinuity == decoderContinuity &&
+            player.currentMediaItem === ownedMediaItem
+        ) {
+            // The retry can fail during its install; 5001 still gets the existing fallback.
+            recoverRefusedTunneling(currentError)
+            publishPlayerErrorFromPlayer()
         }
     }
 

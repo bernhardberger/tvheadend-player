@@ -728,6 +728,7 @@
     <string name="recording_mark_program_ends">節目結束</string>
     <string name="skip_ad_break">略過廣告時段</string>
     <string name="skip_to_program_start">略過至節目開頭</string>
+    <string name="skip_to_program_start_description">如果錄影早於節目開始，影片上會顯示略過按鈕</string>
     <string name="settings_section_recording_marks">錄影標記</string>
     <string name="ad_breaks_setting">廣告時段</string>
     <string name="ad_breaks_ask">詢問</string>
@@ -837,7 +838,6 @@
     <string name="player_recording">錄影中</string>
     <string name="channel_recording_spoken">此頻道錄影中</string>
     <string name="player_recorded_on">錄製於%1$s</string>
-    <string name="player_recorded_ends">錄製於%1$s • %2$s結束</string>
     <string name="player_recording_until">錄影至%1$s</string>
     <string name="recordings_until">至%1$s</string>
     <string name="recordings_stopped_early">提前停止</string>

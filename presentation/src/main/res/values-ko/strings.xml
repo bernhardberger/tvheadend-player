@@ -756,6 +756,7 @@
     <string name="recording_mark_program_ends">프로그램 끝</string>
     <string name="skip_ad_break">광고 구간 건너뛰기</string>
     <string name="skip_to_program_start">프로그램 시작으로 건너뛰기</string>
+    <string name="skip_to_program_start_description">프로그램 시작 전에 녹화가 시작되면 영상 위에 건너뛰기 버튼을 표시합니다</string>
     <string name="settings_section_recording_marks">녹화 마커</string>
     <string name="ad_breaks_setting">광고 구간</string>
     <string name="ad_breaks_ask">물어보기</string>
@@ -865,7 +866,6 @@
     <string name="player_recording">녹화 중</string>
     <string name="channel_recording_spoken">이 채널에서 녹화 중</string>
     <string name="player_recorded_on">%1$s 녹화</string>
-    <string name="player_recorded_ends">%1$s 녹화 • %2$s 종료</string>
     <string name="player_recording_until">%1$s까지 녹화</string>
     <string name="recordings_until">%1$s까지</string>
     <string name="recordings_stopped_early">일찍 중지됨</string>

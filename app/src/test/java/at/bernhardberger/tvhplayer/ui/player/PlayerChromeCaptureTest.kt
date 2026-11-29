@@ -4,6 +4,7 @@ import at.bernhardberger.tvhplayer.core.glanceBadges
 import at.bernhardberger.tvhplayer.core.VideoScan
 import at.bernhardberger.tvhplayer.core.RecordingMark
 import at.bernhardberger.tvhplayer.core.RecordingMarkKind
+import at.bernhardberger.tvhplayer.playback.RecordingSkipAction
 
 import androidx.compose.ui.res.stringResource
 import at.bernhardberger.tvhplayer.presentation.R
@@ -11,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 
 
 import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
+import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -189,6 +191,10 @@ class PlayerChromeCaptureTest {
     @Test fun english() = captures("en", 1f)
 
     @Category(VisualCapture::class)
+    @Test fun recordingSkipOffer() = captures("en", 1f,
+        scenes = setOf(Scene.RECORDING_SKIP_BANNER, Scene.RECORDING_SKIP_CORNER))
+
+    @Category(VisualCapture::class)
     @Test fun recordingControlsSkip() = captures("en", 1f,
         scenes = setOf(Scene.RECORDING_AD_SKIP, Scene.RECORDING_PADDING_SKIP))
 
@@ -271,8 +277,9 @@ class PlayerChromeCaptureTest {
                             content = PlayerChromeContent(
                                 clockSec = now,
                                 // Tide Watch is scheduled. The rail's Harbor Sport mark is an unlinked timer.
-                                info = liveInfoBarData(app.resources, playingIndex + 1L, names[playingIndex], programme, next, nextScheduled = !concert,
-                                    nowSec = now, unavailableTitle = "No program information"),
+                                info = liveInfoBarData(app.resources, playingIndex + 1L, names[playingIndex], programme, next,
+                                    nowSec = now, unavailableTitle = "No program information",
+                                    nextRecording = next?.let { DvrEntry.create(DvrEntryId(1), state = DvrEntryState.SCHEDULED) }),
                                 state = playerStateCell(false),
                                 picon = ChannelIcon.ImageCache(ArtworkId(201 + playingIndex)),
                                 artwork = programme.image?.let(ChannelIcon::ImageCache),
@@ -293,7 +300,7 @@ class PlayerChromeCaptureTest {
                             recordingChannels = setOf(ChannelId(2)),
                         ) }
                         if (railOpen) PlayerPage<Unit>(
-                            details = null, railExpanded = true,
+                            details = null, rail = rememberQuickZapRail(expanded = true),
                             nowPlaying = { ProvideArtworkSession(session) {
                                 NowPlayingStrip(lineUp[0].id, lineUp[0].number?.toString(), lineUp[0].name.orEmpty(),
                                     lineUp[0].icon, programme, now,
@@ -335,7 +342,7 @@ class PlayerChromeCaptureTest {
         AUDIO_FOCUSED, RECORDING_STARTING, RECORDING_STARTING_CONTROLS, BANNER_LONG_EYEBROW,
         // The tray preview's Next line with a recording scheduled for it.
         TRAY_NEXT_SCHEDULED,
-        RECORDING_AD_SKIP, RECORDING_PADDING_SKIP,
+        RECORDING_AD_SKIP, RECORDING_PADDING_SKIP, RECORDING_SKIP_BANNER, RECORDING_SKIP_CORNER,
     }
 
     /** [Scene.CONTROLS_REVEAL_MID] composes the Banner, then the controls take it over. */
@@ -585,8 +592,9 @@ class PlayerChromeCaptureTest {
         }
         val content = PlayerChromeContent(
             clockSec = NOW,
-            info = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 101, "Ridge Earth HD", programme.takeUnless { noEpg }, next.takeUnless { noEpg }, nextScheduled = true, nowSec = NOW,
-                unavailableTitle = "No program information").let { info ->
+            info = liveInfoBarData(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources, 101, "Ridge Earth HD", programme.takeUnless { noEpg }, next.takeUnless { noEpg }, nowSec = NOW,
+                unavailableTitle = "No program information",
+                nextRecording = DvrEntry.create(DvrEntryId(1), state = DvrEntryState.SCHEDULED)).let { info ->
                 when (scene) {
                     Scene.BANNER_LIVE -> info.copy(title = "Ridge Light")
                     Scene.BANNER_LONG_EYEBROW -> info.copy(metadata =
@@ -627,7 +635,7 @@ class PlayerChromeCaptureTest {
                     onNow.focusedId = channels.first().id
                     recent.focusedId = channels[1].id
                 } }
-                PlayerPage<Unit>(details = null, railExpanded = true,
+                PlayerPage<Unit>(details = null, rail = rememberQuickZapRail(expanded = true),
                     nowPlaying = { ProvideArtworkSession(session) { NowPlayingStrip(ChannelId(1), "101", "Ridge Earth HD", ChannelIcon.ImageCache(LOGO), programme, NOW,
                         playbackIndicator = ChannelPlaybackIndicator.PLAYING) } },
                     player = {
@@ -681,7 +689,8 @@ class PlayerChromeCaptureTest {
                 // The preview follows the focused card; the drawer lands on the playing channel.
                 ProvideArtworkSession(session) { QuickZapTrayPreview(channels[0], if (scene != Scene.TRAY_TEXT) programme else programme.copyWithoutImage(),
                     next, NOW, Modifier.padding(horizontal = androidx.compose.ui.unit.Dp(64f)),
-                    nextScheduled = scene == Scene.TRAY_NEXT_SCHEDULED) }
+                    nextRecording = if (scene == Scene.TRAY_NEXT_SCHEDULED)
+                        DvrEntry.create(DvrEntryId(1), state = DvrEntryState.SCHEDULED) else null) }
             })
             Scene.PROGRAMME_INFO_NO_EPG, Scene.PROGRAMME_INFO_NO_ART_RECORDING, Scene.PROGRAMME_AIRINGS,
             Scene.PROGRAMME_OPENED, Scene.PROGRAMME_MORE_INFO, Scene.RAIL_PROGRAMME_OPENED, Scene.PROGRAMME_CONFIRM_STOP -> {
@@ -737,8 +746,15 @@ class PlayerChromeCaptureTest {
             Scene.RECORDING_BANNER, Scene.RECORDING_STEP, Scene.RECORDING_CONTROLS, Scene.RECORDING_GROWING, Scene.RECORDING_CONTROLS_STEP, Scene.RECORDING_INFO_FOCUSED,
             Scene.RECORDING_STEP_FORWARD, Scene.RECORDING_CONTROLS_STEP_FORWARD,
             Scene.RECORDING_STARTING, Scene.RECORDING_STARTING_CONTROLS,
-            Scene.RECORDING_AD_SKIP, Scene.RECORDING_PADDING_SKIP -> {
+            Scene.RECORDING_AD_SKIP, Scene.RECORDING_PADDING_SKIP,
+            Scene.RECORDING_SKIP_BANNER, Scene.RECORDING_SKIP_CORNER -> {
                 val growing = scene == Scene.RECORDING_GROWING
+                var infoDistance by remember { mutableStateOf(0) }
+                var skipReserve by remember { mutableStateOf(0.dp) }
+                val skip = if (scene == Scene.RECORDING_SKIP_BANNER || scene == Scene.RECORDING_SKIP_CORNER)
+                    RecordingSkipAction(RecordingMark(RecordingMarkKind.PROGRAM_START, 120_000L), 120_000L) else null
+                val title = if (scene == Scene.RECORDING_SKIP_BANNER)
+                    "The incredible journey across the country and back to the coast" else programme.title.orEmpty()
                 val position = when (scene) {
                     Scene.RECORDING_STARTING, Scene.RECORDING_STARTING_CONTROLS -> 0L
                     Scene.RECORDING_PADDING_SKIP -> 60_000L
@@ -752,6 +768,7 @@ class PlayerChromeCaptureTest {
                         Scene.RECORDING_CONTROLS, Scene.RECORDING_CONTROLS_STEP, Scene.RECORDING_CONTROLS_STEP_FORWARD, Scene.RECORDING_INFO_FOCUSED,
                         Scene.RECORDING_STARTING_CONTROLS, Scene.RECORDING_AD_SKIP,
                         Scene.RECORDING_PADDING_SKIP -> PlayerChromeMode.CONTROLS
+                        Scene.RECORDING_SKIP_CORNER -> PlayerChromeMode.HIDDEN
                         else -> PlayerChromeMode.BANNER
                     },
                     // 0:17:25 of 1:12:30; a quick step back 30 s previews 0:16:55.
@@ -773,7 +790,7 @@ class PlayerChromeCaptureTest {
                     },
                     growing = growing,
                     badges = glanceBadges(1080, "audio/ac3", 6, scan = VideoScan.INTERLACED),
-                    info = fixtureRecordingInfo(programme.title.orEmpty(), growing, subtitle = programme.subtitle,
+                    info = fixtureRecordingInfo(title, growing, subtitle = programme.subtitle,
                          positionMs = position, durationMs = duration, nowSec = NOW)
                          .copy(channelName = "Ridge Earth HD", channelNumber = "101"),
                     picon = LOGO,
@@ -785,7 +802,16 @@ class PlayerChromeCaptureTest {
                         else -> emptyList()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    onBannerSkipBottomInset = if (skip != null) ({ infoDistance = it }) else null,
+                    bannerSkipTextReserve = skipReserve,
                 ) }
+                if (skip != null) {
+                    val banner = scene != Scene.RECORDING_SKIP_CORNER
+                    if (banner) RecordingSkipReserve(skip, Modifier.padding(end = TvGridHorizontalMargin)) { skipReserve = it }
+                    RecordingSkipPrompt(skip, true, {}, {},
+                        Modifier.align(Alignment.BottomEnd).padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
+                        bannerShown = banner, bannerSkipBottomInset = { infoDistance })
+                }
             }
         }
         PlayerBusyIndicator(when (scene) {
@@ -945,15 +971,15 @@ class PlayerChromeCaptureTest {
                     channelContent = {
                         if (peek && tray == null && browser == null) ProvideArtworkSession(session) {
                             PlayerChannelBrowser(peekRows, peekChannels, peekChannels.drop(1), peekChannels[0].id, emptySet(),
-                                peekEvent ?: railEvent, nowSec, false, {}, {}, { _, _, _ -> }, {})
+                                peekEvent ?: railEvent, { nowSec }, false, {}, {}, { _, _, _ -> }, {})
                         }
                         else if (browser != null) ProvideArtworkSession(session) { PlayerChannelBrowser(browser, peekChannels, if (emptyRecent) emptyList() else peekChannels.drop(1),
                             peekChannels[0].id, recordingChannels, peekEvent ?: railEvent,
-                            nowSec, true, { railFocus = it }, {}, { _, _, _ -> }, {}) }
+                            { nowSec }, true, { railFocus = it }, {}, { _, _, _ -> }, {}) }
                         else if (tray != null) ProvideArtworkSession(session) { ChannelDrawer(
                             channels = peekChannels, selectedId = ChannelId(1), playingChannelId = ChannelId(1),
                             recordingChannelIds = recordingChannels, nowEvent = peekEvent ?: railEvent,
-                            active = true, nowSec = nowSec,
+                            active = true, nowSec = { nowSec },
                             onFocusChannel = { railFocus = it }, onPickChannel = {}, onCloseDrawer = {},
                         ) }
                     },

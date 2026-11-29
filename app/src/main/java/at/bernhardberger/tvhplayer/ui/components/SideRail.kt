@@ -207,7 +207,7 @@ private val BrowseCullStep = 64.dp
 
 /** Read the widget's current focus ownership at deferred focus-request time. */
 internal val LocalBrowseDrawerState = staticCompositionLocalOf<DrawerState?> { null }
-internal val LocalBrowseNavigationFocus = staticCompositionLocalOf<FocusRequester?> { null }
+internal val LocalBrowseNavigationFocus = compositionLocalOf<FocusRequester?> { null }
 private val LocalBrowseFullWidth = staticCompositionLocalOf<Dp?> { null }
 
 /** Only the overlay expands over the closed rail; its parent keeps the browse constraints. */

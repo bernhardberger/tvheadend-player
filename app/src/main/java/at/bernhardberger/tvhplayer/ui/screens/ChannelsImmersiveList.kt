@@ -136,7 +136,6 @@ import at.bernhardberger.tvhplayer.ui.components.RecordingBadge
 import at.bernhardberger.tvhplayer.ui.components.RecordingStatusIndicator
 import at.bernhardberger.tvhplayer.ui.components.recordingStatusSpoken
 import at.bernhardberger.tvhplayer.ui.components.rule
-import at.bernhardberger.tvhplayer.ui.components.ScheduledIndicator
 import at.bernhardberger.tvhplayer.ui.components.SkeletonLine
 import at.bernhardberger.tvhplayer.ui.components.StandardProgrammeCard
 import at.bernhardberger.tvhplayer.ui.components.StartKeylineBringIntoViewSpec
@@ -172,7 +171,10 @@ import at.bernhardberger.tvhplayer.ui.components.rememberProgrammeImageRequest
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
 import at.bernhardberger.tvhplayer.core.programmeArtwork
 import at.bernhardberger.tvhplayer.core.programmeArtworkModel
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
+import at.bernhardberger.tvhplayer.core.ProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.rememberPictureLoad
+import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.ChannelAccentFill
 import at.bernhardberger.tvhplayer.ui.components.channelAccentGround
 import at.bernhardberger.tvhplayer.ui.components.PiconBox
@@ -242,8 +244,8 @@ internal fun ChannelsImmersiveBackground(
     endInset: Dp,
     modifier: Modifier = Modifier,
     programArt: Boolean = true,
-    picture: (ChannelId) -> ChannelIcon? = {
-        observation.eventAt(it, Instant.fromEpochSeconds(nowSec()))?.let(::programmeArtwork)
+    picture: (ChannelId) -> ProgrammePicture? = {
+        observation.eventAt(it, Instant.fromEpochSeconds(nowSec()))?.let(::programmeBackdrop)
     },
     pictureHeight: Dp? = null,
     logoMaxHeight: Dp = Dp.Infinity,
@@ -255,7 +257,7 @@ internal fun ChannelsImmersiveBackground(
     val session = observation.currentSession != null
     val artwork = LocalArtworkContext.current
     var revealed by remember { mutableStateOf<ChannelBackdrop?>(null) }
-    var failedPictures by remember(artwork.currentSession, observation) { mutableStateOf(emptySet<ChannelIcon>()) }
+    var failedPictures by remember(artwork.currentSession, observation) { mutableStateOf(emptySet<ProgrammePicture>()) }
     fun backdropOf(id: ChannelId?): ChannelBackdrop {
         val art = id?.takeIf { programArt && session }?.let(picture)
         val channel = channels.firstOrNull { it.id == id }
@@ -283,7 +285,8 @@ internal fun ChannelsImmersiveBackground(
             LaunchedEffect(Unit) { onReady() }
             return@FocusBackdrop
         }
-        val art = shown.art?.takeUnless { it in failedPictures }
+        val selection = rememberProgrammePicture(shown.art?.takeUnless { it in failedPictures })
+        val art = selection.image
         if (art == null) {
             // The logo's colour glows from the top right, as on the details page, under the sharp
             // logo. Shown once the glow is baked and the logo loaded, so the logo comes with it.
@@ -295,16 +298,16 @@ internal fun ChannelsImmersiveBackground(
             return@FocusBackdrop
         }
         // Shown once both its colour and its picture are known, so no step of either is seen.
-        var tintSettled by remember { mutableStateOf(false) }
-        var pictureSettled by remember { mutableStateOf(false) }
+        var tintSettled by remember(art) { mutableStateOf(false) }
+        var pictureSettled by remember(art) { mutableStateOf(false) }
         if (tintSettled && pictureSettled) LaunchedEffect(Unit) { onReady() }
         Box(Modifier.fillMaxSize()) {
             // The picture's colour fills the screen, as on the details page.
             val tint = rememberDetailsTint(art, shown.icon, onSettled = { tintSettled = true })
             Box(Modifier.fillMaxSize().drawBehind { drawRect(tint.value) }.testTag("channels-backdrop"))
             DetailsHero(art, Modifier.align(Alignment.TopEnd).testTag("channels-immersive-art"),
-                onSettled = { pictureSettled = true }, height = pictureHeight,
-                onError = { failedPictures = failedPictures + art })
+                onSettled = { if (selection.image == art) pictureSettled = true }, height = pictureHeight,
+                onError = { if (!selection.advance(art)) shown.art?.let { failedPictures = failedPictures + it } })
         }
     }
     // The sharp logo belongs to the content: it moves with it as the drawer opens, while the
@@ -328,7 +331,7 @@ internal fun ChannelsImmersiveBackground(
  * [logo], there with the session or before it as a saved copy or remote URL. It carries the channel's [icon], so
  * a backdrop fading out still draws after its channel has left the list.
  */
-private data class ChannelBackdrop(val channel: ChannelId?, val art: ChannelIcon?, val icon: ChannelIcon?, val logo: Boolean)
+private data class ChannelBackdrop(val channel: ChannelId?, val art: ProgrammePicture?, val icon: ChannelIcon?, val logo: Boolean)
 
 /** What the immersive list's cards need from the screen. */
 internal class ChannelsImmersiveCards(
@@ -684,10 +687,9 @@ internal fun ChannelsImmersiveHero(
         val observation = frame.observation
         val current = remember(observation, id, now) { observation.eventAt(channel.id, Instant.fromEpochSeconds(now)) }
         val next = remember(observation, id, now) { observation.nextEvent(channel.id, Instant.fromEpochSeconds(now)) }
-        val nextScheduled = remember(observation, next) { observation.isScheduled(next) }
         // AnimatedContent hands its fixed height to the content; wrapping keeps short text on the row.
         // Beside the list the headline hangs from the picture, and the synopsis takes what is left.
-        ChannelsHeadline(channel, current, next, nextScheduled, channel.id in frame.recordingIds, now,
+        ChannelsHeadline(channel, current, next, channel.id in frame.recordingIds, now,
             synopsisLines = when {
                 besideList -> ImmersiveListSynopsisLines
                 else -> ImmersiveSynopsisLines
@@ -715,7 +717,7 @@ internal fun channelsProgrammeSynopsis(event: EpgEvent): String? =
  */
 @Composable
 internal fun ChannelsHeadline(
-    channel: Channel, current: EpgEvent?, next: EpgEvent?, nextScheduled: Boolean, channelRecording: Boolean, now: Long,
+    channel: Channel, current: EpgEvent?, next: EpgEvent?, channelRecording: Boolean, now: Long,
     synopsisLines: Int, loading: Boolean, modifier: Modifier, fitSynopsis: Boolean = false, showNext: Boolean = true,
     titleStyle: TextStyle = MaterialTheme.typography.headlineLarge,
     synopsisStyle: TextStyle = MaterialTheme.typography.bodyLarge,
@@ -730,7 +732,7 @@ internal fun ChannelsHeadline(
     }
     val recording = observation.runningRecordingForEvent(current)
     val showChannelMark = showChannelRecordingMark(channelRecording, recording != null)
-    val nextRecording = observation.runningRecordingForEvent(next)
+    val nextRecording = observation.nextRecordingForEvent(next)
     ProgrammeHeadline(
         eyebrow = {
             ProgrammeEyebrow(channel.icon, channelTitleText(channel.visibleChannelNumber, channel.name.orEmpty()),
@@ -760,14 +762,14 @@ internal fun ChannelsHeadline(
         synopsisStyle = synopsisStyle,
         // As the player's info bar has it: now above, what follows on the bottom edge, quieter.
         footer = next?.takeIf { showNext }?.let {
-            { footerModifier -> NextProgramme(it, nextScheduled, nextRecording, footerModifier) }
+            { footerModifier -> NextProgramme(it, nextRecording, footerModifier) }
         },
     )
 }
 
 /** What follows, with a scheduled recording marked on the programme as the rows mark theirs. */
 @Composable
-private fun NextProgramme(next: EpgEvent, scheduled: Boolean, recording: DvrEntry?, modifier: Modifier) {
+private fun NextProgramme(next: EpgEvent, recording: DvrEntry?, modifier: Modifier) {
     val color = TvTextColors.tertiary
     Row(modifier.testTag("channels-immersive-next"), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -775,11 +777,11 @@ private fun NextProgramme(next: EpgEvent, scheduled: Boolean, recording: DvrEntr
         Text(stringResource(R.string.player_next, "${formatHm(next.start.epochSeconds)} $title"),
             Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, color = color,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (recording != null) RecordingStatusIndicator(recording.state, rule = recording.rule,
-            textStyle = MaterialTheme.typography.labelMedium)
-        else if (scheduled) ScheduledIndicator(Modifier.testTag("channels-next-scheduled"), tint = color,
-            contentDescription = stringResource(R.string.player_scheduled),
-            textStyle = MaterialTheme.typography.labelMedium)
+        if (recording != null) RecordingStatusIndicator(
+            recording.state,
+            if (recording.state == DvrEntryState.SCHEDULED) Modifier.testTag("channels-next-scheduled") else Modifier,
+            rule = recording.rule, skipped = recording.enabled == false,
+            textStyle = MaterialTheme.typography.labelMedium, scheduledTint = color)
     }
 }
 
