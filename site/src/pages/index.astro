@@ -333,6 +333,9 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       : null;
     const layout = () => {
       pinned = wide.matches;
+      // Switching layouts places the scenes at once; fades are for moving between them
+      tour.classList.add('is-settling');
+      requestAnimationFrame(() => requestAnimationFrame(() => tour.classList.remove('is-settling')));
       tour.classList.toggle('is-pinned', pinned);
       shell.classList.toggle('has-rail', pinned);
       rail.hidden = !pinned;

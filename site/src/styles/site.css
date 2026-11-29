@@ -508,6 +508,7 @@ kbd {
   opacity: 0; visibility: hidden; transition: opacity 450ms var(--ease-std), visibility 0s linear 450ms;
 }
 .tour.is-pinned .scene.is-active { opacity: 1; visibility: visible; transition: opacity 450ms var(--ease-std); }
+.tour.is-settling .scene, .tour.is-settling .scene * { transition: none !important; }
 .tour.is-pinned .scene-media { order: 2; justify-self: end; width: min(100%, calc((100vh - 160px) * 16 / 9)); }
 .tour.is-pinned .scene-glow { display: none; }
 .tour.is-pinned .scene-screen { transform: translateY(28px) scale(.96); transition: transform 800ms var(--ease-emph); }
