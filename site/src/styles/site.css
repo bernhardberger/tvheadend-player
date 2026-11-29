@@ -224,7 +224,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* ---------- Store buttons: badge-shaped, two-line ----------
    Same size and shape as an official store badge (56px high). To use Google's official
    badge instead, put its self-hosted SVG in an <img> inside a.store--play and drop the text. */
-.stores { display: flex; flex-wrap: wrap; gap: 12px; }
+.stores { display: flex; flex-wrap: wrap; gap: 14px; /* Google Play badge: clear space of a quarter of its 56px height */ }
 .store {
   display: inline-flex; align-items: center; gap: 12px;
   min-height: 56px; padding: 8px 20px 8px 16px; border-radius: 12px;

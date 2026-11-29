@@ -72,7 +72,9 @@ Done once, before the first deploy:
   lists their sources and checksums.
 - Font: `public/fonts/outfit-latin.woff2` is Outfit (SIL Open Font License,
   `public/fonts/OFL.txt`), subset to Latin from `../artwork/fonts/Outfit-variable.ttf`.
-- Google Play badge: Google's badge can't be redistributed from this repository.
-  Download it from Google's Partner Marketing Hub and save it as
-  `public/badges/google-play.svg`; the store button and the trademark line in the
-  footer switch to it on the next build.
+- Google Play badge: `public/badges/google-play.svg` is Google's unmodified
+  "Get it on Google Play" badge (English, digital, full color) from the Partner
+  Marketing Hub. Google's badge guidelines apply: don't edit or recolor it, keep
+  clear space of a quarter of its height, and show it only while the app is on
+  Google Play. With the file present, the footer adds Google's trademark line;
+  without it, the store button falls back to a drawn plate.
