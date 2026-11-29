@@ -42,6 +42,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import at.bernhardberger.tvheadend.sdk.core.EventId
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
+import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
@@ -319,10 +320,26 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
                 (hasTestTag("player-top-cluster") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)))
                 .fetchSemanticsNodes().size)
 
+        val programmeEnd = Instant.fromEpochSeconds(PlayerChromeClockSec + 3_600L)
+        val current = EpgEvent.create(EventId(11L), ChannelId(1L),
+            Instant.fromEpochSeconds(PlayerChromeClockSec - 1_800L), programmeEnd, title = "Original programme")
+        val events = listOf(current, EpgEvent.create(EventId(12L), current.channelId, programmeEnd,
+            Instant.fromEpochSeconds(PlayerChromeClockSec + 7_200L), title = "Later"))
+        val running = DvrEntry.create(DvrEntryId(7), eventId = current.id, channelId = current.channelId,
+            state = DvrEntryState.RECORDING, start = current.start, stop = current.stop, dataSizeBytes = 1L)
+        session.publish(observation(PlayerChromeClockSec, events, listOf(running)))
+        settleFrames()
+        val recordingLabel = context.getString(R.string.recording_state_recording)
+        assertTrue("the original programme is recording: ${description("player-info-bar")}",
+            description("player-info-bar").contains(recordingLabel))
+        val recordAction = compose.onNodeWithTag("player-record")
+        assertEquals(recordingLabel,
+            recordAction.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         key(Key.Back)
         assertFalse(exists("player-top-cluster"))
         val recomposed = mutableSetOf<String>()
-        val observed = setOf("VideoPlayerScreen", "PlayerContent", "PlayerChrome", "PlayerChromeControls")
+        val observed = setOf("VideoPlayerScreen", "PlayerContent", "PlayerChrome", "PlayerChromeControls",
+            "QuickZapRail", "PlayerChannelBrowser", "ChannelDrawer", "CompactZapCard", "rememberScheduleAvailable")
         Composer.setTracer(object : CompositionTracer {
             override fun isTraceInProgress() = true
             override fun traceEventEnd() = Unit
@@ -332,18 +349,60 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
             }
         })
         try {
+            val progressed = DvrEntry.create(running.id, eventId = running.eventId, channelId = running.channelId,
+                state = running.state, start = running.start, stop = running.stop, dataSizeBytes = 2L)
+            session.publish(observation(PlayerChromeClockSec, events, listOf(progressed)))
+            settleFrames()
+            assertTrue("recording progress recomposed $recomposed", recomposed.isEmpty())
+            session.publish(observation(PlayerChromeClockSec, events, listOf(progressed),
+                metadataUpdatedAt = Instant.fromEpochSeconds(PlayerChromeClockSec + 1)))
+            settleFrames()
+            assertTrue("refresh/query timestamps recomposed $recomposed", recomposed.isEmpty())
+            val future = EpgEvent.create(EventId(31L), ChannelId(3L),
+                Instant.fromEpochSeconds(PlayerChromeClockSec + 86_400L),
+                Instant.fromEpochSeconds(PlayerChromeClockSec + 90_000L), title = "Future programme")
+            session.publish(observation(PlayerChromeClockSec, events + future, listOf(progressed)))
+            settleFrames()
+            assertTrue("an unrelated EPG change recomposed $recomposed", recomposed.isEmpty())
+
             assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 65) * 1_000L))
             compose.settleFrames(1, frameMillis = 1_032)
             assertTrue("a hidden clock tick recomposed $recomposed", recomposed.isEmpty())
             assertTrue("hidden Play/Pause stays mounted", exists("player-pause", useUnmergedTree = true))
 
-            key(Key.DirectionUp)
+            val replacement = EpgEvent.create(
+                current.id, current.channelId, current.start, current.stop, title = "Updated programme",
+            )
+            val railRecording = DvrEntry.create(DvrEntryId(8), channelId = ChannelId(2L),
+                state = DvrEntryState.RECORDING,
+                start = Instant.fromEpochSeconds(PlayerChromeClockSec),
+                stop = Instant.fromEpochSeconds(PlayerChromeClockSec + 3_600L))
+            val railCard = "player-channel-card-2"
+            val badge = compose.onNode(hasTestTag("recording-badge") and hasAnyAncestor(hasTestTag(railCard)),
+                useUnmergedTree = true)
+            assertTrue("the hidden rail card stays mounted", exists(railCard, useUnmergedTree = true))
+            badge.assertDoesNotExist()
+            val updatedEvents = listOf(replacement, events.last(), future)
+            session.publish(observation(PlayerChromeClockSec, updatedEvents, listOf(railRecording)))
+            settleFrames()
+            press(Key.DirectionUp)
+            badge.assertExists()
+            val revealedInfo = description("player-info-bar")
+            assertTrue(revealedInfo.contains(requireNotNull(replacement.title)))
+            assertFalse("the revealed programme is no longer recording", revealedInfo.contains(recordingLabel))
+            assertNull(recordAction.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
             assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 60)))
             recomposed.clear()
             assertTrue(android.os.SystemClock.setCurrentTimeMillis((PlayerChromeClockSec + 125) * 1_000L))
             compose.settleFrames(1, frameMillis = 1_032)
             assertTrue("the tracer detects a visible clock tick: $recomposed", "PlayerChrome" in recomposed)
             assertTrue(description("player-top-cluster").startsWith(formatClock(PlayerChromeClockSec + 120)))
+            val snapshot = (session.observation.value.epgState as EpgRepositoryState.Current).snapshot
+            recomposed.clear()
+            session.publish(observation(PlayerChromeClockSec, updatedEvents, listOf(railRecording),
+                metadataUpdatedAt = Instant.fromEpochSeconds(PlayerChromeClockSec + 126), epgSnapshot = snapshot))
+            settleFrames()
+            assertTrue("visible refresh timestamps recomposed $recomposed", recomposed.isEmpty())
         } finally {
             Composer.setTracer(null)
         }

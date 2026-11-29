@@ -87,6 +87,7 @@ import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
+import at.bernhardberger.tvheadend.sdk.core.MetadataRefreshTimes
 import at.bernhardberger.tvheadend.sdk.core.EventId
 import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
@@ -853,6 +854,7 @@ abstract class LivePlayerChromeFixture {
         }
     }
 
+    @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
     protected fun observation(
         now: Long,
         events: List<EpgEvent>,
@@ -860,13 +862,19 @@ abstract class LivePlayerChromeFixture {
         missingRequestedChannel: Boolean = false,
         recordingProfiles: List<DvrConfiguration> = emptyList(),
         dvrWrite: CapabilityAccess = CapabilityAccess.ALLOWED,
+        metadataUpdatedAt: Instant? = null,
+        epgSnapshot: EpgSnapshot = EpgSnapshot.create(events = events),
     ) =
         SessionObservation.create(
+            channelRefreshTimes = MetadataRefreshTimes(),
+            epgRefreshTimes = MetadataRefreshTimes(lastUpdatedAt = metadataUpdatedAt),
+            dvrRefreshTimes = MetadataRefreshTimes(lastUpdatedAt = metadataUpdatedAt),
+            epgLastQueriedAt = metadataUpdatedAt?.let { mapOf(ChannelId(1L) to it) }.orEmpty(),
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = dvrWrite)),
             channelState = ChannelRepositoryState.Current(ChannelCatalog.create(
                 (if (missingRequestedChannel) 2..3L else 1..3L).map { Channel.create(ChannelId(it), name = "Name $it", number = it) },
             )),
-            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events = events)),
+            epgState = EpgRepositoryState.Current(epgSnapshot),
             dvrState = DvrRepositoryState.Current(DvrSnapshot.create(entries = recordings)),
             dvrConfigurationsState = DvrConfigurationsState.Current.create(recordingProfiles),
         )

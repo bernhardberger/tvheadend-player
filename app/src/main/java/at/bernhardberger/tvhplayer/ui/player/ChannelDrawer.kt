@@ -21,6 +21,7 @@ import at.bernhardberger.tvhplayer.ui.components.rememberTabListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +97,9 @@ fun ChannelDrawer(
     onLongClickChannel: ((Channel, EpgEvent) -> Unit)? = null,
     browserState: PlayerChannelCollectionState? = null,
     runningRecordingForEvent: (EpgEvent) -> DvrEntry? = { null },
+    currentEventForAction: ((ChannelId) -> EpgEvent?)? = null,
 ) {
+    val watching = LocalQuickZapRailActive.current
     val ids = remember(channels) { channels.map { it.id } }
     val numbers = remember(channels) { channels.associate { it.id to it.visibleChannelNumber } }
     val requesters = remember(ids) { ids.associateWith { FocusRequester() } }
@@ -268,9 +271,16 @@ fun ChannelDrawer(
                         pressEpoch++
                     }
                 }
-                val event = remember(nowEvent, channel.id) {
+                val eventState = remember(nowEvent, channel.id) {
                     derivedStateOf(structuralEqualityPolicy()) { nowEvent(channel.id) }
-                }.value
+                }
+                val event = if (watching) eventState.value else Snapshot.withoutReadObservation { eventState.value }
+                val recordingState = remember(event, runningRecordingForEvent) {
+                    derivedStateOf(PlayerRecordingMarkPolicy) { event?.let(runningRecordingForEvent) }
+                }
+                val recording = if (watching) recordingState.value else Snapshot.withoutReadObservation {
+                    recordingState.value
+                }
                 CompactZapCard(
                     channel = channel,
                     number = ChannelNavigation.numberForId(ids, numbers, channel.id),
@@ -280,7 +290,7 @@ fun ChannelDrawer(
                     playbackIndicator = playbackIndicator.takeIf { channel.id == playbackChannelId && peek?.resting != true }
                         ?: ChannelPlaybackIndicator.NONE,
                     channelRecording = channel.id in recordingChannelIds,
-                    programmeRecording = event?.let(runningRecordingForEvent),
+                    programmeRecording = recording,
                     onClick = {
                         if (ownsInput()) {
                             if (channel.id != playingChannelId) pendingPickId = channel.id
@@ -290,10 +300,13 @@ fun ChannelDrawer(
                     },
                     onLongClick = onLongClickChannel?.let { open -> {
                         if (ownsInput()) {
-                            val now = nowSec()
-                            nowEvent(channel.id)?.takeIf {
-                                it.start.epochSeconds <= now && now < it.stop.epochSeconds
-                            }?.let {
+                            val event = if (currentEventForAction != null) currentEventForAction(channel.id) else {
+                                val now = nowSec()
+                                nowEvent(channel.id)?.takeIf {
+                                    it.start.epochSeconds <= now && now < it.stop.epochSeconds
+                                }
+                            }
+                            event?.let {
                                 // Details takes the release, so retire the native hold before the handoff.
                                 retireHeldPress()
                                 open(channel, it)
