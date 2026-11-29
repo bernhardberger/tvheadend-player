@@ -45,8 +45,26 @@ internal fun homeScreen(
     catalogCurrent: Boolean = observation.channelState.channelCatalogAuthority == RetainedMetadataAuthority.CURRENT,
     focusMemory: MutableState<HomeFocusKey?> = remember { mutableStateOf(null) },
     onRecordKey: (ChannelId) -> BrowseContextAction? = { null },
+    latestObservation: (() -> SessionObservation)? = null,
 ) {
+    val sections = remember(input, observation) { homeSections(input, observation) }
+    val actionObservation = remember(input, observation) {
+        if (input.channels.all { observation.channel(it.id) != null } &&
+            input.dvrEntries.all { observation.dvrEntry(it.id) != null }) observation
+        else SessionObservation.create(
+            sessionState = observation.sessionState,
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(
+                (observation.channelState.channelCatalogForDisplay?.channels.orEmpty() + input.channels).distinctBy { it.id },
+            )),
+            epgState = observation.epgState,
+            dvrState = DvrRepositoryState.Current(DvrSnapshot.create(
+                (observation.dvrSnapshotForDisplay?.entries.orEmpty() + input.dvrEntries).distinctBy { it.id },
+            )),
+            recordingProgressCapability = observation.recordingProgressCapability,
+        )
+    }
     HomeScreenContent(input, observation, PaddingValues(), enabled,
+        sections = sections, latestObservation = latestObservation ?: { actionObservation },
         onRecordKey = onRecordKey,
         onPlay = onPlay, onPlayRecording = onPlayRecording, onReturnToRecording = onReturnToRecording,
         onShowGuide = onShowGuide, onGenre = onGenre, onRecordings = onRecordings,

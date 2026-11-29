@@ -814,7 +814,6 @@ fun RecordingPlayerScreen(
                 mode = chromeMode(foregroundLayer),
                 onBannerSkipBottomInset = { bannerSkipBottomInset = it },
                 bannerSkipTextReserve = bannerSkipTextReserve,
-                liftCornerAboveInfoBar = showPlayNext,
                 content = PlayerChromeContent(
                     clockSec = wallClockMinute(nowSec),
                     info = recordingInfoBarData(entry, channel?.number, nowSec, timelineState.playbackPositionMs,

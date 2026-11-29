@@ -57,7 +57,8 @@ fun AppPlaybackState.Failed.toLiveErrorCondition(): AppErrorCondition = liveErro
 fun AppPlaybackState.deviceFaultDetail(): String? {
     val failed = (this as? AppPlaybackState.Failed)?.takeIf { it.deviceFault } ?: return null
     val name = failed.playerErrorCode?.removePrefix("ERROR_CODE_") ?: return null
-    return failed.playerErrorNumber?.let { "$name ($it)" } ?: name
+    val code = failed.playerErrorNumber?.let { "$name ($it)" } ?: name
+    return failed.playerErrorClassification?.let { "$code · $it" } ?: code
 }
 
 /** Display-only recording detail, falling back to the player's code when the SDK has none. */

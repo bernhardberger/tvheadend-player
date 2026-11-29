@@ -52,6 +52,7 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.Text
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
+import at.bernhardberger.tvhplayer.core.ProgrammePicture
 import at.bernhardberger.tvhplayer.ui.TvSurfaceColors
 import at.bernhardberger.tvhplayer.ui.TvTextColors
 
@@ -61,7 +62,7 @@ internal sealed interface ConfirmationSubject {
     /** A programme or recording; [progress] is a running recording's share recorded so far. */
     data class Programme(
         val name: String,
-        val image: ChannelIcon?,
+        val image: ProgrammePicture?,
         val channelIcon: ChannelIcon?,
         val channelNumber: Long?,
         val channelName: String,

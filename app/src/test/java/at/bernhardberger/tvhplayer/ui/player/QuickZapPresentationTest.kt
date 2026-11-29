@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.ui.player
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.testutil.changeState
+import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.TvCardFocusedScale
 import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import android.app.Application
@@ -23,6 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -79,6 +83,8 @@ import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.playback.AppTimeshiftState
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.components.ChannelPlaybackIndicator
+import at.bernhardberger.tvhplayer.ui.components.LiveViewerPosition
+import at.bernhardberger.tvhplayer.ui.components.LocalLivePosition
 import coil3.ImageLoader
 import coil3.map.Mapper
 import coil3.request.Options
@@ -700,24 +706,52 @@ class QuickZapPresentationTest {
 
     @Test fun detachedRailIsBuiltOnceAndOutlivesHiddenControls() {
         var controls by mutableStateOf(false)
+        var controlsGeneration by mutableStateOf(0)
+        var tuneWarmupToken by mutableStateOf<Int?>(null)
+        // Not state: a stopped window pauses the frame clock, so this change cannot recompose anything.
+        var stopped = false
+        var starts = 0
+        var now by mutableStateOf(100L)
+        val viewer = mutableStateOf(LiveViewerPosition(ChannelId(2), 85L))
+        var railViewerEpoch: Long? = null
+        lateinit var railClock: () -> Long
+        var controlsBuiltAt: Long? = null
+        var railBuiltAt: Long? = null
         var built = 0
         var disposed = 0
         var draws = 0
+        compose.mainClock.autoAdvance = false
+        val readTune = {
+            val tune = tuneWarmupToken
+            if (stopped) null else tune?.let { it to starts }
+        }
         compose.setContent {
             view = LocalView.current
-            // Open, so the probe draws without a channel row to peek with.
-            val rail = rememberQuickZapRail(expanded = true, detached = true)
+            val rail = rememberQuickZapRail(expanded = controls, detached = true)
             Box(Modifier.fillMaxSize()) {
-                PlayerControlsLayer(visible = controls, modalVisible = false) {
-                    QuickZapControls(rail, peek = null, controls = {})
-                }
-                QuickZapRail(rail, preview = {}, visible = controls, channelContent = {
-                    androidx.compose.runtime.DisposableEffect(Unit) {
-                        built++
-                        onDispose { disposed++ }
+                key(controlsGeneration) {
+                    PlayerControlsLayer(visible = controls, modalVisible = false, tuneWarmupToken = readTune) {
+                        androidx.compose.runtime.DisposableEffect(Unit) {
+                            controlsBuiltAt = compose.mainClock.currentTime
+                            onDispose { }
+                        }
+                        QuickZapControls(rail, peek = null, controls = {})
                     }
-                    Box(Modifier.fillMaxWidth().height(100.dp).drawBehind { draws++ })
-                })
+                }
+                CompositionLocalProvider(LocalLivePosition provides viewer) {
+                    QuickZapRail(rail, preview = {}, visible = controls, peeks = true,
+                        tuneWarmupToken = readTune, channelContent = {
+                        railClock = rail.clock { now }
+                        val viewerEpoch = LocalLivePosition.current?.value?.epochSec
+                        SideEffect { railViewerEpoch = viewerEpoch }
+                        androidx.compose.runtime.DisposableEffect(Unit) {
+                            built++
+                            railBuiltAt = compose.mainClock.currentTime
+                            onDispose { disposed++ }
+                        }
+                        Box(Modifier.fillMaxWidth().height(100.dp).drawBehind { draws++ })
+                    })
+                }
             }
         }
         fun draw() {
@@ -726,21 +760,64 @@ class QuickZapPresentationTest {
             view.draw(Canvas(bitmap))
             bitmap.recycle()
         }
+        compose.waitForIdle()
+        assertEquals("not built before a live tune is admitted", 0, built)
+        compose.changeState { tuneWarmupToken = 1 }
+        compose.settleFrames(1, frameMillis = 16)
+        compose.changeState { tuneWarmupToken = 2 }
+        compose.settleFrames(1, frameMillis = 16)
+        assertEquals("a replacement tune gets its own warm-up frames", 0, built)
+        compose.changeState { tuneWarmupToken = null }
+        compose.settleFrames(2, frameMillis = 16)
+        assertEquals("revoking eligibility cancels the pending build", 0, built)
+        compose.changeState { tuneWarmupToken = 3 }
+        compose.settleFrames(1, frameMillis = 16)
+        starts++
+        compose.settleFrames(2, frameMillis = 16)
+        assertEquals("a restart within the wait does not let the old tune build", 0, built)
+        compose.changeState { tuneWarmupToken = 4 }
+        compose.settleFrames(1, frameMillis = 16)
+        stopped = true
+        compose.settleFrames(2, frameMillis = 16)
+        assertEquals("a stopped screen does not build when the wait ends", 0, built)
+        compose.changeState { stopped = false; tuneWarmupToken = 5 }
+        // Deliver the rail wait's last frame but not the mount composition.
+        compose.settleFrames(3, frameMillis = 16)
+        compose.runOnIdle { stopped = true }
+        compose.settleFrames(4, frameMillis = 16)
+        assertEquals("stopping after the wait but before mount must cancel rail warmup", 0, built)
+        // Give the next tune a cold controls layer as well, to compare both mounts on one tune.
+        controlsBuiltAt = null
+        compose.changeState { stopped = false; tuneWarmupToken = 6; controlsGeneration++ }
+        compose.settleFrames(4, frameMillis = 16)
         draw()
-        assertEquals("not built behind the player before the controls first show", 0, built)
+        assertEquals("the rail warms up in a later frame during loading", 1, built)
+        assertTrue("controls warm up first, in a different frame", requireNotNull(controlsBuiltAt) < requireNotNull(railBuiltAt))
+        assertEquals("the prebuilt rail does not draw", 0, draws)
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { now = 101 }
+        compose.runOnIdle { assertEquals("the hidden clock is frozen", 100L, railClock()) }
         compose.runOnIdle { controls = true }
         draw()
         assertEquals(1, built)
         assertTrue("the rail draws with the controls", draws > 0)
+        compose.runOnIdle { assertEquals("the hosted clock catches up", 101L, railClock()) }
         compose.runOnIdle { controls = false }
         compose.mainClock.advanceTimeBy(1_000)
         draw()
         val hiddenDraws = draws
         draw()
         assertEquals("the hidden rail does not draw", hiddenDraws, draws)
-        compose.runOnIdle { controls = true }
+        compose.runOnIdle { now = 102 }
+        compose.runOnIdle { viewer.value = viewer.value.copy(epochSec = 86L) }
+        compose.runOnIdle { assertEquals("the hidden viewer position is held", 85L, railViewerEpoch) }
+        compose.runOnIdle {
+            assertEquals("the hidden clock holds the last shown time", 101L, railClock())
+            controls = true
+        }
         draw()
         assertEquals("the next reveal reuses the rail", 1 to 0, built to disposed)
+        assertEquals("the reveal uses the latest viewer position", 86L, railViewerEpoch)
         assertTrue(draws > hiddenDraws)
     }
 
@@ -748,6 +825,10 @@ class QuickZapPresentationTest {
     private fun detachedRail(
         controls: () -> Boolean,
         expanded: () -> Boolean = { true },
+        peeks: Boolean = false,
+        tuneWarmupToken: () -> Any? = { null },
+        preview: @Composable () -> Unit = {},
+        livePosition: State<LiveViewerPosition>? = null,
         channelContent: @Composable () -> Unit = {},
     ): QuickZapRailState {
         lateinit var rail: QuickZapRailState
@@ -758,10 +839,31 @@ class QuickZapPresentationTest {
                 PlayerControlsLayer(visible = controls(), modalVisible = false) {
                     QuickZapControls(rail, peek = null, controls = {})
                 }
-                QuickZapRail(rail, preview = {}, visible = controls(), channelContent = channelContent)
+                CompositionLocalProvider(LocalLivePosition provides livePosition) {
+                    QuickZapRail(rail, preview = preview, visible = controls(), peeks = peeks,
+                        tuneWarmupToken = tuneWarmupToken, channelContent = channelContent)
+                }
             }
         }
         return rail
+    }
+
+    @Test fun detachedRailRevealedBeforeItsWarmupMountsInTheReveal() {
+        var controls by mutableStateOf(false)
+        var built = 0
+        compose.mainClock.autoAdvance = false
+        var token by mutableStateOf<Int?>(null)
+        detachedRail({ controls }, { false }, peeks = true, tuneWarmupToken = { token }, channelContent = {
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                built++
+                onDispose { }
+            }
+        })
+        compose.waitForIdle()
+        assertEquals("still waiting for the warm-up frame", 0, built)
+        compose.changeState { token = 1; controls = true }
+        compose.settleFrames(2, frameMillis = 16)
+        assertEquals("the first press builds the rail itself", 1, built)
     }
 
     @Test fun detachedRailOpenedTogetherWithTheControlsStandsOpen() {
@@ -805,7 +907,12 @@ class QuickZapPresentationTest {
         var controls by mutableStateOf(true)
         val card = FocusRequester()
         var focused = false
-        detachedRail({ controls }) {
+        val viewer = mutableStateOf(LiveViewerPosition(ChannelId(2), 85L))
+        var previewEpoch: Long? = null
+        detachedRail({ controls }, preview = {
+            val epoch = LocalLivePosition.current?.value?.epochSec
+            SideEffect { previewEpoch = epoch }
+        }, channelContent = {
             Box(
                 Modifier.height(48.dp).fillMaxWidth()
                     .testTag("rail-card")
@@ -814,7 +921,7 @@ class QuickZapPresentationTest {
                     .onFocusChanged { focused = it.isFocused }
                     .focusable(),
             )
-        }
+        }, livePosition = viewer)
         fun requestFocus() {
             compose.runOnIdle { card.requestFocus() }
             compose.waitForIdle()
@@ -831,6 +938,9 @@ class QuickZapPresentationTest {
         compose.onNodeWithTag("rail-card").assertDoesNotExist()
         requestFocus()
         assertFalse("and takes none while it leaves", focused)
+        compose.changeState { viewer.value = viewer.value.copy(epochSec = 86L) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("the inactive expanded preview holds watching position", 85L, previewEpoch)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
@@ -840,6 +950,7 @@ class QuickZapPresentationTest {
 
         compose.runOnIdle { controls = true }
         compose.waitForIdle()
+        assertEquals("the returning expanded preview uses current position", 86L, previewEpoch)
         compose.onNodeWithTag("rail-card").assertExists()
         requestFocus()
         assertTrue("the next reveal's rail takes focus again", focused)
@@ -975,7 +1086,7 @@ class QuickZapPresentationTest {
                                     channels = catalog, selectedId = playing, playingChannelId = playing,
                                     playbackIndicator = indicator,
                                     recordingChannelIds = setOf(ChannelId(4)), nowEvent = { if (it == ChannelId(5)) null else event(it) },
-                                    active = layers.channelDrawerOpen, nowSec = 900,
+                                    active = layers.channelDrawerOpen, nowSec = { 900 },
                                     // As the player's rows keep it: a list that starts at the first card.
                                     browserState = if (peek) remember { PlayerChannelCollectionState() } else null,
                                     onFocusChannel = {}, onPickChannel = {

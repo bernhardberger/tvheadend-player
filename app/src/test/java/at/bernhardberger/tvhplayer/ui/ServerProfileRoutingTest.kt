@@ -111,7 +111,8 @@ class ServerProfileRoutingTest {
     }
 
     private fun app(startup: ServerSettings) {
-        val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+        val playerData = InMemoryPreferencesDataStore()
+        val settings = PlayerSettingsStore(playerData)
         val gatedStore = object : ServerProfileStore by store {
             override suspend fun remove(id: ServerProfileId): ServerProfileWriteResult {
                 removalGate?.await()
@@ -152,9 +153,9 @@ class ServerProfileRoutingTest {
             single { runtime }
             single { owner }
             single { settings }
-            single { ChannelTagSettingsStore(InMemoryPreferencesDataStore()) }
+            single { ChannelTagSettingsStore(playerData) }
             single { UiSettingsStore(InMemoryPreferencesDataStore()) }
-            single { LastPlayedChannelStore(context) }
+            single { LastPlayedChannelStore(playerData) }
             single { ChannelSelectionStore() }
             single { GuidePositionStore() }
             single { notices }

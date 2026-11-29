@@ -37,23 +37,57 @@ private const val SKIN_Y_MIN = 60
 private const val SKIN_ROW_SHARE = .10
 private const val SKIN_MIN_ROWS = 4
 
+internal fun interface ArtworkRowReader {
+    operator fun invoke(y: Int, row: IntArray)
+}
+
+private fun horizontalArtworkWeights(width: Int, starts: IntArray, offsets: IntArray): DoubleArray {
+    val support = maxOf(1.0, width.toDouble() / starts.size)
+    for (x in starts.indices) {
+        val center = (x + .5) * width / starts.size
+        val start = maxOf(0, kotlin.math.ceil(center - support - .5).toInt())
+        val end = minOf(width - 1, kotlin.math.floor(center + support - .5).toInt())
+        starts[x] = start
+        offsets[x + 1] = offsets[x] + maxOf(0, end - start + 1)
+    }
+    val weights = DoubleArray(offsets.last())
+    for (x in starts.indices) {
+        val center = (x + .5) * width / starts.size
+        val from = offsets[x]
+        val end = offsets[x + 1]
+        var sum = 0.0
+        for (i in from until end) {
+            val sourceX = starts[x] + (i - from)
+            val raw = maxOf(0.0, 1 - abs(sourceX + .5 - center) / support)
+            weights[i] = raw
+            sum += raw
+        }
+        for (i in from until end) weights[i] /= sum
+    }
+    return weights
+}
+
+private fun sampleArtworkRow(row: IntArray, start: Int, weights: DoubleArray, from: Int, end: Int): Int {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    for (i in from until end) {
+        val pixel = row[start + (i - from)]
+        val weight = weights[i]
+        r += (pixel shr 16 and 255) * weight
+        g += (pixel shr 8 and 255) * weight
+        b += (pixel and 255) * weight
+    }
+    // Preserve the rounding between the horizontal and vertical passes.
+    return rgb(r, g, b)
+}
+
 /** Pillow BILINEAR widens its triangle for reduction; point-sampled Android filtering aliases text/texture. */
 internal fun artworkAnalysis(width: Int, height: Int, outputWidth: Int, outputHeight: Int,
-    readRow: (Int, IntArray) -> Unit): IntArray {
-    fun weights(input: Int, output: Int, index: Int): List<Pair<Int, Double>> {
-        val center = (index + .5) * input / output
-        val support = maxOf(1.0, input.toDouble() / output)
-        val start = maxOf(0, kotlin.math.ceil(center - support - .5).toInt())
-        val end = minOf(input - 1, kotlin.math.floor(center + support - .5).toInt())
-        val raw = (start..end).map { it to maxOf(0.0, 1 - abs(it + .5 - center) / support) }
-        val sum = raw.sumOf { it.second }
-        return raw.map { it.first to it.second / sum }
-    }
-    fun sample(weights: List<Pair<Int, Double>>, pixel: (Int) -> Int): Int {
-        fun channel(shift: Int): Double = weights.sumOf { (index, weight) -> (pixel(index) shr shift and 255) * weight }
-        return rgb(channel(16), channel(8), channel(0))
-    }
-    val horizontalWeights = List(outputWidth) { weights(width, outputWidth, it) }
+    readRow: ArtworkRowReader): IntArray {
+    val starts = IntArray(outputWidth)
+    val offsets = IntArray(outputWidth + 1)
+    val horizontalWeights = horizontalArtworkWeights(width, starts, offsets)
     val row = IntArray(width)
     val sums = DoubleArray(outputWidth * 3)
     val output = IntArray(outputWidth * outputHeight)
@@ -65,12 +99,13 @@ internal fun artworkAnalysis(width: Int, height: Int, outputWidth: Int, outputHe
         val start = maxOf(0, kotlin.math.ceil(center - support - .5).toInt())
         val end = minOf(height - 1, kotlin.math.floor(center + support - .5).toInt())
         fun verticalWeight(row: Int): Double = maxOf(0.0, 1 - abs(row + .5 - center) / support)
-        val totalWeight = (start..end).sumOf { verticalWeight(it) }
+        var totalWeight = 0.0
+        for (sourceY in start..end) totalWeight += verticalWeight(sourceY)
         for (sourceY in start..end) {
             val weight = verticalWeight(sourceY) / totalWeight
             readRow(sourceY, row)
             for (x in 0 until outputWidth) {
-                val p = sample(horizontalWeights[x]) { row[it] }
+                val p = sampleArtworkRow(row, starts[x], horizontalWeights, offsets[x], offsets[x + 1])
                 sums[x * 3] += (p shr 16 and 255) * weight
                 sums[x * 3 + 1] += (p shr 8 and 255) * weight
                 sums[x * 3 + 2] += (p and 255) * weight

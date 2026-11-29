@@ -86,6 +86,35 @@ class PlayerTimelinePresentationStateTest {
         }
     }
 
+    @Test fun liveScrubCancelsInsteadOfResumingWhenAFrameSeesAReplacementSegment() = runTest {
+        val fixture = fixture()
+        val owner = LiveTimelinePresentationState(this, { 0L }, { testScheduler.currentTime })
+        fun queue(state: AppTimeshiftState, delta: Long) {
+            owner.queueRelativeSeek(state, delta, "unavailable", "expired", "replaced", "uncertain") {
+                error("a cancelled scrub must not dispatch a seek")
+            }
+        }
+        owner.startScrub(1)
+        queue(fixture.presentation(), 1L)
+        assertNotNull(owner.preview)
+        var resumed = false
+        try {
+            fixture.restartSegment()
+            fixture.updateHistory(499.seconds, 500.seconds)
+            val replacement = fixture.presentation(499_000)
+            assertTrue(replacement.timingKnown)
+            // This frame observes the replacement before the independent timeline collector does.
+            advanceTimeBy(16)
+            val continued = owner.advanceScrubFrame(replacement, owner.scrubSpeed, 32L, ::queue) { resumed = true }
+            assertFalse("a cancelled scrub must not dispatch Play", resumed)
+            assertFalse(continued)
+            assertEquals(0, owner.scrubSpeed)
+            assertNull(owner.preview)
+        } finally {
+            owner.dispose()
+        }
+    }
+
     @Test fun liveDisplayBridgesBatchedHistoryForPlayingAndPausedWithoutGrantingSeeks() = runTest {
         for (paused in listOf(false, true)) {
             val fixture = fixture()

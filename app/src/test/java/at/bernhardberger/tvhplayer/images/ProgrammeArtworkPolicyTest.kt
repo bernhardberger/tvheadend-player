@@ -6,6 +6,38 @@ import org.junit.Test
 class ProgrammeArtworkPolicyTest {
     private val neutral = 0xff191c1e.toInt()
 
+    @Test fun artworkAnalysisMatchesReferencePixels() {
+        data class Fixture(val source: Pair<Int, Int>, val target: Pair<Int, Int>, val pixels: IntArray,
+            val expectedRgb: IntArray)
+
+        val colors = intArrayOf(
+            0xa2af71, 0x123abc, 0xab53f0,
+            0x445836, 0x964acb, 0x5876ca,
+            0xf1d087, 0x638af2, 0x113b7e,
+        )
+        // Expected pixels captured from the original resampler, before the allocation optimization.
+        val fixtures = listOf(
+            Fixture(3 to 3, 2 to 2, colors, intArrayOf(0x697181, 0x7155d6, 0x9b9197, 0x485eb6)),
+            Fixture(2 to 2, 3 to 3, colors.copyOf(4), intArrayOf(
+                0xa2af71, 0x5a7597, 0x123abc,
+                0xa781b1, 0x696695, 0x2b4979,
+                0xab53f0, 0x785693, 0x445836,
+            )),
+            Fixture(0 to 2, 1 to 1, intArrayOf(), intArrayOf(0)),
+            // Blue reaches 1 only if the horizontal pass rounds before the vertical pass.
+            Fixture(2 to 2, 1 to 1, intArrayOf(0, 1, 0, 0), intArrayOf(1)),
+        )
+        for ((source, target, pixels, expectedRgb) in fixtures) {
+            val (width, height) = source
+            val (outputWidth, outputHeight) = target
+            val actual = artworkAnalysis(width, height, outputWidth, outputHeight) { y, row ->
+                pixels.copyInto(row, startIndex = y * width, endIndex = (y + 1) * width)
+            }
+            val expected = IntArray(expectedRgb.size) { 0xff000000.toInt() or expectedRgb[it] }
+            assertArrayEquals("${width}x$height to ${outputWidth}x$outputHeight", expected, actual)
+        }
+    }
+
     @Test fun matchingLandscapeKeepsTheWholeImage() {
         assertEquals(ArtworkWindow(0, 0, 96, 54), attentionWindow(IntArray(96 * 54), 96, 54, 16.0 / 9, true))
         for ((width, height) in listOf(160 to 90, 1000 to 563, 392 to 221)) {

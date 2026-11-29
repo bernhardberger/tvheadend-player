@@ -83,6 +83,11 @@ internal class PlaybackPresentationPublisher(
     private var targetFrameCounters: DecoderCounters? = null
     private var targetReady = false
 
+    fun hasStartedPicture(epoch: Long): Boolean {
+        val frame = presentationBeforeInstall ?: _videoPresentation.value
+        return frame.epoch == epoch && (targetFrameRendered || frame.visible)
+    }
+
     // A stopped player is a deliberate pause only once the started target's play intent has been
     // settled and while no play waits for the server to resume the stream: until then the cover
     // of a stopped player still waits for a moving picture.

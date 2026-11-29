@@ -8,12 +8,14 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +54,7 @@ import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
+import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.TvCardFocusedScale
 import at.bernhardberger.tvhplayer.ui.player.PlayerChannelBrowser
@@ -62,6 +65,7 @@ import at.bernhardberger.tvhplayer.ui.screens.ChannelsGridEdgeInset
 import at.bernhardberger.tvhplayer.ui.screens.ChannelsLayoutFixture
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -156,18 +160,14 @@ class CardGlowRoomTest {
     @Test fun ringPulsesBetweenSolidAndSeeThrough() {
         compose.mainClock.autoAdvance = false
         fixture.show(ChannelsView(ChannelsLayout.GRID, setOf(ChannelsLayout.GRID)), fixture.fixtureArt())
-        repeat(40) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle() }
+        compose.settleFrames(40)
         fixture.awaitFocus(card(1))
         val bounds = bounds(card(1))
-        // The focus scale and glow colour settle; the pulse alone runs on.
-        repeat(5) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle() }
-        val changes = recomposerChanges()
-        assertTrue("the recomposer counts the screen's own changes", changes > 0)
         var solid = -1f
         var faint = 2f
         var solidFrame: Bitmap? = null
         var faintFrame: Bitmap? = null
-        repeat(2 * CardFocusRingPulseMs / 100) {
+        fun sampleRing() {
             compose.mainClock.advanceTimeBy(100)
             compose.waitForIdle()
             val frame = draw()
@@ -184,6 +184,11 @@ class CardGlowRoomTest {
             }
             frame.recycle()
         }
+        // Sample the second faint turnaround before checking redraws on the settled screen.
+        repeat(5) { sampleRing() }
+        val changes = recomposerChanges()
+        assertTrue("the recomposer counts the screen's own changes", changes > 0)
+        repeat(CardFocusRingPulseMs / 100) { sampleRing() }
         assertEquals("the pulse redraws the ring without recomposing", changes, recomposerChanges())
         save("ring-1-solid", solidFrame!!)
         save("ring-2-faint", faintFrame!!)
@@ -194,7 +199,7 @@ class CardGlowRoomTest {
 
         fixture.key(Key.DirectionRight)
         fixture.awaitFocus(card(2))
-        repeat(40) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle() }
+        compose.settleFrames(20)
         val oldBounds = bounds(card(1))
         val newBounds = bounds(card(2))
         val oldFrame = draw()
@@ -213,6 +218,40 @@ class CardGlowRoomTest {
         }
         oldFrame.recycle()
         assertTrue("only the new card's ring breathes: $newAlphas", newAlphas.max() - newAlphas.min() > 0.3f)
+    }
+
+    @Test fun ringRestsSolidAfterThreeBreaths() {
+        compose.mainClock.autoAdvance = false
+        val source = MutableInteractionSource()
+        lateinit var ring: CardFocusRing
+        compose.setContent { ring = rememberCardFocusRing(source, motionEnabled = true) }
+        compose.waitForIdle()
+        val clock = compose.mainClock
+        val start = clock.currentTime
+        compose.runOnIdle { assertTrue(source.tryEmit(FocusInteraction.Focus())) }
+        compose.settleFrames(2, frameMillis = 16)
+
+        val halfBreath = CardFocusRingPulseMs.toLong()
+        for (halfCycle in 1..6) {
+            // Find each turnaround in its own window, allowing for animation startup and frame rounding.
+            clock.advanceTimeBy(start + halfCycle * halfBreath - clock.currentTime - 64)
+            clock.advanceTimeUntil(timeoutMillis = 224) {
+                val alpha = ring.alpha.value
+                if (halfCycle % 2 == 1) alpha <= CardFocusRingPulseLow + 0.001f else alpha == 1f
+            }
+        }
+        clock.advanceTimeBy(halfBreath / 2)
+        compose.runOnIdle {
+            assertEquals("the ring rests solid after three breaths", 1f, ring.alpha.value, 0f)
+            assertFalse("the resting ring stops animating", ring.alpha.isRunning)
+        }
+
+        val press = PressInteraction.Press(Offset.Zero)
+        compose.runOnIdle { assertTrue(source.tryEmit(press)) }
+        compose.settleFrames(2, frameMillis = 16)
+        compose.runOnIdle { assertTrue(source.tryEmit(PressInteraction.Release(press))) }
+        clock.advanceTimeBy(halfBreath)
+        compose.runOnIdle { assertTrue("the ring breathes again after release", ring.alpha.value < 1f) }
     }
 
     @Test fun ringRestoresCurrentInteractionsWhenMotionChanges() {
@@ -353,7 +392,7 @@ class CardGlowRoomTest {
                                 expanded = true,
                                 channelContent = {
                                     PlayerChannelBrowser(state, channels, if (recent) channels.drop(1) else emptyList(),
-                                        channels[0].id, emptySet(), { null }, 0L, true, {}, {}, { _, _, _ -> }, {})
+                                        channels[0].id, emptySet(), { null }, { 0L }, true, {}, {}, { _, _, _ -> }, {})
                                 },
                                 preview = {},
                                 controls = {},

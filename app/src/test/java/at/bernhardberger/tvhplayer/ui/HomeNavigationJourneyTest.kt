@@ -9,20 +9,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import at.bernhardberger.tvhplayer.settings.ServerSettings
-import at.bernhardberger.tvhplayer.settings.dataStore
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvhplayer.core.ApplianceLaunchState
 import at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyMode
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import kotlin.time.Instant
-import androidx.test.core.app.ApplicationProvider
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
-import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -318,16 +311,7 @@ class HomeNavigationJourneyTest {
 
     @Test fun realBackKeyCycleFromThePlayerReturnsToTheRecentChannelCardWithTheRailClosed() {
         // Playback is not confirmed offline, so seed what a confirmed first picture records.
-        // The real preferences DataStore performs these setup writes on its IO worker.
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Application>()
-            val profileId = ServerProfileId.generate()
-            context.dataStore.edit { it[stringPreferencesKey("activeServerProfileId")] = profileId.value }
-            LastPlayedChannelStore(context).run {
-                setChannelId(profileId, ChannelId(3)); setChannelId(profileId, ChannelId(2))
-            }
-        }
-        fixture.app()
+        fixture.app(recentChannels = listOf(ChannelId(2), ChannelId(3)))
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
         fixture.focus("home-recent-0")
         fixture.key(Key.Enter)
@@ -427,5 +411,24 @@ class HomeNavigationJourneyTest {
         compose.onNodeWithTag("nav-home").assertIsFocused()
         fixture.key(Key.DirectionRight)
         compose.onNodeWithTag("home-all-scheduled").assertIsFocused()
+    }
+
+    @Test fun dvrOnlyUpdateReachesHomeWithoutRecomposingAppRoot() {
+        fixture.app()
+        fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
+        fixture.settle()
+        compose.onNodeWithTag("home-upcoming-0").assertDoesNotExist()
+        val reports = compose.runOnIdle { fixture.playerVisibilityReports }
+
+        compose.mainClock.autoAdvance = false
+        fixture.publishRecordings(listOf(DvrEntry.create(DvrEntryId(1), title = "Scheduled programme",
+            state = DvrEntryState.SCHEDULED, start = Instant.fromEpochSeconds(1_900_000_000),
+            stop = Instant.fromEpochSeconds(1_900_001_800))))
+        compose.mainClock.advanceTimeUntil(1_000) {
+            compose.onAllNodes(hasTestTag("home-upcoming-0")).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithTag("home-upcoming-0").assertExists()
+        compose.runOnIdle { assertEquals(reports, fixture.playerVisibilityReports) }
     }
 }

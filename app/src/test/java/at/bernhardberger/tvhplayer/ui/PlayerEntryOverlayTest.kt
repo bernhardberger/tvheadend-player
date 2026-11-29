@@ -342,7 +342,7 @@ class PlayerEntryOverlayTest {
         settle()
         compose.onNodeWithTag("player-page-first", useUnmergedTree = true).assertExists()
         assertEquals(0, unconsumedCenterUps)
-        assertEquals(0, compose.onAllNodes(hasTestTag("player-actions"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("player-actions").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
             assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK })
@@ -736,7 +736,8 @@ class PlayerEntryOverlayTest {
             else scriptLivePlaybackSuccess()
             if (recordings) scriptRecordingPlaybackSuccess()
         }
-        val settings = PlayerSettingsStore(InMemoryData { beforeSettingsRead() })
+        val playerData = InMemoryData { beforeSettingsRead() }
+        val settings = PlayerSettingsStore(playerData)
         playerSettings = settings
         runBlocking { settings.setWarmPlaybackMode(mode) }
         val profiles = AppProfileOwner(session, FakeServerProfileStore(ServerProfileReadResult.anonymous(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate(), "offline.invalid", 9982)),
@@ -764,9 +765,9 @@ class PlayerEntryOverlayTest {
             single { runtime }
             single { profiles }
             single { settings }
-            single { ChannelTagSettingsStore(InMemoryData()) }
+            single { ChannelTagSettingsStore(playerData) }
             single { UiSettingsStore(InMemoryData()).apply { runBlocking { setChannelsView(ChannelsView(channelsLayout)) } } }
-            single { LastPlayedChannelStore(context) }
+            single { LastPlayedChannelStore(playerData) }
             single { ChannelSelectionStore() }
             single { GuidePositionStore() }
             single { notices }

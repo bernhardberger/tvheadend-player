@@ -977,6 +977,8 @@ class ChannelsLayoutFocusTest {
     }
 
     @Test fun immersiveLogoWithoutArtComesOnlyOnceItHasLoaded() {
+        // Keep idle synchronization from draining animations past the backdrop's load timeout.
+        compose.mainClock.autoAdvance = false
         val logos = CompletableDeferred<Unit>()
         fixture.show(immersive, playerReturn = PlayerReturnFocus(ChannelId(1), ChannelId(1)),
             imageLoader = ImageLoader.Builder(fixture.context).components {
@@ -996,7 +998,9 @@ class ChannelsLayoutFocusTest {
         compose.onNodeWithTag("channels-logo-glow").assertExists()
         compose.onNodeWithTag("channels-immersive-picon").assertDoesNotExist()
         logos.complete(Unit)
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeUntil(timeoutMillis = 500) {
+            compose.onAllNodesWithTag("channels-immersive-picon").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("channels-immersive-picon").assertExists()
     }
 

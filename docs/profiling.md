@@ -74,7 +74,11 @@ Inside the tunnel, after the usual exact-target identity check:
    ```
 
    A full run of all three can exceed 20 minutes. One journey can be repeated on
-   its own with `-e class …PlayerBaselineProfile#startup02Autostart`.
+   its own with `-e class …PlayerBaselineProfile#startup02Autostart`. The
+   recording journey plays the first recording it reaches in the Archive; add
+   `-e archiveEntry "<text>"` to move down to the first row, folder or
+   recording, whose text contains it instead, for example when the Archive
+   starts with a recording in progress.
 3. Require each of the three named tests to report status code 0, plus
    `OK (n tests)`; an ADB exit status alone is insufficient. Then
    `adb pull "$DIR"` and force-stop both packages.
@@ -87,6 +91,12 @@ newline. Both shipping flavors consume them, and R8 maps them into
 the minified releases (`assets/dexopt/baseline.prof` and `baseline.profm`).
 Commit the regenerated text only for an authorized final generation, not a
 trial run, and time it on the G10 before release.
+
+Hand-written rules live beside it in `app/src/main/baselineProfiles/` and are
+merged into every build without being touched by a refresh. They are for hot
+paths the emulator journeys cannot heat: `guide-restore-prof.txt` covers the
+stored-guide restore, which decodes thousands of programmes on a real TV but too
+few on the emulator to cross the hot threshold.
 
 Play applies the profile on install. A sideloaded install only gets it at the
 next background dexopt, so before timing a sideloaded build run the

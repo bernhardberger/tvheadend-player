@@ -276,7 +276,6 @@ class RecordingEndScreenCaptureTest {
                 actions = PlayerChromeActions(active = false),
                 onTogglePause = {}, onSeek = {}, onStop = {}, onInfo = {}, onOptions = {},
                 onInteraction = {}, onBannerSkipBottomInset = { inset = it },
-                liftCornerAboveInfoBar = true,
             )
             RecordingPlayNextPrompt(
                 offer = cards.first() as RecordingEndOffer.Recording, shown = showCard.value,

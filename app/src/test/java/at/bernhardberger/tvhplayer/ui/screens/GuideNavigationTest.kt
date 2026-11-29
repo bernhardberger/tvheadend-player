@@ -451,6 +451,25 @@ class GuideNavigationTest : GuideScreenFixture() {
         bitmap.recycle()
     }
 
+    @Test fun leavingTheFirstProgrammeAfterARailRoundTripFocusesTheGuideRailItem() {
+        // The fixture keeps Guide mounted while the rail previews the neighbouring route.
+        show(history = false, lastOffset = 0)
+        key(Key.DirectionDown)
+        focused(title(1, 0))
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+
+        key(Key.DirectionUp)
+        compose.onNodeWithTag("nav-channels").assertIsFocused()
+        key(Key.DirectionDown)
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+        key(Key.DirectionRight)
+        focused(title(1, 0))
+
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+    }
+
     @Test fun nowPointSequenceCrossesAGapAndReturnsToItsOrigin() {
         show(history = false, events = listOf(
             programme(110, 1, 0, 30, "Origin on air"),

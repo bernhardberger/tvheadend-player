@@ -19,13 +19,16 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -42,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.ui.BrowseMotionPolicy
+import at.bernhardberger.tvhplayer.ui.components.HoldWatching
 
 /**
  * One motion value coordinates the departing footer and the rail rising beneath it, as one
@@ -77,7 +81,7 @@ internal fun QuickZapPresentation(
  *
  * A [detached] rail is composed apart from the controls, outside their layer, so the closed rail's
  * cards outlive a hidden layer instead of being built again inside every reveal's first frame.
- * While the controls are composed it draws at their layer's alpha; without them it stands hidden,
+ * While the controls are shown or leaving it draws at their layer's alpha; otherwise it is hidden,
  * takes no focus and is not read out.
  */
 internal class QuickZapRailState(
@@ -98,7 +102,7 @@ internal class QuickZapRailState(
     internal var viewportHeight by mutableIntStateOf(0)
     internal var railHeight by mutableIntStateOf(0)
 
-    /** The controls are composed: entering, up, or leaving. */
+    /** The controls are entering, up, or leaving (not retained at idle). */
     internal var hosted by mutableStateOf(!detached)
     /** The action row's emphasis, set by the controls; read only while drawing. */
     internal var emphasis by mutableStateOf<() -> Float>({ 1f })
@@ -117,16 +121,21 @@ internal fun rememberQuickZapRail(expanded: Boolean, detached: Boolean = false):
 }
 
 /**
- * [nowSec] while the controls are composed; otherwise the time they last showed, so a hidden
- * detached rail's cards do not recompose every second. Read it in the rail's content, not
- * beside the rail, so the controls' show and hide recompose only that content.
+ * A stable clock: read live time while active, otherwise the last committed sample.
+ * An inactive rail never subscribes to live clock changes.
  */
 @Composable
-internal fun QuickZapRailState.clock(nowSec: Long): Long {
-    val shownAt = remember { longArrayOf(nowSec) }
-    if (hosted) shownAt[0] = nowSec
-    return shownAt[0]
+internal fun QuickZapRailState.clock(nowSec: () -> Long): () -> Long {
+    val shownAt = remember(this, nowSec) { mutableLongStateOf(Snapshot.withoutReadObservation(nowSec)) }
+    val active by rememberUpdatedState(LocalQuickZapRailActive.current)
+    if (active) {
+        val now = nowSec()
+        SideEffect { shownAt.longValue = now }
+    }
+    return remember(this, nowSec) { { if (active) nowSec() else shownAt.longValue } }
 }
+
+internal val LocalQuickZapRailActive = compositionLocalOf { true }
 
 /** The controls beneath the rail, in their layer: their footer gives way as the rail rises. */
 @Composable
@@ -142,13 +151,17 @@ internal fun QuickZapControls(
     val viewport = LocalPlayerPageScrim.current
     val scrim = viewport ?: remember { PlayerPageScrim().apply { alpha = { 1f } } }
     val layerAlpha = LocalPlayerControlsAlpha.current
+    val behindBanner = LocalControlsBehindBanner.current
+    val hidden = LocalPlayerControlsMotion.current?.hidden == true || behindBanner
+    val previewTop = remember(rail) { { (rail.viewportHeight - rail.railHeight).toFloat() } }
+    val expansion = remember(rail, behindBanner) { { if (behindBanner) 0f else rail.expansion.value } }
     SideEffect {
         // The denser rail scrim starts at the rail's top.
-        scrim.previewTop = { (rail.viewportHeight - rail.railHeight).toFloat() }
-        scrim.expansion = rail.expansion::value
+        scrim.previewTop = previewTop
+        scrim.expansion = expansion
         rail.emphasis = peek ?: { 1f }
         rail.layerAlpha = layerAlpha
-        rail.hosted = true
+        rail.hosted = !hidden
     }
     DisposableEffect(scrim) { onDispose { scrim.expansion = { 0f } } }
     DisposableEffect(rail) { onDispose { rail.hosted = false } }
@@ -190,6 +203,7 @@ internal fun QuickZapRail(
     header: (@Composable () -> Unit)? = null,
     peeks: Boolean = false,
     visible: Boolean = true,
+    tuneWarmupToken: () -> Any? = { null },
 ) {
     val expanded = rail.expanded
     val expansion = rail.expansion
@@ -214,19 +228,24 @@ internal fun QuickZapRail(
     val pageProgress = LocalPlayerPageProgress.current
     val leavingPage by remember(pageProgress) { derivedStateOf { (pageProgress?.invoke() ?: 0f) > 0f } }
     // Leaves with the controls, as the content of their layer does.
-    val leaving = rail.detached && rail.hosted && !visible
-    val active = rail.hosted && !leaving
-    // Built with the controls' first show, not with the player behind its startup cover.
-    val built = remember { booleanArrayOf(false) }
-    if (rail.hosted) built[0] = true
+    val leaving = rail.detached && !visible
+    val active = !rail.detached || visible
+    val watching = active && LocalPlayerPageActive.current
+    val built = key(rail) {
+        // Warm the larger detached tray one frame after the controls.
+        rememberChromeBuild(hosted, warmupFrames = 2) { if (rail.detached && peeks) tuneWarmupToken() else null }
+    }
     Box(
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { rail.viewportHeight = it.height }
+            // Keep the display list recordable even when the layer itself is transparent.
             .then(if (rail.detached) Modifier
-                .graphicsLayer { alpha = if (rail.hosted) rail.layerAlpha() else 0f }
-                .drawWithContent { if (rail.hosted) drawContent() } else Modifier),
+                .graphicsLayer { alpha = if (rail.hosted) rail.layerAlpha() else 0f } else Modifier),
     ) {
-        if (!built[0] || !shown && !expanded && channelPeek == null) return@Box
-        PlayerMotionFrame(leaving = leaving, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        if (!built) return@Box
+        val trayVisibleOrPeeking = shown || expanded || channelPeek != null
+        if (!trayVisibleOrPeeking) return@Box
+        PlayerMotionFrame(leaving = leaving, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            dropFocusToSink = hosted) {
             Column(
                 Modifier.fillMaxWidth()
                     .then(if (trayBleeds) Modifier.padding(top = TvGridVerticalMargin + TvBrowseHeaderHeight) else Modifier)
@@ -270,7 +289,9 @@ internal fun QuickZapRail(
                     contentAlignment = Alignment.BottomStart,
                 ) {
                     // Not while only peeking: a held preview of the last card would cross-fade in as the rail rises.
-                    if (expanded || shown) preview()
+                    if (expanded || shown) HoldWatching(held = !watching) {
+                        CompositionLocalProvider(LocalQuickZapRailActive provides watching, content = preview)
+                    }
                 }
                 // Leaves entirely above the viewport, further and so faster than the headline rising beneath it.
                 Box(
@@ -283,7 +304,14 @@ internal fun QuickZapRail(
                         // The closed rail only peeks: it takes no focus and is not read out.
                         .focusProperties { if (!expanded || !active) canFocus = false }
                         .then(if (expanded && active) Modifier else Modifier.clearAndSetSemantics { }),
-                ) { CompositionLocalProvider(LocalChannelPeek provides channelPeek) { channelContent() } }
+                ) {
+                    // A hidden rail keeps the watching presentation it last showed instead of ticking with
+                    // playback; the reveal resumes live in the frame the controls are hosted.
+                    HoldWatching(held = !watching) {
+                        CompositionLocalProvider(LocalChannelPeek provides channelPeek,
+                            LocalQuickZapRailActive provides watching, content = channelContent)
+                    }
+                }
             }
         }
         if (header != null) Box(

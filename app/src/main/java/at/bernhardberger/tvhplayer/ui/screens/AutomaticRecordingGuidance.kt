@@ -24,9 +24,10 @@ import at.bernhardberger.tvhplayer.core.AutorecPreviewRow
 import at.bernhardberger.tvhplayer.core.AutorecPreviewState
 import at.bernhardberger.tvhplayer.core.RecordingSubmitUnavailable
 import at.bernhardberger.tvhplayer.core.offeredDuplicateDetection
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeStill
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepGuidance
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeArtwork
+import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.TvTextSecondaryAlpha
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
@@ -103,9 +104,12 @@ private fun AutomaticRecordingFocusedEpisode(
 ) {
     val channel = channels.firstOrNull { it.id == row.channelId }
     val event = events.firstOrNull { it.id == row.eventId }
-    if (event?.image != null) ProgrammeArtwork(
-        programmeArtwork(event), channel?.icon, null, Modifier.fillMaxWidth().aspectRatio(16f / 9),
-    )
+    // Matches without a typed still keep the editor's existing cache-only visibility.
+    if (event != null && (event.stillImage != null || event.image != null)) {
+        val artwork = rememberProgrammePicture(programmeStill(event))
+        ProgrammeArtwork(artwork.image, channel?.icon, null, Modifier.fillMaxWidth().aspectRatio(16f / 9),
+            pictureLoad = artwork)
+    }
     RecordingEditorSecondary(
         listOfNotNull(automaticRecordingEpisodeMeta(row, state), channel?.name).joinToString(" • "),
     )

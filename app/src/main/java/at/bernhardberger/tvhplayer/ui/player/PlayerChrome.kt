@@ -15,11 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -74,7 +71,7 @@ import kotlinx.coroutines.launch
  * Revealed from the hidden player the Banner fades in, and the controls travel in or, on a zap
  * ([entry] FADE), fade in, both once their first frames are drawn. The controls taken over from the
  * Banner keep its header and info bar where they rest and raise them by the action row, which fades
- * in underneath. Hidden chrome is not composed.
+ * in underneath. Idle chrome keeps the controls mounted with their last rendered data.
  *
  * @param panelOpen a panel covers the chrome: the chrome leaves quickly and returns once it closes.
  * @param controlsDecoration hosts the controls, such as live's quick-zap rail; it receives the
@@ -124,67 +121,98 @@ internal fun PlayerChrome(
     numberEntryShown: Boolean = false,
     onBannerSkipBottomInset: ((Int) -> Unit)? = null,
     bannerSkipTextReserve: Dp = 0.dp,
-    liftCornerAboveInfoBar: Boolean = false,
+    tuneWarmupToken: (() -> Any?)? = null,
 ) {
-    val liveBar = rememberLiveBarPresentation(timeline as? PlayerChromeTimeline.Live)
+    val visible = mode != PlayerChromeMode.HIDDEN && !panelOpen
     PlayerControlsLayer(
         visible = mode != PlayerChromeMode.HIDDEN,
         modalVisible = panelOpen,
         modifier = modifier,
-        // Taken when the chrome appears. Only the Banner hands over; revealed from the hidden
-        // player, controls meant to take the Banner over travel in like any reveal.
+        // Only the Banner hands over; a reveal from idle travels in like any reveal.
         entry = when {
             mode.isBanner -> PlayerControlsEntry.FADE
             entry == PlayerControlsEntry.FROM_BANNER -> PlayerControlsEntry.TRAVEL
             else -> entry
         },
-    ) {
-        // Leaving, the chrome keeps what it showed.
-        val shown = rememberLastShown(mode.takeUnless { it == PlayerChromeMode.HIDDEN }) ?: return@PlayerControlsLayer
-        val skipReserve = if (timeline is PlayerChromeTimeline.Recording)
-            rememberBannerSkipReserve(mode, bannerSkipTextReserve) else 0.dp
-        val handover = rememberBannerHandover(shown)
-        val stateCell = rememberStateCellInset(shown)
-        // Live sources keep the last info line clear of the behind-live label, even at the live edge.
-        val liveEnd = when (timeline) {
-            is PlayerChromeTimeline.Live -> true
-            is PlayerChromeTimeline.Recording -> timeline.growing
-        }
-        val lastLineEndReserve = if (liveEnd) liveDistanceReserve() else 0.dp
-        var bannerInfoHeight by remember { mutableIntStateOf(0) }
-        val header: @Composable (Modifier) -> Unit = {
-            PlayerChromeHeader(content.clockSec, it.testTag("player-header"))
-        }
-        // One chrome for every source: the channel at the top, the info bar leading with the programme's
-        // artwork, and the [timelineRow] the full width below it.
-        val infoBar: @Composable (contentAlpha: () -> Float, programmeFocus: Modifier, timelineRow: @Composable () -> Unit) -> Unit =
-            { contentAlpha, programmeFocus, timelineRow ->
-                // The artwork card, then the text from its top: now (title, time and metadata, subtitle)
-                // at its top edge, Next on its bottom edge at font scale 1.0.
-                PlayerInfoBar(
-                    data = content.info,
-                    modifier = Modifier.testTag("player-info-bar").then(
-                        if (shown.isBanner && liftCornerAboveInfoBar)
-                            Modifier.onSizeChanged { bannerInfoHeight = it.height }
-                        else Modifier,
-                    ),
-                    contentAlpha = contentAlpha,
-                    lastLineEndReserve = lastLineEndReserve,
-                    badges = content.badges,
-                    textEndReserve = skipReserve,
-                ) { faded ->
-                    ProgrammeArtworkTile(content.artwork, content.picon, content.channelId,
-                        content.info.channelNumber, faded, content.withoutChannel)
-                }
-                timelineRow()
+        tuneWarmupToken = tuneWarmupToken ?: { null },
+    ) { hidden ->
+        val held = remember { ChromeFrame(content, timeline, actions) }
+        SideEffect {
+            if (visible) {
+                held.content = content
+                held.timeline = timeline
+                held.actions = actions
             }
+        }
+        // Reinitialize only the timeline's position animation on reveal. Its layout and focus nodes
+        // stay mounted, but the first frame must use today's position rather than animating from idle.
+        val visit = rememberLastShown(remember(visible) { Any() }.takeIf { visible })
+        val rendered = if (visible) timeline else held.timeline
+        val shownTimeline = remember(rendered, visit) {
+            when (rendered) {
+                is PlayerChromeTimeline.Live -> rendered.copy(motionKey = rendered.motionKey to visit)
+                is PlayerChromeTimeline.Recording -> rendered.copy(motionKey = rendered.motionKey to visit)
+            }
+        }
+        val shownContent = if (visible) content else held.content
+        val baseActions = if (visible) actions else held.actions
+        val shownActions = remember(visible, baseActions) {
+            if (visible) baseActions else baseActions.copy(active = false)
+        }
+        val baseLiveBar = rememberLiveBarPresentation(rendered as? PlayerChromeTimeline.Live)
+        val liveBar = remember(baseLiveBar, visit) {
+            baseLiveBar?.copy(motionKey = baseLiveBar.motionKey to visit)
+        }
+        // Keep the outgoing Banner through its fade; then warm what Up/Down will actually open.
+        val last = rememberLastShown(mode.takeIf { visible })
+        val shown = if (hidden) PlayerChromeMode.CONTROLS else last ?: PlayerChromeMode.CONTROLS
+        val skipReserve = if (!hidden && shownTimeline is PlayerChromeTimeline.Recording)
+            rememberBannerSkipReserve(mode, bannerSkipTextReserve) else 0.dp
+        val handover = rememberBannerHandover(if (hidden) PlayerChromeMode.HIDDEN else shown)
+        val stateCell = rememberStateCellInset(shown, hidden)
+        val behindBanner = shown.isBanner
+        val buildControls = if (tuneWarmupToken == null) !behindBanner
+            else rememberChromeBuild(!behindBanner, tuneToken = tuneWarmupToken)
         CompositionLocalProvider(LocalStateCellInset provides stateCell) {
-        if (shown == PlayerChromeMode.CONTROLS) {
+        if (buildControls) {
+            // The retained body does not read the Banner's ticks. Refresh from the current
+            // snapshot on the first frame that exposes it, including a Banner handover.
+            val backdrop = remember { ControlsSnapshot() }
+            val heldControls = backdrop.frame
+            val frame = if (behindBanner && heldControls != null) heldControls else {
+                val controlsTimeline = remember(shownTimeline, handover, tuneWarmupToken == null) {
+                    if (tuneWarmupToken != null && shownTimeline is PlayerChromeTimeline.Live)
+                        shownTimeline.copy(motionKey = shownTimeline.motionKey to handover) else shownTimeline
+                }
+                val controlsBar = remember(liveBar, handover, tuneWarmupToken == null) {
+                    if (tuneWarmupToken == null) liveBar else liveBar?.copy(motionKey = liveBar.motionKey to handover)
+                }
+                val current = remember(shownContent, controlsTimeline, shownActions, controlsBar) {
+                    ControlsFrame(shownContent, controlsTimeline, shownActions, controlsBar)
+                }
+                SideEffect { backdrop.frame = current }
+                current
+            }
+            val content = frame.content
+            val timeline = frame.timeline
+            val header = rememberChromeHeader(content.clockSec)
+            val infoBar = rememberChromeInfoBar(content, timeline, skipReserve)
+            val topIdentity = remember(content, numberEntryShown) {
+                @Composable { placed: Modifier ->
+                    PlayerTopIdentity(content, placed, numberEntryShown = numberEntryShown)
+                }
+            }
+            val frameActions = remember(frame.actions, behindBanner) {
+                if (behindBanner) frame.actions.copy(active = false) else frame.actions
+            }
+            PlayerControlsBehindBanner(tuneWarmupToken != null, behindBanner) {
             PlayerChromeControls(
                 timeline = timeline,
-                liveBar = liveBar,
-                actions = actions,
-                identity = content.info.channelNumber to content.info.channelName,
+                liveBar = frame.liveBar,
+                actions = frameActions,
+                identity = remember(content.info.channelNumber, content.info.channelName) {
+                    content.info.channelNumber to content.info.channelName
+                },
                 header = header,
                 infoBar = infoBar,
                 state = content.state,
@@ -208,16 +236,20 @@ internal fun PlayerChrome(
                 onFocusRestored = onFocusRestored,
                 onDownFromActions = onDownFromActions,
                 // Number entry owns input: the controls it keeps up take no focus.
-                covered = decorationCoversControls || numberEntryShown,
+                covered = !visible || behindBanner || decorationCoversControls || numberEntryShown,
                 decoration = controlsDecoration,
                 markerNavigation = markerNavigation,
                 onSeekMarker = onSeekMarker,
                 downHint = downHint,
-                topIdentity = { placed ->
-                    PlayerTopIdentity(content, placed, numberEntryShown = numberEntryShown)
-                },
+                topIdentity = topIdentity,
             )
-        } else {
+            }
+        }
+        if (behindBanner) {
+            val content = shownContent
+            val timeline = shownTimeline
+            val header = rememberChromeHeader(content.clockSec)
+            val infoBar = rememberChromeInfoBar(content, timeline, skipReserve)
             // Passive: nothing in the Banner takes focus. Without the action row its info and
             // timeline rest on the bottom safe area, one action row lower than the controls'.
             PlayerOverlayChrome(
@@ -252,12 +284,7 @@ internal fun PlayerChrome(
                             feedback = timeline.feedback, feedbackIsError = timeline.feedbackIsError)
                     }
                     is PlayerChromeTimeline.Recording -> RecordingBannerWithSkipInset(
-                        timeline, shown == PlayerChromeMode.BANNER_STEP, content.state,
-                        onBannerSkipBottomInset?.let { report ->
-                            { timelineInset: Int ->
-                                report(timelineInset + if (liftCornerAboveInfoBar) bannerInfoHeight else 0)
-                            }
-                        },
+                        timeline, shown == PlayerChromeMode.BANNER_STEP, content.state, onBannerSkipBottomInset,
                     )
                 }
                 }
@@ -266,6 +293,55 @@ internal fun PlayerChrome(
         }
     }
 }
+
+@Composable
+private fun rememberChromeHeader(clockSec: Long): @Composable (Modifier) -> Unit =
+    remember(clockSec) {
+        @Composable { placed: Modifier -> PlayerChromeHeader(clockSec, placed.testTag("player-header")) }
+    }
+
+@Composable
+private fun rememberChromeInfoBar(
+    content: PlayerChromeContent,
+    timeline: PlayerChromeTimeline,
+    skipReserve: Dp,
+): @Composable (() -> Float, Modifier, @Composable () -> Unit) -> Unit {
+    // Live sources keep the last info line clear of the behind-live label, even at the live edge.
+    val liveEnd = timeline is PlayerChromeTimeline.Live ||
+        (timeline as? PlayerChromeTimeline.Recording)?.growing == true
+    val lastLineEndReserve = if (liveEnd) liveDistanceReserve() else 0.dp
+    return remember(content, lastLineEndReserve, skipReserve) {
+        @Composable { contentAlpha: () -> Float, _: Modifier, timelineRow: @Composable () -> Unit ->
+            PlayerInfoBar(
+                data = content.info,
+                modifier = Modifier.testTag("player-info-bar"),
+                contentAlpha = contentAlpha,
+                lastLineEndReserve = lastLineEndReserve,
+                badges = content.badges,
+                textEndReserve = skipReserve,
+            ) { faded ->
+                ProgrammeArtworkTile(content.artwork, content.picon, content.channelId,
+                    content.info.channelNumber, faded, content.withoutChannel)
+            }
+            timelineRow()
+        }
+    }
+}
+
+private class ControlsFrame(
+    val content: PlayerChromeContent,
+    val timeline: PlayerChromeTimeline,
+    val actions: PlayerChromeActions,
+    val liveBar: LiveBarPresentation?,
+)
+
+private class ControlsSnapshot(var frame: ControlsFrame? = null)
+
+private class ChromeFrame(
+    var content: PlayerChromeContent,
+    var timeline: PlayerChromeTimeline,
+    var actions: PlayerChromeActions,
+)
 
 private class BannerSkipReserve(var mode: PlayerChromeMode, var width: Dp = 0.dp)
 
@@ -317,6 +393,7 @@ private class ModeHistory(var previous: PlayerChromeMode, var handovers: Int = 0
 private fun rememberBannerHandover(mode: PlayerChromeMode): BannerHandover {
     val history = remember { ModeHistory(mode) }
     if (history.previous != mode) {
+        if (mode == PlayerChromeMode.HIDDEN) history.handovers = 0
         if (history.previous.isBanner && mode == PlayerChromeMode.CONTROLS) history.handovers++
         history.previous = mode
     }
@@ -340,10 +417,11 @@ private fun rememberBannerHandover(mode: PlayerChromeMode): BannerHandover {
  * each other over, in the footer's rise timing, and only then.
  */
 @Composable
-private fun rememberStateCellInset(mode: PlayerChromeMode): StateCellInset {
+private fun rememberStateCellInset(mode: PlayerChromeMode, hidden: Boolean): StateCellInset {
     val controls = mode == PlayerChromeMode.CONTROLS
-    val fraction = remember { Animatable(if (controls) 0f else 1f) }
-    LaunchedEffect(controls) {
+    // Warm the controls in their resting layout, but a Banner opened from idle starts in its own.
+    val fraction = remember(hidden) { Animatable(if (controls) 0f else 1f) }
+    LaunchedEffect(controls, fraction) {
         val target = if (controls) 0f else 1f
         if (fraction.value == target) return@LaunchedEffect
         // The new layout's first frames must not use the motion up.

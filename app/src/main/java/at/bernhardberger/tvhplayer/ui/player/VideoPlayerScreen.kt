@@ -8,6 +8,7 @@ import at.bernhardberger.tvhplayer.ui.BrowseMotionPolicy
 import at.bernhardberger.tvhplayer.ui.components.channelPlaybackIndicator
 import at.bernhardberger.tvhplayer.ui.components.channelTitleText
 import at.bernhardberger.tvhplayer.ui.components.rememberPlaybackIntent
+import at.bernhardberger.tvhplayer.ui.components.rule
 
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
@@ -27,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.SideEffect
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent as EpgEventEntry
 import at.bernhardberger.tvheadend.sdk.core.EventId
@@ -38,9 +40,14 @@ import at.bernhardberger.tvhplayer.core.livePauseUnavailable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +110,7 @@ import at.bernhardberger.tvhplayer.core.liveMediaKeyAction
 import at.bernhardberger.tvhplayer.playback.LivePauseAvailability
 import at.bernhardberger.tvhplayer.playback.LivePauseState
 import at.bernhardberger.tvhplayer.core.livePlayWhenReady
+import at.bernhardberger.tvhplayer.core.PlayerStateCell
 import at.bernhardberger.tvhplayer.core.PlayerSurface
 import at.bernhardberger.tvhplayer.core.playerKeyAction
 import at.bernhardberger.tvhplayer.core.playerKeyActionStartsOpeningCycle
@@ -121,7 +129,6 @@ import at.bernhardberger.tvhplayer.core.livePauseAccepted
 import at.bernhardberger.tvhplayer.core.playbackSeekStepMs
 import at.bernhardberger.tvheadend.sdk.media3.PlaybackTargetResult
 import at.bernhardberger.tvheadend.sdk.media3.LivePlaybackObservation
-import at.bernhardberger.tvheadend.sdk.media3.LiveTimeshiftState
 import at.bernhardberger.tvheadend.sdk.media3.TimeshiftCommandDisposition
 import at.bernhardberger.tvheadend.sdk.media3.TimeshiftCommandResult
 import at.bernhardberger.tvheadend.sdk.core.Channel
@@ -418,17 +425,35 @@ fun VideoPlayerScreen(
         videoPlayerViewModel.playingLiveChannelId.collectAsStateWithLifecycle()
     val livePlaybackObservation by
         videoPlayerViewModel.livePlaybackObservation.collectAsStateWithLifecycle()
-    val activeLivePlayback = livePlaybackObservation as? LivePlaybackObservation.Active
-    val sdkTimeshiftState = activeLivePlayback?.timeshiftState ?: LiveTimeshiftState.Unavailable
-    val subscriptionFailure = activeLivePlayback?.subscriptionIssue
+    // Buffer status shares this stream, but isn't part of the screen's source health.
+    val liveSourceHealth by remember(videoPlayerViewModel) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val active = livePlaybackObservation as? LivePlaybackObservation.Active
+            Triple(active != null, active?.subscriptionIssue, active?.serverStopped == true)
+        }
+    }
+    val (liveSourceActive, subscriptionFailure, liveSourceStopped) = liveSourceHealth
     val channelScope by channelsVm.scope.collectAsStateWithLifecycle()
     // One source: the rows come from the scope whose observation their saved logos use.
-    val channels = channelScope.scope.visibleChannels
+    val channels by remember(channelsVm) {
+        derivedStateOf(structuralEqualityPolicy()) { channelScope.scope.visibleChannels }
+    }
+    val channelScopeTitle by remember(channelsVm) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            channelScope.scope.let { scope -> scope.tags.firstOrNull { it.id == scope.activeTagId } }
+                ?.name?.takeIf { it.isNotBlank() }
+        }
+    }
     @Composable
-    fun channelsTitle() = channelScope.scope.let { scope -> scope.tags.firstOrNull { it.id == scope.activeTagId } }
-        ?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.all_channels)
-    val observation by videoPlayerViewModel.observation.collectAsStateWithLifecycle()
-    val currentSession = observation.currentSession
+    fun channelsTitle() = channelScopeTitle ?: stringResource(R.string.all_channels)
+    val observationState = videoPlayerViewModel.observation.collectAsStateWithLifecycle()
+    val observation by observationState
+    val currentSessionState = remember(observationState) {
+        derivedStateOf(referentialEqualityPolicy()) { observation.currentSession }
+    }
+    val currentSession = currentSessionState.value
+    // Resolve fresh metadata, but never take action on a different session than the one that drew the UI.
+    fun observationForAction() = session.observation.value.takeIf { it.currentSession === currentSession }
     val channelBrowser = remember(currentSession) { PlayerChannelBrowserState() }
     val canModifyRecordings = currentSession != null
     val orderedChannelIds = remember(channels) { channels.map { it.id } }
@@ -498,17 +523,14 @@ fun VideoPlayerScreen(
     val livePaused = !livePlayWhenReady(livePauseState, playWhenReady)
     // The bar's schedule and the info bar's programme both follow it (nowDescribesPlayback).
     val liveStart = liveStartUndisturbed && !livePaused
-    val effectiveTimeshiftState = if (confirmedPlayingChannelId != null) {
-        sampledTimeshiftState
-    } else {
-        AppTimeshiftState()
-    }
+    val timeshiftConfirmed by rememberUpdatedState(confirmedPlayingChannelId != null)
+    fun effectiveTimeshiftState() = if (timeshiftConfirmed) sampledTimeshiftState else AppTimeshiftState()
     var requestedLiveSelection by remember { mutableStateOf<LivePlaybackSelection?>(null) }
-    val authorizedLiveSelection = resolveLivePlaybackSelection(
-        observation = observation,
-        channelId = currentChannelId,
-        requestedSelection = requestedLiveSelection,
-    )
+    val authorizedLiveSelection by remember(observationState, currentChannelId) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            resolveLivePlaybackSelection(observation, currentChannelId, requestedLiveSelection)
+        }
+    }
     val initialPlayback = remember { InitialLivePlaybackState() }
     var initialStartupTarget by remember { mutableStateOf<at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget?>(null) }
     var admittedStartupTarget by remember { mutableStateOf(startupTarget) }
@@ -531,11 +553,15 @@ fun VideoPlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val timeshiftUnavailableText = stringResource(R.string.timeshift_unavailable)
     val timeshiftReconnectLiveText = stringResource(R.string.timeshift_reconnect_live)
-    LaunchedEffect(timelineState, effectiveTimeshiftState.timeline) {
-        timelineState.updateTimeline(effectiveTimeshiftState.timeline)
+    LaunchedEffect(timelineState) {
+        snapshotFlow { effectiveTimeshiftState().timeline }.collect(timelineState::updateTimeline)
     }
-    val visibleSeekPreview = timelineState.previewForTimeline(effectiveTimeshiftState.timeline)
-    val nowSec = timelineState.nowEpochSec
+    val visibleSeekPreview by remember(timelineState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            timelineState.previewForTimeline(effectiveTimeshiftState().timeline)
+        }
+    }
+    val liveClock = remember(timelineState) { { timelineState.nowEpochSec } }
 
     fun dispatchTimeshiftCommand(
         rollbackPlayWhenReady: Boolean? = null,
@@ -810,7 +836,21 @@ fun VideoPlayerScreen(
         runLiveStart(playbackSelection, liveRequestToken, liveIntent)
     }
 
-    PersistConfirmedChannel(confirmedPlayingChannelId, channelScope, observation, lastPlayedChannelStore)
+    val persistTarget by remember(channelsVm, confirmedPlayingChannelId, currentSessionState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val scope = channelScope
+            val proof = currentSessionState.value
+            at.bernhardberger.tvhplayer.stores.recentChannelToPersist(
+                scope.profileId, confirmedPlayingChannelId,
+                proof != null && scope.observation?.currentSession === proof,
+            )
+        }
+    }
+    LaunchedEffect(persistTarget) {
+        persistTarget?.let { (profileId, confirmedChannel) ->
+            lastPlayedChannelStore.setChannelId(profileId, confirmedChannel)
+        }
+    }
 
     fun openInfo(fromKey: Boolean = false, returnAction: String = "player-info") {
         programmeActions.infoPinnedEventId = null
@@ -879,32 +919,37 @@ fun VideoPlayerScreen(
     }
 
     @Composable
-    fun timeshiftSeekAction(automatic: Boolean = false): (Long) -> Unit {
+    fun timeshiftSeekAction(): (AppTimeshiftState, Long) -> Unit {
         val expiredText = stringResource(R.string.timeshift_target_expired)
         val replacedText = stringResource(R.string.timeshift_target_replaced)
         val uncertainText = stringResource(R.string.timeshift_seek_uncertain)
-        return { deltaMs ->
-            if (!automatic) timelineState.stopScrub()
-            timelineState.queueRelativeSeek(
-                state = effectiveTimeshiftState,
-                requestedDeltaMs = deltaMs,
-                unavailableText = timeshiftUnavailableText,
-                expiredText = expiredText,
-                replacedText = replacedText,
-                uncertainText = uncertainText,
-                seekContent = videoPlayerViewModel::seekTimeshift,
-            )
+        return remember(timelineState, videoPlayerViewModel,
+            timeshiftUnavailableText, expiredText, replacedText, uncertainText,
+        ) {
+            { state, deltaMs ->
+                timelineState.queueRelativeSeek(
+                    state = state,
+                    requestedDeltaMs = deltaMs,
+                    unavailableText = timeshiftUnavailableText,
+                    expiredText = expiredText,
+                    replacedText = replacedText,
+                    uncertainText = uncertainText,
+                    seekContent = videoPlayerViewModel::seekTimeshift,
+                )
+            }
         }
     }
-    val queueTimeshiftSeek = timeshiftSeekAction()
-    val queueScrubSeek = timeshiftSeekAction(automatic = true)
+    val queueScrubSeek = timeshiftSeekAction()
+    val queueTimeshiftSeek: (Long) -> Unit = { deltaMs ->
+        timelineState.stopScrub()
+        queueScrubSeek(effectiveTimeshiftState(), deltaMs)
+    }
     fun commitScrub() {
         timelineState.commitPendingSeek { dispatchPlaybackAction(MediaPlaybackAction.PLAY) }
     }
     @Composable
     fun LiveScrubEffect() {
         val latestQueueScrubSeek by rememberUpdatedState(queueScrubSeek)
-        val latestTimeshift by rememberUpdatedState(effectiveTimeshiftState)
         LaunchedEffect(timelineState, timelineState.scrubSpeed) {
             val speed = timelineState.scrubSpeed
             if (speed == 0) return@LaunchedEffect
@@ -917,21 +962,10 @@ fun VideoPlayerScreen(
                 val delta = scaled / 1_000_000L
                 remainder = scaled % 1_000_000L
                 previous = frame
-                val state = latestTimeshift
-                if (!state.available) {
-                    timelineState.cancelPendingSeek()
-                    return@LaunchedEffect
-                }
-                val target = timelineState.preview?.decision?.targetMs ?: state.positionMs
-                val start = (state.bufferStartMs + 1_000L).coerceAtMost(state.liveEdgeMs)
-                val next = (target + delta).coerceIn(start, state.liveEdgeMs)
-                latestQueueScrubSeek(next - target)
-                val reachedStart = speed < 0 && next <= start
-                val reachedLiveEdge = speed > 0 && next >= state.liveEdgeMs
-                if (reachedStart || reachedLiveEdge) {
-                    commitScrub()
-                    return@LaunchedEffect
-                }
+                val continueScrub = timelineState.advanceScrubFrame(
+                    effectiveTimeshiftState(), speed, delta, latestQueueScrubSeek,
+                ) { dispatchPlaybackAction(MediaPlaybackAction.PLAY) }
+                if (!continueScrub) return@LaunchedEffect
             }
         }
     }
@@ -979,6 +1013,7 @@ fun VideoPlayerScreen(
      */
     val tuneChannel = fun(channel: Channel, settleMs: Long): Boolean {
         profileTrace("P49:zap:tune-channel:settle:$settleMs:time:${SystemClock.uptimeMillis()}") { }
+        val opening = observationForAction() ?: return true
         val channelId = channel.id
         remoteKeys.channelNumberInput = ""
         selection.setSelected(channelId)
@@ -990,7 +1025,7 @@ fun VideoPlayerScreen(
             return true
         }
 
-        val playbackSelection = currentLivePlaybackSelection(observation, channelId)
+        val playbackSelection = currentLivePlaybackSelection(opening, channelId)
             ?: return true
         if (programmeActions.confirmation != null) dismissRecordingDialog()
         timeshiftCommandToken += 1L
@@ -1092,12 +1127,16 @@ fun VideoPlayerScreen(
             }
         }
     }
-    val channelNumberEntryReadiness = ChannelNavigation.entryReadiness(
-        orderedIds = orderedChannelIds,
-        channelNumbers = channelNumbers,
-        enteredNumber = remoteKeys.channelNumberInput,
-        playable = { currentLivePlaybackSelection(observation, it) != null },
-    )
+    val channelNumberEntryReadiness by remember(observationState, remoteKeys, orderedChannelIds, channelNumbers) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            ChannelNavigation.entryReadiness(
+                orderedIds = orderedChannelIds,
+                channelNumbers = channelNumbers,
+                enteredNumber = remoteKeys.channelNumberInput,
+                playable = { id -> currentLivePlaybackSelection(observation, id) != null },
+            )
+        }
+    }
     @Composable
     fun ChannelNumberEntryEffect() {
     val latestChannelNumberEntryReadiness by rememberUpdatedState(channelNumberEntryReadiness)
@@ -1148,29 +1187,52 @@ fun VideoPlayerScreen(
     }
     ChannelNumberEntryEffect()
 
-    val nowEvent = remember(observation, currentChannelId, nowSec) {
-        observation.eventAt(
-            currentChannelId,
-            kotlin.time.Instant.fromEpochSeconds(nowSec),
-        )
-    }
-    val committedWindow = if (at.bernhardberger.tvhplayer.BuildConfig.PROGRAMME_WINDOW_B) {
-        programmeWindow(effectiveTimeshiftState) { observation.eventAt(currentChannelId, it) }
-    } else null
-    val displayedWindow = if (at.bernhardberger.tvhplayer.BuildConfig.PROGRAMME_WINDOW_B) {
-        visibleSeekPreview?.let { preview ->
-            programmeWindow(effectiveTimeshiftState, preview.target, preview.mappingTimeline) {
-                observation.eventAt(currentChannelId, it)
+    fun programmeWindows(
+        source: SessionObservation,
+        state: AppTimeshiftState,
+    ): Pair<ProgrammeWindow?, ProgrammeWindow?> {
+        if (!at.bernhardberger.tvhplayer.BuildConfig.PROGRAMME_WINDOW_B) return null to null
+        val committedWindow = programmeWindow(state) { source.eventAt(currentChannelId, it) }
+        val preview = visibleSeekPreview
+        val displayedWindow = if (preview == null) committedWindow else {
+            programmeWindow(state, preview.target, preview.mappingTimeline) {
+                source.eventAt(currentChannelId, it)
             }
-        } ?: committedWindow.takeIf { visibleSeekPreview == null }
-    } else null
-    val infoEvent = displayedProgrammeEvent(visibleSeekPreview != null, displayedWindow,
-        committedWindow, effectiveTimeshiftState, nowEvent, liveStart)
+        }
+        return committedWindow to displayedWindow
+    }
+    @Composable
+    fun rememberProgrammeProjections(): LiveProgrammeProjections {
+        val nowEvent = remember(observationState, currentChannelId, liveClock) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                observation.eventAt(currentChannelId, kotlin.time.Instant.fromEpochSeconds(liveClock()))
+            }
+        }
+        val windows = remember(observationState, currentChannelId, timelineState) {
+            derivedStateOf(structuralEqualityPolicy()) { programmeWindows(observation, effectiveTimeshiftState()) }
+        }
+        val infoEvent = remember(observationState, currentChannelId, timelineState, liveClock, liveStart) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val (committedWindow, displayedWindow) = windows.value
+                displayedProgrammeEvent(visibleSeekPreview != null, displayedWindow,
+                    committedWindow, effectiveTimeshiftState(), nowEvent.value, liveStart)
+            }
+        }
+        return remember(nowEvent, windows, infoEvent) { LiveProgrammeProjections(nowEvent, windows, infoEvent) }
+    }
+    val programme = rememberProgrammeProjections()
+    fun currentInfoEvent(source: SessionObservation): EpgEventEntry? {
+        val state = effectiveTimeshiftState()
+        val (committed, displayed) = programmeWindows(source, state)
+        val airing = source.eventAt(currentChannelId, kotlin.time.Instant.fromEpochSeconds(liveClock()))
+        return displayedProgrammeEvent(visibleSeekPreview != null, displayed, committed, state, airing, liveStart)
+    }
 
     fun recordActions(
         programme: EpgEventEntry,
         recording: DvrEntry?,
         observation: SessionObservation,
+        nowSec: Long,
     ): List<BrowseContextAction> {
         val canModify = observation.dvrState is DvrRepositoryState.Current &&
             (observation.sessionState as? SessionState.Ready)?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
@@ -1191,20 +1253,24 @@ fun VideoPlayerScreen(
         return target?.let { (recordingId, action) ->
             val programme = current.event(confirmation.programme.id) ?: confirmation.programme
             val recording = current.dvrEntryForEvent(programme)?.takeUnless(::recordingWasRemoved)
-            recording?.id == recordingId && action in recordActions(programme, recording, current)
+            recording?.id == recordingId && action in recordActions(programme, recording, current, liveClock())
         } ?: false
     }
 
-    fun recordProgramme(programme: EpgEventEntry?, fromControl: Boolean = false) {
+    fun recordProgramme(
+        programme: EpgEventEntry?,
+        opening: SessionObservation,
+        fromControl: Boolean = false,
+    ) {
         if (programmeActions.inFlight.value != null || programmeActions.confirmation != null) return
-        val opening = observation
+        val nowSec = liveClock()
         val capability = opening.currentSession
         if (programme == null) {
             notices.postRecordUnavailable(programme, opening, nowSec)
             return
         }
         val recording = opening.dvrEntryForEvent(programme)?.takeUnless(::recordingWasRemoved)
-        val actions = recordActions(programme, recording, opening)
+        val actions = recordActions(programme, recording, opening, nowSec)
         if (fromControl && recording != null && recording.state in LiveRecordStates) {
             val mutation = when {
                 capability == null -> null
@@ -1253,7 +1319,7 @@ fun VideoPlayerScreen(
     val currentSubscriptionFailure = subscriptionFailure.takeIf { playingLiveChannelId == currentChannelId }
         ?: (playbackState as? AppPlaybackState.Failed)?.subscriptionIssue
     val currentLiveInterrupted = liveInterrupted(
-        serverStopped = activeLivePlayback?.serverStopped == true,
+        serverStopped = liveSourceStopped,
         playingLiveChannelId = playingLiveChannelId,
         shownChannelId = currentChannelId,
     )
@@ -1272,7 +1338,7 @@ fun VideoPlayerScreen(
         videoPresentation.channelStartAtMillis?.let { startupChannelStartAtMillis ?: it }
     }
     val serverWait = rememberLivePlayerServerWait(
-        observation, connectionUiState, playerClose, onReconnect, onOpenConnectionSettings,
+        observationState, currentSession != null, connectionUiState, playerClose, onReconnect, onOpenConnectionSettings,
         channelStartOrigin,
         playerRecovery = currentSession != null && (channelCondition != null || channelUnavailable ||
             statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || connState is ConnectionState.Error),
@@ -1289,49 +1355,62 @@ fun VideoPlayerScreen(
             layerState.onChannelUnavailable()
         }
     }
-    fun currentPlayerForegroundContext() =
+    // Read the layer at the effect, key handler, or rendered content that needs it, not
+    // at the screen root: controls and the channel rows hand off within the same player.
+    val currentPlayerForegroundContext = {
         layerState.foregroundContext(
             numberEntryVisible = remoteKeys.channelNumberInput.isNotEmpty(),
             recoveryVisible = recoveryVisible,
             terminalErrorVisible = false,
             seekPreviewPhase = timelineState.seekPreviewPhase(layerState.core.chrome.controlsVisible),
         )
-    val foregroundContext = currentPlayerForegroundContext()
-    val confirmationVisible = foregroundContext.confirmationVisible
-    val validRecordConfirmation = programmeActions.confirmation
-        ?.takeIf { recordingConfirmationIsCurrent(it, observation) }
+    }
+    fun currentForegroundLayer() = playerForegroundLayer(currentPlayerForegroundContext())
+    val confirmationVisible = layerState.recordingConfirmationVisible
+    val recordConfirmation = programmeActions.confirmation
+    val validRecordConfirmation by remember(recordConfirmation, observationState, currentChannelId, liveClock) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            recordConfirmation?.takeIf { recordingConfirmationIsCurrent(it, observation) }
+        }
+    }
     LaunchedEffect(confirmationVisible, validRecordConfirmation) {
         if (confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
         else if (!confirmationVisible) programmeActions.confirmation = null
     }
-    val infoVisible = foregroundContext.infoVisible
-    val seekPreviewPhase = foregroundContext.seekPreviewPhase
-    val foregroundLayer = playerForegroundLayer(foregroundContext)
-    LaunchedEffect(guideEntryRequestId) {
-        if (guideEntryRequestId != null && consumeGuideEntry()) {
-            layerState.toggleSchedule(foregroundLayer, prepare = ::prepareSchedule)
+    val guideEntry: @Composable () -> Unit = {
+        val requestLayer = guideEntryRequestId?.let { currentForegroundLayer() }
+        LaunchedEffect(guideEntryRequestId) {
+            if (requestLayer != null && consumeGuideEntry()) {
+                layerState.toggleSchedule(requestLayer, prepare = ::prepareSchedule)
+            }
         }
     }
-    val numberEntryUp = foregroundLayer == PlayerForegroundLayer.NUMBER_ENTRY
-    LaunchedEffect(numberEntryUp, layerState.core.chrome.controlsVisible) {
-        if (!layerState.core.chrome.controlsVisible) remoteKeys.numberEntryReturnAction = null
-        else if (numberEntryUp) remoteKeys.numberEntryReturnAction = remoteKeys.lastChromeControl
+    guideEntry()
+    val numberEntryFocus: @Composable () -> Unit = {
+        val numberEntryUp = currentForegroundLayer() == PlayerForegroundLayer.NUMBER_ENTRY
+        LaunchedEffect(numberEntryUp, layerState.core.chrome.controlsVisible) {
+            if (!layerState.core.chrome.controlsVisible) remoteKeys.numberEntryReturnAction = null
+            else if (numberEntryUp) remoteKeys.numberEntryReturnAction = remoteKeys.lastChromeControl
+        }
     }
-    @Composable
-    fun AutoHideEligibility() {
+    numberEntryFocus()
+    val timeshiftPaused by remember {
+        derivedStateOf(structuralEqualityPolicy()) { effectiveTimeshiftState().paused }
+    }
+    val autoHideEligibility: @Composable () -> Unit = {
     val autoHideEligible = playerControlsAutoHideEligible(
         PlayerAutoHideContext(
             controlsVisible = layerState.core.chrome.controlsVisible,
             playbackProgressing = timelineState.playbackProgressing &&
-                !effectiveTimeshiftState.paused,
+                !timeshiftPaused,
             playbackStable = connState is ConnectionState.Connected &&
                 playbackState is AppPlaybackState.Playing &&
                 statusPresentation == PlaybackStatusPresentation.NONE,
             seekPending = timelineState.seekPending,
             modalVisible = layerState.core.optionsPage != null ||
                 layerState.core.infoOpen ||
-                foregroundContext.confirmationVisible ||
-                foregroundContext.channelDrawerVisible ||
+                confirmationVisible ||
+                currentPlayerForegroundContext().channelDrawerVisible ||
                 remoteKeys.channelNumberInput.isNotEmpty(),
             recoveryVisible = recoveryVisible,
             actionableErrorVisible = connState is ConnectionState.Error ||
@@ -1342,7 +1421,7 @@ fun VideoPlayerScreen(
         layerState.core.chrome.updateAutoHideEligibility(autoHideEligible)
     }
     }
-    AutoHideEligibility()
+    autoHideEligibility()
     @Composable
     fun StartupOutcome() {
     val initialPresentation = if (startupTarget == null) null else initialPlayback.selection?.let {
@@ -1394,7 +1473,7 @@ fun VideoPlayerScreen(
     val tuningVisible by rememberBusyVisible(busyKey, tuningEligible, PlayerBusyStatus.TUNING)
     val bufferingEligible = bufferingStatusEligible(
         playbackState, !livePaused, activeTarget, busyTarget,
-        screenActive && currentSession != null && activeLivePlayback != null,
+        screenActive && currentSession != null && liveSourceActive,
         foregroundBlocked = busyBlocked || tuningEligible,
     )
     val bufferingVisible by rememberBusyVisible(busyKey, bufferingEligible, PlayerBusyStatus.BUFFERING)
@@ -1410,9 +1489,9 @@ fun VideoPlayerScreen(
     return busyStatus
     }
     val busyStatus = rememberBusyStatus()
-    @Composable
-    fun ProgrammeChangeBanner() {
-    val airingEventId = nowEvent?.id?.value
+    val programmeChangeBanner: @Composable () -> Unit = {
+    val airingEventId = programme.nowEvent?.id?.value
+    val chromeHidden = currentForegroundLayer() == PlayerForegroundLayer.NONE
     var watchedProgramme by remember { mutableStateOf<Pair<ChannelId, Long?>?>(null) }
     LaunchedEffect(currentChannelId, airingEventId) {
         val previous = watchedProgramme
@@ -1420,19 +1499,20 @@ fun VideoPlayerScreen(
         if (previous?.first != currentChannelId || confirmedPlayingChannelId == null || !screenActive) {
             return@LaunchedEffect
         }
-        val atLiveEdge = !effectiveTimeshiftState.available ||
-            (effectiveTimeshiftState.timingKnown && timeshiftPositionPresentation(effectiveTimeshiftState).atLiveEdge)
+        val timeshift = effectiveTimeshiftState()
+        val atLiveEdge = !timeshift.available ||
+            (timeshift.timingKnown && timeshiftPositionPresentation(timeshift).atLiveEdge)
         if (at.bernhardberger.tvhplayer.core.programmeChangeBannerDue(
                 previousEventId = previous.second,
                 currentEventId = airingEventId,
-                chromeHidden = foregroundLayer == PlayerForegroundLayer.NONE,
+                chromeHidden = chromeHidden,
                 atLiveEdge = atLiveEdge,
                 seekPreview = visibleSeekPreview != null,
             )
         ) layerState.onProgrammeChanged()
     }
     }
-    ProgrammeChangeBanner()
+    programmeChangeBanner()
 
     /**
      * Retunes the last live channel. While the session has the channel on screen, its failed
@@ -1496,11 +1576,9 @@ fun VideoPlayerScreen(
                     val previousLastPlayedChannelId = lastPlayedChannelId
                     val previousRestoreToLive = restoreToLiveAfterReconnect
                     connectionLost = true
-                    restoreToLiveAfterReconnect =
-                        effectiveTimeshiftState.available && effectiveTimeshiftState.timingKnown &&
-                            !timeshiftPositionPresentation(
-                                effectiveTimeshiftState
-                            ).atLiveEdge
+                    val timeshift = effectiveTimeshiftState()
+                    restoreToLiveAfterReconnect = timeshift.available && timeshift.timingKnown &&
+                        !timeshiftPositionPresentation(timeshift).atLiveEdge
                     lastPlayedChannelId = null
                     // Publish loss before suspending, so a Connected re-key still recovers it.
                     if (videoPlayerViewModel.stopAfterLoss(unlessChannelStarting = true) == null) {
@@ -1515,10 +1593,12 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Playback/recovery effects above stay mounted. No chrome exists under startup until its first
-    // picture is delivered; the passive Banner then shows while the startup screen fades, as on an
-    // ordinary entry. Focus and Back wait for the reveal to end; startup consumes its keys.
-    if (contentAllowed) PlayerRootFocusEffect(foregroundLayer, rootFocus)
+    // No chrome exists under startup until its first picture is delivered.
+    // Focus and Back wait for the reveal to end; startup consumes its keys.
+    val rootFocusEffect: @Composable () -> Unit = {
+        PlayerRootFocusEffect(currentForegroundLayer(), rootFocus)
+    }
+    if (contentAllowed) rootFocusEffect()
 
     val handlePlaybackBack: () -> Unit = handle@{
         if (serverWait.presentation is MainStartupPresentation.Passive) {
@@ -1559,6 +1639,8 @@ fun VideoPlayerScreen(
                 if (serverWait.presentation is MainStartupPresentation.Passive &&
                     at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(event.nativeKeyEvent.keyCode)
                 ) return@onPreviewKeyEvent false
+                val foregroundContext = currentPlayerForegroundContext()
+                val foregroundLayer = playerForegroundLayer(foregroundContext)
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) layerState.core.onKeyDown()
                 if (backCycle.intercept(event,
                         holdAllowed = contentAllowed &&
@@ -1600,19 +1682,25 @@ fun VideoPlayerScreen(
                 ) {
                     return@onPreviewKeyEvent true
                 }
+                val timeshiftAvailable = effectiveTimeshiftState().available
+                val recordObservation = if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) {
+                    observationForAction() ?: return@onPreviewKeyEvent true
+                } else null
+                val targetProgramme = recordObservation?.let(::currentInfoEvent)
+                val recordEntry = targetProgramme?.let { recordObservation?.dvrEntryForEvent(it) }
                 val keyContext = PlayerKeyContext(
                     surface = PlayerSurface.LIVE,
                     controlsVisible = layerState.core.chrome.controlsVisible,
                     seekbarFocused = layerState.core.chrome.controlsVisible &&
                         remoteKeys.lastChromeControl == "player-seekbar",
-                    timeshiftAvailable = effectiveTimeshiftState.available,
+                    timeshiftAvailable = timeshiftAvailable,
                     optionsOpen = layerState.core.optionsPage != null,
                     infoOpen = layerState.core.infoOpen,
                     drawerOpen = foregroundContext.channelDrawerVisible,
                     confirmationOpen = foregroundLayer == PlayerForegroundLayer.CONFIRMATION,
                     livePause = livePauseAvailability,
                     scrubbing = timelineState.scrubSpeed != 0,
-                    programmeRecording = infoEvent?.let(observation::dvrEntryForEvent)?.state in LiveRecordStates,
+                    programmeRecording = recordEntry?.state in LiveRecordStates,
                 )
                 val dedicatedAction = playerKeyAction(keyContext, keyCode)
                 if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD && dedicatedAction == PlayerKeyAction.CONSUME) {
@@ -1640,7 +1728,7 @@ fun VideoPlayerScreen(
                         remoteKeys.scrubKeyCode = null
                         if (!remoteKeys.scrubKeyHeld && !event.nativeKeyEvent.isCanceled) {
                             timelineState.startScrub(direction)
-                            queueScrubSeek(direction.toLong())
+                            queueScrubSeek(effectiveTimeshiftState(), direction.toLong())
                             layerState.core.chrome.peekBanner()
                         }
                     }
@@ -1671,13 +1759,13 @@ fun VideoPlayerScreen(
                     }
                     if (!layerState.core.chrome.controlsVisible) {
                         layerState.core.beginOpeningKeyCycle(keyCode)
-                        if (livePauseAccepted(effectiveTimeshiftState.available, livePauseAvailability)) {
+                        if (livePauseAccepted(timeshiftAvailable, livePauseAvailability)) {
                             dispatchPlaybackAction(MediaPlaybackAction.TOGGLE)
                         } else if (livePauseUnavailable(livePauseAvailability)) showPauseUnavailable()
                         layerState.core.chrome.peekBanner()
                         return@onPreviewKeyEvent true
                     }
-                    when (liveMediaKeyAction(effectiveTimeshiftState.available, livePauseAvailability)) {
+                    when (liveMediaKeyAction(timeshiftAvailable, livePauseAvailability)) {
                         LiveMediaKeyAction.DISPATCH -> {
                             layerState.core.beginOpeningKeyCycle(keyCode)
                             dispatchPlaybackAction(mediaAction)
@@ -1747,20 +1835,18 @@ fun VideoPlayerScreen(
                         return@onPreviewKeyEvent true
                     }
                     PlayerKeyAction.SCHEDULE_PROGRAMME -> {
-                        val programme = infoEvent
                         if (timelineState.scrubSpeed != 0) commitScrub()
                         layerState.core.beginOpeningKeyCycle(keyCode)
-                        recordProgramme(programme)
+                        if (recordObservation != null) recordProgramme(targetProgramme, recordObservation)
                         return@onPreviewKeyEvent true
                     }
                     PlayerKeyAction.OPEN_RECORDING_INFO -> {
-                        val programme = infoEvent
                         val wasScrubbing = timelineState.scrubSpeed != 0
-                        val initialAction = if (programme?.let(observation::dvrEntryForEvent)?.state == DvrEntryState.SCHEDULED)
+                        val initialAction = if (recordEntry?.state == DvrEntryState.SCHEDULED)
                             BrowseContextAction.CANCEL else BrowseContextAction.STOP
                         if (wasScrubbing) commitScrub()
                         openInfo(fromKey = true)
-                        programmeActions.infoPinnedEventId = programme?.id.takeIf { wasScrubbing }
+                        programmeActions.infoPinnedEventId = targetProgramme?.id.takeIf { wasScrubbing }
                         remoteKeys.infoInitialAction = initialAction
                         return@onPreviewKeyEvent true
                     }
@@ -1833,39 +1919,74 @@ fun VideoPlayerScreen(
         !(startupOutcomeDelivered && startupTarget != null && initialStartupTarget == startupTarget)) {
         return
     }
+    /**
+     * Identifies the bound tune eligible for chrome warmup. Direct runtime reads (flow values
+     * and the stopped-intent lookup) aren't Compose state; cancellation relies on re-reading them.
+     */
+    val tuneWarmupToken = {
+        val target = activeTarget as? AppPlaybackTarget.Live
+        val epoch = videoPresentation.epoch
+        val intent = liveIntent
+        val pending = requestedLiveSelection
+        val allowed = contentAllowed && screenActive && screenEntry != null && !playerClose.requested
+        // The runtime publishes this target and epoch when the tune binds, before the first frame.
+        val bound = target?.channelId == currentChannelId && epoch != 0L &&
+            playbackRuntime.activeTarget.value == target && playbackRuntime.videoPresentation.value.epoch == epoch
+        val ownsTune = pending == null || (intent != null &&
+            playbackRuntime.installedLiveTargetEpoch(pending, intent) == epoch)
+        val stopped = intent != null && playbackRuntime.isPlaybackIntentStopped(intent)
+        Triple(liveRequestToken, epoch, screenStarts).takeIf { allowed && bound && ownsTune && !stopped }
+    }
     @Composable
     fun PlayerContent() {
     val rootModifier = playerRootModifier()
     val onPickChannel: (Channel) -> Boolean = { tuneChannel(it, 0L) }
     val onTogglePause = { dispatchPlaybackAction(MediaPlaybackAction.TOGGLE) }
-    val onSeek: (Long) -> Unit = { queueTimeshiftSeek(it) }
     val onRecoveryRetry: (PlaybackRetryCommand) -> Unit = { dispatchRecoveryRetry(it) }
-    val chromeLayer = playerChromeLayer(foregroundContext)
     // The digits shown in the top identity's place; empty while another layer covers the entry.
     val numberEntry = remoteKeys.channelNumberInput
-        .takeIf { foregroundLayer == PlayerForegroundLayer.NUMBER_ENTRY }.orEmpty()
+        .takeIf { it.isNotEmpty() && currentForegroundLayer() == PlayerForegroundLayer.NUMBER_ENTRY }.orEmpty()
     val compactTuning = busyStatus == PlayerBusyStatus.TUNING && statusPresentation == PlaybackStatusPresentation.COMPACT_TUNING
-    val dvrEntries = observation.dvrEntries()
-    val recordingChannelIds = remember(dvrEntries, nowSec) { activeRecordingChannelIds(dvrEntries, nowSec) }
+    val recordingChannelIds by remember(observationState, liveClock) {
+        derivedStateOf(structuralEqualityPolicy()) { activeRecordingChannelIds(observation.dvrEntries(), liveClock()) }
+    }
     val chromeState = playerStateCell(paused = livePaused)
-    val currentChannel = remember(observation, currentChannelId) {
-        observation.channel(currentChannelId)
+    val currentChannel by remember(observationState, currentChannelId) {
+        derivedStateOf(structuralEqualityPolicy()) { observation.channel(currentChannelId) }
     }
     @Composable
-    fun chromeContent(): PlayerChromeContent {
-    val nextEvent = remember(observation, currentChannelId, nowSec) {
-        observation.nextEvent(
-            currentChannelId,
-            kotlin.time.Instant.fromEpochSeconds(nowSec),
-        )
+    fun chromeContent(
+        nowSec: Long,
+        timeshift: AppTimeshiftState,
+        displayedWindow: ProgrammeWindow?,
+        visible: Boolean,
+    ): PlayerChromeContent {
+    val programmes = remember(observationState, currentChannelId, nowSec, timeshift, displayedWindow, liveStart,
+        channelUnavailable, timelineState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val source = observation
+            val nextEvent = source.nextEvent(currentChannelId, kotlin.time.Instant.fromEpochSeconds(nowSec))
+            // A slot window (no programme at the position) is an axis only: it has no Next line.
+            val next = displayedNextEvent(visibleSeekPreview != null, displayedWindow,
+                timeshift, nextEvent, liveStart, programme.nowEvent) { source.nextEvent(currentChannelId, it) }
+            programme.infoEvent.takeUnless { channelUnavailable } to next.takeUnless { channelUnavailable }
+        }
     }
-    // A slot window (no programme at the position) is an axis only: it has no Next line.
-    val infoNextEvent = displayedNextEvent(visibleSeekPreview != null, displayedWindow,
-        effectiveTimeshiftState, nextEvent, liveStart, nowEvent) { observation.nextEvent(currentChannelId, it) }
+    val (controlsEvent, controlsNext) = if (visible) programmes.value else Snapshot.withoutReadObservation {
+        programmes.value
+    }
+    val nowMark = remember(observationState, controlsEvent) {
+        derivedStateOf(PlayerRecordingMarkPolicy) { observation.runningRecordingForEvent(controlsEvent) }
+    }
+    val nextMark = remember(observationState, controlsNext) {
+        derivedStateOf(PlayerRecordingMarkPolicy) { observation.nextRecordingForEvent(controlsNext) }
+    }
+    val nowRecording = if (visible) nowMark.value else Snapshot.withoutReadObservation { nowMark.value }
+    val nextRecording = if (visible) nextMark.value else Snapshot.withoutReadObservation { nextMark.value }
+    val channelRecording = if (visible) currentChannelId in recordingChannelIds else Snapshot.withoutReadObservation {
+        currentChannelId in recordingChannelIds
+    }
     val unavailableTitle = stringResource(R.string.no_epg)
-    val controlsEvent = infoEvent.takeUnless { channelUnavailable }
-    // During a quick step the Next line follows the step's target programme, so the block keeps its height.
-    val controlsNext = infoNextEvent.takeUnless { channelUnavailable }
     return PlayerChromeContent(
         clockSec = wallClockMinute(nowSec),
         state = chromeState,
@@ -1877,10 +1998,10 @@ fun VideoPlayerScreen(
             next = controlsNext,
             nowSec = nowSec,
             unavailableTitle = unavailableTitle,
-            nowRecording = observation.runningRecordingForEvent(controlsEvent),
-            nextRecording = observation.nextRecordingForEvent(controlsNext),
+            nowRecording = nowRecording,
+            nextRecording = nextRecording,
         ),
-        channelRecording = currentChannelId in recordingChannelIds,
+        channelRecording = channelRecording,
         badges = trackGlance.badges,
         picon = currentChannel?.icon,
         // The info bar's artwork tile.
@@ -1888,7 +2009,10 @@ fun VideoPlayerScreen(
         channelId = currentChannelId,
     )
     }
-    Box(modifier = rootModifier) { ProvideArtworkSession(currentSession, observation) {
+    Box(modifier = rootModifier) {
+        val foregroundContext = currentPlayerForegroundContext()
+        val foregroundLayer = playerForegroundLayer(foregroundContext)
+        val chromeLayer = playerChromeLayer(foregroundContext)
         // A quick step's preview plays inside the Banner; the pending or dispatched seek is its own layer.
         val bannerSeekPreview = visibleSeekPreview?.takeIf {
             foregroundLayer == PlayerForegroundLayer.PENDING_SEEK_PREVIEW ||
@@ -1911,33 +2035,38 @@ fun VideoPlayerScreen(
         // Passive diagnostics sit below all chrome and foreground panels; while the channel is unavailable the
         // channel message carries their text instead, whatever layer is open. The channel drawer's browse surface
         // takes the card's place. While the lower chrome is drawn the debug level draws the stream path card only.
-        LivePlayerDiagnostics(
-            viewModel = videoPlayerViewModel,
-            // PlayerPage keeps the controls only while its details compose; this page has none (details = null).
-            level = presentedStatsLevel(statsLevel,
-                lowerChromeMode(keepControls = false) != PlayerChromeMode.HIDDEN && !chromePanelOpen),
-            visible = statsLevel.enabled && foregroundLayer != PlayerForegroundLayer.RECOVERY && !channelUnavailable &&
-                !channelRailOpen,
-            accessible = foregroundLayer == PlayerForegroundLayer.NONE,
-            targetKey = currentChannelId,
-            aspectRatio = targetAspect.mode,
-            timeshiftState = effectiveTimeshiftState,
-            playbackRuntime = playbackRuntime,
-            raster = trackGlance.badges.firstOrNull { it.kind == GlanceBadgeKind.RASTER }?.value,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin, top = 100.dp),
-        )
+        val diagnostics: @Composable () -> Unit = {
+            val visible = statsLevel.enabled && foregroundLayer != PlayerForegroundLayer.RECOVERY &&
+                !channelUnavailable && !channelRailOpen
+            LivePlayerDiagnostics(
+                viewModel = videoPlayerViewModel,
+                // PlayerPage keeps the controls only while its details compose; this page has none (details = null).
+                level = presentedStatsLevel(statsLevel,
+                    lowerChromeMode(keepControls = false) != PlayerChromeMode.HIDDEN && !chromePanelOpen),
+                visible = visible,
+                accessible = foregroundLayer == PlayerForegroundLayer.NONE,
+                targetKey = currentChannelId,
+                aspectRatio = targetAspect.mode,
+                timeshiftState = if (visible) effectiveTimeshiftState() else Snapshot.withoutReadObservation {
+                    effectiveTimeshiftState()
+                },
+                playbackRuntime = playbackRuntime,
+                raster = trackGlance.badges.firstOrNull { it.kind == GlanceBadgeKind.RASTER }?.value,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin, top = 100.dp),
+            )
+        }
+        diagnostics()
         // Trial: Down from the action row opens the channel rows below on the playing channel, so
         // closing returns to the action it came from.
         val openRailFromActions: () -> Unit = {
             layerState.core.beginOpeningKeyCycle(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
-            if (foregroundLayer != PlayerForegroundLayer.CHANNEL_DRAWER) openChannelDrawer()
+            if (currentForegroundLayer() != PlayerForegroundLayer.CHANNEL_DRAWER) openChannelDrawer()
         }
         // The page's strip and the detached rail outlive the controls' exit.
         val quickZap = rememberQuickZapRail(expanded = layerState.channelRailPresented, detached = true)
-        @Composable
-        fun PlayerControls(keepControls: Boolean) {
+        val playerControls: @Composable (Boolean) -> Unit = { keepControls ->
         val previewId = visibleSeekPreview?.id
         val onStepAnnounced = remember(timelineState, previewId) {
             { previewId?.let(timelineState::stepAnnounced); Unit }
@@ -1946,17 +2075,55 @@ fun VideoPlayerScreen(
         val trackButtons = rememberPlayerTrackButtons(
             player, available = !channelFailed && playingLiveChannelId == currentChannelId)
         val controlsShown = controlsLayerShown || keepControls
+        val peeks = channels.isNotEmpty()
+        val controlsDecoration = remember(quickZap, peeks) {
+            @Composable { actionsAlpha: () -> Float, controls: @Composable () -> Unit ->
+                // Below the controls, the rail's cards hint at what Down opens.
+                QuickZapControls(quickZap, peek = actionsAlpha.takeIf { peeks }, controls = controls)
+            }
+        }
+        val latestRecord by rememberUpdatedState<() -> Unit> {
+            observationForAction()?.let { opening ->
+                recordProgramme(currentInfoEvent(opening), opening, fromControl = true)
+            }
+        }
+        val latestInfo by rememberUpdatedState<() -> Unit> { openInfo() }
+        // Retained actions resolve fresh data only for the session that rendered them.
+        val onRecord = remember(currentSession) {
+            { if (observationForAction() != null) latestRecord() }
+        }
+        val onInfo = remember(currentSession) {
+            { if (observationForAction() != null) latestInfo() }
+        }
+        val mode = lowerChromeMode(keepControls)
+        // Keep the retained layout warm without subscribing to frame data while it is hidden.
+        val chromeVisible = mode != PlayerChromeMode.HIDDEN && !chromePanelOpen
+        val scheduleSnapshot = remember(observationState) {
+            derivedStateOf(referentialEqualityPolicy()) { observation.epgSnapshotForDisplay }
+        }
+        val nowSec = if (chromeVisible) liveClock() else Snapshot.withoutReadObservation(liveClock)
+        val timeshift = if (chromeVisible) effectiveTimeshiftState() else Snapshot.withoutReadObservation {
+            effectiveTimeshiftState()
+        }
+        val (committedWindow, displayedWindow) = if (chromeVisible) programme.windows
+            else Snapshot.withoutReadObservation { programme.windows }
+        val liveRecordState = remember(observationState, currentChannelId, timelineState, liveStart) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                programme.infoEvent?.let(observation::dvrEntryForEvent)?.takeUnless(::recordingWasRemoved)
+                    ?.state?.takeIf { it in LiveRecordStates }
+            }
+        }
         PlayerChrome(
-            mode = lowerChromeMode(keepControls),
-            content = chromeContent(),
+            mode = mode,
+            content = chromeContent(nowSec, timeshift, displayedWindow, chromeVisible),
             timeline = PlayerChromeTimeline.Live(
                 timeshift = visibleSeekPreview?.let {
-                    projectedTimeshiftState(effectiveTimeshiftState, it.decision.targetMs)
-                } ?: effectiveTimeshiftState,
+                    projectedTimeshiftState(timeshift, it.decision.targetMs)
+                } ?: timeshift,
                 nowSec = nowSec,
-                programme = nowEvent.takeUnless { channelUnavailable },
-                committedTimeshift = effectiveTimeshiftState,
-                timeshiftExpected = effectiveTimeshiftState.available ||
+                programme = programme.nowEvent.takeUnless { channelUnavailable },
+                committedTimeshift = timeshift,
+                timeshiftExpected = timeshift.available ||
                     livePauseAvailability == at.bernhardberger.tvhplayer.playback.LivePauseAvailability.STARTING ||
                     livePauseAvailability == at.bernhardberger.tvhplayer.playback.LivePauseAvailability.READY,
                 committedWindow = committedWindow,
@@ -1996,20 +2163,24 @@ fun VideoPlayerScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
             onTogglePause = onTogglePause,
             onPauseUnavailable = { showPauseUnavailable() },
-            onSeek = onSeek,
+            onSeek = queueTimeshiftSeek,
             onCommitSeek = timelineState::commitPendingSeek,
             onStop = stopAndClose,
-            onRecord = { recordProgramme(infoEvent, fromControl = true) },
-            recordState = infoEvent?.let(observation::dvrEntryForEvent)?.takeUnless(::recordingWasRemoved)
-                ?.state?.takeIf { it in LiveRecordStates },
-            onInfo = {
-                openInfo()
+            onRecord = onRecord,
+            recordState = if (chromeVisible) liveRecordState.value else Snapshot.withoutReadObservation {
+                liveRecordState.value
             },
+            onInfo = onInfo,
             onSchedule = {
                 prepareSchedule()
                 layerState.openSchedule()
             },
-            scheduleAvailable = rememberScheduleAvailable(observation, currentChannelId, nowSec),
+            scheduleAvailable = rememberScheduleAvailable(
+                if (chromeVisible) scheduleSnapshot.value else Snapshot.withoutReadObservation {
+                    scheduleSnapshot.value
+                },
+                currentChannelId, nowSec,
+            ),
             onOptions = layerState.core::openOptions,
             onAudioList = layerState.core::showAudioPicker,
             onInteraction = layerState.core.chrome::onUserInteraction,
@@ -2023,27 +2194,75 @@ fun VideoPlayerScreen(
             onDownFromActions = openRailFromActions,
             downHint = stringResource(R.string.nav_channels),
             decorationCoversControls = channelRailOpen,
-            controlsDecoration = { actionsAlpha, controls ->
-                // Below the controls, the rail's cards hint at what Down opens.
-                QuickZapControls(quickZap, peek = actionsAlpha.takeIf { channels.isNotEmpty() }, controls = controls)
-            },
+            controlsDecoration = controlsDecoration,
+            tuneWarmupToken = tuneWarmupToken,
         )
+        val railPreview = remember(quickZap, liveClock, observationState, channels, channelBrowser) {
+            @Composable {
+                val previewNowSec = quickZap.clock(liveClock)()
+                val active = LocalQuickZapRailActive.current
+                val selectedChannel = if (active) {
+                    val id = selectedId
+                    remember(channels, id) { channels.firstOrNull { it.id == id } }
+                } else null
+                val scrolling = rememberLastShown(if (active) channelBrowser.scrolling else null) ?: false
+                val data = rememberLastShown(if (active) {
+                    remember(observationState, selectedChannel, previewNowSec) {
+                        derivedStateOf(structuralEqualityPolicy()) {
+                            val at = kotlin.time.Instant.fromEpochSeconds(previewNowSec)
+                            Triple(
+                                selectedChannel,
+                                selectedChannel?.let { observation.eventAt(it.id, at) },
+                                selectedChannel?.let { observation.nextEvent(it.id, at) },
+                            )
+                        }
+                    }.value
+                } else null)
+                val (previewChannel, previewEvent, previewNext) = data ?: Triple(null, null, null)
+                val marks = rememberLastShown(if (active) {
+                    val nowRecording = remember(observationState, previewEvent) {
+                        derivedStateOf(PlayerRecordingMarkPolicy) { observation.runningRecordingForEvent(previewEvent) }
+                    }.value
+                    val nextRecording = remember(observationState, previewNext) {
+                        derivedStateOf(PlayerRecordingMarkPolicy) { observation.nextRecordingForEvent(previewNext) }
+                    }.value
+                    nowRecording to nextRecording
+                } else null)
+                QuickZapTrayPreview(previewChannel,
+                    previewEvent,
+                    previewNext,
+                    previewNowSec,
+                    Modifier.padding(horizontal = at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin),
+                    scrolling = scrolling,
+                    nextRecording = marks?.second,
+                    nowRecording = marks?.first)
+            }
+        }
         QuickZapRail(
             quickZap,
             // The rows' saved logos are those of the observation their scope was resolved from.
-            channelContent = { ProvideArtworkSession(currentSession, channelScope.observation) {
+            channelContent = {
+                val watching = LocalQuickZapRailActive.current
+                ProvideArtworkSession(currentSession, if (currentSession == null) channelScope.observation else null) {
                 // Read in the rail, so the controls' show and hide do not recompose the whole player.
-                val railNowSec = quickZap.clock(nowSec)
+                val railNowSec = quickZap.clock(liveClock)
                 PlayerChannelBrowser(
                     state = channelBrowser,
                     channels = channels,
                     recentChannels = recentChannels,
                     playingChannelId = currentChannelId,
                     playbackIndicator = channelIndicator(),
-                    recordingChannelIds = recordingChannelIds,
+                    recordingChannelIds = if (watching) recordingChannelIds
+                        else Snapshot.withoutReadObservation { recordingChannelIds },
                     nowSec = railNowSec,
-                    nowEvent = { id -> observation.eventAt(id, kotlin.time.Instant.fromEpochSeconds(railNowSec)) },
-                    runningRecordingForEvent = observation::runningRecordingForEvent,
+                    nowEvent = { id ->
+                        val at = kotlin.time.Instant.fromEpochSeconds(railNowSec())
+                        observation.eventAt(id, at)
+                    },
+                    currentEventForAction = { id ->
+                        observationForAction()?.eventAt(id, kotlin.time.Instant.fromEpochSeconds(liveClock()))
+                    },
+                    runningRecordingForEvent = { event -> observation.runningRecordingForEvent(event) },
                     onFocusChannel = { selectedId = it },
                     onPickChannel = { onPickChannel(it) },
                     onClose = { keyCode ->
@@ -2063,38 +2282,29 @@ fun VideoPlayerScreen(
             } },
             trayBleeds = recentChannels.isNotEmpty(),
             header = { PlayerChannelBrowserHint(channelBrowser, recentChannels.isNotEmpty(), channelsTitle()) },
-            preview = {
-                val previewChannel = channels.firstOrNull { it.id == selectedId }
-                val previewNext = previewChannel?.let {
-                    observation.nextEvent(it.id, kotlin.time.Instant.fromEpochSeconds(nowSec))
-                }
-                val previewEvent = previewChannel?.let {
-                    observation.eventAt(it.id, kotlin.time.Instant.fromEpochSeconds(nowSec))
-                }
-                QuickZapTrayPreview(previewChannel,
-                    previewEvent,
-                    previewNext,
-                    nowSec,
-                    Modifier.padding(horizontal = at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin),
-                    scrolling = channelBrowser.scrolling,
-                    nextRecording = observation.nextRecordingForEvent(previewNext),
-                    nowRecording = observation.runningRecordingForEvent(previewEvent))
-            },
-            peeks = channels.isNotEmpty(),
+            preview = railPreview,
+            peeks = peeks,
             visible = controlsShown && !chromePanelOpen,
+            tuneWarmupToken = tuneWarmupToken,
         )
         // Full recovery and the unavailable message replace even an exiting ring.
         if (!busyBlocked) PlayerBusyIndicator(busyStatus, Modifier.align(Alignment.Center), cover = videoPresentation)
         // With the chrome hidden and no Banner, only the paused chip remains.
-        PlayerHiddenStatusChip(
-            state = hiddenChipState(
+        val hiddenStatus: @Composable () -> Unit = {
+            val state = hiddenChipState(
                 chromeState, hidden = foregroundLayer == PlayerForegroundLayer.NONE && !layerState.core.chrome.bannerVisible,
                 available = !channelUnavailable,
-            ),
-            end = liveBarEnd(liveBehindMs(effectiveTimeshiftState, compactTuning, liveStart), end = null),
-            modifier = Modifier.align(Alignment.BottomStart).padding(playerHiddenChipPadding()),
-        )
-
+            )
+            // Keep the exit frame's distance, but don't subscribe while the chip is gone.
+            val timeshift = if (state == PlayerStateCell.PAUSED) effectiveTimeshiftState()
+                else Snapshot.withoutReadObservation { effectiveTimeshiftState() }
+            PlayerHiddenStatusChip(
+                state = state,
+                end = liveBarEnd(liveBehindMs(timeshift, compactTuning, liveStart), end = null),
+                modifier = Modifier.align(Alignment.BottomStart).padding(playerHiddenChipPadding()),
+            )
+        }
+        hiddenStatus()
         }
         PlayerPage(
             rail = quickZap,
@@ -2102,31 +2312,33 @@ fun VideoPlayerScreen(
                 !chromePanelOpen,
             numberEntryShown = numberEntry.isNotEmpty(),
             nowPlaying = {
+                val nowSec = liveClock()
                 NowPlayingStrip(currentChannelId, currentChannelNumber()?.toString(), currentChannelName, currentChannel?.icon,
                     channelsVm.nowEvent(currentChannelId, nowSec), nowSec,
                     playbackIndicator = channelIndicator(),
                     programmeAt = { at -> channelsVm.nowEvent(currentChannelId, at) })
             },
             details = null as Unit?,
-            player = { keepControls -> PlayerControls(keepControls) },
+            player = playerControls,
         ) { }
-        @Composable
-        fun PlayerPanels() {
+        val playerPanels: @Composable () -> Unit = {
         val aspectRatio = targetAspect.mode
-        val detailsChannelId = remoteKeys.infoRailChannelId ?: currentChannelId
-        val detailsChannel = channels.firstOrNull { it.id == detailsChannelId }
-        val detailsBaseEvent = if (remoteKeys.infoRailChannelId == null) {
-            programmeActions.infoPinnedEventId?.let(observation::event)
-                ?: infoEvent.takeIf { programmeActions.infoPinnedEventId == null }
-        } else channelsVm.nowEvent(detailsChannelId, nowSec)
         if (layerState.scheduleOpen) PlayerChannelSchedule(
-            layerState, currentChannelId, currentChannel, observation, { session.observation.value }, nowSec, effectiveTimeshiftState,
+            layerState, currentChannelId, currentChannel, observation, { session.observation.value },
+            liveClock(), effectiveTimeshiftState(),
             dvrMutationActions, notices, scope, uiSettingsStore, onReconnect,
             onPlay = { id, _ -> channels.firstOrNull { it.id == id }?.let(onPickChannel) },
             onPlayRecording = onPlayRecording, onShowGuide = onShowGuide,
             connectionUiState = connectionUiState, session = session,
         )
         if (layerState.core.infoOpen && foregroundLayer == PlayerForegroundLayer.INFO) {
+            val nowSec = liveClock()
+            val detailsChannelId = remoteKeys.infoRailChannelId ?: currentChannelId
+            val detailsChannel = channels.firstOrNull { it.id == detailsChannelId }
+            val detailsBaseEvent = if (remoteKeys.infoRailChannelId == null) {
+                programmeActions.infoPinnedEventId?.let(observation::event)
+                    ?: programme.infoEvent.takeIf { programmeActions.infoPinnedEventId == null }
+            } else channelsVm.nowEvent(detailsChannelId, nowSec)
             LivePlayerProgrammeDetails(
                 event = detailsBaseEvent, channel = detailsChannel, observation = observation,
                 currentObservation = { session.observation.value }, nowSec = nowSec,
@@ -2138,15 +2350,16 @@ fun VideoPlayerScreen(
                 onPlayRecording = onPlayRecording,
             )
         }
-        if (foregroundContext.confirmationVisible && validRecordConfirmation != null) {
-            val (programme, mutation, opening) = validRecordConfirmation
+        val confirmation = validRecordConfirmation
+        if (foregroundContext.confirmationVisible && confirmation != null) {
+            val (programme, mutation, opening) = confirmation
             ConfirmProgrammeActionDialog(
                 action = if (mutation is DvrMutationAction.Stop) {
                     ProgrammeAction.STOP_RECORDING
                 } else ProgrammeAction.CANCEL_RECORDING,
                 event = programme,
                 channel = programme.channelId?.let(observation::channel),
-                nowSec = nowSec,
+                nowSec = liveClock(),
                 currentSession = currentSession,
                 observation = observation,
                 entries = opening.dvrEntriesForEvent(programme),
@@ -2155,13 +2368,13 @@ fun VideoPlayerScreen(
                     .value.activeProfile()?.accountName(),
                 onDismiss = ::dismissRecordingDialog,
                 onConfirm = confirm@{
-                    if (programmeActions.confirmation !== validRecordConfirmation) return@confirm
+                    if (programmeActions.confirmation !== confirmation) return@confirm
                     val stillCurrent = recordingConfirmationIsCurrent(
-                        validRecordConfirmation, session.observation.value,
+                        confirmation, session.observation.value,
                     )
                     dismissRecordingDialog()
                     if (stillCurrent) dvrMutationActions.launchMutation(
-                        mutation, opening, { session.observation.value }, { nowSec },
+                        mutation, opening, { session.observation.value }, liveClock,
                         { uiSettingsStore.settings.first().recordingProfileId },
                         notices, scope, programmeActions.inFlight,
                     )
@@ -2175,7 +2388,7 @@ fun VideoPlayerScreen(
             closesAtOnce = { (_, quick) -> quick },
         ) { (page, _) ->
             val liveOptions = rememberLivePlaybackOptions(
-                currentChannelId, observation.currentSession != null, playbackRuntime,
+                currentChannelId, currentSession != null, playbackRuntime,
             ) { id ->
                 retryLive(viewerRetry = true) { onResult ->
                     playbackRuntime.selectChannelStreamProfile(currentChannelId, id, onResult)
@@ -2213,7 +2426,7 @@ fun VideoPlayerScreen(
         }
 
         }
-        PlayerPanels()
+        playerPanels()
 
         PlayerTopIdentitySlot {
             ChannelNumberOverlay(
@@ -2245,14 +2458,33 @@ fun VideoPlayerScreen(
             onClose = playerClose::close,
             statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
         )
-    } }
     }
-    CompositionLocalProvider(LocalPlayerModalRegistry provides playerModals) {
-        PlayerContent()
     }
+    val playerWithArtwork: @Composable () -> Unit = {
+        ProvideArtworkSession(currentSession, if (currentSession == null) observation else null) { PlayerContent() }
+    }
+    CompositionLocalProvider(LocalPlayerModalRegistry provides playerModals, content = playerWithArtwork)
 }
 
 private val LiveRecordStates = setOf(DvrEntryState.SCHEDULED, DvrEntryState.RECORDING, DvrEntryState.RECORDING_ERROR)
+
+private class LiveProgrammeProjections(
+    nowEvent: State<EpgEventEntry?>,
+    windows: State<Pair<ProgrammeWindow?, ProgrammeWindow?>>,
+    infoEvent: State<EpgEventEntry?>,
+) {
+    val nowEvent by nowEvent
+    val windows by windows
+    val infoEvent by infoEvent
+}
+
+// Presentation only: badges don't use file stats or recording identity. Actions resolve the full entry.
+internal val PlayerRecordingMarkPolicy = object : SnapshotMutationPolicy<DvrEntry?> {
+    override fun equivalent(a: DvrEntry?, b: DvrEntry?): Boolean = when {
+        a == null || b == null -> a === b
+        else -> a.state == b.state && a.rule == b.rule && a.enabled == b.enabled
+    }
+}
 
 private class LiveProgrammeActionState(val inFlight: MutableState<DvrMutationAction?>) {
     var infoPinnedEventId by mutableStateOf<EventId?>(null)
@@ -2292,22 +2524,6 @@ private class InitialLivePlaybackState {
     var epoch by mutableStateOf<Long?>(null)
     var intent by mutableStateOf<Long?>(null)
     var token by mutableLongStateOf(-1L)
-}
-
-@Composable
-private fun PersistConfirmedChannel(
-    channelId: ChannelId?,
-    scope: at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState,
-    observation: SessionObservation,
-    store: LastPlayedChannelStore,
-) {
-    val target = at.bernhardberger.tvhplayer.stores.recentChannelToPersist(
-        scope.profileId, channelId,
-        observation.currentSession != null && scope.observation?.currentSession === observation.currentSession,
-    )
-    LaunchedEffect(target) {
-        target?.let { (profileId, confirmedChannel) -> store.setChannelId(profileId, confirmedChannel) }
-    }
 }
 
 private fun SessionObservation.dvrEntries(): List<DvrEntry> =

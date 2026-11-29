@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -49,6 +51,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
+import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.ui.components.TabContentMotion
 import at.bernhardberger.tvhplayer.ui.components.TabContent
 import at.bernhardberger.tvhplayer.ui.components.TabOwner
@@ -96,6 +99,38 @@ class BrowseLayeringTest {
     @Test fun activeHeaderTabsAndRowsKeepTheirColourInsideTheClosedGradient() = settled("closed")
 
     @Test fun activeHeaderTabsAndRowsKeepTheirColourInsideTheExpandedGradient() = settled("expanded", expanded = true)
+
+    // Shell-level guard: the outgoing fixture page reads neither changing browse local.
+    @Test fun steppingDownTheRailDoesNotRecomposeAnOutgoingPageWithNoBrowseLocalReads() {
+        var compositions = 0
+        var mounted = false
+        shell(
+            pageContent = {
+                SideEffect { compositions++ }
+                DisposableEffect(Unit) {
+                    mounted = true
+                    onDispose { mounted = false }
+                }
+                Box(Modifier.fillMaxSize())
+            },
+            onNavigate = { if (it == AppDestination.GUIDE) navigate(GuideKey) },
+        )
+        compose.onNodeWithTag("nav-channels").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.waitForIdle()
+        val before = compose.runOnIdle { compositions }
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithTag("nav-channels").assertIsFocused()
+        compose.pressKey(Key.DirectionDown)
+        advance(64)
+
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(GuideKey, destination)
+            assertTrue("outgoing content is still mounted during the transition", mounted)
+            assertEquals("unchanged outgoing content must not recompose", before, compositions)
+        }
+    }
 
     @Test
     @Config(qualifiers = "en-ldrtl-w960dp-h540dp-land-mdpi")
@@ -460,6 +495,7 @@ class BrowseLayeringTest {
         rightToLeft: Boolean = false,
         pageContent: @Composable () -> Unit = { Page() },
         settingsContent: @Composable (SettingsKey) -> Unit = {},
+        onNavigate: (AppDestination) -> Unit = {},
     ) {
         rtl = rightToLeft
         val contentFocus = FocusRequester()
@@ -480,7 +516,7 @@ class BrowseLayeringTest {
                                 else -> AppDestination.GUIDE
                             },
                             onRootBack = {},
-                            onNavigate = {},
+                            onNavigate = onNavigate,
                         ) { _, drawerActive ->
                             NavDisplay(
                                 backStack = backStack,
