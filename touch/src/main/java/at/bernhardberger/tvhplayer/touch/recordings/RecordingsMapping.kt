@@ -1,7 +1,7 @@
 package at.bernhardberger.tvhplayer.touch.recordings
 
 import at.bernhardberger.tvhplayer.touch.ui.recordingRemoveControl
-import at.bernhardberger.tvhplayer.core.recordingArtwork
+import at.bernhardberger.tvhplayer.core.recordingStill
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
@@ -111,7 +111,7 @@ internal fun recordingsState(
     }
     val rows = RowMapper(naming, texts, clock, observation, availability, playingRecordingId) { entry ->
         val logo = entry.channelId?.let(icons::get)
-        RowArtwork(artwork?.logo(logo, observation), artwork?.picture(recordingArtwork(entry), observation))
+        RowArtwork(artwork?.logo(logo, observation), artwork?.picture(recordingStill(entry), observation))
     }
     val recordingNow = folder.recordingNowEntries(view).takeIf { it.isNotEmpty() }?.let { running ->
         RecordingFolder(

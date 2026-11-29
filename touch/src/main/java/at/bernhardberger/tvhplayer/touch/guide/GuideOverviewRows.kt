@@ -4,7 +4,7 @@ import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeStill
 import at.bernhardberger.tvhplayer.core.runningRecordingForEvent
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
 import at.bernhardberger.tvhplayer.touch.ui.ProgramRecordControl
@@ -31,7 +31,7 @@ internal fun SessionObservation.overviewMarks(event: EpgEvent, nowSec: Long, art
         isScheduled(event),
         ruleSchedule(event),
         programRecordControl(programmeRecordKeyAction(event, this, nowSec)),
-        artwork?.picture(programmeArtwork(event), this),
+        artwork?.picture(programmeStill(event), this),
     )
 
 internal data class GuideOverviewRowKey(

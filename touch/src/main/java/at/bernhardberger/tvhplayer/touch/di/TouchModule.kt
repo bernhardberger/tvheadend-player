@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import at.bernhardberger.tvheadend.sdk.android.TvheadendElapsedTimeSource
 import at.bernhardberger.tvheadend.sdk.android.TvheadendServerProfileStore
 import at.bernhardberger.tvheadend.sdk.core.createTvheadendSession
 import at.bernhardberger.tvheadend.sdk.media3.TvheadendAudioOutputProvider
@@ -93,7 +94,10 @@ val touchModule = module {
     single(createdAtStart = true) {
         val applicationScope = get<CoroutineScope>(qualifier = Application)
         val context = androidContext()
-        val session = createTvheadendSession(GUIDE_EPG_COVERAGE_POLICY, appMetadataCachePolicy(context.cacheDir))
+        val session = createTvheadendSession(
+            GUIDE_EPG_COVERAGE_POLICY, appMetadataCachePolicy(context.cacheDir),
+            elapsedTimeSource = TvheadendElapsedTimeSource,
+        )
         val playerSettings = get<PlayerSettingsStore>()
         val profileOwner = AppProfileOwner(
             session = session,

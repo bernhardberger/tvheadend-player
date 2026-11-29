@@ -1,17 +1,25 @@
 package at.bernhardberger.tvhplayer.touch.player
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelTagId
@@ -25,6 +33,7 @@ import at.bernhardberger.tvhplayer.touch.ui.ConfirmDvrChange
 import at.bernhardberger.tvhplayer.touch.ui.DvrControls
 import at.bernhardberger.tvhplayer.touch.ui.ProgramRecordControl
 import at.bernhardberger.tvhplayer.touch.ui.programRecordControl
+import at.bernhardberger.tvhplayer.ui.TvRecordingColor
 import at.bernhardberger.tvhplayer.ui.screens.programmeRecordKeyAction
 import at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel
 
@@ -117,20 +126,39 @@ internal fun RecordAction(
     label: Boolean,
     enabled: Boolean,
     colors: ButtonColors,
+    iconSize: Dp = 20.dp,
+    stopHasLabel: Boolean = false,
     onClick: () -> Unit,
 ) {
     val icon = offer.control.icon
     val name = offer.control.label
-    if (label) {
+    val isStop = offer.control == ProgramRecordControl.Stop
+    val showLabel = label || (stopHasLabel && isStop)
+    if (!isStop && showLabel) {
         ActionButton(icon, name, true, enabled, colors, false, onClick)
+    } else if (showLabel) {
+        TextButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            val iconTint = if (enabled) TvRecordingColor else LocalContentColor.current
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = iconTint)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(name), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        }
     } else {
         IconButton(
-            onClick = onClick, enabled = enabled,
+            onClick = onClick,
+            enabled = enabled,
             colors = IconButtonDefaults.iconButtonColors(
-                contentColor = colors.contentColor, disabledContentColor = colors.disabledContentColor,
+                contentColor = colors.contentColor,
+                disabledContentColor = colors.disabledContentColor,
             ),
         ) {
-            Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+            val iconTint = if (isStop && enabled) TvRecordingColor else LocalContentColor.current
+            Icon(painterResource(icon), stringResource(name), Modifier.size(iconSize), tint = iconTint)
         }
     }
 }

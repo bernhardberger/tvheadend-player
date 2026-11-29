@@ -1,25 +1,31 @@
-@file:Suppress("MagicNumber")
+@file:Suppress("MagicNumber", "TooManyFunctions")
 
 package at.bernhardberger.tvhplayer.touch.player
 
+import android.os.Build
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,12 +34,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -44,7 +59,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
@@ -72,9 +86,12 @@ internal fun PlayerTimeline(
     val playing = status == LivePlayerStatus.Playing
     val seekable = playing && timeline.seekable
     val allowDrag = visibleControls && seekable
+    ClearStalePreview(allowDrag, preview) { onPreviewChange(null) }
     val position = if (status == LivePlayerStatus.Tuning) timeline.live else preview ?: timeline.position
     val bottomOffset = if (layout.upright) 2.dp else 24.dp
-    val gesture = if (allowDrag) timelineDrag(timeline, position, onPreviewChange, onSeek) else Modifier
+    val gesture = if (allowDrag) {
+        timelineDrag(timeline, position, allowTap = !layout.upright, onPreviewChange, onSeek)
+    } else Modifier
     BoxWithConstraints(modifier.testTag("player-timeline").then(gesture)) {
         val trackY = maxHeight - bottomOffset
         val markerX = maxWidth * timeline.fraction(position)
@@ -97,6 +114,7 @@ internal fun PlayerTimeline(
 private fun timelineDrag(
     timeline: LiveTimeline,
     position: Int,
+    allowTap: Boolean,
     onPreviewChange: (Int?) -> Unit,
     onSeek: (Int) -> Unit,
 ): Modifier {
@@ -117,6 +135,7 @@ private fun timelineDrag(
     val latestSeek by rememberUpdatedState(onSeek)
     val latestPreview by rememberUpdatedState(onPreviewChange)
     val snapPx = with(LocalDensity.current) { 12.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
     return Modifier.excludeBarEnds()
         .semantics {
             contentDescription = label
@@ -133,11 +152,38 @@ private fun timelineDrag(
         .dragOnBar(
             snapPx, { x, width -> latestTimeline.dragTarget(x, width, snapPx) },
             { latestTimeline.position }, { latestPreview(it) }, { latestSeek(it) },
+            onTargetChanged = { target ->
+                if (target != null && latestTimeline.isSnapOrBoundary(target)) {
+                    haptics.performTimelineTick()
+                }
+            },
             startValidation = {
                 val original = latestTimeline
                 { original.canContinueDrag(latestTimeline) }
             },
+            allowTap = allowTap,
         )
+}
+
+internal fun HapticFeedback.performTimelineTick() {
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        HapticFeedbackType.SegmentTick
+    } else {
+        HapticFeedbackType.TextHandleMove
+    }
+    performHapticFeedback(type)
+}
+
+internal fun LiveTimeline.isSnapOrBoundary(target: Int): Boolean =
+    target == bufferStart || target == live || target == position
+
+@Composable
+internal fun ClearStalePreview(allowDrag: Boolean, preview: Any?, onClear: () -> Unit) {
+    val latestPreview by rememberUpdatedState(preview)
+    val latestClear by rememberUpdatedState(onClear)
+    LaunchedEffect(allowDrag) {
+        if (!allowDrag && latestPreview != null) latestClear()
+    }
 }
 
 @Composable
@@ -149,6 +195,7 @@ internal fun <T : Any> Modifier.dragOnBar(
     onSeek: (T) -> Unit,
     onTargetChanged: (T?) -> Unit = {},
     startValidation: () -> (() -> Boolean) = { { true } },
+    allowTap: Boolean = false,
 ): Modifier {
     val latestTarget by rememberUpdatedState(targetAt)
     val latestCurrent by rememberUpdatedState(current)
@@ -156,24 +203,74 @@ internal fun <T : Any> Modifier.dragOnBar(
     val latestSeek by rememberUpdatedState(onSeek)
     val latestChanged by rememberUpdatedState(onTargetChanged)
     val latestValidation by rememberUpdatedState(startValidation)
-    return pointerInput(snapPx) {
-        var target: T? = null
-        var valid: (() -> Boolean)? = null
-        detectHorizontalDragGestures(
-            onDragStart = { target = null; valid = latestValidation() },
-            onHorizontalDrag = { change, _ ->
-                val previous = target
-                if (valid?.invoke() == false) valid = null
-                target = if (valid != null) latestTarget(change.position.x, size.width) else null
-                if (target != previous) latestChanged(target)
-                latestPreview(target)
-            },
-            onDragCancel = { latestPreview(null) },
-            onDragEnd = {
-                latestPreview(null)
-                if (valid?.invoke() == true) target?.takeUnless { it == latestCurrent() }?.let(latestSeek)
-            },
-        )
+    return pointerInput(snapPx, allowTap) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val initialValid = latestValidation()
+            val startDrag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+            if (startDrag == null) {
+                handleTimelineTap(
+                    down.id, allowTap, initialValid,
+                    { x -> latestTarget(x, size.width) }, latestCurrent, latestChanged, latestSeek,
+                )
+            } else {
+                handleTimelineDrag(
+                    startDrag, initialValid,
+                    { x -> latestTarget(x, size.width) }, latestCurrent, latestPreview, latestChanged, latestSeek,
+                )
+            }
+        }
+    }
+}
+
+private fun <T : Any> AwaitPointerEventScope.handleTimelineTap(
+    pointerId: androidx.compose.ui.input.pointer.PointerId,
+    allowTap: Boolean,
+    initialValid: () -> Boolean,
+    targetAt: (Float) -> T?,
+    current: () -> T,
+    onTargetChanged: (T?) -> Unit,
+    onSeek: (T) -> Unit,
+) {
+    val up = currentEvent.changes.firstOrNull { it.id == pointerId }
+    val released = allowTap && currentEvent.type == PointerEventType.Release && up?.changedToUp() == true
+    val tapTarget = if (released && !up.isOutOfBounds(size, Size.Zero) && initialValid()) {
+        targetAt(up.position.x)
+    } else null
+    if (tapTarget != null && tapTarget != current()) {
+        onTargetChanged(tapTarget)
+        onSeek(tapTarget)
+    }
+}
+
+private suspend fun <T : Any> AwaitPointerEventScope.handleTimelineDrag(
+    startDrag: PointerInputChange,
+    initialValid: () -> Boolean,
+    targetAt: (Float) -> T?,
+    current: () -> T,
+    onPreview: (T?) -> Unit,
+    onTargetChanged: (T?) -> Unit,
+    onSeek: (T) -> Unit,
+) {
+    var target: T? = null
+    var hasMoved = false
+    var valid: (() -> Boolean)? = initialValid
+    fun update(x: Float) {
+        val previous = target
+        if (valid?.invoke() == false) valid = null
+        target = valid?.let { targetAt(x) }
+        if (hasMoved && target != previous) onTargetChanged(target)
+        hasMoved = true
+        onPreview(target)
+    }
+    update(startDrag.position.x)
+    val completed = horizontalDrag(startDrag.id) { change ->
+        change.consume()
+        update(change.position.x)
+    }
+    onPreview(null)
+    if (completed && valid?.invoke() == true) {
+        target?.takeUnless { it == current() }?.let(onSeek)
     }
 }
 
@@ -233,19 +330,21 @@ private fun Track(
 
 @Composable
 internal fun PositionThumb(x: Dp, y: Dp, layout: PlayerLayout, dragging: Boolean) {
-    val interaction = remember { MutableInteractionSource() }
-    val width = if (dragging) 3.dp else if (layout.upright) 5.dp else 6.dp
-    val height = when (layout) {
-        PlayerLayout.Tablet -> 36.dp
-        PlayerLayout.PhoneLandscape -> 28.dp
-        else -> 24.dp
-    }
-    SliderDefaults.Thumb(
-        interactionSource = interaction,
-        modifier = Modifier.absoluteOffset(x - width / 2, y - height / 2),
-        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.tertiary),
-        thumbSize = DpSize(width, height),
+    val diameter by animateDpAsState(
+        targetValue = when (layout) {
+            PlayerLayout.Tablet -> if (dragging) 20.dp else 16.dp
+            PlayerLayout.PhoneLandscape -> if (dragging) 18.dp else 14.dp
+            else -> if (dragging) 16.dp else 12.dp
+        },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "Timeline thumb",
     )
+    Surface(
+        modifier = Modifier.absoluteOffset(x - diameter / 2, y - diameter / 2).size(diameter),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiary,
+        shadowElevation = if (dragging) 4.dp else 2.dp,
+    ) {}
 }
 
 /**

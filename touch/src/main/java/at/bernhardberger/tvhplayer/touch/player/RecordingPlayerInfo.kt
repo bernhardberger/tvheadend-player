@@ -93,12 +93,11 @@ private fun recordingInfoWhenLine(details: RecordingPlayerInfo): String {
     val clock = details.clock
     val running = details.item.state as? RecordingProgress.Recording
     val start = details.item.start
-    val recorded = start?.let { joinParts(listOf(dayText(recordingDay(it, clock)), recordingTime(it, clock))) }
-    return when {
-        recorded != null && running != null ->
-            stringResource(SharedR.string.player_recorded_ends, recorded, recordingTime(running.until, clock))
-        recorded != null -> stringResource(SharedR.string.player_recorded_on, recorded)
-        running != null -> stringResource(SharedR.string.recording_ends_at, recordingTime(running.until, clock))
-        else -> ""
+    return if (running != null) {
+        stringResource(SharedR.string.player_recording_until, recordingTime(running.until, clock))
+    } else {
+        start?.let { joinParts(listOf(dayText(recordingDay(it, clock)), recordingTime(it, clock))) }
+            ?.let { stringResource(SharedR.string.player_recorded_on, it) }
+            .orEmpty()
     }
 }

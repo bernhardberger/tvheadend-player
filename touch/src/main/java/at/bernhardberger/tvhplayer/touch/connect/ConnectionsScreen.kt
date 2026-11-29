@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.touch.connect
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -25,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.R
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ConnectionsScreen(
     active: ActiveConnectionUiState?,
@@ -54,6 +59,13 @@ internal fun ConnectionsScreen(
 ) {
     // A changing state line keeps the question open; another connection closes it.
     var confirmRemove by rememberSaveable(active?.copy(status = ConnectionStatus.Connected)) { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val topBarColor by animateColorAsState(
+        targetValue = if (scrollState.canScrollBackward) colors.surfaceContainer else colors.surface,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "Connections top bar container",
+    )
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             TopAppBar(
@@ -62,11 +74,12 @@ internal fun ConnectionsScreen(
                     ConnectionIconButton(R.drawable.connect_back_outline, SharedR.string.back, onClick = onBack)
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor),
             )
             if (active != null) {
                 Column(
                     Modifier.align(Alignment.CenterHorizontally).widthIn(max = 840.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                        .verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -97,7 +110,7 @@ private fun ActiveConnectionCard(active: ActiveConnectionUiState, onEdit: () -> 
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
@@ -213,12 +226,19 @@ private fun DetailPart(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RemoveConnectionDialog(name: String, onCancel: () -> Unit, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onCancel,
         modifier = Modifier.widthIn(max = 492.dp).padding(horizontal = 26.dp),
+        icon = { Icon(painterResource(R.drawable.connect_delete_outline), null) },
+        iconContentColor = colors.error,
         title = { Text(stringResource(R.string.connect_remove_title, name)) },
         text = { Text(stringResource(R.string.connect_remove_body_active)) },
-        confirmButton = { TextButton(onClick = onRemove) { Text(stringResource(R.string.connect_remove)) } },
+        confirmButton = {
+            TextButton(onClick = onRemove, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                Text(stringResource(R.string.connect_remove))
+            }
+        },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(SharedR.string.cancel)) } },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     )

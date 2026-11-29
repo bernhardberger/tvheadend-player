@@ -1,13 +1,15 @@
 package at.bernhardberger.tvhplayer.touch.channels
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -23,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,11 +43,13 @@ import at.bernhardberger.tvhplayer.touch.ui.LogoShape
 import at.bernhardberger.tvhplayer.touch.ui.PartsLine
 import at.bernhardberger.tvhplayer.touch.ui.PlayingBars
 import at.bernhardberger.tvhplayer.touch.ui.ScrollToStartOnReselect
+import at.bernhardberger.tvhplayer.touch.ui.playingContainerColor
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
 @Composable
 internal fun BrowseChannelRows(
     list: ChannelList,
+    layout: ChannelsLayout,
     actions: ChannelsActions,
     scroll: LazyListState,
     offline: Boolean,
@@ -51,17 +57,24 @@ internal fun BrowseChannelRows(
     paneChannelId: String? = null,
 ) {
     val split = paneChannelId != null
+    val phone = layout == ChannelsLayout.Phone
     val open = actions.onOpenChannel?.takeIf { split || !offline }
     scroll.ScrollToStartOnReselect(Destination.Channels)
-    LazyColumn(modifier, state = scroll, verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    LazyColumn(
+        modifier,
+        state = scroll,
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    ) {
         itemsIndexed(list.rows, key = { _, row -> row.id }) { index, row ->
-            val play = actions.onPlay?.let { watch -> { watch(row.id) } }
+            val play = actions.onPlay?.takeUnless { offline }?.let { watch -> { watch(row.id) } }
+            val onOpen = if (phone) open?.let { { it(row.id) } } ?: play else open?.let { { it(row.id) } }
             BrowseChannelRow(
                 row = row,
                 shapes = ListItemDefaults.segmentedShapes(index, list.rows.size),
                 offline = offline,
-                onOpen = open?.let { { it(row.id) } },
-                onPlay = play.takeUnless { split },
+                onOpen = onOpen,
+                onPlay = play.takeUnless { split || phone },
                 onLogoPlay = play.takeIf { split },
                 selected = row.id == paneChannelId,
                 selectable = split,
@@ -81,12 +94,19 @@ private fun BrowseChannelRow(
     selected: Boolean = false,
     selectable: Boolean = false,
 ) {
+    val playing = !offline && row.playback != null
+    val scheme = MaterialTheme.colorScheme
+    val container = when {
+        playing && !selectable -> playingContainerColor()
+        playing -> lerp(scheme.surfaceContainer, scheme.tertiaryContainer, PLAYING_SPLIT_TINT)
+        else -> scheme.surfaceContainer
+    }
     val modifier = Modifier.fillMaxWidth().alpha(if (offline) SAVED_ROW_ALPHA else 1f)
-    val leading: @Composable () -> Unit = { BrowseChannelLogo(row, offline, onLogoPlay, selected) }
+    val leading: @Composable () -> Unit = { BrowseChannelLogo(row, offline, onLogoPlay) }
     val trailing: (@Composable () -> Unit)? = onPlay?.let { play -> { BrowseChannelPlay(row, !offline, play) } }
     val content: @Composable () -> Unit = { BrowseChannelText(row, offline) }
     val padding = PaddingValues(horizontal = BrowseRowInset, vertical = BrowseRowVerticalPadding)
-    val colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    val colors = ListItemDefaults.segmentedColors(containerColor = container)
     if (onOpen == null) {
         SegmentedListItem(
             shapes = shapes, colors = colors, modifier = modifier, leadingContent = leading, trailingContent = trailing,
@@ -108,27 +128,31 @@ private fun BrowseChannelRow(
 }
 
 @Composable
-private fun BrowseChannelLogo(row: ChannelRow, offline: Boolean, onPlay: (() -> Unit)?, selected: Boolean) {
-    Column(Modifier.width(BrowseTileWidth), verticalArrangement = Arrangement.spacedBy(ProgressGap)) {
-        val size = Modifier.size(BrowseTileWidth, BrowseTileHeight)
-        if (onPlay == null) {
-            ChannelLogoTile(row.logo, row.logoTint, size, model = row.logoModel)
-        } else {
-            val label = watchLabel(row, !offline)
-            Surface(
-                onClick = onPlay, enabled = !offline, shape = LogoShape, color = Color.Transparent,
-                modifier = size.semantics {
-                    role = Role.Button
-                    contentDescription = label
-                },
-            ) {
-                ChannelLogoTile(row.logo, row.logoTint, size, model = row.logoModel)
-            }
+private fun BrowseChannelLogo(row: ChannelRow, offline: Boolean, onPlay: (() -> Unit)?) {
+    val size = Modifier.size(BrowseTileWidth, BrowseTileHeight)
+    val tile: @Composable () -> Unit = {
+        Box(size.clip(LogoShape)) {
+            ChannelLogoTile(row.logo, row.logoTint, Modifier.fillMaxSize(), model = row.logoModel)
+            ChannelProgress(
+                row.now, row.playback.takeUnless { offline }, row.recording.takeUnless { offline },
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(TileProgressHeight),
+                tileEdge = true,
+            )
         }
-        ChannelProgress(
-            row.now, row.playback.takeUnless { offline }, row.recording.takeUnless { offline }, Modifier.fillMaxWidth(),
-            surfaceTrack = selected,
-        )
+    }
+    if (onPlay == null) {
+        tile()
+    } else {
+        val label = watchLabel(row, !offline)
+        Surface(
+            onClick = onPlay, enabled = !offline, shape = LogoShape, color = Color.Transparent,
+            modifier = size.semantics {
+                role = Role.Button
+                contentDescription = label
+            },
+        ) {
+            tile()
+        }
     }
 }
 
@@ -190,7 +214,7 @@ private fun BrowseNow(program: ChannelProgram?) {
 
 @Composable
 private fun BrowseNext(program: ChannelProgram?, showMarks: Boolean) {
-    val style = MaterialTheme.typography.bodyMedium
+    val style = MaterialTheme.typography.bodySmall
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     if (program == null) {
         // Reserve the same text line for sparse guide data, without announcing an empty line.
@@ -204,10 +228,11 @@ private fun BrowseNext(program: ChannelProgram?, showMarks: Boolean) {
     }
 }
 
+private const val PLAYING_SPLIT_TINT = 0.35f
 private val BrowseRowInset = 12.dp
 private val BrowseRowVerticalPadding = 8.dp
 private val BrowseTileWidth = 88.dp
 private val BrowseTileHeight = 48.dp
-private val ProgressGap = 4.dp
+private val TileProgressHeight = 3.dp
 private val MarkGap = 6.dp
 private val FactGap = 5.dp

@@ -157,6 +157,26 @@ internal fun ProgramDetailsColumn(
     modifier: Modifier,
     inPlayer: Boolean = false,
 ) {
+    if (!inPlayer) {
+        SingleColumnDetails(details, actions, modifier, inPlayer = false)
+        return
+    }
+    BoxWithConstraints(modifier) {
+        if (maxWidth >= 560.dp) {
+            InPlayerWideDetails(details, actions, Modifier.fillMaxWidth())
+        } else {
+            SingleColumnDetails(details, actions, Modifier.fillMaxWidth(), inPlayer = true)
+        }
+    }
+}
+
+@Composable
+private fun SingleColumnDetails(
+    details: ProgramDetails,
+    actions: GuideActions,
+    modifier: Modifier,
+    inPlayer: Boolean,
+) {
     Column(modifier) {
         val picture = rememberStandalonePicture(details.art ?: details.picture, details.pictureModel)
         picture?.let { ProgramPicture(it, Modifier.fillMaxWidth(), strip = false) }
@@ -175,6 +195,32 @@ internal fun ProgramDetailsColumn(
         }
         DetailsSynopsis(details.synopsis, Modifier.padding(top = 20.dp))
         Sections(details, actions, columns = 1, keyWidth = 116.dp, Modifier)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun InPlayerWideDetails(details: ProgramDetails, actions: GuideActions, modifier: Modifier) {
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Lead(details, MaterialTheme.typography.headlineSmall)
+                Timing(details, Modifier.padding(top = 12.dp))
+                ProgramRecordAction(
+                    details.record, details.id, actions, Modifier.padding(top = 12.dp), leads = true,
+                    ruleSchedule = details.ruleSchedule,
+                )
+            }
+            rememberStandalonePicture(details.art ?: details.picture, details.pictureModel)?.let { picture ->
+                ProgramPicture(picture, Modifier.width(220.dp), strip = false)
+            }
+        }
+        DetailsSynopsis(details.synopsis, Modifier.padding(top = 16.dp))
+        Sections(details, actions, columns = 2, keyWidth = 116.dp, Modifier)
         Spacer(Modifier.height(24.dp))
     }
 }

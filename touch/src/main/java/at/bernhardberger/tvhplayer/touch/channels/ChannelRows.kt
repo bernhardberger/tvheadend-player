@@ -90,6 +90,7 @@ internal fun ChannelRows(
     offline: Boolean = false,
     initiallyOpenChannelId: String? = null,
     showColumnLabels: Boolean = layout.tablet,
+    itemContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     emptyContent: @Composable () -> Unit = {},
 ) {
     // Save the tag alongside the position: rememberSaveable inputs alone are not checked on restoration.
@@ -124,6 +125,7 @@ internal fun ChannelRows(
                 listHasLogos = list.hasLogos,
                 expanded = !offline && opened == row.id && row.details != null,
                 offline = offline,
+                itemContainerColor = itemContainerColor,
                 shapes = ListItemDefaults.segmentedShapes(index, list.rows.size),
                 actions = actions,
                 toggle = { openId = if (opened == row.id) null else row.id },
@@ -162,6 +164,7 @@ private fun ChannelItem(
     listHasLogos: Boolean,
     expanded: Boolean,
     offline: Boolean,
+    itemContainerColor: Color,
     shapes: ListItemShapes,
     actions: ChannelsActions,
     toggle: () -> Unit,
@@ -172,7 +175,7 @@ private fun ChannelItem(
     val container = when {
         playing -> playingContainerColor()
         expanded -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> itemContainerColor
     }
     if (expanded && row.details != null) {
         // ListItem lays its slots out in one row, so the details below the header cannot live inside it.
@@ -429,6 +432,7 @@ internal fun ChannelProgress(
     recording: ChannelRecording?,
     modifier: Modifier,
     surfaceTrack: Boolean = playback != null,
+    tileEdge: Boolean = false,
 ) {
     val fraction = (playback?.progress ?: program?.progress ?: return).coerceIn(0f, 1f)
     val clock = LocalChannelProgressClock.current
@@ -439,16 +443,26 @@ internal fun ChannelProgress(
         recording == ChannelRecording.Program -> TvRecordingColor
         else -> scheme.primary
     }
-    LinearProgressIndicator(
-        progress = {
-            if (clock == null || airing == null) fraction else {
-                val duration = airing.last + 1 - airing.first
-                (clock() - airing.first).coerceIn(0L, duration).toFloat() / duration
-            }
-        }, modifier = modifier, color = fill,
-        trackColor = if (surfaceTrack) scheme.surface else ProgressIndicatorDefaults.linearTrackColor,
-    )
+    val progress = {
+        if (clock == null || airing == null) fraction else {
+            val duration = airing.last + 1 - airing.first
+            (clock() - airing.first).coerceIn(0L, duration).toFloat() / duration
+        }
+    }
+    if (tileEdge) {
+        LinearProgressIndicator(
+            progress = progress, modifier = modifier, color = fill,
+            trackColor = scheme.onSurface.copy(alpha = TILE_TRACK_ALPHA), gapSize = 0.dp, drawStopIndicator = {},
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = progress, modifier = modifier, color = fill,
+            trackColor = if (surfaceTrack) scheme.surface else ProgressIndicatorDefaults.linearTrackColor,
+        )
+    }
 }
+
+private const val TILE_TRACK_ALPHA = 0.2f
 
 internal val LocalChannelProgressClock = staticCompositionLocalOf<(() -> Long)?> { null }
 

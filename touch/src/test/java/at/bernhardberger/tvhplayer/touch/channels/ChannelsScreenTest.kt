@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import at.bernhardberger.tvhplayer.touch.ui.Destination
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationReselections
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,6 +37,8 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.getBoundsInRoot
@@ -258,6 +258,7 @@ class ChannelsScreenTest {
         ).fetchSemanticsNode().boundsInRoot
         assertEquals("Progress starts align for 30m and 1h 28m left", shortTimeLeft.left, longTimeLeft.left, 0f)
         assertEquals("Progress ends align for 30m and 1h 28m left", shortTimeLeft.right, longTimeLeft.right, 0f)
+        compose.onNodeWithContentDescription(watchLabel("Amber Stage")).assertIsDisplayed()
     }
 
     @Test
@@ -276,11 +277,8 @@ class ChannelsScreenTest {
         }
         val selected = mutableStateOf<String?>(null)
         val playingRecords = mutableStateOf(false)
-        var stockTrack = Color.Unspecified
         compose.setContent {
             MaterialTheme(colorScheme = TouchDarkColors) {
-                val track = ProgressIndicatorDefaults.linearTrackColor
-                SideEffect { stockTrack = track }
                 val displayedRows = rows.map {
                     if (playingRecords.value && it.playback != null) it.copy(recording = ChannelRecording.Program) else it
                 }
@@ -301,17 +299,24 @@ class ChannelsScreenTest {
         val allCount = compose.activity.resources.getQuantityString(R.plurals.channels_count, rows.size, rows.size)
         compose.onNodeWithText(allCount).assertIsDisplayed()
         val playing = rows.single { it.playback != null }
-        compose.onNodeWithContentDescription("Continue watching ${playing.name}").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Continue watching ${playing.name}").assertDoesNotExist()
+        compose.onNodeWithContentDescription(watchLabel("Amber Stage")).assertDoesNotExist()
         val playingState = SemanticsMatcher.expectValue(
             SemanticsProperties.StateDescription, compose.activity.getString(R.string.channels_playing),
         )
         compose.onNode(hasText(playing.name) and hasClickAction() and playingState).assertIsDisplayed()
         val bars = compose.onNode(playingState, useUnmergedTree = true)
         bars.assertIsDisplayed()
-        val progressPixels = compose.onNode(
+        val progressBounds = compose.onNode(
             hasProgressBarRangeInfo(ProgressBarRangeInfo(0.71f, 0f..1f)), useUnmergedTree = true,
-        ).captureToImage().toPixelMap()
-        assertEquals(stockTrack.toArgb(), progressPixels[progressPixels.width * 4 / 5, progressPixels.height / 2].toArgb())
+        ).fetchSemanticsNode().boundsInRoot
+        val tileBounds = compose.onAllNodes(hasTestTag("channel-logo-tile"), useUnmergedTree = true)
+            .fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(
+            "Progress sits inside logo tile (progress=$progressBounds tile=$tileBounds)",
+            progressBounds.left >= tileBounds.left && progressBounds.right <= tileBounds.right &&
+                progressBounds.top >= tileBounds.top && progressBounds.bottom <= tileBounds.bottom,
+        )
         compose.onNodeWithText("Amber Stage", useUnmergedTree = true).performTouchInput { click() }
         val missingGuideRow = compose.onNode(hasClickAction() and hasText("Lantern Hour")).getBoundsInRoot()
         val populatedRow = amber.getBoundsInRoot()
@@ -321,20 +326,19 @@ class ChannelsScreenTest {
             assertNull("Tapping the channel name must not tune it", played)
             opened = null
         }
-        compose.onNodeWithContentDescription(watchLabel("Amber Stage")).performTouchInput { click() }
+        compose.runOnIdle { openEnabled.value = false }
+        amber.performTouchInput { click() }
         compose.runOnIdle {
             assertEquals("amber-stage", played)
-            assertNull("Watch must not open the channel page", opened)
-            openEnabled.value = false
+            assertNull("Direct row tap must not call onOpen when disabled", opened)
         }
-        amber.assertDoesNotExist()
-        compose.onNodeWithContentDescription("Continue watching ${playing.name}").performClick()
+        compose.onNode(hasText(playing.name) and hasClickAction() and playingState).performClick()
         compose.runOnIdle { assertEquals("ridge-earth", played) }
-        compose.onNodeWithText("9:00 PM", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("9:00 PM", substring = true).onFirst().assertIsDisplayed()
         compose.onNodeWithText("Dockside Sessions", substring = true).assertIsDisplayed()
         compose.onNodeWithText("10:00 PM", substring = true).assertDoesNotExist()
         compose.onNodeWithText("The Reading Room", substring = true).assertDoesNotExist()
-        compose.onNodeWithText(compose.activity.getString(SharedR.string.no_epg)).assertIsDisplayed()
+        compose.onAllNodesWithText(compose.activity.getString(SharedR.string.no_epg)).onFirst().assertIsDisplayed()
         capture("phone-channels", TouchCanvas.PHONE)
         compose.runOnIdle { playingRecords.value = true }
         val barsBounds = bars.fetchSemanticsNode().boundsInRoot

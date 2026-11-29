@@ -2,6 +2,8 @@ package at.bernhardberger.tvhplayer.touch.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -14,21 +16,25 @@ import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -50,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +72,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -74,18 +83,19 @@ import androidx.compose.ui.window.DialogWindowProvider
 import at.bernhardberger.tvhplayer.touch.R
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private enum class SideSheetValue { Hidden, Expanded }
 
+internal enum class SideSheetStyle { Modal, Docked, Compact }
+
 /**
- * A side sheet detached from the end edge (m3.material.io side sheets: 400dp at most, 16dp
- * margins, 16dp corners, surface container low). Material 3 1.5 has no side sheet; this is built
- * from the pieces its ModalBottomSheet uses: an anchored drag toward the edge, predictive Back and
- * the theme's motion scheme. A tap outside always dismisses. [scrim] puts the sheet in a modal
- * window and dims the content behind it. The head always has Close, after any [actions]; with [onBack] it
- * also starts with Back, which system Back then calls.
+ * Side sheet in three M3 variants: detached [SideSheetStyle.Modal] (standard large-screen sheet
+ * over dimmed browse grids), right-docked [SideSheetStyle.Docked] (scrollable player lists over
+ * video), and height-wrapped [SideSheetStyle.Compact] (short player pickers on tablet).
  */
 @Composable
 internal fun TouchSideSheet(
@@ -93,7 +103,9 @@ internal fun TouchSideSheet(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onClosing: () -> Unit = {},
     scrim: Boolean = true,
+    style: SideSheetStyle = if (scrim) SideSheetStyle.Modal else SideSheetStyle.Docked,
     leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -111,10 +123,14 @@ internal fun TouchSideSheet(
             val window = (LocalView.current.parent as DialogWindowProvider).window
             // Keep the animated Compose scrim, not a second dim layer from the window.
             SideEffect { window.setDimAmount(0f) }
-            SideSheetContent(onDismissRequest, title, modifier, onBack, true, leading, actions, content)
+            SideSheetContent(
+                onDismissRequest, title, modifier, onBack, onClosing, true, style, leading, actions, content,
+            )
         }
     } else {
-        SideSheetContent(onDismissRequest, title, modifier, onBack, false, leading, actions, content)
+        SideSheetContent(
+            onDismissRequest, title, modifier, onBack, onClosing, false, style, leading, actions, content,
+        )
     }
 }
 
@@ -124,7 +140,9 @@ private fun SideSheetContent(
     title: String,
     modifier: Modifier,
     onBack: (() -> Unit)?,
+    onClosing: () -> Unit,
     scrim: Boolean,
+    style: SideSheetStyle,
     leading: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -133,56 +151,183 @@ private fun SideSheetContent(
     val state = remember { AnchoredDraggableState(SideSheetValue.Hidden) }
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismissRequest)
+    val latestOnClosing by rememberUpdatedState(onClosing)
     val focus = remember { FocusRequester() }
+    var closing by remember { mutableStateOf(false) }
+    var hideLaunched by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
-    val hide: () -> Unit = { scope.launch { state.animateTo(SideSheetValue.Hidden, motion.defaultSpatialSpec()) } }
-    val closeLabel = stringResource(R.string.side_sheet_close)
-
-    LaunchedEffect(state) {
-        snapshotFlow { state.anchors.size }.first { it > 0 }
-        state.animateTo(SideSheetValue.Expanded, motion.defaultSpatialSpec())
-        runCatching { focus.requestFocus() }
-        snapshotFlow { state.settledValue }.first { it == SideSheetValue.Hidden }
-        dismiss()
+    val hide: () -> Unit = {
+        if (!closing) {
+            closing = true
+            hideLaunched = true
+            latestOnClosing()
+            scope.launch {
+                try {
+                    state.animateTo(SideSheetValue.Hidden, motion.fastSpatialSpec())
+                } finally {
+                    if (scope.isActive) dismiss()
+                }
+            }
+        }
     }
+    val closeLabel = stringResource(R.string.side_sheet_close)
     SheetBack(onBack, { backProgress = it }, hide)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val width = min(MaxWidth, maxWidth - Margin * 2)
-        val hiddenOffset = with(density) { (width + Margin).toPx() }
-        LaunchedEffect(hiddenOffset) {
-            state.updateAnchors(
-                DraggableAnchors {
-                    SideSheetValue.Hidden at hiddenOffset
-                    SideSheetValue.Expanded at 0f
-                },
+        val chrome = sideSheetChrome(style, maxWidth, maxHeight)
+        val hiddenOffset = with(density) { chrome.travel.toPx() }
+        SheetEffects(
+            state, hiddenOffset, motion.defaultSpatialSpec(), focus,
+            isClosing = { closing },
+            isHideLaunched = { hideLaunched },
+            onSwipeDismiss = {
+                if (!closing) {
+                    closing = true
+                    latestOnClosing()
+                }
+                dismiss()
+            },
+        )
+        val shown = { (1f - state.offset / hiddenOffset).takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f }
+        if (scrim || !closing) Scrim(scrim, !closing, shown, closeLabel, hide)
+        SheetSurface(
+            chrome, state, hiddenOffset, { backProgress }, rtl, motion.fastSpatialSpec(),
+            hideLaunched, scrim, focus, title, onBack, leading, closeLabel, hide, actions, content,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.SheetSurface(
+    chrome: SideSheetChrome,
+    state: AnchoredDraggableState<SideSheetValue>,
+    hiddenOffset: Float,
+    backProgress: () -> Float,
+    rtl: Boolean,
+    flingSpec: FiniteAnimationSpec<Float>,
+    hideLaunched: Boolean,
+    scrim: Boolean,
+    focus: FocusRequester,
+    title: String,
+    onBack: (() -> Unit)?,
+    leading: (@Composable () -> Unit)?,
+    closeLabel: String,
+    onClose: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val fling = AnchoredDraggableDefaults.flingBehavior(state, animationSpec = flingSpec)
+    Surface(
+        Modifier.align(Alignment.TopEnd)
+            .then(chrome.container)
+            .sheetMotion(state, hiddenOffset, backProgress, rtl, fling, enabled = !hideLaunched)
+            .sheetSemantics(title, closeLabel, onClose)
+            .then(if (scrim) Modifier else Modifier.focusRequester(focus))
+            .focusGroup(),
+        shape = chrome.shape,
+        color = chrome.color,
+        border = chrome.border,
+        shadowElevation = chrome.elevation,
+    ) {
+        Column(chrome.body) {
+            SheetHead(
+                title, onBack, leading, closeLabel, onClose, actions,
+                if (scrim) Modifier.focusRequester(focus) else Modifier,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SheetEffects(
+    state: AnchoredDraggableState<SideSheetValue>,
+    hiddenOffset: Float,
+    openSpec: FiniteAnimationSpec<Float>,
+    focus: FocusRequester,
+    isClosing: () -> Boolean,
+    isHideLaunched: () -> Boolean,
+    onSwipeDismiss: () -> Unit,
+) {
+    LaunchedEffect(hiddenOffset) {
+        state.updateAnchors(
+            DraggableAnchors {
+                SideSheetValue.Hidden at hiddenOffset
+                SideSheetValue.Expanded at 0f
+            },
+        )
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.anchors.size }.first { it > 0 }
+        if (isClosing()) return@LaunchedEffect
+        try {
+            state.animateTo(SideSheetValue.Expanded, openSpec)
+        } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+        }
+        if (isHideLaunched()) return@LaunchedEffect
+        if (!isClosing()) runCatching { focus.requestFocus() }
+        snapshotFlow { state.settledValue }.first { it == SideSheetValue.Expanded }
+        snapshotFlow { state.settledValue }.first { it == SideSheetValue.Hidden }
+        if (!isHideLaunched()) onSwipeDismiss()
+    }
+}
+
+private class SideSheetChrome(
+    val travel: Dp,
+    val container: Modifier,
+    val body: Modifier,
+    val shape: Shape,
+    val color: Color,
+    val border: BorderStroke?,
+    val elevation: Dp,
+)
+
+@Composable
+private fun sideSheetChrome(style: SideSheetStyle, maxWidth: Dp, maxHeight: Dp): SideSheetChrome {
+    val colors = MaterialTheme.colorScheme
+    val detached = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(Margin)
+    val dockedInsets = WindowInsets.safeDrawing.only(
+        WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End,
+    )
+    return when (style) {
+        SideSheetStyle.Docked -> {
+            val width = min(if (maxHeight < CompactThreshold) CompactMaxWidth else MaxWidth, maxWidth - Margin)
+            SideSheetChrome(
+                travel = width,
+                container = Modifier.width(width).fillMaxHeight(),
+                body = Modifier.fillMaxSize().windowInsetsPadding(dockedInsets),
+                shape = RoundedCornerShape(topStart = SheetRadius, bottomStart = SheetRadius),
+                color = colors.surface,
+                border = null,
+                elevation = SheetElevation,
             )
         }
-        val shown = { (1f - state.offset / hiddenOffset).takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f }
-        Scrim(scrim, shown, closeLabel, hide)
-        val fling = AnchoredDraggableDefaults.flingBehavior(state, animationSpec = motion.defaultSpatialSpec())
-        Surface(
-            Modifier.align(Alignment.TopEnd)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(Margin)
-                .width(width)
-                .fillMaxHeight()
-                .sheetMotion(state, hiddenOffset, { backProgress }, rtl, fling)
-                .sheetSemantics(title, closeLabel, hide)
-                .then(if (scrim) Modifier else Modifier.focusRequester(focus))
-                .focusGroup(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                SheetHead(
-                    title, onBack, leading, closeLabel, hide, actions,
-                    if (scrim) Modifier.focusRequester(focus) else Modifier,
-                )
-                content()
-            }
+        SideSheetStyle.Compact -> {
+            val width = min(CompactMaxWidth, maxWidth - Margin * 2)
+            SideSheetChrome(
+                travel = width + Margin,
+                container = detached.width(width).heightIn(max = (maxHeight - Margin * 2).coerceAtLeast(0.dp)),
+                body = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(SheetRadius),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = BORDER_ALPHA)),
+                elevation = SheetElevation,
+            )
+        }
+        SideSheetStyle.Modal -> {
+            val width = min(MaxWidth, maxWidth - Margin * 2)
+            SideSheetChrome(
+                travel = width + Margin,
+                container = detached.width(width).fillMaxHeight(),
+                body = Modifier.fillMaxSize(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainerLow,
+                border = null,
+                elevation = 0.dp,
+            )
         }
     }
 }
@@ -203,17 +348,29 @@ private fun SheetBack(onBack: (() -> Unit)?, onProgress: (Float) -> Unit, onClos
 }
 
 @Composable
-private fun Scrim(dim: Boolean, shown: () -> Float, closeLabel: String, onClose: () -> Unit) {
+private fun Scrim(
+    dim: Boolean,
+    interactive: Boolean,
+    shown: () -> Float,
+    closeLabel: String,
+    onClose: () -> Unit,
+) {
     val color = if (dim) MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA) else Color.Transparent
+    val close = if (interactive) {
+        Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose,
+            )
+            .semantics { onClick(closeLabel) { onClose(); true } }
+    } else {
+        Modifier
+    }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = shown() }
             .background(color)
             .then(if (dim) Modifier.focusProperties { canFocus = false } else Modifier)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose,
-            )
-            .semantics { onClick(closeLabel) { onClose(); true } },
+            .then(close),
     )
 }
 
@@ -224,10 +381,12 @@ private fun Modifier.sheetMotion(
     backProgress: () -> Float,
     rtl: Boolean,
     fling: TargetedFlingBehavior,
+    enabled: Boolean,
 ) = offset { IntOffset(state.offset.takeIf { !it.isNaN() }?.roundToInt() ?: hiddenOffset.roundToInt(), 0) }
     .predictiveBackShrink(backProgress, rtl)
     .anchoredDraggable(
-        state = state, orientation = Orientation.Horizontal, reverseDirection = rtl, flingBehavior = fling,
+        state = state, orientation = Orientation.Horizontal, enabled = enabled,
+        reverseDirection = rtl, flingBehavior = fling,
     )
 
 private fun Modifier.sheetSemantics(title: String, closeLabel: String, onClose: () -> Unit) = semantics {
@@ -258,8 +417,8 @@ private fun SheetHead(
 ) {
     // Spec: 24dp start padding, 16dp beside a leading icon, 12dp between the top elements.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp)
-            .padding(start = if (onBack == null) 24.dp else 12.dp, end = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .padding(start = if (onBack == null) 20.dp else 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -275,7 +434,7 @@ private fun SheetHead(
             Modifier.weight(1f).padding(start = if (onBack == null || leading != null) 0.dp else 4.dp)
                 .semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         actions()
         IconButton(onClick = onClose, modifier = closeModifier) {
@@ -285,7 +444,12 @@ private fun SheetHead(
 }
 
 private val MaxWidth = 400.dp
+private val CompactMaxWidth = 360.dp
+private val CompactThreshold = 600.dp
 private val Margin = 16.dp
+private val SheetRadius = 24.dp
+private val SheetElevation = 8.dp
 private val BackScaleX = 48.dp
 private val BackScaleY = 24.dp
 private const val SCRIM_ALPHA = 0.32f
+private const val BORDER_ALPHA = 0.55f

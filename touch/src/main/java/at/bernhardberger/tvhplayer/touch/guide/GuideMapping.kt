@@ -12,6 +12,7 @@ import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.browseAppError
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
 import at.bernhardberger.tvhplayer.core.forEmptyChannelPresentation
 import at.bernhardberger.tvhplayer.core.otherAirings
 import at.bernhardberger.tvhplayer.core.programmeAgeRating
@@ -372,7 +373,7 @@ internal class GuideMapper(
             recording = program.recording,
             record = program.record,
             ruleSchedule = program.ruleSchedule,
-            pictureModel = program.stillModel,
+            pictureModel = artwork?.picture(programmeBackdrop(event), observation),
             watching = program.watching,
             synopsis = program.synopsis,
             otherAirings = otherAirings(event, events, clock.nowSec, AIRINGS_LIMIT).map(::airing),
@@ -402,7 +403,11 @@ internal class GuideMapper(
             FactKey.AgeRating to programmeAgeRating(event.rating?.label, event.rating?.age),
             FactKey.Stars to event.rating?.stars?.let { texts.count(it, null) },
             FactKey.FirstAired to event.firstAired?.let { texts.firstAired(it.toEpochMilliseconds()) },
-            FactKey.Broadcast to event.isNew?.let(texts.broadcast),
+            FactKey.Broadcast to when {
+                event.isNew == true -> texts.broadcast(true)
+                event.isRepeat == true -> texts.broadcast(false)
+                else -> null
+            },
             FactKey.Categories to list(event.categories),
             FactKey.Keywords to list(event.keywords),
         ).mapNotNull { (key, value) -> value?.trim()?.takeIf(String::isNotEmpty)?.let { ProgramFact(key, it) } }

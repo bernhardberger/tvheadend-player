@@ -7,24 +7,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -43,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,26 +123,22 @@ private fun SkipAdButton(
     else SharedR.string.skip_ad_break
     PictureOfferButton(label, R.drawable.player_skip_ad, dragging, {
         onChoice(RecordingSkipChoice.Accept(offer, fromControls = !bare))
-    })
+    }, prominent = bare)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InlineRecordingMarkers(state: RecordingPlayerState, onSeek: (Long) -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = colors.surfaceContainer,
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
     ) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-            BottomSheetDefaults.DragHandle(
-                Modifier.align(Alignment.CenterHorizontally).height(16.dp)
-                    .wrapContentHeight(unbounded = true).clearAndSetSemantics {},
-            )
             Text(
                 stringResource(R.string.player_markers),
-                Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+                Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
             RecordingMarkerRows(state, onSeek, Modifier.weight(1f), inline = true)
@@ -168,9 +160,11 @@ internal fun RecordingMarkerRows(
     }
     // Keep a little context above playback on upright; a sheet initially shows the beginning.
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = if (inline) (passed - 3).coerceAtLeast(0) else 0)
+    val itemColors = playerSegmentedItemColors()
     LazyColumn(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("recording-markers"),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("recording-markers"),
         state = scroll,
+        contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         itemsIndexed(stops, key = { _, stop -> stop.positionMs }) { index, stop ->
@@ -188,7 +182,7 @@ internal fun RecordingMarkerRows(
                 },
                 trailingContent = { Text(time, style = MaterialTheme.typography.bodyMedium) },
                 shapes = ListItemDefaults.segmentedShapes(index, stops.size),
-                colors = ListItemDefaults.segmentedColors(),
+                colors = itemColors,
             ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -196,7 +190,7 @@ internal fun RecordingMarkerRows(
 
 @Composable
 internal fun recordedDate(state: RecordingPlayerState): String = state.endsAt?.let {
-    stringResource(SharedR.string.player_recorded_ends, state.recordedOn, it)
+    stringResource(SharedR.string.player_recording_until, it)
 } ?: stringResource(SharedR.string.player_recorded_on, state.recordedOn)
 
 @Composable

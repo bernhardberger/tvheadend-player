@@ -19,13 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -38,7 +36,7 @@ import at.bernhardberger.tvheadend.sdk.media3.LivePlaybackObservation
 import at.bernhardberger.tvhplayer.data.ConnectionState
 import at.bernhardberger.tvhplayer.di.SdkRuntimeOwner
 import at.bernhardberger.tvhplayer.core.livePlayWhenReady
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
 import at.bernhardberger.tvhplayer.core.toConnectionState
 import at.bernhardberger.tvhplayer.images.ChannelAccents
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
@@ -53,7 +51,6 @@ import at.bernhardberger.tvhplayer.touch.channels.ChannelDetails
 import at.bernhardberger.tvhplayer.touch.channels.ChannelProgram
 import at.bernhardberger.tvhplayer.touch.channels.ChannelRow
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsTexts
-import at.bernhardberger.tvhplayer.touch.channels.rememberChannelsTexts
 import at.bernhardberger.tvhplayer.touch.ui.TouchDarkColors
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.ui.common.formatTimeInterval
@@ -80,13 +77,11 @@ import org.koin.android.ext.android.get
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
-import at.bernhardberger.tvhplayer.touch.guide.GuideClock
-import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
-import java.time.ZoneId
 import at.bernhardberger.tvhplayer.touch.ui.LocalChannelAccents
 import at.bernhardberger.tvhplayer.touch.ui.FrameNotices
 import at.bernhardberger.tvhplayer.touch.ui.LocalFrameNotices
 import at.bernhardberger.tvhplayer.touch.ui.DvrControls
+import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import kotlin.time.Instant
 
@@ -323,61 +318,57 @@ class PlayerActivity : ComponentActivity() {
         val inWindow by pictureWindow.inWindow.collectAsStateWithLifecycle()
         val windowAvailable by pictureWindow.available.collectAsStateWithLifecycle()
         val liveStart by runtime.liveStartUndisturbed.collectAsStateWithLifecycle()
-        // The texts and the channel list move on the minute, not on every tick of the clock.
         val clock = rememberCurrentEpochSeconds()
-        val minute by remember { derivedStateOf { clock() / SECONDS_PER_MINUTE } }
+        val now = rememberMinuteNow()
         val pause by runtime.livePause.collectAsStateWithLifecycle()
         val playWhenReady by rememberPlayWhenReady(runtime.player)
         val commands = rememberCoroutineScope()
         val timeshift = remember { LiveTimeshift(runtime, commands) }
-        var controlsShown by remember { mutableStateOf(true) }
-        var brightness by remember { mutableFloatStateOf(brightnessSlider(systemBrightness(this))) }
+        val controlsShown = remember { mutableStateOf(true) }
+        val brightness = remember { BrightnessHolder(brightnessSlider(systemBrightness(this))) }
         val shown = tune.channelId
         val status = currentStatus(runtime, observation, shown, failed?.appliesTo(tune.intent, video.epoch) == true)
         val paused = !livePlayWhenReady(pause, playWhenReady)
-        val options = rememberPlayerOptions(runtime, settings, AppPlaybackTarget.Live(shown),
-            status == LivePlayerStatus.Playing)
+        val latestPaused by rememberUpdatedState(paused)
+        val options = rememberPlayerOptions(
+            runtime, settings, AppPlaybackTarget.Live(shown), status == LivePlayerStatus.Playing,
+        )
         SideEffect { pictureWindow.mode = options.aspect }
         PlayerEffects(
-            timeshift, shown, controlsShown && !paused && !inWindow, liveStart && !paused,
+            timeshift, shown, controlsShown, !paused && !inWindow, liveStart && !paused,
             session, runtime, notices, scope, observation, status, lastPlayed,
         )
-        val now = Instant.fromEpochSeconds(minute * SECONDS_PER_MINUTE)
-        val programs = timeshift.programs.value
-        val texts = rememberChannelsTexts()
-        val state = livePlayerState(
-            shown, scope, observation, presentation.connection, presentation.degraded, status, timeshift.timeline,
-            pause.availability, now, window = windowAvailable, artwork = artwork, texts = texts,
-        )
-        val info = rememberPlayerInfo(
-            !inWindow && PlayerControl.Info in state.offered, guide, shown, scope.scope.allChannels, observation,
-            programs, GuideClock(now.epochSeconds, ZoneId.systemDefault()), artwork, presentation,
+        val binding = rememberLivePlayerBinding(
+            shown, scope, observation, presentation, status, timeshift, pause.availability, now,
+            inWindow, windowAvailable, paused, brightness.value, options, guide, artwork,
         )
         val dvr = lifecycleViewModel { DvrControls(session, notices) }
         PlayerScreen(
-            state = state.withControls(
-                state.channel.withShownPrograms(programs, now, texts, artwork, observation), brightness, paused,
-                options, info.schedule, liveRecordOffer(shown, programs, observation, now.epochSeconds),
-            ),
-            onAction = { act(it, timeshift, paused) },
-            onSeek = timeshift::seek,
-            onBrightness = { brightness = it; applyBrightness(window, it) },
-            onChannel = { id -> zap(ChannelId(id.toLong())) },
-            onChoice = playerChoices(dvr, info, options, channels) {
-                session.currentLiveRecord((requested.value as? Tune)?.channelId, timeshift.programs.value, clock())
+            state = binding.state,
+            onAction = remember(timeshift) { { act(it, timeshift, latestPaused) } },
+            onSeek = remember(timeshift) { timeshift::seek },
+            onBrightness = remember(brightness, window) { { brightness.value = it; applyBrightness(window, it) } },
+            onChannel = remember { { id: String -> zap(ChannelId(id.toLong())) } },
+            onChoice = remember(dvr, binding.info, options, channels) {
+                playerChoices(dvr, binding.info, options, channels) {
+                    session.currentLiveRecord((requested.value as? Tune)?.channelId, timeshift.programs.value, clock())
+                }
             },
-            onInfoShown = info.onShown,
-            video = { TouchVideoSurface(runtime.player, video.visible, it, pictureWindow::attach, options.aspect) },
-            onControlsShown = { controlsShown = it },
-            inWindow = inWindow,
-            hideAfterMs = rememberControlsTimeout(), confirmationOpen = dvr.pending != null,
+            onInfoShown = binding.info.onShown,
+            video = remember(runtime.player, video.visible, options.aspect) {
+                @Composable { mod ->
+                    TouchVideoSurface(runtime.player, video.visible, mod, pictureWindow::attach, options.aspect)
+                }
+            },
+            onControlsShown = remember(controlsShown) { { controlsShown.value = it } },
+            inWindow = inWindow, hideAfterMs = rememberControlsTimeout(),
+            confirmationOpen = dvr.pending != null,
             progressing = rememberPlayerProgressing(runtime.player).value, notices = LocalFrameNotices.current,
         )
         PlayerDvrConfirmation(dvr, inWindow)
     }
 
     companion object {
-        private const val SECONDS_PER_MINUTE = 60L
         private const val BACK_SKIP_MS = 10_000L
         private const val FORWARD_SKIP_MS = 30_000L
 
@@ -557,7 +548,7 @@ internal fun ChannelRow.withShownPrograms(
         details = ChannelDetails(
             episode = running?.let(texts.episode),
             metadata = running?.let(texts.genre),
-            artworkModel = artwork.picture(running?.let(::programmeArtwork), observation),
+            artworkModel = artwork.picture(running?.let(::programmeBackdrop), observation),
         ),
     )
 }

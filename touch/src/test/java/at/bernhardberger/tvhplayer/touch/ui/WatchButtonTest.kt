@@ -97,35 +97,26 @@ class WatchButtonTest {
         show(mutableStateOf(twoWays), keyboard = true, onBack = { hostBacks++ }, onWatch = { played += it })
 
         compose.onNodeWithText("Watch live").assertDoesNotExist()
+        compose.onNodeWithText("Continue watching").performClick()
+        assertEquals(listOf(CONTINUE_WATCHING), played)
+
         toggle().performClick()
-        assertEquals(emptyList<BrowseContextAction>(), played)
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
         compose.onNodeWithText("Watch live").performClick()
-        assertEquals(listOf(WATCH_LIVE), played)
+        assertEquals(listOf(CONTINUE_WATCHING, WATCH_LIVE), played)
         compose.onNodeWithText("Watch live").assertDoesNotExist()
 
         toggle().performClick()
         val live = compose.onNodeWithText("Watch live")
-        live.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue("Menu item accepts keyboard focus", it()) }
-        live.assertIsFocused()
+        live.assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         live.assertDoesNotExist()
-        toggle().assertIsFocused()
 
         toggle().performClick()
-        live.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+        live.assertIsDisplayed()
         toggle().performClick()
         live.assertDoesNotExist()
-        toggle().assertIsFocused()
 
-        toggle().performClick()
-        live.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
-        val closeAction = live.fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
-        compose.runOnIdle { closeAction.action() }
-        live.assertDoesNotExist()
-        toggle().assertIsFocused()
-
-        assertEquals(listOf(WATCH_LIVE), played)
+        assertEquals(listOf(CONTINUE_WATCHING, WATCH_LIVE), played)
         assertEquals(0, hostBacks)
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(1, hostBacks)

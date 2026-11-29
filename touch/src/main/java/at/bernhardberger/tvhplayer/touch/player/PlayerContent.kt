@@ -11,17 +11,25 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -83,42 +91,52 @@ internal fun LandscapePlayerContent(
     val tablet = layout == PlayerLayout.Tablet
     val dragging = preview != null
     val footerMargin = if (tablet) 40.dp else 48.dp
-    val trackGutter = if (tablet) 80.dp else 66.dp
-    val trackBottom = if (tablet) 108.dp else 90.dp
-    val rowBottom = if (tablet) 30.dp else 20.dp
-    val hintInset = if (state is RecordingPlayerState) {
-        val marks = remember(state.marks, state.durationMs) { recordingTrackMarks(state.marks, state.durationMs) }
-        recordingHintInset(layout, marks)
-    } else 0.dp
-    val programGap = maxOf(if (tablet) 28.dp else 22.dp, hintInset + 4.dp)
-    val offerGap = maxOf(if (tablet) 26.dp else 16.dp, hintInset + 8.dp)
+    val trackBottom = if (tablet) 44.dp else 38.dp
+    val programGap = if (tablet) 26.dp else 25.dp
     val footerHeight = landscapeFooterHeight(tablet, state)
-    Box(modifier.fillMaxWidth().padding(horizontal = footerMargin).then(footerHeight)) {
+    Box(modifier.fillMaxWidth().then(footerHeight)) {
         val programBottom = trackBottom + programGap
-        val programSlot = Modifier.align(Alignment.BottomStart).padding(bottom = programBottom)
-            .fillMaxWidth(.62f).noticeSlot(notice, tablet, programBottom)
-        LandscapeProgram(state, layout, programSlot.alpha(if (dragging) DRAG_ALPHA else 1f))
-        if (state.status == LivePlayerStatus.Playing) {
-            val offer = Modifier.align(Alignment.BottomEnd)
-                .padding(bottom = trackBottom + offerGap)
-            when (state) {
-                is LivePlayerState -> LiveOffer(
-                    state.timeline, state.offered, preview?.let { (it / 1_000).toInt() }, onAction, layout, offer,
-                )
-                is RecordingPlayerState -> RecordingAdAction(state, dragging, panels.onChoice, offer)
+        DragFadeLayer(
+            shown = !dragging,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = footerMargin)
+                .padding(bottom = programBottom),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (tablet) 24.dp else 16.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val programSlot = Modifier.weight(1f).noticeSlot(notice, tablet, programBottom)
+                LandscapeProgram(state, layout, programSlot)
+                Column(
+                    Modifier.offset(y = if (tablet) 8.dp else 4.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(if (tablet) 6.dp else 2.dp),
+                ) {
+                    val menuOpen = panels.panel?.atButton(layout) == true
+                    if (state.status == LivePlayerStatus.Playing) {
+                        DragFadeLayer(shown = !menuOpen) {
+                            when (state) {
+                                is LivePlayerState -> LiveOffer(
+                                    state.timeline, state.offered, preview?.let { (it / 1_000).toInt() },
+                                    onAction, layout,
+                                )
+                                is RecordingPlayerState -> RecordingAdAction(state, dragging, panels.onChoice, Modifier)
+                            }
+                        }
+                    }
+                    PlayerActionRow(state, layout, dragging, panels, Modifier.offset(x = 8.dp))
+                }
             }
         }
-        LandscapeTimeline(state, layout, preview, onPreviewChange, onSeek, trackBottom, trackGutter, panels.onChoice)
-        PlayerActionRow(
-            state, layout, dragging, panels,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = rowBottom),
-        )
+        LandscapeTimeline(state, layout, preview, onPreviewChange, onSeek, trackBottom, footerMargin)
     }
 }
 
 private fun Modifier.noticeSlot(anchor: LandscapeNoticeAnchor, tablet: Boolean, programBottom: Dp) =
     layout { measurable, constraints ->
         val program = measurable.measure(constraints)
+        anchor.programWidth.intValue = program.width
         anchor.programInset.intValue = programBottom.roundToPx() +
             if (tablet) program.height + 8.dp.roundToPx() else 0
         layout(program.width, program.height) {
@@ -127,10 +145,10 @@ private fun Modifier.noticeSlot(anchor: LandscapeNoticeAnchor, tablet: Boolean, 
     }
 
 private fun landscapeFooterHeight(tablet: Boolean, state: PlayerFaceState): Modifier = when {
-    tablet -> Modifier.height(270.dp)
+    tablet -> Modifier.height(210.dp)
     // Grow upward from the same bottom anchor rather than compressing the program slot.
-    state is RecordingPlayerState -> Modifier.heightIn(min = 190.dp)
-    else -> Modifier.height(190.dp)
+    state is RecordingPlayerState -> Modifier.heightIn(min = 152.dp)
+    else -> Modifier.height(152.dp)
 }
 
 @Composable
@@ -141,12 +159,11 @@ private fun BoxScope.LandscapeTimeline(
     onPreviewChange: (Long?) -> Unit,
     onSeek: (Long) -> Unit,
     trackBottom: Dp,
-    trackGutter: Dp,
-    onChoice: (PlayerChoice) -> Unit,
+    footerMargin: Dp,
 ) {
-    val clockModifier = Modifier.padding(bottom = trackBottom - 8.dp)
-    val track = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = trackGutter)
-        .padding(bottom = trackBottom - 24.dp).height(44.dp)
+    val clockModifier = Modifier.padding(horizontal = footerMargin).padding(bottom = trackBottom - 26.dp)
+    val track = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = footerMargin)
+        .padding(bottom = trackBottom - 24.dp).height(48.dp)
     when (state) {
         is LivePlayerState -> {
             // Clocks follow the programme, not each position sample.
@@ -155,14 +172,24 @@ private fun BoxScope.LandscapeTimeline(
             }
             program?.let { (start, duration) ->
                 ClockText(playerClock(start, 0), clockModifier.align(Alignment.BottomStart))
-                ClockText(playerClock(start, duration), clockModifier.align(Alignment.BottomEnd))
+                Row(
+                    clockModifier.align(Alignment.BottomEnd),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LandscapeBehindLive(
+                        state.timeline, state.offered, preview?.let { (it / 1_000).toInt() },
+                        state.status == LivePlayerStatus.Playing,
+                    )
+                    ClockText(playerClock(start, duration), Modifier)
+                }
                 FaceTimeline(state, layout, true, preview, onPreviewChange, onSeek, track)
             }
         }
         is RecordingPlayerState -> if (state.durationMs > 0) {
             RecordingClock(state, preview, clockModifier.align(Alignment.BottomStart))
             ClockText(formatPlaybackDuration(state.durationMs), clockModifier.align(Alignment.BottomEnd))
-            FaceTimeline(state, layout, true, preview, onPreviewChange, onSeek, track, onChoice)
+            FaceTimeline(state, layout, true, preview, onPreviewChange, onSeek, track)
         }
     }
 }
@@ -173,18 +200,21 @@ private fun LandscapeProgram(state: PlayerFaceState, layout: PlayerLayout, modif
     val tablet = layout == PlayerLayout.Tablet
     Row(
         modifier.testTag("player-program"),
-        horizontalArrangement = Arrangement.spacedBy(if (tablet) 20.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val artwork = when (state) {
-            is LivePlayerState -> rememberStandalonePicture(channel.details?.artwork, channel.details?.artworkModel)
-            is RecordingPlayerState -> rememberStandalonePicture(state.artwork, state.artworkModel)
-        }
-        artwork?.let {
-            Image(
-                it, null, Modifier.size(if (tablet) 196.dp else 112.dp, if (tablet) 112.dp else 68.dp)
-                    .testTag("player-program-artwork")
-                    .clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop,
-            )
+        if (tablet) {
+            val artwork = when (state) {
+                is LivePlayerState -> rememberStandalonePicture(channel.details?.artwork, channel.details?.artworkModel)
+                is RecordingPlayerState -> rememberStandalonePicture(state.artwork, state.artworkModel)
+            }
+            artwork?.let {
+                Image(
+                    it, null, Modifier.size(176.dp, 99.dp)
+                        .testTag("player-program-artwork")
+                        .clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop,
+                )
+            }
         }
         Column {
             if (state is RecordingPlayerState) {
@@ -202,14 +232,7 @@ private fun LandscapeProgram(state: PlayerFaceState, layout: PlayerLayout, modif
 @Composable
 private fun LiveProgramLines(channel: ChannelRow, layout: PlayerLayout) {
     val type = MaterialTheme.typography
-    val time = channel.now?.timeRange
-    val genre = channel.details?.metadata
-    val summary = if (time != null && genre != null) {
-        stringResource(R.string.player_time_and_genre, time, genre)
-    } else {
-        time ?: genre
-    }
-    summary?.let { ProgramLine(it) }
+    channel.details?.metadata?.let { ProgramLine(it) }
     ProgramTitle(channel.now?.title, layout)
     val tablet = layout == PlayerLayout.Tablet
     channel.details?.episode?.let { ProgramLine(it, style = if (tablet) type.bodyLarge else type.bodyMedium) }
@@ -230,6 +253,7 @@ internal fun UprightPlayerContent(
     dragging: Boolean,
     onAction: (PlayerAction) -> Unit,
     panels: PanelHost,
+    info: InfoPage,
     onChannel: (String) -> Unit,
     onSeek: (Long) -> Unit,
     minimumPeek: Dp,
@@ -239,25 +263,57 @@ internal fun UprightPlayerContent(
     if (state is LivePlayerState && layout == PlayerLayout.Phone) {
         PhoneChannelSheet(
             state.channels, panels.onChoice, onChannel, { onAction(PlayerAction.RetryChannels) },
-            Modifier.fillMaxSize(), minimumPeek, onHandleHeight,
-        ) { modifier ->
-            UprightProgramActions(
-                state, layout, dragging, panels, modifier,
-                actionRowMeasurement = Modifier.onSizeChanged { onActionRowHeight(it.height) },
-            )
-        }
+            Modifier.fillMaxSize(), minimumPeek, panels.panel != null,
+            inDetails = info.stack.shown != null, onHandleHeight = onHandleHeight,
+            header = { modifier ->
+                UprightProgramActions(
+                    state, layout, dragging, panels, modifier, info = info,
+                    actionRowMeasurement = Modifier.onSizeChanged { onActionRowHeight(it.height) },
+                )
+            },
+            schedule = { modifier ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                InlineChannelInfo(state, info, panels.onChoice, { onAction(PlayerAction.RetryChannels) }, modifier)
+            },
+        )
         return
     }
     Column(Modifier.fillMaxSize()) {
-        UprightProgramActions(state, layout, dragging, panels)
+        UprightProgramActions(state, layout, dragging, panels, info = info)
         when (state) {
-            is LivePlayerState -> UprightChannelList(
-                state.channels, panels.onChoice, onChannel, { onAction(PlayerAction.RetryChannels) },
-                Modifier.weight(1f),
-            )
+            is LivePlayerState -> UprightLiveSplitBody(state, panels, info, onChannel, onAction, Modifier.weight(1f))
             is RecordingPlayerState -> if (state.hasMarkers) {
                 InlineRecordingMarkers(state, recordingMarkerTap(state, onSeek, panels.onChoice), Modifier.weight(1f))
             }
+        }
+    }
+}
+
+@Composable
+private fun UprightLiveSplitBody(
+    state: LivePlayerState,
+    panels: PanelHost,
+    info: InfoPage,
+    onChannel: (String) -> Unit,
+    onAction: (PlayerAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val retry = { onAction(PlayerAction.RetryChannels) }
+    Column(modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+        Row(
+            Modifier.weight(1f).fillMaxWidth()
+                .padding(start = WideBrowseMargin - 16.dp, end = WideBrowseMargin, top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            InlineChannelInfo(
+                state, info, panels.onChoice, retry,
+                Modifier.weight(1.05f).fillMaxHeight().windowInsetsPadding(WindowInsets.navigationBars),
+            )
+            UprightChannelList(
+                state.channels, panels.onChoice, onChannel, retry,
+                Modifier.weight(0.95f).fillMaxHeight().padding(top = 6.dp),
+            )
         }
     }
 }
@@ -269,40 +325,92 @@ private fun UprightProgramActions(
     dragging: Boolean,
     panels: PanelHost,
     modifier: Modifier = Modifier,
+    info: InfoPage? = null,
     actionRowMeasurement: Modifier = Modifier,
 ) {
     val inset = if (layout == PlayerLayout.Phone) CompactBrowseMargin else WideBrowseMargin
+    val inlineInfo = hasInlineInfo(state, layout)
+    val teaser = inlineHeaderProgram(state, inlineInfo, info)
     Column(modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 16.dp)
-                .alpha(if (dragging) DRAG_ALPHA else 1f),
+            Modifier.fillMaxWidth().padding(horizontal = inset)
+                .padding(top = if (inlineInfo) 12.dp else 16.dp)
+                .alpha(if (dragging) DRAG_ALPHA else 1f)
+                .testTag("player-program"),
         ) {
-            val channel = state.channel
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                val logo = playerChannelLogo(channel, Modifier.size(64.dp, 36.dp))
-                logo?.invoke()
-                Text(
-                    channel.name, Modifier.weight(1f).padding(start = if (logo != null) 12.dp else 0.dp, end = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                val time = when (state) {
-                    is RecordingPlayerState -> stringResource(SharedR.string.player_recorded_on, state.recordedOn)
-                    is LivePlayerState -> channel.now?.timeRange
-                }
-                time?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            Spacer(Modifier.height(10.dp))
-            val title = if (state is RecordingPlayerState) state.title else channel.now?.title
-            val episode = if (state is RecordingPlayerState) state.episode else channel.details?.episode
-            ProgramTitle(title, layout, MaterialTheme.colorScheme.onSurface)
-            episode?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
+            UprightProgramMeta(state, layout, inlineInfo, teaser, info, panels)
         }
         PlayerActionRow(
             state, layout, dragging, panels,
-            Modifier.padding(horizontal = inset - 8.dp).padding(top = 14.dp, bottom = 12.dp)
+            Modifier.padding(horizontal = inset - 8.dp)
+                .padding(top = if (inlineInfo) 6.dp else 14.dp, bottom = if (inlineInfo) 6.dp else 12.dp)
                 .then(actionRowMeasurement),
         )
+    }
+}
+
+private fun inlineHeaderProgram(
+    state: PlayerFaceState,
+    inlineInfo: Boolean,
+    info: InfoPage?,
+) = if (inlineInfo && info != null && info.stack.shown == null) {
+    (state as? LivePlayerState)?.schedule?.programs?.firstOrNull { it.watching }
+} else null
+
+@Composable
+private fun UprightProgramMeta(
+    state: PlayerFaceState,
+    layout: PlayerLayout,
+    inlineInfo: Boolean,
+    teaser: at.bernhardberger.tvhplayer.touch.guide.GuideProgram?,
+    info: InfoPage?,
+    panels: PanelHost,
+) {
+    val channel = state.channel
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        val logo = playerChannelLogo(channel, Modifier.size(64.dp, 36.dp))
+        logo?.invoke()
+        Text(
+            channel.name, Modifier.weight(1f).padding(start = if (logo != null) 12.dp else 0.dp, end = 12.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val time = if (state is RecordingPlayerState) {
+            stringResource(SharedR.string.player_recorded_on, state.recordedOn)
+        } else channel.now?.timeRange
+        time?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    Spacer(Modifier.height(if (inlineInfo) 6.dp else 10.dp))
+    val title = if (state is RecordingPlayerState) state.title else channel.now?.title
+    val episode = if (state is RecordingPlayerState) state.episode else channel.details?.episode
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        ProgramTitle(title, layout, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        if (teaser != null && info != null) {
+            InlineProgramDetailsButton { info.openDetails(teaser.id, {}, panels.onChoice) }
+        }
+    }
+    episode?.let { ProgramLine(it, MaterialTheme.colorScheme.onSurfaceVariant) }
+    teaser?.synopsis?.let {
+        Text(
+            it, Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun InlineProgramDetailsButton(onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ),
+        modifier = Modifier.heightIn(min = 32.dp),
+    ) {
+        Text(stringResource(R.string.channels_details), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -314,21 +422,26 @@ private fun PlayerActionRow(
     panels: PanelHost,
     modifier: Modifier,
 ) {
-    val label = layout != PlayerLayout.PhoneLandscape &&
-        (layout != PlayerLayout.Phone || LocalDensity.current.fontScale <= 1.1f)
-    val ink = if (layout.upright) MaterialTheme.colorScheme.onSurface else Color.White
+    val upright = layout.upright
+    val label = upright && (layout != PlayerLayout.Phone || LocalDensity.current.fontScale <= 1.1f)
+    val ink = if (upright) MaterialTheme.colorScheme.onSurface else Color.White
     val listening = state.status == LivePlayerStatus.Playing || state.status == LivePlayerStatus.Tuning
     val colors = ButtonDefaults.textButtonColors(
         contentColor = ink, disabledContentColor = if (dragging) ink else ink.copy(alpha = .36f),
     )
     Row(
-        modifier.fillMaxWidth().alpha(if (dragging) DRAG_ALPHA else 1f).testTag("player-actions"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.then(if (upright) Modifier.fillMaxWidth() else Modifier)
+            .alpha(if (dragging) DRAG_ALPHA else 1f).testTag("player-actions"),
+        horizontalArrangement = Arrangement.spacedBy(if (upright) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val menu = MenuButtonStyle(state, layout, label, colors, panels)
-        (state as? LivePlayerState)?.liveRecord?.let { record ->
-            if (PlayerControl.Record in state.offered) {
-                RecordAction(record, label, !dragging, colors) { panels.onChoice(PlayerChoice.LiveRecord(record)) }
+        (state as? LivePlayerState)?.liveRecord?.takeIf { PlayerControl.Record in state.offered }?.let { record ->
+            RecordAction(
+                record, label, !dragging, colors, layout.actionIconSize,
+                stopHasLabel = layout == PlayerLayout.Tablet,
+            ) {
+                panels.onChoice(PlayerChoice.LiveRecord(record))
             }
         }
         MenuButton(menu, R.drawable.player_audio, R.string.player_audio, !dragging && listening, PlayerPanel.Audio)
@@ -336,9 +449,34 @@ private fun PlayerActionRow(
             menu, R.drawable.player_subtitles, R.string.player_subtitles, !dragging && listening,
             PlayerPanel.Subtitles,
         )
-        Spacer(Modifier.weight(1f))
+        PlayerTrailingActions(state, layout, dragging, colors, panels, menu)
+    }
+}
+
+@Composable
+private fun RowScope.PlayerTrailingActions(
+    state: PlayerFaceState,
+    layout: PlayerLayout,
+    dragging: Boolean,
+    colors: ButtonColors,
+    panels: PanelHost,
+    menu: MenuButtonStyle,
+) {
+    val upright = layout.upright
+    val inlineInfo = hasInlineInfo(state, layout)
+    if (upright && !inlineInfo) Spacer(Modifier.weight(1f))
+    if (!inlineInfo) {
         MenuButton(menu, R.drawable.channels_info, R.string.player_info, !dragging, PlayerPanel.Info)
-        if (!layout.upright) BrowseButton(state, dragging, colors, panels)
+        if (state is LivePlayerState) {
+            MenuButton(
+                menu, R.drawable.calendar_month_outline, SharedR.string.channel_schedule,
+                !dragging, PlayerPanel.Schedule,
+            )
+        }
+    }
+    if (!upright) {
+        Spacer(Modifier.width(4.dp))
+        BrowseButton(state, dragging, colors, panels)
     }
 }
 
@@ -363,10 +501,13 @@ internal val PlayerPanel.control: PlayerControl?
         PlayerPanel.Audio -> PlayerControl.Audio
         PlayerPanel.Subtitles -> PlayerControl.Subtitles
         PlayerPanel.Channels -> PlayerControl.Channels
-        PlayerPanel.Info -> PlayerControl.Info
+        PlayerPanel.Info, PlayerPanel.Schedule -> PlayerControl.Info
         PlayerPanel.Markers -> PlayerControl.Markers
         else -> null
     }
+
+private val PlayerLayout.actionIconSize: Dp
+    get() = if (this == PlayerLayout.Tablet) 24.dp else 20.dp
 
 private class MenuButtonStyle(
     val state: PlayerFaceState,
@@ -408,7 +549,7 @@ private fun MenuButton(
                     checkedContentColor = colors.contentColor,
                 ),
             ) {
-                Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
+                Icon(painterResource(icon), stringResource(name), Modifier.size(style.layout.actionIconSize))
             }
             menu()
         }
@@ -447,11 +588,17 @@ internal fun ActionButton(
 }
 
 @Composable
-private fun ProgramTitle(title: String?, layout: PlayerLayout, color: Color = Color.White) {
+private fun ProgramTitle(
+    title: String?,
+    layout: PlayerLayout,
+    color: Color = Color.White,
+    modifier: Modifier = Modifier,
+) {
     title?.let {
         val type = MaterialTheme.typography
         Text(
-            it, color = color, style = if (layout == PlayerLayout.Tablet) type.displaySmall else type.headlineSmall,
+            it, modifier, color = color,
+            style = if (layout == PlayerLayout.Tablet) type.displaySmall else type.headlineSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

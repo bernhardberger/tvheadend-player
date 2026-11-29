@@ -1,13 +1,22 @@
-@file:Suppress("LongParameterList")
+@file:Suppress("LongParameterList", "TooManyFunctions")
 
 package at.bernhardberger.tvhplayer.touch.player
 
 import androidx.annotation.OptIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.media3.common.util.UnstableApi
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
+import at.bernhardberger.tvheadend.sdk.media3.TimeshiftSeekSelection
+import at.bernhardberger.tvheadend.sdk.media3.TimeshiftSeekToken
 import at.bernhardberger.tvheadend.sdk.media3.TimeshiftTimeline
 import at.bernhardberger.tvheadend.sdk.media3.TimeshiftWallClockMapping
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionIssue
@@ -21,19 +30,25 @@ import at.bernhardberger.tvhplayer.core.liveChannelCondition
 import at.bernhardberger.tvhplayer.core.liveInterrupted
 import at.bernhardberger.tvhplayer.core.playbackStatusPresentation
 import at.bernhardberger.tvhplayer.core.programmePositionWindow
+import at.bernhardberger.tvhplayer.core.projectedTimeshiftState
 import at.bernhardberger.tvhplayer.core.timeshiftPositionPresentation
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
 import at.bernhardberger.tvhplayer.playback.AppTimeshiftState
 import at.bernhardberger.tvhplayer.playback.LivePauseAvailability
 import at.bernhardberger.tvhplayer.playback.BackgroundPlaybackNotice
 import at.bernhardberger.tvhplayer.touch.channels.ChannelRow
+import at.bernhardberger.tvhplayer.touch.channels.ChannelsState
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsTexts
+import at.bernhardberger.tvhplayer.touch.channels.MappedChannelRow
 import at.bernhardberger.tvhplayer.touch.channels.channelRow
 import at.bernhardberger.tvhplayer.touch.channels.channelsState
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
 import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 import java.time.ZoneId
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * The face's status for [shownId], read as the TV player reads it: the shared channel condition
@@ -108,10 +123,12 @@ internal fun liveTimeline(
     val position = if (atEdge) live else offset(window.estimatedPosition).coerceIn(bufferStart, live)
     val presentation = timeshiftPositionPresentation(sample)
     val behind = if (presentation.atLiveEdge) 0 else (presentation.behindLiveMs / MS_PER_SECOND).toInt()
+    val effectivePos = if (atEdge) window.historyEnd else window.estimatedPosition
+    val aheadOfBuffer = (effectivePos - window.historyStart).inWholeSeconds.toInt().coerceAtLeast(0)
     return LiveTimeline(
         programStart = localTime(window.start.epochSeconds, zone), duration = duration,
-        bufferStart = bufferStart, position = position, live = live, behind = behind, liveEdge = liveEdge,
-        programmeStartSec = window.start.epochSeconds, segment = sample.timeline,
+        bufferStart = bufferStart, position = position, live = live, behind = behind, aheadOfBuffer = aheadOfBuffer,
+        liveEdge = liveEdge, programmeStartSec = window.start.epochSeconds, segment = sample.timeline,
     )
 }
 
@@ -197,10 +214,186 @@ internal fun dragMove(timeline: LiveTimeline, target: Int): TimeshiftMove = when
     else -> TimeshiftMove.By((target - timeline.position) * MS_PER_SECOND)
 }
 
+/** In-flight seek or return-to-live held optimistically so the bar does not snap back before the runtime catches up. */
+internal sealed interface PendingLiveMove {
+    val id: Long
+    val timeline: TimeshiftTimeline?
+
+    data class Seek(
+        override val id: Long,
+        val selection: TimeshiftSeekSelection,
+        override val timeline: TimeshiftTimeline,
+        val acceptedSeek: TimeshiftSeekToken? = null,
+    ) : PendingLiveMove
+
+    data class GoLive(
+        override val id: Long,
+        override val timeline: TimeshiftTimeline?,
+    ) : PendingLiveMove
+}
+
+/** Projects [sample] onto [pending] within the same segment so stacked skips and bar presentation stay continuous. */
+internal fun effectiveTimeshiftSample(sample: AppTimeshiftState, pending: PendingLiveMove?): AppTimeshiftState {
+    val timeline = sample.timeline?.takeIf { sample.available }
+    return if (timeline == null || pending == null || pending.timeline?.describesSameSegment(timeline) == false) {
+        sample
+    } else when (pending) {
+        is PendingLiveMove.Seek -> {
+            val targetMs = pending.selection.target.position.inWholeMilliseconds
+                .coerceIn(sample.bufferStartMs, sample.liveEdgeMs)
+            projectedTimeshiftState(sample, targetMs).copy(
+                playbackTarget = pending.selection.target,
+                timingKnown = true,
+            )
+        }
+        is PendingLiveMove.GoLive -> {
+            val edgeTarget = timeline.select(timeline.end) ?: sample.playbackTarget
+            sample.copy(
+                positionMs = sample.liveEdgeMs,
+                serverBehindLiveMs = 0L,
+                playbackTarget = edgeTarget,
+                timingKnown = edgeTarget != null,
+            )
+        }
+    }
+}
+
+/** Clears [pending] once [sample] confirms the seek or leaves the segment. */
+internal fun shouldClearPendingLiveMove(sample: AppTimeshiftState, pending: PendingLiveMove): Boolean {
+    val timeline = sample.timeline
+    val stale = !sample.available || timeline == null
+    if (stale || pending.timeline?.describesSameSegment(timeline) == false) return true
+    return when (pending) {
+        is PendingLiveMove.Seek ->
+            pending.acceptedSeek != null && sample.timingKnown && sample.playbackSeek === pending.acceptedSeek
+        is PendingLiveMove.GoLive ->
+            sample.timingKnown && timeshiftPositionPresentation(sample).atLiveEdge
+    }
+}
+
 /** Pause, the skips, the drag and Go live are offered while the channel can pause, as on TV. */
 internal fun timeshiftOffered(availability: LivePauseAvailability, status: LivePlayerStatus): Boolean =
     status == LivePlayerStatus.Playing &&
         (availability == LivePauseAvailability.READY || availability == LivePauseAvailability.STARTING)
+
+internal class BrightnessHolder(var value: Float)
+
+@Composable
+internal fun rememberMinuteNow(): Instant {
+    val clock = at.bernhardberger.tvhplayer.ui.common.rememberCurrentEpochSeconds()
+    val minute by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf { clock() / SECONDS_PER_MINUTE }
+    }
+    return remember(minute) { Instant.fromEpochSeconds(minute * SECONDS_PER_MINUTE) }
+}
+
+private const val SECONDS_PER_MINUTE = 60L
+
+internal class PlayerChannelsCache {
+    var profileId: ServerProfileId? = null
+    var session: Any? = null
+    var texts: ChannelsTexts? = null
+    var artwork: ArtworkModels? = null
+    var rows: Map<ChannelId, MappedChannelRow> = emptyMap()
+}
+
+private val PlayerChannelsMappingDispatcher = Dispatchers.Default.limitedParallelism(1)
+
+@Composable
+internal fun rememberPlayerChannelsState(
+    shown: ChannelId,
+    scope: ChannelScopeState,
+    observation: SessionObservation,
+    connection: ConnectionUiState,
+    degraded: Boolean,
+    now: Instant,
+    texts: ChannelsTexts,
+    artwork: ArtworkModels,
+): ChannelsState {
+    var state by remember { mutableStateOf<ChannelsState>(ChannelsState.Loading) }
+    val cache = remember { PlayerChannelsCache() }
+    LaunchedEffect(shown, scope, observation, connection, degraded, now, texts, artwork) {
+        val previousRows = cache.takeIf {
+            it.profileId == scope.profileId && it.session === observation.currentSession &&
+                it.texts == texts && it.artwork === artwork
+        }?.rows.orEmpty()
+        val nextRows = mutableMapOf<ChannelId, MappedChannelRow>()
+        val job = kotlin.coroutines.coroutineContext
+        val mapped = withContext(PlayerChannelsMappingDispatcher) {
+            job.ensureActive()
+            channelsState(
+                scope = scope,
+                connection = connection,
+                degraded = degraded,
+                observation = observation,
+                now = now,
+                texts = texts,
+                playingId = shown.value.toString(),
+                artwork = artwork,
+                checkpoint = { job.ensureActive() },
+                previousRows = previousRows,
+                mappedRows = nextRows,
+                includeDetails = true,
+            )
+        }
+        cache.profileId = scope.profileId
+        cache.session = observation.currentSession
+        cache.texts = texts
+        cache.artwork = artwork
+        cache.rows = nextRows
+        state = mapped
+    }
+    return state
+}
+
+internal data class LivePlayerBinding(val state: LivePlayerState, val info: PlayerInfo)
+
+@Composable
+internal fun rememberLivePlayerBinding(
+    shown: ChannelId,
+    scope: ChannelScopeState,
+    observation: SessionObservation,
+    presentation: at.bernhardberger.tvhplayer.viewmodels.AppConnectionPresentation,
+    status: LivePlayerStatus,
+    timeshift: LiveTimeshift,
+    pause: LivePauseAvailability,
+    now: Instant,
+    inWindow: Boolean,
+    windowAvailable: Boolean,
+    paused: Boolean,
+    brightness: Float,
+    options: PlayerOptions,
+    guide: at.bernhardberger.tvhplayer.touch.guide.GuideViewModel,
+    artwork: ArtworkModels,
+): LivePlayerBinding {
+    val programs = timeshift.programs.value
+    val texts = at.bernhardberger.tvhplayer.touch.channels.rememberChannelsTexts()
+    val mappedChannels = rememberPlayerChannelsState(
+        shown, scope, observation, presentation.connection, presentation.degraded, now, texts, artwork,
+    )
+    val baseState = remember(
+        shown, scope, observation, presentation.connection, presentation.degraded, status, timeshift.timeline,
+        pause, now, windowAvailable, artwork, texts, mappedChannels,
+    ) {
+        livePlayerState(
+            shown, scope, observation, presentation.connection, presentation.degraded, status, timeshift.timeline,
+            pause, now, window = windowAvailable, artwork = artwork, texts = texts, mappedChannels = mappedChannels,
+        )
+    }
+    val info = rememberPlayerInfo(
+        !inWindow && PlayerControl.Info in baseState.offered, guide, shown, scope.scope.allChannels, observation,
+        programs, at.bernhardberger.tvhplayer.touch.guide.GuideClock(now.epochSeconds, ZoneId.systemDefault()),
+        artwork, presentation,
+    )
+    val shownChannel = remember(baseState.channel, programs, now, texts, artwork, observation) {
+        baseState.channel.withShownPrograms(programs, now, texts, artwork, observation)
+    }
+    val record = remember(shown, programs, observation, now) {
+        liveRecordOffer(shown, programs, observation, now.epochSeconds)
+    }
+    val state = baseState.withControls(shownChannel, brightness, paused, options, info.schedule, record)
+    return LivePlayerBinding(state, info)
+}
 
 /**
  * The face for [shownId] without its clock and episode texts, which need resources (see
@@ -221,12 +414,13 @@ internal fun livePlayerState(
     window: Boolean = false,
     artwork: ArtworkModels? = null,
     texts: ChannelsTexts = ChannelsTexts.TitlesOnly,
+    mappedChannels: ChannelsState? = null,
 ): LivePlayerState {
     val id = shownId.value.toString()
     val channel = scope.scope.allChannels.firstOrNull { it.id == shownId }
     return LivePlayerState(
         channel = channel?.let { channelRow(it, observation, now, artwork = artwork) } ?: ChannelRow(id, ""),
-        channels = channelsState(
+        channels = mappedChannels ?: channelsState(
             scope, connection, degraded, observation, now, texts, playingId = id, artwork = artwork,
         ),
         frame = null,

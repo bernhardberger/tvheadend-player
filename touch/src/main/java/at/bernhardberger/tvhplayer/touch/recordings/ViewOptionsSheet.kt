@@ -3,6 +3,14 @@
 package at.bernhardberger.tvhplayer.touch.recordings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,14 +37,20 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.touch.R
+import at.bernhardberger.tvhplayer.touch.ui.SideSheetStyle
 import at.bernhardberger.tvhplayer.touch.ui.TouchSideSheet
+import at.bernhardberger.tvhplayer.touch.ui.touchSegmentedItemColors
+import androidx.compose.runtime.rememberCoroutineScope
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.DvrArchiveSort
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
@@ -73,14 +87,18 @@ internal fun ViewOptionsSheet(
     )
     val back = if (page == SheetPage.Main) null else ({ onPage(SheetPage.Main) })
     if (side) {
-        TouchSideSheet(onDismissRequest = onClose, title = title, onBack = back) {
-            SheetBody(page, view, onPage, choose, Modifier.padding(horizontal = 16.dp))
+        TouchSideSheet(onDismissRequest = onClose, title = title, onBack = back, style = SideSheetStyle.Compact) {
+            SheetTransition(page) { shown ->
+                SheetBody(shown, view, onPage, choose, Modifier.padding(horizontal = 16.dp))
+            }
         }
         return
     }
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        containerColor = MaterialTheme.colorScheme.surface,
+        scrimColor = Color.Black.copy(alpha = SHEET_SCRIM_ALPHA),
     ) {
         if (back != null) BackHandler(onBack = back)
         Column(Modifier.semantics { paneTitle = title }.windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -99,10 +117,43 @@ internal fun ViewOptionsSheet(
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
-            SheetBody(page, view, onPage, choose, Modifier.padding(horizontal = 12.dp))
+            SheetTransition(page) { shown ->
+                SheetBody(shown, view, onPage, choose, Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 }
+
+@Composable
+private fun SheetTransition(page: SheetPage, content: @Composable (SheetPage) -> Unit) {
+    val motion = MaterialTheme.motionScheme
+    val effects = motion.defaultEffectsSpec<Float>()
+    val slide = motion.defaultSpatialSpec<IntOffset>()
+    val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            if (reduced) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else when {
+                targetState.depth > initialState.depth ->
+                    (slideInHorizontally(slide) { it / SLIDE_IN_DIVISOR } + fadeIn(effects)) togetherWith
+                        (slideOutHorizontally(slide) { -it / SLIDE_OUT_DIVISOR } + fadeOut(effects))
+                targetState.depth < initialState.depth ->
+                    (slideInHorizontally(slide) { -it / SLIDE_IN_DIVISOR } + fadeIn(effects)) togetherWith
+                        (slideOutHorizontally(slide) { it / SLIDE_OUT_DIVISOR } + fadeOut(effects))
+                else -> fadeIn(effects) togetherWith fadeOut(effects)
+            }.using(SizeTransform(clip = false))
+        },
+        label = "Recordings view options page",
+    ) { shown -> content(shown) }
+}
+
+private val SheetPage.depth: Int get() = if (this == SheetPage.Main) 0 else 1
+
+private const val SLIDE_IN_DIVISOR = 4
+private const val SLIDE_OUT_DIVISOR = 6
+private const val SHEET_SCRIM_ALPHA = 0.56f
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,6 +164,7 @@ private fun SheetBody(
     choose: (DvrArchiveView) -> Unit,
     modifier: Modifier,
 ) {
+    val colors = touchSegmentedItemColors()
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         when (page) {
             SheetPage.Main -> {
@@ -128,7 +180,7 @@ private fun SheetBody(
                             supportingContent = { Text(stringResource(value)) },
                             trailingContent = { Icon(painterResource(R.drawable.connect_next_outline), null) },
                             shapes = ListItemDefaults.segmentedShapes(index, rows.size),
-                            colors = ListItemDefaults.segmentedColors(),
+                            colors = colors,
                         ) { Text(stringResource(label)) }
                     }
                 }
@@ -149,6 +201,7 @@ private fun SheetBody(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> Choices(options: List<T>, current: T, label: (T) -> Int, detail: (T) -> Int?, onChoose: (T) -> Unit) {
+    val colors = touchSegmentedItemColors()
     options.forEachIndexed { index, option ->
         Segment(index, options.size) {
             ListItem(
@@ -157,7 +210,7 @@ private fun <T> Choices(options: List<T>, current: T, label: (T) -> Int, detail:
                 leadingContent = { RadioButton(selected = option == current, onClick = null) },
                 supportingContent = detail(option)?.let { { Text(stringResource(it)) } },
                 shapes = ListItemDefaults.segmentedShapes(index, options.size),
-                colors = ListItemDefaults.segmentedColors(),
+                colors = colors,
             ) { Text(stringResource(label(option))) }
         }
     }

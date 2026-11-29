@@ -37,6 +37,7 @@ import at.bernhardberger.tvhplayer.touch.ui.TouchNotice
 import at.bernhardberger.tvhplayer.ui.notifications.NoticeFormatter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onSizeChanged
@@ -51,6 +52,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -355,10 +357,70 @@ class TouchFrameTest {
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun expandedBrowseActionsEndAtTheContentKeyline() = assertBrowseActionEnds(compact = false)
 
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun browseTopAppBarsKeepSurfaceBackgroundAcrossDestinationsAndScroll() {
+        val base = flatFixture()
+        val many = List(20) { index ->
+            base.root.recordings[index % base.root.recordings.size].let { it.copy(id = "${it.id}-$index") }
+        }
+        val recordings = base.copy(root = base.root.copy(recordings = many, recordingCount = many.size))
+        setBrowseDestinationsContent(ChannelsState.Ready(channelsFixture()), overviewFixture(), recordings)
+        fun topBarColor(): Color {
+            val image = compose.onRoot().captureToImage().toPixelMap()
+            return image[image.width / 2, 20]
+        }
+        assertEquals(TouchDarkColors.surface, topBarColor())
+        compose.onNode(destination and hasText("Guide")).performClick()
+        assertEquals(TouchDarkColors.surface, topBarColor())
+        compose.onNode(destination and hasText("Recordings")).performClick()
+        assertEquals(TouchDarkColors.surface, topBarColor())
+        compose.onNode(hasScrollToIndexAction()).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -250f))
+            advanceEventTime(500)
+            up()
+        }
+        assertEquals(TouchDarkColors.surface, topBarColor())
+        compose.onNode(destination and hasText("Channels")).performClick()
+        compose.onNode(destination and hasText("Recordings")).performClick()
+        assertEquals(TouchDarkColors.surface, topBarColor())
+    }
+
     private fun assertBrowseActionEnds(compact: Boolean) {
         val channels = ChannelsState.Ready(channelsFixture())
         val guide = if (compact) phoneOverviewFixture() else overviewFixture()
         val recordings = flatFixture()
+        setBrowseDestinationsContent(channels, guide, recordings)
+        val settingsEnd = symbolEnd(R.string.channels_connection_settings)
+        val channelsMatch = !compact || rowSharesKeyline("Channels", "Ridge Earth", settingsEnd)
+        compose.onNode(destination and hasText("Guide")).performClick()
+        val guideEnd = symbolEnd(R.string.channels_connection_settings)
+        val overviewMatch = !compact || rowSharesKeyline("Guide", "Ridge Light", guideEnd)
+        compose.onNode(destination and hasText("Recordings")).performClick()
+        val recordingsEnd = symbolEnd(R.string.channels_connection_settings)
+        val keyline = if (compact) settingsEnd else compose.onNodeWithTag("recordings-pane")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.right
+        assertEquals(
+            "Action end: Channels / Guide / Recordings",
+            List(3) { keyline },
+            listOf(settingsEnd, guideEnd, recordingsEnd),
+        )
+        if (compact) {
+            val recordingsMatch = rowSharesKeyline("Recordings", "Field Desk", recordingsEnd)
+            assertEquals(
+                "Row edges share the title/action keyline: Channels / Guide / Recordings",
+                List(3) { true },
+                listOf(channelsMatch, overviewMatch, recordingsMatch),
+            )
+        }
+    }
+
+    private fun setBrowseDestinationsContent(
+        channels: ChannelsState,
+        guide: at.bernhardberger.tvhplayer.touch.guide.GuideState,
+        recordings: RecordingsState,
+    ) {
         val channelsActions = ChannelsActions(
             onPlay = null, onTag = {}, onRetry = {}, onOpenConnectionSettings = {}, onOpenChannel = {},
         )
@@ -376,29 +438,6 @@ class TouchFrameTest {
                     }
                 }
             }
-        }
-        val settingsEnd = symbolEnd(R.string.channels_connection_settings)
-        val channelsMatch = !compact || rowSharesKeyline("Channels", "Ridge Earth", settingsEnd)
-        compose.onNode(destination and hasText("Guide")).performClick()
-        val guideEnd = buttonEnd(R.string.channels_all)
-        val overviewMatch = !compact || rowSharesKeyline("Guide", "Ridge Light", guideEnd)
-        compose.onNode(destination and hasText("Recordings")).performClick()
-        val recordingsEnd = if (compact) symbolEnd(R.string.recordings_view_options)
-        else buttonEnd(R.string.recordings_view_options)
-        val keyline = if (compact) guideEnd else compose.onNodeWithTag("recordings-pane")
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.right
-        assertEquals(
-            "Action end: Channels / Guide / Recordings",
-            List(3) { keyline },
-            listOf(settingsEnd, guideEnd, recordingsEnd),
-        )
-        if (compact) {
-            val recordingsMatch = rowSharesKeyline("Recordings", "Field Desk", recordingsEnd)
-            assertEquals(
-                "Row edges share the title/action keyline: Channels / Guide / Recordings",
-                List(3) { true },
-                listOf(channelsMatch, overviewMatch, recordingsMatch),
-            )
         }
     }
 

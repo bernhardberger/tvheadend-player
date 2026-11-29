@@ -5,7 +5,7 @@ import at.bernhardberger.tvhplayer.touch.ui.ProgramRecordControl
 import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
 import at.bernhardberger.tvhplayer.touch.ui.ruleSchedule
 import at.bernhardberger.tvhplayer.ui.screens.programmeRecordKeyAction
-import at.bernhardberger.tvhplayer.core.programmeArtwork
+import at.bernhardberger.tvhplayer.core.programmeBackdrop
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
 import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
@@ -150,7 +150,7 @@ private class RowMapper(
         }
         val inputs = ChannelRowInputs(
             programs, channel.name.orEmpty(), artwork?.logo(channel.icon, observation),
-            if (includeDetails) running?.let { artwork?.picture(programmeArtwork(it), observation) } else null,
+            if (includeDetails) running?.let { artwork?.picture(programmeBackdrop(it), observation) } else null,
             playing, recording, if (includeDetails) running?.marks() else null, programs.ahead.map { it.marks() },
             running?.let { remainingLabel(it.stop.epochSeconds - labelNowSec) },
             running?.let { labelMinute },

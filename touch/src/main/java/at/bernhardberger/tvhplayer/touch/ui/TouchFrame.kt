@@ -192,7 +192,6 @@ internal fun DestinationFrame(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TouchFrame(
     modifier: Modifier = Modifier,

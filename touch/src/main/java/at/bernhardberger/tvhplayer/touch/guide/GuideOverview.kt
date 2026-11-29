@@ -9,7 +9,6 @@ import at.bernhardberger.tvhplayer.touch.ui.ScrollToStartOnReselect
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +47,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,9 +77,7 @@ internal fun OverviewBar(state: GuideState, actions: GuideActions, compact: Bool
         modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MenuButton(
-            R.drawable.calendar_month_outline, state.days, state.selectedDay, actions.onDay, contentPadding = padding,
-        )
+        MenuButton(R.drawable.calendar_month_outline, state.days, state.selectedDay, actions.onDay)
         if (compact) Spacer(Modifier.weight(1f))
         val jumps = listOf(stringResource(R.string.guide_now)) + state.jumps
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -185,7 +180,7 @@ private fun TitleWithRecording(title: String, style: TextStyle, maxLines: Int, r
 }
 
 @Composable
-private fun ColumnItem(
+internal fun ColumnItem(
     program: GuideProgram,
     lead: Boolean,
     open: Boolean,
@@ -193,11 +188,12 @@ private fun ColumnItem(
     actions: GuideActions,
     onOpen: (String?) -> Unit,
     onDetails: (String) -> Unit,
+    phone: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = { onOpen(if (open) null else program.id) },
-        modifier = rememberOpenedRowReveal(open),
+        modifier = rememberOpenedRowReveal(open).fillMaxWidth(),
         shape = shape,
         color = if (open) scheme.surfaceContainerHigh else scheme.surfaceContainer,
     ) {
@@ -237,7 +233,7 @@ private fun ColumnItem(
                     program.watching,
                 )
             }
-            if (open) OpenInColumn(program, actions, phone = false) { onDetails(program.id) }
+            if (open) OpenInColumn(program, actions, phone = phone) { onDetails(program.id) }
         }
     }
 }
@@ -266,7 +262,7 @@ private fun OpenInColumn(program: GuideProgram, actions: GuideActions, phone: Bo
 }
 
 @Composable
-private fun GapItem(gap: GuideGap, shape: RoundedCornerShape) {
+internal fun GapItem(gap: GuideGap, shape: RoundedCornerShape) {
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 8.dp)) {
             Text(
@@ -288,99 +284,13 @@ private fun GapItem(gap: GuideGap, shape: RoundedCornerShape) {
 }
 
 /** The segmented list's shapes as plain corners: large at the ends of a column, small between. */
-private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+internal fun segmentShape(index: Int, count: Int): RoundedCornerShape {
     val outer: Dp = 16.dp
     val inner: Dp = 4.dp
     return RoundedCornerShape(
         topStart = if (index == 0) outer else inner, topEnd = if (index == 0) outer else inner,
         bottomStart = if (index == count - 1) outer else inner, bottomEnd = if (index == count - 1) outer else inner,
     )
-}
-
-/** The phone's overview: a row per channel with what is on at the jump time, opening in place. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun OverviewRows(
-    state: GuideState,
-    openId: String?,
-    onOpen: (String?) -> Unit,
-    actions: GuideActions,
-    onDetails: (String) -> Unit,
-    contentPadding: PaddingValues,
-) {
-    val channels = state.channels
-    val rows = remember(channels, state.dayLoading) {
-        if (state.dayLoading) channels else channels.filter { it.programs.isNotEmpty() || it.overviewHasLead }
-    }
-    val list = rememberOverviewListState(rows, actions.onOverviewViewport)
-    list.ScrollToStartOnReselect(Destination.Guide)
-    LazyColumn(
-        Modifier.fillMaxSize(), state = list,
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-    ) {
-        itemsIndexed(rows, key = { _, channel -> channel.id }) { index, channel ->
-            val program = channel.programs.firstOrNull()
-            if (program == null) {
-                OverviewRowSkeleton(compact = true)
-                return@itemsIndexed
-            }
-            val open = program.id == openId
-            val shape = segmentShape(index, rows.size)
-            val picture = rememberStandalonePicture(program.still, program.stillModel)
-            Surface(
-                modifier = rememberOpenedRowReveal(open),
-                shape = shape,
-                color = MaterialTheme.colorScheme.run { if (open) surfaceContainerHigh else surfaceContainer },
-            ) {
-                Column {
-                    ListItem(
-                        onClick = { onOpen(if (open) null else program.id) },
-                        colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-                        leadingContent = channelLogoSlot(
-                            channel.logo, channel.logoTint, Modifier.size(88.dp, 48.dp),
-                            model = channel.logoModel, showSlot = state.overviewHasLogos,
-                        ),
-                        overlineContent = { PartsLine(listOf(channel.name, program.start)) },
-                        supportingContent = { OverviewSupportingContent(program, picture != null) },
-                        trailingContent = picture?.let {
-                            {
-                                ProgramPicture(
-                                    it, Modifier.width(96.dp), program.progress, program.recording,
-                                    watching = program.watching,
-                                )
-                            }
-                        },
-                    ) {
-                        // Without the thumbnail, REC stands after the title as in a Channels row.
-                        TitleWithRecording(
-                            program.title, MaterialTheme.typography.titleMedium, maxLines = 1,
-                            recording = picture == null && program.recording,
-                        )
-                    }
-                    if (open) {
-                        Box(Modifier.padding(horizontal = 4.dp)) {
-                            OpenInColumn(program, actions, phone = true) { onDetails(program.id) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverviewSupportingContent(program: GuideProgram, hasPicture: Boolean) {
-    Column {
-        PartsLine(program.rowLine(), style = MaterialTheme.typography.bodyMedium)
-        // Without its picture, the row keeps the progress bar under the text.
-        program.progress?.takeUnless { hasPicture }?.let {
-            ProgramBar(
-                it, program.recording,
-                Modifier.padding(top = 4.dp).fillMaxWidth(), program.watching,
-            )
-        }
-    }
 }
 
 @Composable
@@ -402,7 +312,7 @@ private fun rememberOverviewListState(channels: List<GuideChannel>, onViewport: 
     }
 
 @Composable
-private fun OverviewRowSkeleton(compact: Boolean) {
+internal fun OverviewRowSkeleton(compact: Boolean) {
     SkeletonRow(0, 1, if (compact) 88.dp else 72.dp) { SkeletonLines(0) }
 }
 

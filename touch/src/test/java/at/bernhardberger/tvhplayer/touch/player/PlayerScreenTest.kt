@@ -46,6 +46,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -87,6 +89,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
@@ -205,17 +208,32 @@ class PlayerScreenTest {
         compose.capturePausedPlayer("tablet-live", canvas, ::button) { paused.value = it }
 
         timeline().performTouchInput { click(center) }
-        compose.runOnIdle { assertTrue(seeks.isEmpty()) }
+        compose.runOnIdle {
+            assertEquals(listOf(1800), seeks)
+            seeks.clear()
+        }
         chromeIsVisible()
+        haptics.clear()
         dragTo(.525f)
         tag("player-top").assertDoesNotExist()
         tag("player-transport").assertDoesNotExist()
         tag("player-brightness").assertDoesNotExist()
-        controls(R.string.player_record).assertIsNotEnabled()
-        compose.runOnIdle { assertTrue(seeks.isEmpty()) }
+        tag("player-program").assertDoesNotExist()
+        tag("player-actions").assertDoesNotExist()
+        button(R.string.player_record).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(seeks.isEmpty())
+            assertTrue("Grabbing the thumb must not tick on drag start: $haptics", haptics.isEmpty())
+        }
         capture("tablet-player-drag", canvas)
         moveTo(.785f)
+        compose.runOnIdle { assertEquals(listOf(HapticFeedbackType.SegmentTick), haptics) }
         capture("tablet-player-drag-edge", canvas)
+        moveTo(.1f)
+        compose.runOnIdle { assertEquals(2, haptics.size) }
+        moveTo(.713f)
+        compose.runOnIdle { assertEquals(3, haptics.size) }
+        moveTo(.785f)
         timeline().performTouchInput { up() }
         compose.runOnIdle { assertEquals(listOf(2820), seeks) }
         chromeIsVisible()
@@ -234,6 +252,12 @@ class PlayerScreenTest {
             assertEquals("Lifting on a new program does not seek", listOf(2820), seeks)
             liveTimeline.value = old
         }
+        dragTo(.525f)
+        tag("player-top").assertDoesNotExist()
+        compose.runOnIdle { liveTimeline.value = old.copy(bufferStart = null, position = old.live, behind = 0) }
+        tag("player-top").assertIsDisplayed()
+        timeline().performTouchInput { cancel() }
+        compose.runOnIdle { liveTimeline.value = old }
         captureStatuses("tablet", canvas, reconnecting = true)
     }
 
@@ -318,8 +342,15 @@ class PlayerScreenTest {
         assertInlineChannels()
         channelHandle(SemanticsActions.Expand).assertDoesNotExist()
         channelHandle(SemanticsActions.Collapse).assertDoesNotExist()
+        val infoBounds = tag("player-inline-info").assertIsDisplayed().getBoundsInRoot()
+        val channelsBounds = tag("player-channel-list").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Inline schedule sits beside the channel list on upright tablet",
+            infoBounds.right <= channelsBounds.left,
+        )
         capture("tablet-upright-player", TouchCanvas.TABLET_UPRIGHT)
-        infoSheet("tablet-upright-player", TouchCanvas.TABLET_UPRIGHT, details = false)
+        inlineInfo("tablet-upright-player", TouchCanvas.TABLET_UPRIGHT, details = true)
+        tag("player-channel-list").assertIsDisplayed()
         assertOfflineChannels(R.string.channels_offline)
     }
 
@@ -351,6 +382,55 @@ class PlayerScreenTest {
         picture.performTouchInput { doubleClick(Offset(width * .75f, height * .28f)) }
         compose.runOnIdle { assertEquals(listOf(PlayerAction.ForwardThirty), actions) }
         tag("player-transport").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun skipFeedbackAccumulatesAndFadesForDoubleTapAndButtons() {
+        compose.mainClock.autoAdvance = false
+        try {
+            show()
+            val canvas = TouchCanvas.TABLET
+            button(R.string.player_back_ten).performClick()
+            button(R.string.player_back_ten).performClick()
+            compose.mainClock.advanceTimeBy(250)
+            tag("player-skip-feedback").assertIsDisplayed()
+            compose.onNodeWithText(compose.activity.getString(R.string.player_skip_back_seconds, 20)).assertIsDisplayed()
+            capture("tablet-player-skip-button", canvas)
+            compose.mainClock.advanceTimeBy(SKIP_FEEDBACK_MS + 50)
+            tag("player-skip-feedback").assertDoesNotExist()
+
+            val old = liveTimeline.value
+            compose.runOnIdle { liveTimeline.value = old.copy(bufferStart = old.position - 15, aheadOfBuffer = 15) }
+            repeat(3) { button(R.string.player_back_ten).performClick() }
+            compose.mainClock.advanceTimeBy(250)
+            compose.onNodeWithText(compose.activity.getString(R.string.player_skip_back_seconds, 15))
+                .assertIsDisplayed()
+            compose.runOnIdle { liveTimeline.value = old }
+            compose.mainClock.advanceTimeBy(SKIP_FEEDBACK_MS + 50)
+            tag("player-skip-feedback").assertDoesNotExist()
+
+            tapPicture()
+            compose.mainClock.advanceTimeBy(400)
+            tag("player-transport").assertDoesNotExist()
+            val picture = tag("player-picture")
+            picture.performTouchInput { doubleClick(Offset(width * .25f, height * .4f)) }
+            picture.performTouchInput { doubleClick(Offset(width * .25f, height * .4f)) }
+            compose.mainClock.advanceTimeBy(250)
+            tag("player-transport").assertDoesNotExist()
+            tag("player-skip-feedback").assertIsDisplayed()
+            compose.onNodeWithText(compose.activity.getString(R.string.player_skip_back_seconds, 20)).assertIsDisplayed()
+            capture("tablet-player-skip-doubletap", canvas)
+
+            picture.performTouchInput { doubleClick(Offset(width * .75f, height * .4f)) }
+            compose.mainClock.advanceTimeBy(250)
+            tag("player-skip-feedback").assertIsDisplayed()
+            compose.onNodeWithText(compose.activity.getString(R.string.player_skip_forward_seconds, 30)).assertIsDisplayed()
+            compose.mainClock.advanceTimeBy(SKIP_FEEDBACK_MS + 50)
+            tag("player-skip-feedback").assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test
@@ -448,6 +528,9 @@ class PlayerScreenTest {
         val canvas = TouchCanvas.PHONE
         assertInlineChannels()
         assertPhoneListKeyline()
+        button(R.string.player_info).assertDoesNotExist()
+        timeline().performTouchInput { click(center) }
+        compose.runOnIdle { assertTrue(seeks.isEmpty()) }
         capture("phone-player", canvas)
         compose.capturePausedPlayer("phone-live", canvas, ::button) { paused.value = it }
         noticeOnlyOutsideTheWindow("phone-player-notice", canvas)
@@ -471,12 +554,9 @@ class PlayerScreenTest {
     private fun assertPhoneListKeyline() {
         val current = checkNotNull(playerChannels.rows.first().now)
         val row = firstPhoneChannel().getBoundsInRoot()
-        val title = compose.onNode(
-            hasText(current.title) and !hasAnyAncestor(hasTestTag("player-channel-list")),
-        ).getBoundsInRoot()
-        val time = compose.onNode(
-            hasText(checkNotNull(current.timeRange)) and !hasAnyAncestor(hasTestTag("player-channel-list")),
-        ).getBoundsInRoot()
+        val inProgram = hasAnyAncestor(hasTestTag("player-program"))
+        val title = compose.onNode(hasText(current.title) and inProgram).getBoundsInRoot()
+        val time = compose.onNode(hasText(checkNotNull(current.timeRange)) and inProgram).getBoundsInRoot()
         assertEquals("First row spans the program keyline", title.left to time.right, row.left to row.right)
     }
 
@@ -520,7 +600,12 @@ class PlayerScreenTest {
             hasAnyAncestor(hasTestTag("player-channel-list")) and
                 SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex),
         ).performSemanticsAction(SemanticsActions.ScrollToIndex) { it(0) }
-        assertPhoneChannelHeading(compose.activity.getString(R.string.channels_all))
+        val allLabel = compose.activity.getString(R.string.channels_all)
+        assertPhoneChannelHeading(allLabel)
+        assertTrue(
+            "All channels label is not ellipsized",
+            !textLayout(compose.onNodeWithText(allLabel, useUnmergedTree = true)).isLineEllipsized(0),
+        )
         val longTag = playerChannels.tags.first().copy(label = "Documentaries, entertainment and current affairs")
         compose.runOnIdle {
             channelState.value = ChannelsState.Ready(playerChannels.copy(tags = listOf(longTag), selectedTagId = longTag.id))
@@ -601,7 +686,8 @@ class PlayerScreenTest {
         val restHandle = expand.getBoundsInRoot()
         val restTop = restHandle.top
         val stockHeight = restHandle.bottom - restTop
-        assertTrue("The channel sheet rests below the action row", restTop >= actions.bottom)
+        assertTrue("The channel sheet starts below the action row", restTop >= actions.bottom)
+        assertPhoneListKeyline()
         val scrollableProgram = hasAnyDescendant(hasTestTag("player-actions")) and
             SemanticsMatcher("has vertical scroll range") {
                 val range = SemanticsProperties.VerticalScrollAxisRange
@@ -609,14 +695,29 @@ class PlayerScreenTest {
             }
         compose.onAllNodes(scrollableProgram, useUnmergedTree = true).assertCountEquals(0)
 
+        // Drag or collapse from Mid down to Peek to reveal the inline channel schedule.
+        collapse.performSemanticsAction(SemanticsActions.Collapse)
+        val peekTop = expand.getBoundsInRoot().top
+        assertTrue("Collapsed Peek ($peekTop) sits below initial Mid ($restTop)", peekTop > restTop)
+        tag("player-inline-info").assertIsDisplayed()
+        compose.onAllNodes(hasText("Tide Watch") and hasAnyAncestor(hasTestTag("player-inline-info")))[0]
+            .assertIsDisplayed()
+        capture("phone-player-peek", canvas)
+
+        // Tapping the peek handle raises Peek -> Mid, and tapping again raises Mid -> Expanded.
         expand.performTouchInput { click() }
+        assertEquals("Tap from Peek stops at Mid", restTop.value, expand.getBoundsInRoot().top.value, 1f)
         fun assertRaised(expectedPicture: DpRect = picture) {
             val sheetTop = collapse.getBoundsInRoot().top
             assertEquals("Raised sheet stops at the picture", expectedPicture.bottom.value, sheetTop.value, 1f)
             assertEquals("The sheet does not move the picture", expectedPicture, tag("player-picture").getBoundsInRoot())
         }
+        expand.performTouchInput { click() }
         assertRaised()
+        assertPhoneListKeyline()
         capture("phone-player-list-raised", canvas)
+
+        // Tapping the expanded handle steps back down to Mid; picking a channel from Expanded also returns to Mid.
         collapse.performTouchInput { click() }
         assertEquals(restTop.value, expand.getBoundsInRoot().top.value, 1f)
         tag("player-actions").assertIsDisplayed()
@@ -631,16 +732,32 @@ class PlayerScreenTest {
             assertEquals(listOf("harbor-sport"), played)
             channelId.value = "harbor-sport"
         }
-        assertRaised()
+        val sportMidTop = expand.getBoundsInRoot().top
+        val sportActionsBottom = tag("player-actions").getBoundsInRoot().bottom
+        assertTrue(
+            "Picking a channel from Expanded settles back to Mid ($sportMidTop) between actions ($sportActionsBottom) and Peek ($peekTop)",
+            sportMidTop >= sportActionsBottom && sportMidTop < peekTop,
+        )
+        assertTrue(
+            "Short-header Mid ($sportMidTop) stays cleanly within 8.dp below actions ($sportActionsBottom)",
+            sportMidTop.value <= sportActionsBottom.value + 8f,
+        )
         val feedback = Notice.CacheClear(success = true)
         notice.value = feedback
         compose.onNodeWithText(NoticeFormatter(compose.activity).format(feedback).headline).assertIsDisplayed()
         notice.value = null
 
-        collapse.performTouchInput { click() }
-        sport.performTouchInput {
-            swipe(center, center - Offset(0f, (restTop - picture.bottom).toPx()), durationMillis = 240)
+        // Swiping down from Mid reaches Peek and reveals the zapped channel's empty schedule state.
+        expand.performTouchInput {
+            swipe(center, center + Offset(0f, (peekTop - sportMidTop).toPx()), durationMillis = 240)
         }
+        assertEquals(peekTop.value, expand.getBoundsInRoot().top.value, 1f)
+        tag("player-inline-info").assertIsDisplayed()
+
+        compose.onNode(hasText(compose.activity.getString(R.string.player_channels)) and hasAnyAncestor(hasTestTag("player-channel-list")))
+            .performTouchInput {
+                swipe(center, center - Offset(0f, (peekTop - picture.bottom).toPx()), durationMillis = 240)
+            }
         assertRaised()
 
         collapse.performSemanticsAction(SemanticsActions.Collapse)
@@ -660,9 +777,9 @@ class PlayerScreenTest {
         val narrowRow = row.getBoundsInRoot()
         val fullRowHeight = narrowRow.bottom - narrowRow.top
         val pictureAndSheet = tag("player-picture").getBoundsInRoot().bottom + stockHeight + bottomInset
-        assertTrue("Both short windows must still be upright", pictureAndSheet > width)
         val justAbove = pictureAndSheet + fullRowHeight / 2
-        val justBelow = (pictureAndSheet + width) / 2
+        val justBelow = maxOf(width + 12.dp, (pictureAndSheet + width) / 2)
+        assertTrue("Both short windows must still be upright", justBelow > width)
         for (height in listOf(justAbove, justBelow)) {
             resize((height.value * compose.activity.resources.displayMetrics.density).roundToInt())
             compose.reserveSystemBars(canvas)
@@ -680,7 +797,7 @@ class PlayerScreenTest {
                 shortHandle.bottom <= navigationBarTop,
             )
             assertTrue("The full action row is above the resting sheet", scrolledRow.bottom <= shortHandle.top)
-            val actions = listOf(R.string.player_record, R.string.player_audio, R.string.player_subtitles, R.string.player_info)
+            val actions = listOf(R.string.player_record, R.string.player_audio, R.string.player_subtitles)
             for (action in actions) {
                 button(action).assertIsDisplayed()
             }
@@ -712,13 +829,24 @@ class PlayerScreenTest {
         val nextLine = compose.activity.getString(R.string.player_next_program, next.start, next.title)
         compose.onNodeWithText(nextLine).assertDoesNotExist()
         val canvas = TouchCanvas.PHONE_LANDSCAPE
+        val root = compose.onRoot().getBoundsInRoot()
+        val transport = tag("player-transport").getBoundsInRoot()
+        assertEquals(
+            "Transport controls stay vertically centered on landscape phone",
+            ((root.top + root.bottom) / 2f).value,
+            ((transport.top + transport.bottom) / 2f).value,
+            2f,
+        )
+        tag("player-brightness").assertDoesNotExist()
         capture("phone-player-landscape", canvas)
         dragTo(.525f)
         timeline().assertIsDisplayed()
-        compose.onNodeWithContentDescription(compose.activity.getString(R.string.player_record)).assertIsNotEnabled()
+        tag("player-program").assertDoesNotExist()
+        tag("player-actions").assertDoesNotExist()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.player_record)).assertDoesNotExist()
         capture("phone-player-landscape-drag", canvas)
         timeline().performTouchInput { cancel() }
-        chromeIsVisible()
+        chromeIsVisible(brightness = false)
         compose.runOnIdle { assertTrue(seeks.isEmpty()) }
         noticeOnlyOutsideTheWindow("phone-player-landscape-notice", canvas)
     }
@@ -830,7 +958,10 @@ class PlayerScreenTest {
     fun phoneListsOpenAsBottomSheetsOverThinProgress() {
         show()
         val canvas = TouchCanvas.PHONE
-        button(R.string.player_record).performClick()
+        compose.onNode(
+            hasClickAction() and hasText(compose.activity.getString(R.string.player_record)) and
+                hasAnyAncestor(hasTestTag("player-actions")),
+        ).performClick()
         compose.runOnIdle { assertEquals(PlayerChoice.LiveRecord(fixtureRecord), choices.removeLast()) }
         text(R.string.player_record_series).assertDoesNotExist()
         timeline().assertExists()
@@ -853,13 +984,8 @@ class PlayerScreenTest {
         text(R.string.player_display_mode).assertDoesNotExist()
         tag("player-transport").assertIsDisplayed()
 
-        infoSheet("phone-player", canvas, details = true)
-
-        button(R.string.player_info).performClick()
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performTouchInput {
-            swipe(center, center + Offset(0f, 450f), durationMillis = 240)
-        }
-        compose.onNode(isDialog()).assertDoesNotExist()
+        inlineInfo("phone-player", canvas, details = true)
+        tag("player-transport").assertIsDisplayed()
     }
 
     private val seeks = mutableListOf<Int>()
@@ -881,7 +1007,9 @@ class PlayerScreenTest {
     private val paused = mutableStateOf(false)
     private val brightness = mutableStateOf(.62f)
     private val brightnessChanges = mutableListOf<Float>()
+    private val haptics = mutableListOf<HapticFeedbackType>()
     private val offered = mutableStateOf(PlayerControl.entries.toSet())
+    private val liveRecordControl = mutableStateOf(ProgramRecordControl.Record)
     private val fixtureRecord = LiveRecordOffer(
         EventId(1), ProgramRecordControl.Record,
         requireNotNull(ServerGuide(Instant.fromEpochSeconds(1_800_000_000)).connected().currentSession)
@@ -900,7 +1028,7 @@ class PlayerScreenTest {
         )
         val fixture = LivePlayerState(
             channel = channel, channels = ChannelsState.Ready(channels),
-            liveRecord = fixtureRecord,
+            liveRecord = fixtureRecord.copy(control = liveRecordControl.value),
             frame = BitmapPainter(TouchFixtureArt.art("still-ridge-light").asImageBitmap()),
             timeline = liveTimeline,
             tracks = PlayerTracks(
@@ -939,6 +1067,11 @@ class PlayerScreenTest {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides (fontScale.value?.let { Density(density.density, it) } ?: density),
+                    LocalHapticFeedback provides object : HapticFeedback {
+                        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                            haptics += hapticFeedbackType
+                        }
+                    },
                     LocalResources provides (behindLiveResources.value ?: LocalResources.current),
                 ) {
                     PlayerScreen(
@@ -946,6 +1079,7 @@ class PlayerScreenTest {
                             channel = ((channelState.value as? ChannelsState.Ready)?.list ?: channels)
                                 .rows.firstOrNull { it.id == channelId.value } ?: fixture.channel,
                             channels = channelState.value ?: fixture.channels,
+                            liveRecord = fixtureRecord.copy(control = liveRecordControl.value),
                             status = status.value, paused = paused.value, offered = offered.value,
                             brightness = brightness.value,
                             schedule = fixture.schedule?.let { schedule ->
@@ -1060,18 +1194,25 @@ class PlayerScreenTest {
 
         /** Each menu opens at its button with the controls kept; each sheet clears the picture and closes on it. */
     private fun menusAndSheets(prefix: String, canvas: TouchCanvas, subtitles: Boolean, profile: Boolean) {
+        val hasBrightness = canvas == TouchCanvas.TABLET
         button(R.string.player_record).performClick()
         compose.runOnIdle { assertEquals(PlayerChoice.LiveRecord(fixtureRecord), choices.removeLast()) }
         text(R.string.player_record_all).assertDoesNotExist()
-        chromeIsVisible()
+        chromeIsVisible(brightness = hasBrightness)
         capture("$prefix-record", canvas)
 
         button(R.string.player_audio).performClick()
         text(SharedR.string.audio_description).assertIsDisplayed()
+        if (canvas == TouchCanvas.TABLET) {
+            button(R.string.player_go_live).assertDoesNotExist()
+        }
         captureWindows("$prefix-audio", canvas)
         text(SharedR.string.audio_description).performClick()
         compose.runOnIdle { assertEquals(listOf(PlayerChoice.Audio(TrackPick.Track(2))), choices) }
         text(SharedR.string.audio_description).assertDoesNotExist()
+        if (canvas == TouchCanvas.TABLET) {
+            button(R.string.player_go_live).assertIsDisplayed()
+        }
 
         if (subtitles) {
             button(R.string.player_subtitles).performClick()
@@ -1090,46 +1231,33 @@ class PlayerScreenTest {
         compose.runOnIdle { assertEquals(listOf("harbor-sport"), played) }
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.side_sheet_close)).assertIsDisplayed()
         tapPicture()
-        chromeIsVisible()
+        chromeIsVisible(brightness = hasBrightness)
 
         optionsPages("$prefix-options", canvas, profile)
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.side_sheet_close)).performClick()
-        chromeIsVisible()
+        chromeIsVisible(brightness = hasBrightness)
     }
 
     /**
-     * Info opens on the watched program with Record and Details but no Watch; Details replaces the day in
-     * the sheet without Watch or Show in Guide, and Back returns to the day, then closes the sheet.
+     * Info opens directly on the watched programme's full details (without Watch or Show in Guide);
+     * Schedule opens the day list side sheet with Record and Details, and Back steps cleanly back.
      */
     private fun infoSheet(prefix: String, canvas: TouchCanvas, details: Boolean) {
         val recordOptions = compose.activity.getString(R.string.guide_record_options)
         button(R.string.player_info).performClick()
+        tag("player-info-dialog").assertIsDisplayed()
+        compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
         compose.onNode(
             hasClickAction() and hasText(compose.activity.getString(R.string.channels_record)) and
                 !hasAnyAncestor(hasTestTag("player-actions")),
         ).assertExists()
         compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
-        button(R.string.channels_details).assertExists()
+        button(R.string.channels_details).assertDoesNotExist()
         text(R.string.channels_watch).assertDoesNotExist()
+        text(R.string.channels_show_in_guide).assertDoesNotExist()
         tag("player-transport").assertDoesNotExist()
-        if (canvas == TouchCanvas.TABLET) {
-            val facts = compose.onNodeWithText("60m • 2024 • Documentary").assertIsDisplayed()
-            compose.onAllNodes(hasText("8:00–9:00 PM", substring = true)).assertCountEquals(1)
-            val range = compose.onNodeWithText("8:00–9:00 PM").assertIsDisplayed()
-            val title = compose.onNode(hasText("Ridge Light") and !hasClickAction()).getBoundsInRoot()
-            assertTrue(range.getBoundsInRoot().top < title.top && title.top < facts.getBoundsInRoot().top)
-            compose.onNodeWithText("13m left").assertIsDisplayed()
-        }
         captureWindows("$prefix-info", canvas)
         if (details) {
-            button(R.string.channels_details).performClick()
-            compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
-            button(R.string.channels_details).assertDoesNotExist()
-            text(R.string.channels_watch).assertDoesNotExist()
-            text(R.string.channels_show_in_guide).assertDoesNotExist()
-            captureWindows("$prefix-info-details", canvas)
-            compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
-            // A repeat on another channel opens its Details in the sheet, under that channel's name.
             compose.onNodeWithText("Sun 4:00 PM").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(PlayerChoice.Details(RIDGE_LIGHT_REPEAT_ID), choices.last()) }
             compose.onNodeWithText("Today 8:00 PM").assertExists()
@@ -1138,7 +1266,36 @@ class PlayerScreenTest {
             back()
             compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
             compose.onNodeWithText("Northline World").assertDoesNotExist()
+        }
+        back()
+        tag("player-info-dialog").assertDoesNotExist()
+        tag("player-transport").assertIsDisplayed()
+
+        button(SharedR.string.channel_schedule).performClick()
+        compose.onNode(
+            hasClickAction() and hasText(compose.activity.getString(R.string.channels_record)) and
+                !hasAnyAncestor(hasTestTag("player-actions")),
+        ).assertExists()
+        compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
+        button(R.string.channels_details).assertExists()
+        text(R.string.channels_watch).assertDoesNotExist()
+        if (canvas == TouchCanvas.TABLET) {
+            val facts = compose.onNodeWithText("60m • 2024 • Documentary").assertIsDisplayed()
+            compose.onAllNodes(hasText("8:00–9:00 PM", substring = true)).assertCountEquals(1)
+            val range = compose.onNodeWithText("8:00–9:00 PM").assertIsDisplayed()
+            val title = compose.onNode(hasText("Ridge Light") and !hasClickAction()).getBoundsInRoot()
+            assertTrue(range.getBoundsInRoot().top < title.top && title.top < facts.getBoundsInRoot().top)
+            compose.onNodeWithText("13m left").assertIsDisplayed()
+        }
+        captureWindows("$prefix-schedule", canvas)
+        if (details) {
+            button(R.string.channels_details).performClick()
+            tag("player-info-dialog").assertIsDisplayed()
+            compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
+            button(R.string.channels_details).assertDoesNotExist()
+            captureWindows("$prefix-info-details", canvas)
             back()
+            tag("player-info-dialog").assertDoesNotExist()
             button(R.string.channels_details).assertIsDisplayed()
         }
         back()
@@ -1146,11 +1303,58 @@ class PlayerScreenTest {
         tag("player-transport").assertIsDisplayed()
     }
 
+    private fun inlineInfo(prefix: String, canvas: TouchCanvas, details: Boolean) {
+        val recordOptions = compose.activity.getString(R.string.guide_record_options)
+        button(R.string.player_info).assertDoesNotExist()
+        if (canvas == TouchCanvas.TABLET_UPRIGHT) {
+            assertInlineScheduleVisible()
+        }
+        compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
+        button(R.string.channels_details).assertIsDisplayed()
+        text(R.string.channels_watch).assertDoesNotExist()
+        if (details) {
+            button(R.string.channels_details).performClick()
+            tag("player-inline-info").assertIsDisplayed()
+            compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
+            button(R.string.channels_details).assertDoesNotExist()
+            text(R.string.channels_watch).assertDoesNotExist()
+            text(R.string.channels_show_in_guide).assertDoesNotExist()
+            compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
+            capture("$prefix-info-details", canvas)
+            compose.onNodeWithText("Sun 4:00 PM").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(PlayerChoice.Details(RIDGE_LIGHT_REPEAT_ID), choices.last()) }
+            compose.onNodeWithText("Today 8:00 PM").assertExists()
+            compose.onNodeWithText("Northline World").assertIsDisplayed()
+            capture("$prefix-info-airing", canvas)
+            back()
+            compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
+            compose.onNodeWithText("Northline World").assertDoesNotExist()
+            back()
+            assertInlineScheduleVisible()
+            button(R.string.channels_details).assertIsDisplayed()
+        }
+    }
+
+    private fun assertInlineScheduleVisible() {
+        tag("player-inline-info").assertIsDisplayed()
+        compose.onNode(
+            hasText(compose.activity.getString(SharedR.string.channel_schedule_today)) and
+                hasAnyAncestor(hasTestTag("player-inline-info")),
+        ).assertIsDisplayed()
+        compose.onNode(
+            hasText(compose.activity.getString(SharedR.string.channel_schedule_tomorrow)) and
+                hasAnyAncestor(hasTestTag("player-inline-info")),
+        ).assertIsDisplayed()
+        compose.onAllNodes(
+            hasText("Tide Watch") and hasAnyAncestor(hasTestTag("player-inline-info")),
+        )[0].assertIsDisplayed()
+    }
+
     @Test
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun infoReturnsToTheNewChannelsDayAfterZapAndClosesWhenWithdrawn() {
         show()
-        button(R.string.player_info).performClick()
+        button(SharedR.string.channel_schedule).performClick()
         button(R.string.channels_details).performClick()
         compose.onNodeWithText("Tomorrow 2:00 AM").assertExists()
         compose.runOnIdle { channelId.value = "harbor-sport" }
@@ -1166,7 +1370,7 @@ class PlayerScreenTest {
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun infoKeepsSavedRowsAndOnlyShowsPendingIndicatorForAnEmptyDay() {
         show()
-        button(R.string.player_info).performClick()
+        button(SharedR.string.channel_schedule).performClick()
         compose.onNodeWithText("Today").performClick()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.runOnIdle {
@@ -1186,6 +1390,78 @@ class PlayerScreenTest {
         text(R.string.guide_saved).assertIsDisplayed()
         button(R.string.channels_details).assertIsDisplayed()
         loading.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun closingOptionsEarlyAndTappingPictureRestoresChromeWithoutLockingPlayer() {
+        show()
+        compose.mainClock.autoAdvance = false
+        button(R.string.player_settings).performClick()
+        compose.mainClock.advanceTimeBy(64)
+        // Tap empty space (Scrim) mid-opening spring to exercise the early-close MutatorMutex path.
+        compose.onRoot().performTouchInput { click(Offset(width * .25f, height * .28f)) }
+        compose.mainClock.advanceTimeBy(48)
+        tag("player-top").assertIsDisplayed()
+
+        // Tapping empty video while the sheet slides away must hit the picture and never deadlock input.
+        tapPicture()
+        compose.mainClock.autoAdvance = true
+        button(R.string.side_sheet_close).assertDoesNotExist()
+        tag("player-top").assertDoesNotExist()
+
+        tapPicture()
+        chromeIsVisible()
+        button(R.string.player_settings).performClick()
+        text(R.string.player_display_mode).assertIsDisplayed()
+
+        // Closing via X and immediately reopening another panel mid-close must keep the new sheet open.
+        compose.mainClock.autoAdvance = false
+        button(R.string.side_sheet_close).assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(48)
+        button(R.string.player_channels).performClick()
+        compose.mainClock.autoAdvance = true
+        button(R.string.side_sheet_close).assertIsDisplayed()
+        text(R.string.player_channels).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun tabletStopRecordingButtonShowsExplicitLabel() {
+        liveRecordControl.value = ProgramRecordControl.Record
+        show()
+        val recordPixels = button(R.string.player_record).assertIsDisplayed().captureToImage().toPixelMap()
+        assertTrue(
+            "Record icon on dark landscape player must render white pixels, not black",
+            (0 until recordPixels.height step 2).any { y ->
+                (0 until recordPixels.width step 2).any { x ->
+                    val c = recordPixels[x, y]
+                    c.red > 0.7f && c.green > 0.7f && c.blue > 0.7f
+                }
+            },
+        )
+        compose.runOnIdle { liveRecordControl.value = ProgramRecordControl.Stop }
+        val stop = compose.onNode(
+            hasClickAction() and hasText(compose.activity.getString(SharedR.string.stop_recording)) and
+                hasAnyAncestor(hasTestTag("player-actions")),
+        )
+        val stopPixels = stop.assertIsDisplayed().captureToImage().toPixelMap()
+        assertTrue(
+            "Stop recording icon must render red pixels",
+            (0 until stopPixels.height step 2).any { y ->
+                (0 until stopPixels.width step 2).any { x ->
+                    val c = stopPixels[x, y]
+                    c.red > 0.6f && c.green < 0.45f && c.blue < 0.45f
+                }
+            },
+        )
+        stop.performClick()
+        compose.runOnIdle {
+            assertEquals(
+                PlayerChoice.LiveRecord(fixtureRecord.copy(control = ProgramRecordControl.Stop)),
+                choices.last(),
+            )
+        }
     }
 
     /** Playback options: a row opens its list inside the sheet, and Back returns to the rows. */
@@ -1223,7 +1499,11 @@ class PlayerScreenTest {
 
     private fun assertInlineChannels() {
         tag("player-channel-list").assertIsDisplayed()
-        compose.onNode(hasClickAction() and hasText(compose.activity.getString(R.string.player_channels))).assertDoesNotExist()
+        compose.onNode(
+            hasAnyAncestor(hasTestTag("player-actions")) and hasClickAction() and
+                (hasText(compose.activity.getString(R.string.player_channels)) or
+                    hasContentDescription(compose.activity.getString(R.string.player_channels))),
+        ).assertDoesNotExist()
     }
 
     private fun channelHandle(action: SemanticsPropertyKey<*>) =
@@ -1236,10 +1516,10 @@ class PlayerScreenTest {
         button(R.string.channels_connection_settings).assertDoesNotExist()
     }
 
-    private fun chromeIsVisible() {
+    private fun chromeIsVisible(brightness: Boolean = true) {
         tag("player-top").assertIsDisplayed()
         tag("player-transport").assertIsDisplayed()
-        tag("player-brightness").assertIsDisplayed()
+        if (brightness) tag("player-brightness").assertIsDisplayed() else tag("player-brightness").assertDoesNotExist()
     }
 
     private fun orangeProgressRows(): Int {

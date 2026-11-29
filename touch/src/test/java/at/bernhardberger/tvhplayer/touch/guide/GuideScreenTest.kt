@@ -254,14 +254,14 @@ class GuideScreenTest {
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h558dp-port-xhdpi")
     fun phoneOverviewRevealsActionsWhenTheLastVisibleProgramOpens() {
-        val fixture = phoneOverviewFixture()
-        val synopsis = fixture.channels[1].programs.first().synopsis?.substringBefore(".")
-        val channels = fixture.channels.map { channel ->
-            channel.copy(programs = listOf(channel.programs.first().copy(synopsis = synopsis)))
+        val fixture = overviewFixture()
+        val synopsis = fixture.channels[1].programs.firstNotNullOf { it.synopsis }.substringBefore(".")
+        val channel = fixture.channels.first().let { ch ->
+            ch.copy(programs = ch.programs.take(5).map { it.copy(synopsis = synopsis) })
         }
-        show(fixture.copy(channels = channels))
+        show(fixture.copy(channels = listOf(channel)))
 
-        val lastVisible = channels.map { compose.onNodeWithText(it.programs.first().title) }.last { it.isDisplayed() }
+        val lastVisible = channel.programs.map { compose.onNodeWithText(it.title) }.last { it.isDisplayed() }
         lastVisible.performClick()
         compose.onNodeWithText("Details").assertIsDisplayed()
         lastVisible.assertIsDisplayed()
@@ -428,34 +428,95 @@ class GuideScreenTest {
     @Test
     @Config(qualifiers = PHONE)
     fun phoneOverviewOpensInPlace() {
-        show(phoneOverviewFixture())
+        show(overviewFixture())
         assertPartLinesWhole()
-        assertTimeLeftStays()
+        compose.onNode(isSelectable() and hasText("Ridge Earth")).assertIsSelected()
+        compose.onAllNodesWithText("Tide Watch").onFirst().assertIsDisplayed()
         capture("phone-guide-overview", TouchCanvas.PHONE)
 
-        compose.onNodeWithText("Glass Harbor").performClick()
-        compose.onNodeWithText("S2 E4 • The Long Tide").assertIsDisplayed()
+        // Expanding the on-now program shows Watch, Record, and Details.
+        compose.onAllNodesWithText("Ridge Light").onFirst().performClick()
+        compose.onNodeWithText("Watch").assertIsDisplayed()
+        compose.onNodeWithText("Record").assertIsDisplayed()
+        compose.onNodeWithText("Details").assertIsDisplayed()
         capture("phone-guide-overview-open", TouchCanvas.PHONE)
 
+        // Expanding a future program omits Watch.
+        compose.onAllNodesWithText("Tide Watch").onFirst().performClick()
+        compose.onAllNodes(hasText("Watch")).assertCountEquals(0)
+        compose.onNodeWithText("Record").assertIsDisplayed()
+
         back()
-        compose.onNodeWithText("Ridge Light").assertIsDisplayed()
+        compose.onAllNodes(hasText("Record")).assertCountEquals(0)
+        compose.onAllNodesWithText("Ridge Light").onFirst().assertIsDisplayed()
+
+        // Selecting another channel tab switches to its schedule, centers it, and stays across day changes.
+        compose.onNode(isSelectable() and hasText("Amber Stage")).performClick()
+        compose.onNode(isSelectable() and hasText("Amber Stage")).assertIsSelected()
+        compose.onAllNodesWithText("Glass Harbor").onFirst().assertIsDisplayed()
+        compose.onNodeWithText("Today").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        compose.onNode(isSelectable() and hasText("Amber Stage")).assertIsSelected()
+
+        val middleTab = compose.onNode(isSelectable() and hasText("Harbor Sport"))
+        middleTab.performClick()
+        val tabBarBounds = compose.onNode(hasTestTag("phone-guide-channel-tabs")).getBoundsInRoot()
+        val tabBounds = middleTab.getBoundsInRoot()
+        val barCenterX = (tabBarBounds.left.value + tabBarBounds.right.value) / 2f
+        val tabCenterX = (tabBounds.left.value + tabBounds.right.value) / 2f
+        assertTrue("Selected middle tab should be centered (tab=$tabCenterX bar=$barCenterX)",
+            kotlin.math.abs(tabCenterX - barCenterX) <= 24f)
     }
 
     @Test
     @Config(qualifiers = PHONE)
     fun phoneOverviewWithoutSomePictures() {
-        show(phoneOverviewFixture().withoutSomePictures())
-        // REC does not vanish with the thumbnail.
+        show(overviewFixture().withoutSomePictures())
+        compose.onNode(isSelectable() and hasText("Harbor Sport")).performClick()
+        // REC does not vanish with the lead picture, and the progress bar stays under the bare card.
         compose.onNodeWithContentDescription("Recording").assertIsDisplayed()
-        // Nor does the time on air: Harbor Kickoff and Paper Kite Tales keep their progress under the text.
-        for (progress in listOf(0.16f, 0.68f)) {
-            compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(progress, 0f..1f)), useUnmergedTree = true)
-                .assertIsDisplayed()
-        }
-        // The bar fits under the third line: a row without its thumbnail keeps the height of one with it.
-        val withThumbnail = compose.onNodeWithText("Ridge Light").fetchSemanticsNode().size.height
-        assertEquals(withThumbnail, compose.onNodeWithText("Harbor Kickoff").fetchSemanticsNode().size.height)
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.16f, 0f..1f)), useUnmergedTree = true)
+            .assertIsDisplayed()
         capture("phone-guide-overview-no-picture", TouchCanvas.PHONE)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun phoneOverviewRequestsLaterChannelsAndHandlesNoSchedule() {
+        val base = overviewFixture()
+        val sample = base.channels.first().programs.first()
+        val pendingId = "pending-8"
+        val loaded = GuideChannel(
+            pendingId, "Channel 9",
+            programs = listOf(sample.copy(id = "ch9-lead", title = "Channel Nine Live")),
+        )
+        val emptyChannels = List(3) { offset ->
+            val index = base.channels.size + offset
+            GuideChannel("empty-$index", "Channel ${index + 1}", programs = emptyList(), gap = null)
+        }
+        val state = mutableStateOf(
+            base.copy(
+                channels = base.channels + emptyChannels + loaded.copy(programs = emptyList(), overviewPending = true),
+                dayLoading = true,
+            ),
+        )
+        show(state.value, state = { state.value }, onOverviewViewport = { visible ->
+            if (pendingId in visible) {
+                state.value = state.value.copy(
+                    channels = state.value.channels.map { if (it.id == pendingId) loaded else it },
+                    dayLoading = false,
+                )
+            }
+        })
+
+        compose.onNode(hasTestTag("phone-guide-channel-tabs")).performScrollToIndex(state.value.channels.lastIndex)
+        compose.onNode(isSelectable() and hasText("Channel 9")).performClick()
+        compose.onNodeWithText("Channel Nine Live").assertIsDisplayed()
+
+        compose.onNode(isSelectable() and hasText("Channel 6")).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.guide_no_schedule)).assertIsDisplayed()
+        compose.onNodeWithText("Watch").performClick()
+        assertEquals(listOf("empty-5"), watched)
     }
 
     @Test
@@ -911,14 +972,20 @@ class GuideScreenTest {
     @Config(qualifiers = "en-rUS-w412dp-h558dp-port-xhdpi")
     fun predictiveBackPreviewsTheGuideWithoutReportingItsNavigationBar() {
         motionScale.scaleFactor = 0f
-        val fixture = phoneOverviewFixture()
-        val program = fixture.channels.last().programs.first()
+        val base = overviewFixture(upright = true)
+        val firstChannel = base.channels.first().let { ch ->
+            ch.copy(programs = ch.programs.dropLast(1) + ch.programs.last().copy(id = "ridge-last", title = "Late Horizon"))
+        }
+        val fixture = base.copy(channels = listOf(firstChannel) + base.channels.drop(1))
+        val program = firstChannel.programs.last()
         val page = glassHarborDetails().copy(id = program.id, title = program.title)
         show(fixture, detailsFixture = listOf(page), inShell = true)
         val dispatcher = compose.activity.onBackPressedDispatcher
         val bar = compose.onNode(hasText("Guide") and hasClickAction())
-        val list = compose.onNode(hasScrollToIndexAction())
-        list.performScrollToIndex(fixture.channels.lastIndex)
+        val list = compose.onNode(
+            hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        list.performScrollToIndex(firstChannel.programs.lastIndex)
         compose.onNodeWithText(program.title).performSemanticsAction(SemanticsActions.OnClick)
         val detailsButton = compose.onNodeWithText("Details")
         detailsButton.performScrollTo()
@@ -1379,6 +1446,7 @@ class GuideScreenTest {
                 }
                 val keptDayLabel = compose.activity.getString(SharedR.string.channel_schedule_tomorrow)
                 compose.onNodeWithText(keptDayLabel).assertIsDisplayed()
+                compose.onNode(isSelectable() and hasText(fixture.second.name!!)).performClick()
                 compose.onNodeWithText(future.title!!).assertIsDisplayed()
                 compose.runOnIdle { assertEquals(kept, guide.selection.value) }
 

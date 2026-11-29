@@ -48,20 +48,42 @@ internal fun LiveOffer(
     val showBehind = live && hasAhead && PlayerControl.Timeshift in offered
     val phone = layout == PlayerLayout.Phone
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (showBehind && phone) {
-            PhoneBehindLive(behind, Modifier.weight(1f))
-        } else {
-            if (showBehind) {
-                Text(
-                    behindLive(behind), color = MaterialTheme.colorScheme.tertiary,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+        if (layout.upright) {
+            if (showBehind && phone) {
+                PhoneBehindLive(behind, Modifier.weight(1f))
+            } else {
+                if (showBehind) {
+                    Text(
+                        behindLive(behind), color = MaterialTheme.colorScheme.tertiary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
-            if (layout.upright) Spacer(Modifier.weight(1f))
         }
         if (showBehind) GoLiveButton(dragging = preview != null, onAction)
         if (phone && preview == null) FullScreenButton(offered, onAction)
     }
+}
+
+@Composable
+internal fun LandscapeBehindLive(
+    source: State<LiveTimeline?>,
+    offered: Set<PlayerControl>,
+    preview: Int?,
+    live: Boolean,
+) {
+    val timeline = source.value
+    val behind = timeline?.let { it.behindAt(preview ?: it.position) } ?: 0
+    val hasAhead = if (preview == null) timeline?.hasAhead == true else behind > 0
+    if (!live || !hasAhead || PlayerControl.Timeshift !in offered) return
+    Text(
+        behindLive(behind),
+        color = MaterialTheme.colorScheme.tertiary,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+    )
+    ClockText("•", Modifier)
 }
 
 /** The actions get measured first. Never render a truncated timestamp in what is left. */
@@ -103,13 +125,16 @@ internal fun PictureOfferButton(
     icon: Int?,
     dragging: Boolean,
     onClick: () -> Unit,
+    prominent: Boolean = false,
 ) {
+    val container = if (prominent) Color.White else DarkControl
+    val content = if (prominent) Color.Black else Color.White
     Button(
         onClick = onClick, enabled = !dragging,
         modifier = Modifier.alpha(if (dragging) DRAG_ALPHA else 1f),
         colors = ButtonDefaults.buttonColors(
-            containerColor = DarkControl, contentColor = Color.White,
-            disabledContainerColor = DarkControl, disabledContentColor = Color.White,
+            containerColor = container, contentColor = content,
+            disabledContainerColor = container, disabledContentColor = content,
         ),
         contentPadding = PaddingValues(horizontal = 13.dp),
     ) {

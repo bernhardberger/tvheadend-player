@@ -94,7 +94,7 @@ internal fun ChannelsPageHost(
                         onRetry = onRetry,
                         onOpenConnectionSettings = onOpenConnections,
                         onSignIn = onSignIn,
-                        onOpenChannel = { if (active) pages?.selectChannel(it) },
+                        onOpenChannel = channelOpenAction(channelsLayout, active, onWatch, pages),
                     ),
                     lastWatchedId = lastWatchedId?.value?.toString(),
                     openChannelId = openChannel?.channelId,
@@ -123,6 +123,17 @@ private fun PruneUnavailableChannel(
             pages.removeChannel(openChannel)
         }
     }
+}
+
+private fun channelOpenAction(
+    layout: ChannelsLayout,
+    active: Boolean,
+    onWatch: ((String) -> Unit)?,
+    pages: ProgramPageStack?,
+): ((String) -> Unit)? = if (layout == ChannelsLayout.Phone) {
+    onWatch?.let { watch -> { id -> if (active) watch(id) } }
+} else {
+    { if (active) pages?.selectChannel(it) }
 }
 
 @Composable

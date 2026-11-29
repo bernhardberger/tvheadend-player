@@ -36,7 +36,10 @@ internal data class LivePlayerState(
 ) : PlayerFaceState {
     override val key get() = channel.id
     override val seekable get() = timeline.value?.seekable == true
+    override val canSkipBack get() = timeline.value?.canSkipBack == true
     override val canSkipForward get() = timeline.value?.canSkipForward == true
+    override val availableSkipBackSeconds get() = timeline.value?.takeIf { it.seekable }?.aheadOfBuffer ?: 0
+    override val availableSkipForwardSeconds get() = timeline.value?.takeIf { it.seekable }?.behind ?: 0
 }
 
 internal val ChannelsState.displayedList: ChannelList?
@@ -80,6 +83,7 @@ internal data class InfoStack(
     val open: String? = null,
     val details: List<String> = emptyList(),
     val followWatching: Boolean = false,
+    val fromSchedule: Boolean = false,
 ) {
     val shown: String? get() = details.lastOrNull()
 
@@ -151,7 +155,7 @@ internal sealed interface PlayerChoice {
 
 /** What the player shows over its face: a menu at a button, or a sheet and the page it is on. */
 internal enum class PlayerPanel(val menu: Boolean) {
-    Audio(true), Subtitles(true), Channels(false), Info(false), InfoDetails(false),
+    Audio(true), Subtitles(true), Channels(false), Info(false), InfoDetails(false), Schedule(false),
     Options(false), DisplayMode(false), Profile(false), Stats(false), Markers(false), AdBreaks(false),
     ;
 
@@ -174,12 +178,14 @@ internal data class LiveTimeline(
     val position: Int,
     val live: Int,
     val behind: Int = live - position,
+    val aheadOfBuffer: Int = bufferStart?.let { position - it } ?: 0,
     val liveEdge: Boolean = true,
     val programmeStartSec: Long? = null,
     val segment: TimeshiftTimeline? = null,
 ) {
     init {
-        require(duration > 0 && position in 0..live && live <= duration && behind >= 0)
+        require(duration > 0 && position in 0..live && live <= duration)
+        require(behind >= 0 && aheadOfBuffer >= 0)
         require(bufferStart == null || bufferStart in 0..position)
     }
 
@@ -187,6 +193,7 @@ internal data class LiveTimeline(
     val seekable: Boolean get() = bufferStart != null && bufferStart < live
 
     val hasAhead get() = behind > 0
+    val canSkipBack get() = seekable && aheadOfBuffer > 0
     val canSkipForward get() = seekable && hasAhead
 
     fun canContinueDrag(next: LiveTimeline): Boolean =
@@ -224,8 +231,8 @@ internal enum class PlayerAction {
 }
 
 internal enum class PlayerLayout(val upright: Boolean, val trackThickness: Dp, val skipIconSize: Dp) {
-    Tablet(false, 10.dp, 36.dp),
-    PhoneLandscape(false, 8.dp, 30.dp),
-    Upright(true, 6.dp, 32.dp),
-    Phone(true, 6.dp, 26.dp),
+    Tablet(false, 6.dp, 36.dp),
+    PhoneLandscape(false, 5.dp, 30.dp),
+    Upright(true, 4.dp, 32.dp),
+    Phone(true, 4.dp, 26.dp),
 }

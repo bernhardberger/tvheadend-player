@@ -37,6 +37,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isDialog
@@ -185,9 +186,14 @@ class RecordingsScreenTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.setInTouchMode(true)
         show()
-        val options = compose.onNodeWithText("View options").assertIsDisplayed()
+        val options = compose.onNodeWithText("View options").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val settings = compose.onNode(
+            hasContentDescription(compose.activity.getString(R.string.channels_connection_settings)) and !hasClickAction(),
+            useUnmergedTree = true,
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val pane = compose.onNodeWithTag("recordings-pane").fetchSemanticsNode().boundsInRoot
-        assertEquals("View options ends at the pane keyline", pane.right, options.fetchSemanticsNode().boundsInRoot.right)
+        assertEquals("Settings ends at the pane keyline", pane.right, settings.right)
+        assertTrue("View options sits before Settings", options.right < settings.left)
         openViewOptions()
         val sheet = hasAnyAncestor(isDialog())
         compose.onNodeWithText("Group by").assert(sheet)

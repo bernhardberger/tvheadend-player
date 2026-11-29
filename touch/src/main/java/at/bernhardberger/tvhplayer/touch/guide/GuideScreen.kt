@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.FilledTonalButton
@@ -43,6 +45,7 @@ import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationBackEnabled
 import at.bernhardberger.tvhplayer.touch.ui.ListMessage
 import at.bernhardberger.tvhplayer.touch.ui.LocalBrowseMargin
 import at.bernhardberger.tvhplayer.touch.ui.MessageKind
+import at.bernhardberger.tvhplayer.touch.ui.SettingsActionButton
 import at.bernhardberger.tvhplayer.touch.ui.TouchFrame
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -80,12 +83,22 @@ private fun GuideBrowse(
 ) {
     val listed = state.listed
     val (openId, onOpen) = rememberOpenedGuideRow(state, dayIndex, initiallyOpen)
+    var selectedChannelId by rememberSaveable { mutableStateOf<String?>(null) }
 
     TouchFrame(
         modifier = modifier,
         initialDestination = Destination.Guide,
         destinations = destinations,
-        actions = { destination -> if (destination == Destination.Guide && listed) TagFilter(state, actions) },
+        lastActionIsIconOnly = true,
+        actions = { destination ->
+            if (destination == Destination.Guide) {
+                if (listed) {
+                    TagFilter(state, actions)
+                    Spacer(Modifier.width(8.dp))
+                }
+                SettingsActionButton(actions.onOpenConnectionSettings)
+            }
+        },
         belowTopBar = { destination ->
             if (destination == Destination.Guide) {
                 if (!listed) GuideLoadingLine(state.availability)
@@ -99,7 +112,10 @@ private fun GuideBrowse(
         }
         BackHandler(enabled = LocalDestinationBackEnabled.current && backEnabled && openId != null) { onOpen(null) }
         GuideList(state, layout, actions) {
-            Overview(state, layout, openId, onOpen, actions, actions.onDetails, actions.onChannel)
+            Overview(
+                state, layout, openId, onOpen, actions, actions.onDetails, actions.onChannel,
+                selectedChannelId, { selectedChannelId = it },
+            )
         }
     }
 }
@@ -177,6 +193,7 @@ private fun TagFilter(state: GuideState, actions: GuideActions) {
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun Overview(
     state: GuideState,
@@ -186,16 +203,18 @@ private fun Overview(
     actions: GuideActions,
     onDetails: (String) -> Unit,
     onChannel: (String) -> Unit,
+    selectedChannelId: String?,
+    onSelectChannel: (String) -> Unit,
 ) {
     val margin = LocalBrowseMargin.current
     Column(Modifier.fillMaxSize()) {
         OverviewBar(
             state, actions, layout.compact,
-            Modifier.padding(start = margin, end = margin, top = 12.dp, bottom = 12.dp),
+            Modifier.padding(start = margin, end = margin, top = 12.dp, bottom = if (layout.compact) 4.dp else 12.dp),
         )
         if (layout.compact) {
-            val padding = PaddingValues(start = margin, end = margin, bottom = 16.dp)
-            OverviewRows(state, openId, onOpen, actions, onDetails, padding)
+            val padding = PaddingValues(start = margin, top = 12.dp, end = margin, bottom = 16.dp)
+            OverviewPages(state, openId, onOpen, actions, onDetails, padding, selectedChannelId, onSelectChannel)
         } else {
             val padding = PaddingValues(horizontal = margin)
             OverviewColumns(state, layout, openId, onOpen, onChannel, actions, onDetails, padding)
@@ -234,7 +253,7 @@ internal fun rememberGuidePager(keys: List<Any>, selected: Int, onSettle: (Int) 
 
 /** Section 12's empty list for a channel without guide data; Watch is the way on. */
 @Composable
-internal fun NoSchedule(onWatch: (() -> Unit)?) {
+internal fun NoSchedule(onWatch: (() -> Unit)?, watchAction: (@Composable () -> Unit)? = null) {
     Box(
         Modifier.fillMaxSize().padding(horizontal = LocalBrowseMargin.current, vertical = 24.dp),
         contentAlignment = Alignment.Center,
@@ -256,7 +275,9 @@ internal fun NoSchedule(onWatch: (() -> Unit)?) {
                 stringResource(R.string.guide_no_schedule_reason), style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            if (onWatch != null) {
+            if (watchAction != null) {
+                Box(Modifier.padding(top = 16.dp)) { watchAction() }
+            } else if (onWatch != null) {
                 FilledTonalButton(onClick = onWatch, modifier = Modifier.padding(top = 16.dp)) {
                     ChannelActionLabel(R.drawable.channels_play, stringResource(R.string.channels_watch))
                 }

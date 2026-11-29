@@ -40,10 +40,12 @@ import java.time.ZoneOffset
 import java.lang.reflect.Proxy
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,15 +145,16 @@ class LivePlayerMappingTest {
         )
         val b = LocalTime.of(20, 0)
         val cases = listOf(
-            Case("at the live edge", timeshift(50, 90, 90.minutes), LiveTimeline(b, 3_600, 0, 1_800, 1_800)),
+            Case("at the live edge", timeshift(50, 90, 90.minutes),
+                LiveTimeline(b, 3_600, 0, 1_800, 1_800, aheadOfBuffer = 2_400)),
             Case("within the live-edge tolerance", timeshift(50, 90, 90.minutes - 3.seconds),
-                LiveTimeline(b, 3_600, 0, 1_800, 1_800, behind = 0)),
+                LiveTimeline(b, 3_600, 0, 1_800, 1_800, behind = 0, aheadOfBuffer = 2_400)),
             Case("paused while live moves on", timeshift(50, 92, 90.minutes, edge = live + 2.minutes),
-                LiveTimeline(b, 3_600, 0, 1_800, 1_920, behind = 120), canSkipForward = true),
+                LiveTimeline(b, 3_600, 0, 1_800, 1_920, behind = 120, aheadOfBuffer = 2_400), canSkipForward = true),
             Case("behind and playing", timeshift(50, 90, 80.minutes, readerBehind = 10.minutes),
-                LiveTimeline(b, 3_600, 0, 1_200, 1_800, behind = 600), canSkipForward = true),
+                LiveTimeline(b, 3_600, 0, 1_200, 1_800, behind = 600, aheadOfBuffer = 1_800), canSkipForward = true),
             Case("less than one skip behind live", timeshift(50, 90, 90.minutes - 20.seconds),
-                LiveTimeline(b, 3_600, 0, 1_780, 1_800, behind = 20), canSkipForward = true),
+                LiveTimeline(b, 3_600, 0, 1_780, 1_800, behind = 20, aheadOfBuffer = 2_380), canSkipForward = true),
             Case("buffer starts after the program", timeshift(70, 90, 80.minutes),
                 LiveTimeline(b, 3_600, 600, 1_200, 1_800, behind = 600), canSkipForward = true),
             Case("behind into the previous program", timeshift(50, 90, 55.minutes),
@@ -205,6 +208,65 @@ class LivePlayerMappingTest {
         // In an earlier program the bar's end is that program's end, not live.
         val earlier = behind.copy(position = 3_300, live = 3_600, behind = 2_100, liveEdge = false)
         assertEquals(TimeshiftMove.By(300_000), dragMove(earlier, 3_600))
+        assertTrue(behind.isSnapOrBoundary(0))
+        assertTrue(behind.isSnapOrBoundary(behind.position))
+        assertTrue(behind.isSnapOrBoundary(behind.live))
+        assertFalse(behind.isSnapOrBoundary(900))
+    }
+
+    @Test
+    fun pendingLiveMovesProjectPositionStackSkipsAndClearWhenSettled() {
+        val fixture = TimeshiftTestFixture(120.minutes)
+        fixture.updateHistory(50.minutes, 90.minutes, estimatedLiveEdgeTime = live)
+        val base = fixture.state.value.toAppPresentation(fixture.playbackPosition(80.minutes))
+        val timeline = requireNotNull(base.timeline)
+        val first = requireNotNull(timeline.resolveSelection(requireNotNull(base.playbackTarget), delta = (-10_000).milliseconds))
+        val pending = PendingLiveMove.Seek(1L, first, timeline)
+        val projected = effectiveTimeshiftSample(base, pending)
+        assertEquals(base.positionMs - 10_000L, projected.positionMs)
+        assertEquals(TimeshiftMove.By(-10_000L), skipMove(projected, -10_000L))
+        val stacked = requireNotNull(
+            timeline.resolveSelection(pending.selection.target, pending.selection, (-10_000).milliseconds),
+        )
+        assertEquals((80.minutes - 20.seconds).inWholeMilliseconds, stacked.target.position.inWholeMilliseconds)
+
+        val nearEdge = fixture.state.value.toAppPresentation(fixture.playbackPosition(89.minutes + 25.seconds))
+        val firstForward = requireNotNull(
+            timeline.resolveSelection(requireNotNull(nearEdge.playbackTarget), delta = 30_000.milliseconds),
+        )
+        assertEquals(
+            TimeshiftMove.GoLive,
+            skipMove(effectiveTimeshiftSample(nearEdge, PendingLiveMove.Seek(2L, firstForward, timeline)), 30_000L),
+        )
+
+        val completed = fixture.completed(readerReached = null)
+        val accepted = pending.copy(acceptedSeek = completed.seek)
+        assertFalse(shouldClearPendingLiveMove(base, accepted))
+        val settled = fixture.state.value.toAppPresentation(
+            fixture.playbackPosition(80.minutes - 10.seconds, completed.seek),
+        )
+        assertTrue(shouldClearPendingLiveMove(settled, accepted))
+
+        val goLive = PendingLiveMove.GoLive(3L, timeline)
+        val projectedLive = effectiveTimeshiftSample(base, goLive)
+        assertEquals(base.liveEdgeMs, projectedLive.positionMs)
+        assertEquals(0L, projectedLive.serverBehindLiveMs)
+        assertFalse(shouldClearPendingLiveMove(base, goLive))
+        assertTrue(shouldClearPendingLiveMove(timeshift(50, 90, 90.minutes), goLive))
+    }
+
+    @Test
+    fun skipFeedbackClampsToReachableSeekDistance() {
+        assertEquals(null, null.recordSkip(forward = false, availableSeconds = 0))
+        val backOne = requireNotNull(null.recordSkip(forward = false, availableSeconds = 15))
+        assertEquals(SkipFeedback(forward = false, seconds = 10, generation = 1, maxSeconds = 15), backOne)
+        val backClamped = requireNotNull(backOne.recordSkip(forward = false, availableSeconds = 5))
+        assertEquals(SkipFeedback(forward = false, seconds = 15, generation = 2, maxSeconds = 15), backClamped)
+        assertSame(backClamped, backClamped.recordSkip(forward = false, availableSeconds = 15))
+
+        val reversed = requireNotNull(backClamped.recordSkip(forward = true, availableSeconds = 20))
+        assertEquals(SkipFeedback(forward = true, seconds = 20, generation = 3, maxSeconds = 20), reversed)
+        assertSame(reversed, reversed.recordSkip(forward = true, availableSeconds = 20))
     }
 
     @Test

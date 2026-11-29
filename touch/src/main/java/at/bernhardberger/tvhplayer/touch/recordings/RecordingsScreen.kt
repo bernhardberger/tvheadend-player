@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +52,7 @@ import at.bernhardberger.tvhplayer.touch.R
 import at.bernhardberger.tvhplayer.touch.ui.Destination
 import at.bernhardberger.tvhplayer.touch.ui.LocalBrowseMargin
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationReselections
+import at.bernhardberger.tvhplayer.touch.ui.SettingsActionButton
 import at.bernhardberger.tvhplayer.touch.ui.TouchFrame
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.roundToInt
@@ -92,15 +95,16 @@ internal fun RecordingsScreen(
             TouchFrame(
                 modifier = frame,
                 initialDestination = Destination.Recordings, destinations = destinations,
-                lastActionIsIconOnly = layout.compact,
+                lastActionIsIconOnly = true,
                 actions = { destination ->
-                    if (destination == Destination.Recordings && listed) {
-                        TitleActions(state.space, layout, sheetOpen = sheet != null) { sheet = SheetPage.Main }
+                    if (destination == Destination.Recordings) {
+                        if (listed) TitleActions(state.space, state.view, layout, sheet != null) {
+                            sheet = SheetPage.Main
+                        }
+                        SettingsActionButton(actions.onOpenConnectionSettings)
                     }
                 },
-                belowTopBar = { destination ->
-                    if (destination == Destination.Recordings) RecordingsLoadingLine(state.availability)
-                },
+                belowTopBar = { if (it == Destination.Recordings) RecordingsLoadingLine(state.availability) },
             ) { destination ->
                 if (destination != Destination.Recordings) return@TouchFrame
                 val up = { path = ArrayList(path.take(levels.size - 2)) }
@@ -160,13 +164,23 @@ private fun RecordingFolder.find(id: String): RecordingItem? =
 @Composable
 private fun TitleActions(
     space: RecordingSpace?,
+    view: DvrArchiveView,
     layout: RecordingsLayout,
     sheetOpen: Boolean,
     openViewOptions: () -> Unit,
 ) {
     val label = stringResource(R.string.recordings_view_options)
+    val active = view != DvrArchiveView() || sheetOpen
     if (layout.compact) {
-        IconButton(onClick = openViewOptions) { Icon(painterResource(R.drawable.recordings_tune), label) }
+        if (active) {
+            FilledTonalIconButton(onClick = openViewOptions) {
+                Icon(painterResource(R.drawable.recordings_tune), label)
+            }
+        } else {
+            IconButton(onClick = openViewOptions) {
+                Icon(painterResource(R.drawable.recordings_tune), label)
+            }
+        }
         return
     }
     val viewOptionsFocus = remember { FocusRequester() }
@@ -178,17 +192,19 @@ private fun TitleActions(
         }
     }
     if (space != null) FreeSpace(space)
-    FilledTonalButton(
+    FilterChip(
+        selected = active,
         onClick = {
             restoreFocus = true
             openViewOptions()
         },
+        label = { Text(label) },
+        leadingIcon = {
+            Icon(painterResource(R.drawable.recordings_tune), null, Modifier.size(FilterChipDefaults.IconSize))
+        },
         modifier = Modifier.padding(start = 16.dp).focusRequester(viewOptionsFocus),
-    ) {
-        Icon(painterResource(R.drawable.recordings_tune), null, Modifier.size(ButtonDefaults.IconSize))
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(label)
-    }
+    )
+    Spacer(Modifier.width(8.dp))
 }
 
 @Composable

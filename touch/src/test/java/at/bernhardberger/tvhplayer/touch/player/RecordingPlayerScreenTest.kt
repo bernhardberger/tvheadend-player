@@ -219,25 +219,27 @@ class RecordingPlayerScreenTest {
         tag("recording-markers").assertIsDisplayed()
         back()
         val bar = tag("player-timeline")
+        bar.performTouchInput { click(Offset(width * .25f, center.y)) }
+        compose.runOnIdle {
+            assertEquals(listOf(RECORDING_LENGTH / 4), seeks)
+            seeks.clear()
+        }
         bar.performTouchInput {
             down(Offset(width / 2f, center.y))
             moveTo(Offset(width * (3_432_000f / RECORDING_LENGTH), center.y))
         }
-        assertAboveMarkers(tag("recording-drag-label"), "tablet drag label")
+        tag("recording-drag-label").assertIsDisplayed()
+        tag("player-program").assertDoesNotExist()
+        tag("player-actions").assertDoesNotExist()
         capture("tablet-recording-drag", canvas)
         bar.performTouchInput { moveTo(Offset(width * (3_744_000f / RECORDING_LENGTH), center.y)) }
-        assertAboveMarkers(tag("recording-drag-label"), "tablet snapped drag label")
+        tag("recording-drag-label").assertIsDisplayed()
         capture("tablet-recording-drag-snap", canvas)
         compose.runOnIdle { assertTrue(seeks.isEmpty()) }
         bar.performTouchInput { up() }
         compose.runOnIdle { assertEquals(listOf(fixtureAd.endMs), seeks) }
 
         compose.runOnIdle { markerRevision.value = 1L }
-        val markerCenter = compose.onNode(
-            hasTestTag("recording-marker-symbol") and hasContentDescription("Final whistle and interviews") and
-                hasClickAction(),
-        )
-            .fetchSemanticsNode().boundsInRoot.center
         val picture = tag("player-picture")
         val point = Offset(58f, 95f)
         val shown = picture.redAt(point)
@@ -249,10 +251,6 @@ class RecordingPlayerScreenTest {
         compose.mainClock.advanceTimeBy(80)
         val fading = picture.redAt(point)
         tag("player-top").assertDoesNotExist()
-        compose.onRoot().performTouchInput { click(markerCenter) }
-        compose.mainClock.advanceTimeByFrame()
-        compose.runOnIdle { assertTrue("A fading marker must not seek", choices.isEmpty() && seeks.isEmpty()) }
-        picture.performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.mainClock.autoAdvance = true
         val hidden = picture.redAt(point)
         assertTrue("Recording controls fade: $shown, $fading, $hidden", fading > minOf(shown, hidden) &&
@@ -407,6 +405,8 @@ class RecordingPlayerScreenTest {
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun aZapRemainsTheRequestedChannelAfterRecreation() = withPlayerRoute(live = true) { activity, _, server, _ ->
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).performSemanticsAction(SemanticsActions.Expand)
+        settleRoute()
         compose.onNode(
             hasText(server.second.name.orEmpty()) and hasClickAction() and hasAnyAncestor(hasTestTag("player-channel-list")),
         ).performClick()
@@ -892,13 +892,6 @@ class RecordingPlayerScreenTest {
         assertTrue(!runtime.player.playWhenReady)
         runtime.player.seekTo(0)
         settleRoute(runtime.player)
-        val symbol = compose.onNode(hasTestTag("recording-marker-symbol") and hasClickAction())
-        symbol.performTouchInput { click() }
-        settleRoute(runtime.player)
-        assertEquals(10_000L, runtime.player.currentPosition)
-        assertTrue(!runtime.player.playWhenReady)
-        runtime.player.seekTo(0)
-        settleRoute(runtime.player)
         button(R.string.player_markers).performClick()
         val row = tag("recording-marker-10000")
         val staleRevision = checkNotNull(runtime.recordingMarkerRevision.value)
@@ -966,7 +959,6 @@ class RecordingPlayerScreenTest {
         show()
         val canvas = TouchCanvas.TABLET
         compose.runOnIdle { position.longValue = RECORDING_INSIDE_AD }
-        assertAboveMarkers(button(SharedR.string.skip_ad_break), "tablet Skip ad break", clearanceDp = 8)
         capture("tablet-recording-ad", canvas)
         tapPicture()
         assertNoLandscapeTimeline()
@@ -1013,16 +1005,13 @@ class RecordingPlayerScreenTest {
     fun landscapePhoneKeepsMarkersInASideSheet() {
         show()
         val canvas = TouchCanvas.PHONE_LANDSCAPE
-        assertAboveMarkers(tag("player-program"), "landscape phone program")
         assertLandscapeProgramIntact()
         capture("phone-recording-landscape", canvas)
         button(R.string.player_markers).performClick()
         captureWindows("phone-recording-landscape-markers", canvas)
         back()
         compose.runOnIdle { position.longValue = RECORDING_INSIDE_AD }
-        assertAboveMarkers(tag("player-program"), "landscape phone program during ads")
         assertLandscapeProgramIntact()
-        assertAboveMarkers(button(SharedR.string.skip_ad_break), "landscape phone Skip ad break", clearanceDp = 8)
         capture("phone-recording-landscape-ad", canvas)
         tapPicture()
         assertNoLandscapeTimeline()
@@ -1086,21 +1075,10 @@ class RecordingPlayerScreenTest {
             "Episode line is clipped (visible=$visibleHeight px, line bottom=${line.getLineBottom(0)} px)",
             !line.didOverflowHeight && visibleHeight + .5f >= line.getLineBottom(0),
         )
-        val artwork = tag("player-program-artwork").fetchSemanticsNode().boundsInRoot
-        assertEquals("Thumbnail keeps its full aspect ratio", 68f / 112f, artwork.height / artwork.width, .005f)
+        tag("player-program-artwork").assertDoesNotExist()
         val program = tag("player-program").fetchSemanticsNode().boundsInRoot
         val transport = tag("player-transport").fetchSemanticsNode().boundsInRoot
         assertTrue("Program must sit below transport (gap=${program.top - transport.bottom} px)", program.top > transport.bottom)
-    }
-
-    private fun assertAboveMarkers(node: SemanticsNodeInteraction, label: String, clearanceDp: Int = 0) {
-        val end = node.fetchSemanticsNode().boundsInRoot.bottom
-        val start = compose.onAllNodesWithTag("recording-marker-symbol", useUnmergedTree = true)
-            .fetchSemanticsNodes().map { it.boundsInRoot }.filterNot { it.isEmpty }.minOf { it.top }
-        val gapDp = (start - end) / compose.activity.resources.displayMetrics.density
-        if (gapDp <= 0 || gapDp < clearanceDp) {
-            overlapErrors.addError(AssertionError("$label must clear marker symbols by $clearanceDp dp (gap=$gapDp dp)"))
-        }
     }
 
     private fun assertNoLandscapeTimeline() {

@@ -6,7 +6,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -35,13 +33,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,7 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.util.lerp
 import at.bernhardberger.tvhplayer.core.AppErrorCondition
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.touch.R
@@ -66,6 +66,7 @@ import at.bernhardberger.tvhplayer.touch.ui.channelLogoSlot
 
 private val OnPicture = Color.White
 internal val DarkControl = Color(0xA82C2E2E)
+private const val TRANSPORT_HIDDEN_SCALE = 0.94f
 
 @Composable
 internal fun BoxScope.PictureControls(
@@ -73,16 +74,22 @@ internal fun BoxScope.PictureControls(
     layout: PlayerLayout,
     preview: Long?,
     onAction: (PlayerAction) -> Unit,
+    brightness: State<Float>,
     onBrightness: (Float) -> Unit,
     onSettings: () -> Unit,
     onChoice: (PlayerChoice) -> Unit = {},
+    skipFeedback: SkipFeedback? = null,
+    chromeOpacity: State<Float>,
 ) {
     val status = state.status
     val playing = status == LivePlayerStatus.Playing
     val tuning = status == LivePlayerStatus.Tuning
-    if (preview == null) {
-        PlayerTopBar(state, layout, onAction, onSettings, Modifier.align(Alignment.TopCenter))
-        if (playing || tuning) PictureCenter(state, layout, onAction, onBrightness)
+    val shown = preview == null
+    DragFadeLayer(shown, Modifier.align(Alignment.TopCenter)) {
+        PlayerTopBar(state, layout, onAction, onSettings, Modifier)
+    }
+    if (playing || tuning) {
+        PictureCenter(state, layout, shown, onAction, brightness, onBrightness, skipFeedback, chromeOpacity)
     }
     if (layout.upright && (playing || tuning)) {
         val line = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -100,25 +107,39 @@ internal fun BoxScope.PictureControls(
 private fun BoxScope.PictureCenter(
     state: PlayerFaceState,
     layout: PlayerLayout,
+    shown: Boolean,
     onAction: (PlayerAction) -> Unit,
+    brightness: State<Float>,
     onBrightness: (Float) -> Unit,
+    skipFeedback: SkipFeedback?,
+    chromeOpacity: State<Float>,
 ) {
     val centerOffset = layout.transportOffset
     if (state.status == LivePlayerStatus.Playing && PlayerControl.Timeshift in state.offered) {
-        Transport(state, layout, onAction, Modifier.align(Alignment.Center).offset(y = centerOffset))
+        DragFadeLayer(
+            shown,
+            Modifier.align(Alignment.Center).offset(y = centerOffset).graphicsLayer {
+                val scale = lerp(TRANSPORT_HIDDEN_SCALE, 1f, chromeOpacity.value.coerceIn(0f, 1f))
+                scaleX = scale
+                scaleY = scale
+            },
+        ) {
+            Transport(state, layout, onAction, skipFeedback, Modifier)
+        }
     }
-    if (!layout.upright) {
-        Brightness(
-            state.brightness, onBrightness, Modifier.align(Alignment.CenterEnd).offset(y = centerOffset)
-                .padding(end = if (layout == PlayerLayout.Tablet) 34.dp else 29.dp),
-            tablet = layout == PlayerLayout.Tablet,
-        )
+    if (layout == PlayerLayout.Tablet) {
+        DragFadeLayer(
+            shown,
+            Modifier.align(Alignment.CenterEnd).offset(y = centerOffset).padding(end = 28.dp),
+        ) {
+            Brightness(brightness, onBrightness, Modifier)
+        }
     }
 }
 
 private val PlayerLayout.transportOffset get() = when (this) {
     PlayerLayout.Tablet -> -30.dp
-    PlayerLayout.PhoneLandscape -> -64.dp
+    PlayerLayout.PhoneLandscape -> 0.dp
     PlayerLayout.Phone -> -10.dp
     else -> 0.dp
 }
@@ -147,8 +168,8 @@ private fun PlayerTopBar(
     modifier: Modifier,
 ) {
     val inset = when (layout) {
-        PlayerLayout.Tablet -> 24.dp
-        PlayerLayout.PhoneLandscape -> 30.dp
+        PlayerLayout.Tablet -> 28.dp
+        PlayerLayout.PhoneLandscape -> 36.dp
         else -> 0.dp
     }
     Row(
@@ -189,36 +210,35 @@ private fun Transport(
     state: PlayerFaceState,
     layout: PlayerLayout,
     onAction: (PlayerAction) -> Unit,
+    skipFeedback: SkipFeedback?,
     modifier: Modifier,
 ) {
     val main = when (layout) {
-        PlayerLayout.Tablet -> 96.dp
-        PlayerLayout.PhoneLandscape -> 76.dp
-        PlayerLayout.Upright -> 72.dp
-        else -> 60.dp
+        PlayerLayout.Tablet -> 80.dp
+        PlayerLayout.PhoneLandscape -> 68.dp
+        PlayerLayout.Upright -> 64.dp
+        else -> 56.dp
     }
-    val canSeek by remember(state) { derivedStateOf { state.seekable } }
+    val canSkipBack by remember(state) { derivedStateOf { state.canSkipBack } }
     val canSkipForward by remember(state) { derivedStateOf { state.canSkipForward } }
-    val skipSize = if (layout == PlayerLayout.Tablet) 72.dp else 52.dp
-    val skipColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = DarkControl, contentColor = OnPicture,
-    )
+    val skipSize = if (layout == PlayerLayout.Tablet) 64.dp else 52.dp
     val playPauseLabel = stringResource(if (state.paused) R.string.player_play else R.string.player_pause)
     Row(
         modifier.testTag("player-transport"),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (layout == PlayerLayout.Tablet) 28.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        SkipButton(
+            forward = false,
+            enabled = canSkipBack,
+            size = skipSize,
+            layout = layout,
+            feedback = skipFeedback,
+            onClick = { onAction(PlayerAction.BackTen) },
+        )
         FilledTonalIconButton(
-            onClick = { onAction(PlayerAction.BackTen) }, modifier = Modifier.size(skipSize),
-            enabled = canSeek, colors = skipColors,
-        ) {
-            PlayerIcon(R.drawable.player_replay_ten, R.string.player_back_ten, Modifier.size(layout.skipIconSize))
-        }
-        FilledTonalIconToggleButton(
-            checked = state.paused,
-            onCheckedChange = { onAction(PlayerAction.TogglePlay) },
-            shapes = IconButtonDefaults.toggleableShapes(),
+            onClick = { onAction(PlayerAction.TogglePlay) },
+            shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(main).clearAndSetSemantics {
                 role = Role.Button
                 contentDescription = playPauseLabel
@@ -227,62 +247,66 @@ private fun Transport(
                     true
                 }
             },
-            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = DarkControl,
                 contentColor = OnPicture,
-                checkedContainerColor = OnPicture,
-                checkedContentColor = Color.Black,
             ),
         ) {
             Icon(
                 painterResource(if (state.paused) R.drawable.channels_play else R.drawable.player_pause),
                 null,
-                Modifier.size(main * .4f),
+                Modifier.size(main * .44f),
             )
         }
-        FilledTonalIconButton(
-            onClick = { onAction(PlayerAction.ForwardThirty) }, modifier = Modifier.size(skipSize),
-            enabled = canSkipForward, colors = skipColors,
-        ) {
-            PlayerIcon(
-                R.drawable.player_forward_thirty, R.string.player_forward_thirty, Modifier.size(layout.skipIconSize),
-            )
-        }
+        SkipButton(
+            forward = true,
+            enabled = canSkipForward,
+            size = skipSize,
+            layout = layout,
+            feedback = skipFeedback,
+            onClick = { onAction(PlayerAction.ForwardThirty) },
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Brightness(value: Float, onBrightness: (Float) -> Unit, modifier: Modifier, tablet: Boolean) {
+private fun Brightness(
+    brightness: State<Float>,
+    onBrightness: (Float) -> Unit,
+    modifier: Modifier,
+) {
+    val value = brightness.value
     val state = remember { SliderState(value = value) }
     // Keep the slider's drag offset when the player echoes back a change.
     if (!state.isDragging) SideEffect { state.value = value }
     val label = stringResource(R.string.player_brightness)
     val colors = SliderDefaults.colors(
-        thumbColor = OnPicture, activeTrackColor = OnPicture, inactiveTrackColor = DarkControl,
+        thumbColor = OnPicture.copy(alpha = 0.72f),
+        activeTrackColor = OnPicture.copy(alpha = 0.48f),
+        inactiveTrackColor = OnPicture.copy(alpha = 0.18f),
     )
     val interactionSource = remember { MutableInteractionSource() }
-    val width = if (tablet) 44.dp else 34.dp
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         VerticalSlider(
             state = state, onValueChange = { state.value = it; onBrightness(it) }, topToBottom = false,
-            modifier = Modifier.height(if (tablet) 216.dp else 134.dp).testTag("player-brightness")
+            modifier = Modifier.height(280.dp).testTag("player-brightness")
                 .semantics { contentDescription = label },
             colors = colors, interactionSource = interactionSource,
-            thumb = {
-                SliderDefaults.Thumb(
-                    interactionSource, isVertical = true, colors = colors, thumbSize = DpSize(width, 4.dp),
-                )
-            },
+            thumb = {},
             track = {
                 SliderDefaults.Track(
-                    it, Modifier.width(width), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp,
+                    it, Modifier.width(6.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp,
                 )
             },
         )
         Icon(
             painterResource(R.drawable.player_brightness), null,
-            Modifier.padding(bottom = 10.dp).size(if (tablet) 20.dp else 16.dp), tint = Color.Black,
+            Modifier.size(18.dp), tint = OnPicture.copy(alpha = 0.55f),
         )
     }
 }
@@ -365,7 +389,10 @@ internal fun PlayerIconButton(
 ) {
     IconButton(
         onClick = onClick, enabled = enabled,
-        colors = IconButtonDefaults.iconButtonColors(contentColor = OnPicture),
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = OnPicture,
+            disabledContentColor = OnPicture.copy(alpha = 0.36f),
+        ),
     ) { PlayerIcon(icon, label) }
 }
 

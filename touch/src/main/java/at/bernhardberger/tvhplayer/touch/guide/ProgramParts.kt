@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -37,10 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +53,7 @@ import at.bernhardberger.tvhplayer.touch.recordings.RecPill
 import at.bernhardberger.tvhplayer.touch.ui.ProgramRecordControl
 import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
 import at.bernhardberger.tvhplayer.touch.ui.RuleScheduleState
+import at.bernhardberger.tvhplayer.touch.ui.TouchFilterChipMenu
 import at.bernhardberger.tvhplayer.ui.TvRecordingColor
 
 @Composable
@@ -319,7 +314,7 @@ internal fun ProgramPicture(
     }
 }
 
-/** A filled tonal button that opens a menu of [options], as the Channels tag filter does. */
+/** A filter chip opening an Expressive menu of [options], as the Channels tag filter does. */
 @Composable
 internal fun MenuButton(
     icon: Int,
@@ -327,35 +322,14 @@ internal fun MenuButton(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        FilledTonalButton(
-            onClick = { open = true },
-            contentPadding = contentPadding,
-        ) {
-            ChannelActionLabel(icon, options.getOrElse(selected) { "" })
-            Spacer(Modifier.width(4.dp))
-            Icon(painterResource(R.drawable.channels_expand), null, Modifier.size(ButtonDefaults.IconSize))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = {
-                        open = false
-                        onSelect(index)
-                    },
-                    trailingIcon = if (index == selected) {
-                        { Icon(painterResource(R.drawable.channels_check), null) }
-                    } else {
-                        null
-                    },
-                )
-            }
-        }
-    }
+    TouchFilterChipMenu(
+        icon = icon,
+        options = options,
+        selectedIndex = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
 }
 
 internal const val PICTURE_RATIO = 16f / 9f

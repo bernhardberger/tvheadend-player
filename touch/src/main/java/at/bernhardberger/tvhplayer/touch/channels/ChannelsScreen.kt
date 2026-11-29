@@ -18,12 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,7 +44,10 @@ import at.bernhardberger.tvhplayer.touch.ui.LocalBrowseMargin
 import at.bernhardberger.tvhplayer.touch.ui.MessageKind
 import at.bernhardberger.tvhplayer.touch.ui.OfflineBanner
 import at.bernhardberger.tvhplayer.touch.ui.OfflineTexts
+import at.bernhardberger.tvhplayer.touch.ui.SettingsActionButton
+import at.bernhardberger.tvhplayer.touch.ui.TouchFilterChipMenu
 import at.bernhardberger.tvhplayer.touch.ui.TouchFrame
+import at.bernhardberger.tvhplayer.touch.ui.TouchOptionsMenu
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -80,12 +76,7 @@ internal fun ChannelsScreen(
                     TagFilter(list, actions.onTag, iconOnly = layout != ChannelsLayout.Wide)
                     Spacer(Modifier.width(8.dp))
                 }
-                IconButton(onClick = actions.onOpenConnectionSettings) {
-                    Icon(
-                        painterResource(R.drawable.channels_settings),
-                        stringResource(R.string.channels_connection_settings),
-                    )
-                }
+                SettingsActionButton(actions.onOpenConnectionSettings)
             }
         },
         belowTopBar = { destination ->
@@ -187,10 +178,10 @@ private fun BrowseChannels(
                 val kind = if (list.selectedTagId == null) MessageKind.Empty else MessageKind.EmptyTag
                 ChannelsMessage(kind, actions, horizontalMargin = if (layout.tablet) margin else 0.dp)
             }
-            paneChannel == null -> BrowseChannelRows(list, actions, scroll, offline != null)
+            paneChannel == null -> BrowseChannelRows(list, layout, actions, scroll, offline != null)
             else -> ChannelsPanes(
                 listPane = { modifier ->
-                    BrowseChannelRows(list, actions, scroll, offline != null, modifier, paneChannel.id)
+                    BrowseChannelRows(list, layout, actions, scroll, offline != null, modifier, paneChannel.id)
                 },
                 detailPane = { modifier -> pane(paneChannel.id, modifier) },
             )
@@ -280,49 +271,46 @@ internal fun TagFilter(
     modifier: Modifier = Modifier,
     iconOnly: Boolean = false,
 ) {
-    var open by remember { mutableStateOf(false) }
     val all = stringResource(R.string.channels_all)
-    val label = list.selectedTagLabel ?: all
-    Box(modifier) {
-        if (iconOnly) {
-            IconButton(onClick = { open = true }) {
-                Icon(painterResource(R.drawable.channels_filter), stringResource(R.string.channels_filter, label))
-            }
-        } else {
-            FilledTonalButton(onClick = { open = true }) {
-                Icon(painterResource(R.drawable.channels_tag), null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.channels_expand), null, Modifier.testTag("channel-tag-chevron"))
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            TagOption(all, list.selectedTagId == null) {
-                open = false
-                onTag(null)
-            }
-            list.tags.forEach { tag ->
-                TagOption(tag.label, tag.id == list.selectedTagId) {
-                    open = false
-                    onTag(tag.id)
-                }
-            }
-        }
+    val options = listOf(all) + list.tags.map { it.label }
+    val selectedIndex = list.tags.indexOfFirst { it.id == list.selectedTagId } + 1
+    val choose: (Int) -> Unit = { index -> onTag(if (index == 0) null else list.tags[index - 1].id) }
+    if (!iconOnly) {
+        TouchFilterChipMenu(
+            icon = R.drawable.channels_tag,
+            options = options,
+            selectedIndex = selectedIndex,
+            onSelect = choose,
+            modifier = modifier,
+            active = list.selectedTagId != null,
+            chevronTag = "channel-tag-chevron",
+        )
+        return
     }
-}
-
-@Composable
-private fun TagOption(label: String, current: Boolean, choose: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        onClick = choose,
-        modifier = Modifier.fillMaxWidth().semantics { selected = current },
-        trailingIcon = if (current) {
-            { Icon(painterResource(R.drawable.channels_check), contentDescription = null) }
+    var open by remember { mutableStateOf(false) }
+    val label = list.selectedTagLabel ?: all
+    val description = stringResource(R.string.channels_filter, label)
+    Box(modifier) {
+        if (list.selectedTagId != null) {
+            FilledTonalIconButton(onClick = { open = true }) {
+                Icon(painterResource(R.drawable.channels_filter), description)
+            }
         } else {
-            null
-        },
-    )
+            IconButton(onClick = { open = true }) {
+                Icon(painterResource(R.drawable.channels_filter), description)
+            }
+        }
+        TouchOptionsMenu(
+            expanded = open,
+            options = options,
+            selectedIndex = selectedIndex,
+            onSelect = { index ->
+                open = false
+                choose(index)
+            },
+            onDismiss = { open = false },
+        )
+    }
 }
 
 @Composable

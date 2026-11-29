@@ -14,7 +14,7 @@ import at.bernhardberger.tvhplayer.core.RecordingFailureDetail
 import at.bernhardberger.tvhplayer.core.RecordingMark
 import at.bernhardberger.tvhplayer.core.RecordingMarkKind
 import at.bernhardberger.tvhplayer.core.RecordingTimelinePresentation
-import at.bernhardberger.tvhplayer.core.recordingArtwork
+import at.bernhardberger.tvhplayer.core.recordingBackdrop
 import at.bernhardberger.tvhplayer.core.recordingErrorCondition
 import at.bernhardberger.tvhplayer.core.recordingFailureDetail
 import at.bernhardberger.tvhplayer.core.recordingIsRunning
@@ -91,7 +91,7 @@ internal fun recordingPlayerState(
         title = entry?.title?.takeIf(String::isNotBlank) ?: unknownTitle,
         episode = entry?.let(episodeLine),
         artwork = null,
-        artworkModel = entry?.let { artwork?.picture(recordingArtwork(it), observation) },
+        artworkModel = entry?.let { artwork?.picture(recordingBackdrop(it), observation) },
         recordedOn = entry?.start?.let(recordedDate).orEmpty(),
         endsAt = entry?.takeIf(::recordingIsRunning)?.let(::recordingPaddedStop)?.let(finishClock),
         frame = null,

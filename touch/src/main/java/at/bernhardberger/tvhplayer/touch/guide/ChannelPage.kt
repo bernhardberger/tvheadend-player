@@ -194,6 +194,7 @@ private fun activeChannelPageClock(id: ChannelId, observation: SessionObservatio
     return GuideClock(nowSec, ZoneId.systemDefault())
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
 @Composable
 internal fun ChannelPageContent(
@@ -211,6 +212,9 @@ internal fun ChannelPageContent(
     visitScroll: ChannelScheduleScroll? = null,
 ) {
     val watchWays = if (onWatch != null) state.watchWays else emptyList()
+    val watchOffer: (@Composable () -> Unit)? = if (onWatch != null && watchWays.isNotEmpty()) {
+        { WatchButton(watchWays, state.channel?.id, active = active, onWatch = onWatch) }
+    } else null
     val colors = MaterialTheme.colorScheme
     val ground = if (inPane) colors.surfaceContainerLow else colors.surface
     Surface(modifier.fillMaxSize(), color = if (inPane) Color.Transparent else ground) {
@@ -223,17 +227,11 @@ internal fun ChannelPageContent(
                 Box(pageWidth.fillMaxSize()) {
                     when {
                         state.loading -> DayLoading()
-                        state.days.isEmpty() -> NoSchedule(onWatch = null)
+                        state.days.isEmpty() -> NoSchedule(onWatch = null, watchAction = watchOffer)
                         else -> ChannelSchedule(
-                            state, onDetails, onDay, actions, initialProgramId, watchWays.isNotEmpty(), ground,
-                            visitScroll,
+                            state, onDetails, onDay, actions, initialProgramId, watchOffer, ground, inPane, visitScroll,
                         )
                     }
-                }
-                if (onWatch != null) {
-                    val inset = if (watchWays.size == 1) Modifier.padding(end = 16.dp, bottom = 16.dp) else Modifier
-                    WatchButton(watchWays, state.channel?.id, Modifier.align(Alignment.BottomEnd).then(inset),
-                        active = active, onWatch = onWatch)
                 }
             }
         }
@@ -243,7 +241,10 @@ internal fun ChannelPageContent(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChannelPageHeading(
-    channel: GuideChannel?, fallbackName: String, inPane: Boolean, onBack: () -> Unit,
+    channel: GuideChannel?,
+    fallbackName: String,
+    inPane: Boolean,
+    onBack: () -> Unit,
 ) {
     val heading: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -259,6 +260,7 @@ private fun ChannelPageHeading(
             )
         }
     }
+    val colors = MaterialTheme.colorScheme
     if (inPane) {
         val margin = LocalBrowseMargin.current
         // The stock bar already reserves 16 dp before a title without navigation and 8 dp after it.
@@ -270,9 +272,11 @@ private fun ChannelPageHeading(
             contentPadding = PaddingValues(start = margin - 16.dp, end = margin - 8.dp),
         )
     } else {
-        TopAppBar(title = heading, navigationIcon = {
-            DetailsBackButton(stringResource(R.string.recordings_back), onBack)
-        })
+        TopAppBar(
+            title = heading,
+            navigationIcon = { DetailsBackButton(stringResource(R.string.recordings_back), onBack) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+        )
     }
 }
 
@@ -294,6 +298,7 @@ private fun rememberDayLists(
     return dates.associateWith { date -> visitScroll.lists.getOrPut(date) { LazyListState() } }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ChannelSchedule(
     state: ChannelPageState,
@@ -301,8 +306,9 @@ private fun ChannelSchedule(
     onDay: (LocalDate) -> Unit,
     actions: GuideActions,
     initialProgramId: String?,
-    hasWatchButton: Boolean,
+    watchOffer: (@Composable () -> Unit)?,
     ground: Color,
+    inPane: Boolean,
     visitScroll: ChannelScheduleScroll?,
 ) {
     val dates = state.days.keys.toList()
@@ -315,13 +321,16 @@ private fun ChannelSchedule(
     var tabsHeight by visitScroll?.tabsHeight ?: rememberSaveable { mutableIntStateOf(0) }
     var revealed by rememberSaveable(initialProgramId) { mutableStateOf(false) }
     val onNow = state.onNow
+    val hasHeader = onNow != null || watchOffer != null
     val collapse = rememberHeaderCollapse(outer)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageHeight = (maxHeight - with(LocalDensity.current) { tabsHeight.toDp() }).coerceAtLeast(0.dp)
         LazyColumn(Modifier.fillMaxSize().testTag("channel-page-scroll"), state = outer) {
             if (onNow != null) item(key = "on-now") {
                 val padding = Modifier.padding(start = margin, end = margin, top = 12.dp, bottom = 16.dp)
-                OnNow(onNow, actions, onDetails, padding)
+                OnNow(onNow, actions, watchOffer, onDetails, padding)
+            } else if (watchOffer != null) item(key = "watch") {
+                Box(Modifier.padding(start = margin, end = margin, top = 12.dp, bottom = 12.dp)) { watchOffer() }
             }
             stickyHeader(key = "days") {
                 ChannelDayTabs(state.days, pager.tabIndex(selected), onDay, ground) { tabsHeight = it }
@@ -337,21 +346,40 @@ private fun ChannelSchedule(
                     if (programs == null || list == null) {
                         DayLoading()
                     } else {
-                        LaunchedEffect(initialProgramId, programs, page == selected, state.coveragePending) {
-                            if (!revealed && initialProgramId != null && page == selected) {
-                                val index = programs.indexOfFirst { it.id == initialProgramId }
-                                if (index >= 0) {
-                                    if (onNow != null) outer.scrollToItem(1)
-                                    list.scrollToItem(index)
-                                    revealed = true
-                                } else if (!state.coveragePending) {
-                                    revealed = true
-                                }
-                            }
-                        }
-                        ChannelProgramRows(programs, list, onDetails, hasWatchButton)
+                        RevealInitialProgramEffect(
+                            revealed, initialProgramId, programs, page == selected, state.coveragePending,
+                            hasHeader, outer, list,
+                        ) { revealed = true }
+                        ChannelProgramRows(programs, list, onDetails, inPane)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun RevealInitialProgramEffect(
+    revealed: Boolean,
+    initialProgramId: String?,
+    programs: List<GuideProgram>,
+    isSelectedPage: Boolean,
+    coveragePending: Boolean,
+    hasHeader: Boolean,
+    outer: LazyListState,
+    list: LazyListState,
+    onRevealed: () -> Unit,
+) {
+    LaunchedEffect(initialProgramId, programs, isSelectedPage, coveragePending) {
+        if (!revealed && initialProgramId != null && isSelectedPage) {
+            val index = programs.indexOfFirst { it.id == initialProgramId }
+            if (index >= 0) {
+                if (hasHeader) outer.scrollToItem(1)
+                list.scrollToItem(index)
+                onRevealed()
+            } else if (!coveragePending) {
+                onRevealed()
             }
         }
     }
@@ -398,6 +426,7 @@ private fun ChannelDayTabs(
 private fun OnNow(
     program: GuideProgram,
     actions: GuideActions,
+    watchOffer: (@Composable () -> Unit)?,
     onDetails: (String) -> Unit,
     modifier: Modifier,
 ) {
@@ -423,8 +452,14 @@ private fun OnNow(
         program.synopsis?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProgramRecordAction(program.record, program.id, actions, ruleSchedule = program.ruleSchedule)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            watchOffer?.invoke()
+            ProgramRecordAction(
+                program.record, program.id, actions, leads = watchOffer == null, ruleSchedule = program.ruleSchedule,
+            )
             TextButton(onClick = { onDetails(program.id) }) {
                 ChannelActionLabel(R.drawable.channels_info, stringResource(R.string.channels_details))
             }
@@ -435,9 +470,14 @@ private fun OnNow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChannelProgramRows(
-    programs: List<GuideProgram>, list: LazyListState, onDetails: (String) -> Unit, hasWatchButton: Boolean,
+    programs: List<GuideProgram>,
+    list: LazyListState,
+    onDetails: (String) -> Unit,
+    inPane: Boolean,
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val rowColor = if (inPane) MaterialTheme.colorScheme.surfaceContainerHigh
+    else MaterialTheme.colorScheme.surfaceContainer
     val timeStyle = MaterialTheme.typography.bodyMedium
     val measure = rememberTextMeasurer()
     val timePixels = remember(programs, measure, timeStyle) {
@@ -449,8 +489,7 @@ private fun ChannelProgramRows(
     LazyColumn(
         Modifier.fillMaxSize().testTag("channel-program-rows"), state = list,
         contentPadding = PaddingValues(
-            start = LocalBrowseMargin.current, end = LocalBrowseMargin.current,
-            top = 8.dp, bottom = if (hasWatchButton) 80.dp else 8.dp,
+            start = LocalBrowseMargin.current, end = LocalBrowseMargin.current, top = 8.dp, bottom = 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
@@ -458,7 +497,7 @@ private fun ChannelProgramRows(
             ListItem(
                 onClick = { onDetails(program.id) },
                 shapes = ListItemDefaults.segmentedShapes(index, programs.size),
-                colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                colors = ListItemDefaults.segmentedColors(containerColor = rowColor),
                 leadingContent = {
                     Text(program.start, Modifier.width(timeWidth), style = timeStyle, color = secondary, maxLines = 1)
                 },

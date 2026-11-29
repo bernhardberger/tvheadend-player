@@ -5,6 +5,8 @@ import at.bernhardberger.tvhplayer.core.RecordingMarkKind
 import at.bernhardberger.tvhplayer.core.RecordingMarkStop
 import at.bernhardberger.tvhplayer.core.recordingMarkStops
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingPlayerPolicyTest {
@@ -35,5 +37,15 @@ class RecordingPlayerPolicyTest {
         val spans = recordingTrackMarks(marks, 3_500L)
         assertEquals(listOf(ad, cut.copy(endMs = 3_500L)), spans)
         assertEquals(marks, recordingTrackMarks(marks, 7_000L))
+    }
+
+    @Test
+    fun `haptic stops include boundaries current position and named markers only`() {
+        assertTrue(isRecordingHapticStop(0L, 6_500L, 7_000L, stops))
+        assertTrue(isRecordingHapticStop(7_000L, 6_500L, 7_000L, stops))
+        assertTrue(isRecordingHapticStop(6_500L, 6_500L, 7_000L, stops))
+        assertTrue(isRecordingHapticStop(6_000L, 6_500L, 7_000L, stops))
+        assertFalse(isRecordingHapticStop(5_000L, 6_500L, 7_000L, stops))
+        assertFalse(isRecordingHapticStop(2_500L, 6_500L, 7_000L, stops))
     }
 }

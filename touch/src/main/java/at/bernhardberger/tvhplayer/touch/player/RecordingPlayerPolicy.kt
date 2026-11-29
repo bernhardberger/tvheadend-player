@@ -24,6 +24,16 @@ internal fun recordingDrag(
 internal val RecordingMarkStop.named: Boolean
     get() = mark?.let { it.kind != RecordingMarkKind.CHAPTER || !it.name.isNullOrBlank() } == true
 
+internal fun isRecordingHapticStop(
+    positionMs: Long,
+    currentMs: Long,
+    durationMs: Long,
+    stops: List<RecordingMarkStop>,
+): Boolean {
+    val atBoundary = positionMs == 0L || positionMs == durationMs
+    return atBoundary || positionMs == currentMs || stops.any { it.positionMs == positionMs && it.named }
+}
+
 internal fun recordingTrackMarks(marks: List<RecordingMark>, duration: Long): List<RecordingMark> =
     marks.filter { it.startMs in 0 until duration }.map {
         if (it.endMs > duration) it.copy(endMs = duration) else it

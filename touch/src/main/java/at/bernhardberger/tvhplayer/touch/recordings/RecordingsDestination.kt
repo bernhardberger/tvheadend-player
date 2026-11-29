@@ -7,6 +7,7 @@ import at.bernhardberger.tvhplayer.touch.ui.traceArtworkMapping
 import android.content.res.Resources
 import android.icu.text.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,7 +56,10 @@ internal fun RecordingsDestination(
     val view = recordings.view.collectAsStateWithLifecycle().value
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val nowSec = rememberCurrentEpochSeconds()()
+    val epochSeconds = rememberCurrentEpochSeconds()
+    val nowSec by remember(epochSeconds) {
+        derivedStateOf { Math.floorDiv(epochSeconds(), MINUTE_SECONDS) * MINUTE_SECONDS }
+    }
     val texts = remember(context, locale, observation.dvrConfigurationsState) {
         recordingsTexts(context, locale, observation)
     }
@@ -142,3 +146,5 @@ private fun sectionLabel(section: DvrDateSection, resources: Resources, locale: 
         DvrDateSection.Undated -> resources.getString(SharedR.string.recordings_date_unknown)
     }
 }
+
+private const val MINUTE_SECONDS = 60L

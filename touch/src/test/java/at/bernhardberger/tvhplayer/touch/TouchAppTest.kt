@@ -118,6 +118,7 @@ import at.bernhardberger.tvhplayer.touch.player.withShownPrograms
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewStore
 import at.bernhardberger.tvhplayer.touch.testutil.FakeConnection
+import at.bernhardberger.tvhplayer.touch.testutil.captureTouchWindows
 import at.bernhardberger.tvhplayer.touch.testutil.ImageLoaderRule
 import at.bernhardberger.tvhplayer.touch.testutil.MemoryPreferences
 import at.bernhardberger.tvhplayer.touch.testutil.ServerGuide
@@ -594,7 +595,7 @@ class TouchAppTest {
 
         compose.onNodeWithText(label(R.string.nav_epg)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.nav_recordings)).assertIsDisplayed()
-        compose.onNode(hasClickAction() and hasText(guide.first.name!!)).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText(guide.first.name!!)).assertDoesNotExist()
         compose.onNodeWithContentDescription(
             compose.activity.getString(R.string.channels_watch_named, guide.first.name),
         ).assertDoesNotExist()
@@ -802,7 +803,7 @@ class TouchAppTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun channelRowAndWatchButtonDoDifferentThingsOnPhone() {
+    fun channelRowAndWatchButtonBothLaunchPlayerDirectlyOnPhone() {
         val watches = mutableListOf<String>()
         watchChannel = { watches += it }
         watchWay = { id, way, _ ->
@@ -810,39 +811,17 @@ class TouchAppTest {
             watches += id
         }
         val guide = savedConnectionWithGuide(withChannelArt = true)
+        val id = guide.first.id.value.toString()
         val name = guide.first.name!!
         val row = compose.onNode(hasClickAction() and hasText(name))
-        val program = compose.onNode(hasClickAction() and hasText(label(R.string.channels_details)))
         val navigation = compose.onNode(hasClickAction() and hasText(label(R.string.nav_epg)))
 
         compose.onNodeWithContentDescription(
             compose.activity.getString(R.string.channels_watch_named, name),
-        ).performClick()
-        assertEquals(listOf(guide.first.id.value.toString()), watches)
+        ).assertDoesNotExist()
         row.performClick()
-        compose.onNode(heading and hasText(name)).assertIsDisplayed()
-        assertEquals("Opening the row does not tune", 1, watches.size)
-        navigation.assertDoesNotExist()
-        compose.captureTouch("channels-step", "phone-channel-page", TouchCanvas.PHONE)
-        compose.onNodeWithContentDescription(label(SharedR.string.context_watch)).performClick()
-        assertEquals(listOf(guide.first.id.value.toString(), guide.first.id.value.toString()), watches)
-
-        val pageBack = compose.onNodeWithContentDescription(label(R.string.recordings_back))
-        for (canvas in listOf(TouchCanvas.PHONE_LANDSCAPE, TouchCanvas.PHONE)) {
-            recreate(canvas)
-            pageBack.assertIsDisplayed()
-            compose.onNode(heading and hasText(name)).assertIsDisplayed()
-            row.assertDoesNotExist()
-            if (canvas == TouchCanvas.PHONE) navigation.assertDoesNotExist() else navigation.assertIsDisplayed()
-        }
-
-        program.performClick()
-        compose.onNodeWithText("About ${guide.programs[0]}").assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.channels_show_in_guide)).assertDoesNotExist()
-        back()
-        program.assertIsDisplayed()
-        pageBack.performClick()
-        row.assertIsDisplayed()
+        assertEquals("Tapping a phone channel row launches the player directly", listOf(id), watches)
+        compose.onNode(heading and hasText(name)).assertDoesNotExist()
         navigation.assertIsDisplayed()
     }
 
@@ -885,7 +864,7 @@ class TouchAppTest {
         val live = compose.onNode(hasClickAction() and hasText(label(SharedR.string.context_watch_live)))
         menu.performClick()
         live.assertIsDisplayed()
-        compose.captureTouch("channels-step", "tablet-channels-pane-menu-open", TouchCanvas.TABLET)
+        compose.captureTouchWindows("channels-step", "tablet-channels-pane-menu-open", TouchCanvas.TABLET)
         compose.onNode(hasClickAction() and hasText(guide.second.name!!)).performClick()
         compose.onNode(heading and hasText(guide.second.name!!)).assertIsDisplayed()
         val row = compose.onNode(hasClickAction() and hasText(name))
@@ -955,6 +934,7 @@ class TouchAppTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w800dp-h1280dp-port-xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun thePlayingChannelPageReturnsToPlayback() {
         playingChannel = mutableStateOf("1")
@@ -965,7 +945,7 @@ class TouchAppTest {
         val row = compose.onNode(hasClickAction() and hasText(guide.first.name!!))
         val channel = compose.onNode(heading and hasText(guide.first.name!!))
         row.performClick()
-        compose.captureTouch("channels-step", "phone-channel-page-playing", TouchCanvas.PHONE)
+        compose.captureTouch("channels-step", "tablet-upright-channel-page-playing", TouchCanvas.TABLET_UPRIGHT)
         compose.onNodeWithContentDescription(label(SharedR.string.player_continue_watching)).performClick()
         assertEquals(listOf(id to BrowseContextAction.CONTINUE_WATCHING), returned)
 
@@ -973,7 +953,7 @@ class TouchAppTest {
         val menu = compose.onNodeWithContentDescription(label(R.string.watch_options))
         val live = compose.onNode(hasClickAction() and hasText(label(SharedR.string.context_watch_live)))
         menu.performClick()
-        compose.captureTouch("channels-step", "phone-channel-page-menu-open", TouchCanvas.PHONE)
+        compose.captureTouchWindows("channels-step", "tablet-upright-channel-page-menu-open", TouchCanvas.TABLET_UPRIGHT)
         live.performClick()
         assertEquals(id to BrowseContextAction.WATCH_LIVE, returned.last())
 
@@ -988,6 +968,7 @@ class TouchAppTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w800dp-h1280dp-port-xhdpi")
     fun returningFromAChannelKeepsTheListUntilChannelsIsTappedAgain() {
         val guide = savedConnectionWithGuide()
         val extras = (3L..24L).map { id -> Channel.create(ChannelId(id), name = "Extra channel $id") }
@@ -1467,10 +1448,13 @@ class TouchAppTest {
             }
         }
         fun assertLine(genre: Int?) {
-            val time = checkNotNull(channel.value.now?.timeRange)
-            val expected = genre?.let { compose.activity.getString(R.string.player_time_and_genre, time, label(it)) }
-                ?: time
-            compose.onNodeWithText(expected).assertIsDisplayed()
+            if (genre != null) {
+                compose.onNodeWithText(label(genre)).assertIsDisplayed()
+            } else {
+                assertEquals(null, channel.value.details?.metadata)
+                compose.onNodeWithText(label(SharedR.string.programme_category_film_drama)).assertDoesNotExist()
+                compose.onNodeWithText(checkNotNull(channel.value.now?.title)).assertIsDisplayed()
+            }
         }
         compose.waitForIdle()
         assertLine(SharedR.string.programme_category_education_factual)
@@ -1493,7 +1477,7 @@ class TouchAppTest {
         connection.session.dvrRepository.scriptScheduleEntry(DvrMutationResult.Confirmed(DvrEntryId(WEATHER_ENTRY)))
         connection.dvrRepliesHeld.value = true
         showLiveDvr(guide)
-        playerButton(R.string.player_info).performClick()
+        playerButton(SharedR.string.channel_schedule).performClick()
         compose.onNodeWithText(guide.programs[1]).performClick()
         playerButton(R.string.channels_record).performClick()
         compose.waitForIdle()
@@ -1511,7 +1495,7 @@ class TouchAppTest {
         connection.session.publish(guide.connected())
         val inWindow = mutableStateOf(false)
         showLiveDvr(guide, inWindow = { inWindow.value })
-        playerButton(R.string.player_info).performClick()
+        playerButton(SharedR.string.channel_schedule).performClick()
         compose.onNodeWithText(guide.programs[2]).performClick()
         playerButton(R.string.channels_details).performClick()
         playerButton(SharedR.string.cancel_recording).performClick()

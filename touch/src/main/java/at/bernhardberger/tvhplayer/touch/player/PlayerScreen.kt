@@ -25,12 +25,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,83 +111,141 @@ internal fun PlayerScreen(
 
 @Composable
 private fun PlayerFace(
-    state: PlayerFaceState,
-    onAction: (PlayerAction) -> Unit,
-    onSeek: (Long) -> Unit,
-    onBrightness: (Float) -> Unit,
-    onChannel: (String) -> Unit,
-    onChoice: (PlayerChoice) -> Unit,
-    modifier: Modifier,
-    video: (@Composable (Modifier) -> Unit)?,
-    onControlsShown: (Boolean) -> Unit,
-    onInfoShown: (Boolean) -> Unit,
-    inWindow: Boolean,
-    hideAfterMs: Long?,
-    progressing: Boolean,
-    confirmationOpen: Boolean,
-    notices: @Composable (Modifier) -> Unit,
+    state: PlayerFaceState, onAction: (PlayerAction) -> Unit, onSeek: (Long) -> Unit,
+    onBrightness: (Float) -> Unit, onChannel: (String) -> Unit, onChoice: (PlayerChoice) -> Unit,
+    modifier: Modifier, video: (@Composable (Modifier) -> Unit)?, onControlsShown: (Boolean) -> Unit,
+    onInfoShown: (Boolean) -> Unit, inWindow: Boolean, hideAfterMs: Long?, progressing: Boolean,
+    confirmationOpen: Boolean, notices: @Composable (Modifier) -> Unit,
 ) {
     var visible by rememberSaveable(state.key) { mutableStateOf(true) }
     var touches by remember { mutableIntStateOf(0) }
     var touching by remember { mutableStateOf(false) }
-    var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
-    // Info opens on the program being watched each time; inside the sheet the viewer opens others.
+    val panelsState = rememberPlayerPanelState()
     var infoStack by rememberSaveable(state.key, stateSaver = InfoStackSaver) {
         mutableStateOf(InfoStack(followWatching = true))
     }
     val showPanel: (PlayerPanel?) -> Unit = {
-        if (it == PlayerPanel.Info && panel?.button != it) infoStack = InfoStack(followWatching = true)
-        panel = it
+        if (it == PlayerPanel.Info && panelsState.panel?.button != it) {
+            infoStack = InfoStack(followWatching = true, fromSchedule = false)
+        } else if (it == PlayerPanel.Schedule && panelsState.panel != it) {
+            infoStack = InfoStack(followWatching = true, fromSchedule = true)
+        }
+        panelsState.openOrClose(it)
     }
-    val openOptions = { panel = PlayerPanel.Options }
+    val openOptions = { showPanel(PlayerPanel.Options) }
     var preview by remember(state.key, state.status) { mutableStateOf<Long?>(null) }
-    val hideAfter = controlsHideAfter(
-        visible, state.status, state.paused, progressing, dragging = preview != null, fingerDown = touching,
-        panelOpen = panel != null || confirmationOpen, inWindow = inWindow, timeoutMs = hideAfterMs,
-    )
-    HideControlsAfter(hideAfter, touches) { visible = false }
+    val skip = rememberSkipFeedback(state, inWindow, onAction)
+    val (brightness, reportBrightness) = rememberPlayerBrightness(state.brightness, onBrightness)
+    HideControlsAfter(
+        controlsHideAfter(
+            visible, state.status, state.paused, progressing, dragging = preview != null, fingerDown = touching,
+            panelOpen = panelsState.panel != null || confirmationOpen, inWindow = inWindow, timeoutMs = hideAfterMs,
+        ),
+        touches,
+    ) { visible = false }
     val face = modifier.fillMaxSize().background(Color.Black)
     BoxWithConstraints(face.followTouches { down -> touching = down; touches++ }) {
-        // In the window the layout stays the one the player had, so the picture keeps its place in
-        // the composition and its surface is never rebuilt across the transition.
-        val held = remember { HeldLayout(playerLayout(maxWidth, maxHeight)) }
-        if (!inWindow) held.layout = playerLayout(maxWidth, maxHeight)
-        val layout = held.layout
-        val panelGone = panelGone(panel, state, inWindow, layout)
-        LaunchedEffect(panelGone) { if (panelGone) panel = null }
-        val activePanel = panel.takeUnless { panelGone }.infoPanel(infoStack)
-        val latestInfoShown by rememberUpdatedState(onInfoShown)
-        val infoShown = activePanel?.button == PlayerPanel.Info
-        LaunchedEffect(infoShown) { latestInfoShown(infoShown) }
+        val layout = rememberHeldLayout(maxWidth, maxHeight, inWindow)
+        val activePanel = resolveActivePanel(panelsState, state, inWindow, layout, infoStack, onInfoShown)
         val panels = PanelHost(activePanel, showPanel, onChoice)
         val playing = state.status == LivePlayerStatus.Playing
-        // A sheet takes the controls off the picture; a menu keeps them, it belongs to a button.
-        val sheet = activePanel?.let { !it.atButton(layout) } == true
+        val sheet = panelsState.isOpenSheet(activePanel, layout)
         val controls = !inWindow && !sheet && (visible || !playing)
         val toggle = ({ visible = !visible }).takeIf { playing && !inWindow }
         val reveal = ({ visible = true }).takeIf { toggle != null && !sheet }
         val opacity = playerMotion(controls, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "Player controls")
         val latestShown by rememberUpdatedState(onControlsShown)
         LaunchedEffect(controls) { latestShown(controls) }
-        if (layout.upright) {
-            UprightPlayer(
-                state, layout, controls, toggle, video, inWindow, preview, { preview = it }, onAction,
-                onBrightness, openOptions, onSeek, panels, onChannel, notices, opacity, reveal,
-            )
-        } else {
-            LandscapePlayer(
-                state, layout, controls, toggle, video, inWindow, preview, { preview = it }, onAction,
-                onBrightness, openOptions, onSeek, panels, notices, opacity, reveal, sheet,
-            )
-        }
-        // On the upright phone a sheet rises only to the picture's foot, so the picture stays in view.
-        val belowPicture = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() -
-            maxWidth * (9f / 16)
-        PlayerSheets(
-            activePanel, state, layout, showPanel, onAction, onChoice, onChannel,
-            InfoPage(infoStack) { infoStack = it }, belowPicture, onSeek,
+        if (layout.upright) UprightPlayer(
+            state, layout, controls, toggle, video, inWindow, preview, { preview = it }, skip.dispatch,
+            brightness, reportBrightness, openOptions, onSeek, panels, InfoPage(infoStack) { infoStack = it },
+            onChannel, notices, opacity, reveal, skip.feedback,
+        ) else LandscapePlayer(
+            state, layout, controls, toggle, video, inWindow, preview, { preview = it }, skip.dispatch,
+            brightness, reportBrightness, openOptions, onSeek, panels, notices, opacity, reveal, sheet,
+            skip.feedback,
+        )
+        PlayerSheetHost(
+            activePanel, state, layout, panelsState, infoStack, { infoStack = it }, showPanel, skip.dispatch, onChoice,
+            onChannel, maxWidth, maxHeight, onSeek,
         )
     }
+}
+
+@Composable
+private fun PlayerSheetHost(
+    activePanel: PlayerPanel?, state: PlayerFaceState, layout: PlayerLayout, panelsState: PlayerPanelState,
+    infoStack: InfoStack, onInfoStack: (InfoStack) -> Unit, showPanel: (PlayerPanel?) -> Unit,
+    onAction: (PlayerAction) -> Unit, onChoice: (PlayerChoice) -> Unit, onChannel: (String) -> Unit,
+    maxWidth: Dp, maxHeight: Dp, onSeek: (Long) -> Unit,
+) {
+    // On the upright phone a sheet rises only to the picture's foot, so the picture stays in view.
+    val belowPicture = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() -
+        maxWidth * (9f / 16)
+    val activeSession = panelsState.session
+    PlayerSheets(
+        activePanel, state, layout, showPanel, onAction, onChoice, onChannel,
+        InfoPage(infoStack, onInfoStack), belowPicture, onSeek,
+        sheetSession = activeSession,
+        onClosing = { panelsState.markClosing(activeSession) },
+        onDismissSession = panelsState::dismiss,
+    )
+}
+
+@Composable
+private fun rememberHeldLayout(maxWidth: Dp, maxHeight: Dp, inWindow: Boolean): PlayerLayout {
+    // In the window the layout stays the one the player had, so the picture keeps its place in
+    // the composition and its surface is never rebuilt across the transition.
+    val held = remember { HeldLayout(playerLayout(maxWidth, maxHeight)) }
+    if (!inWindow) held.layout = playerLayout(maxWidth, maxHeight)
+    return held.layout
+}
+
+@Composable
+private fun resolveActivePanel(
+    panelsState: PlayerPanelState,
+    state: PlayerFaceState,
+    inWindow: Boolean,
+    layout: PlayerLayout,
+    infoStack: InfoStack,
+    onInfoShown: (Boolean) -> Unit,
+): PlayerPanel? {
+    val panelGone = panelGone(panelsState.panel, state, inWindow, layout)
+    LaunchedEffect(panelGone) { if (panelGone) panelsState.openOrClose(null) }
+    val activePanel = panelsState.panel.takeUnless { panelGone }.infoPanel(infoStack)
+    val latestInfoShown by rememberUpdatedState(onInfoShown)
+    val infoShown = (!inWindow && hasInlineInfo(state, layout)) || activePanel.isInfoOrSchedule
+    LaunchedEffect(infoShown) { latestInfoShown(infoShown) }
+    return activePanel
+}
+
+@Composable
+private fun rememberPlayerPanelState(): PlayerPanelState {
+    val saved = rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
+    return remember { PlayerPanelState(saved) }
+}
+
+private class PlayerPanelState(private val savedPanel: MutableState<PlayerPanel?>) {
+    var panel by savedPanel
+    var closing by mutableStateOf(false)
+    var session by mutableIntStateOf(0)
+
+    fun openOrClose(next: PlayerPanel?) {
+        if (next != null && (panel == null || closing)) session++
+        closing = false
+        panel = next
+    }
+
+    fun markClosing(forSession: Int) {
+        if (forSession == session) closing = true
+    }
+
+    fun dismiss(forSession: Int) {
+        if (forSession == session) openOrClose(null)
+    }
+
+    fun isOpenSheet(active: PlayerPanel?, layout: PlayerLayout): Boolean =
+        active?.let { !it.atButton(layout) } == true && !closing
 }
 
 @Composable
@@ -197,6 +259,7 @@ private fun BoxScope.LandscapePlayer(
     preview: Long?,
     onPreview: (Long?) -> Unit,
     onAction: (PlayerAction) -> Unit,
+    brightness: State<Float>,
     onBrightness: (Float) -> Unit,
     openOptions: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -205,6 +268,7 @@ private fun BoxScope.LandscapePlayer(
     opacity: State<Float>,
     reveal: (() -> Unit)?,
     sheet: Boolean,
+    skipFeedback: SkipFeedback?,
 ) {
     Picture(state, layout, controls, toggle, video, inWindow, opacity, onAction)
     if (inWindow) return
@@ -212,13 +276,17 @@ private fun BoxScope.LandscapePlayer(
     val footer = state.status !is LivePlayerStatus.Reconnecting && state.status != LivePlayerStatus.PauseEnded
     PlayerChrome(controls, opacity, reveal) {
         if (state.shouldShade(video != null)) PictureShade(layout)
-        PictureControls(state, layout, preview, onAction, onBrightness, openOptions, panels.onChoice)
+        PictureControls(
+            state, layout, preview, onAction, brightness, onBrightness, openOptions, panels.onChoice, skipFeedback,
+            opacity,
+        )
         if (footer) LandscapePlayerContent(
             state, layout, preview, onAction, panels, onPreview, onSeek,
             Modifier.align(Alignment.BottomCenter), notice,
         )
     }
     if (controls && preview == null) PictureStatus(state, layout, onAction)
+    PictureBounds(layout) { SkipFeedbackOverlay(skipFeedback.takeIf { !controls }, layout) }
     LandscapeNotice(notice, layout, controls && footer, notices)
     if (state is RecordingPlayerState) LandscapeBareAdOffer(state, layout, !controls && !sheet, panels)
 }
@@ -227,11 +295,21 @@ private fun PlayerFaceState.shouldShade(hasVideo: Boolean): Boolean =
     status == LivePlayerStatus.Playing && (hasVideo || frame != null)
 
 private fun PlayerPanel?.infoPanel(stack: InfoStack): PlayerPanel? =
-    if (this == PlayerPanel.InfoDetails && stack.shown == null) PlayerPanel.Info else this
+    if (this == PlayerPanel.InfoDetails && stack.shown == null) {
+        if (stack.fromSchedule) PlayerPanel.Schedule else PlayerPanel.Info
+    } else this
+
+internal fun hasInlineInfo(state: PlayerFaceState, layout: PlayerLayout): Boolean =
+    layout.upright && state is LivePlayerState
+
+private val PlayerPanel?.isInfoOrSchedule: Boolean
+    get() = this?.button == PlayerPanel.Info || this == PlayerPanel.Schedule
 
 private fun panelGone(panel: PlayerPanel?, state: PlayerFaceState, inWindow: Boolean, layout: PlayerLayout) = when {
     inWindow -> true
     panel == PlayerPanel.Channels && layout.upright -> true
+    panel.isInfoOrSchedule && hasInlineInfo(state, layout) -> true
+    panel == PlayerPanel.Schedule -> state !is LivePlayerState || PlayerControl.Info !in state.offered
     panel == PlayerPanel.Markers -> layout.upright || (state as? RecordingPlayerState)?.hasMarkers != true
     panel == PlayerPanel.AdBreaks && state is RecordingPlayerState -> !state.hasAdBreakOptions
     else -> panel?.button?.control?.let { it !in state.offered } == true
@@ -249,14 +327,17 @@ private fun UprightPlayer(
     preview: Long?,
     onPreview: (Long?) -> Unit,
     onAction: (PlayerAction) -> Unit,
+    brightness: State<Float>,
     onBrightness: (Float) -> Unit,
     openOptions: () -> Unit,
     onSeek: (Long) -> Unit,
     panels: PanelHost,
+    info: InfoPage,
     onChannel: (String) -> Unit,
     notices: @Composable (Modifier) -> Unit,
     opacity: State<Float>,
     reveal: (() -> Unit)?,
+    skipFeedback: SkipFeedback?,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     var handleHeight by remember { mutableIntStateOf(0) }
     var actionRowHeight by remember { mutableIntStateOf(0) }
@@ -268,11 +349,12 @@ private fun UprightPlayer(
     val rowHeight = with(LocalDensity.current) { actionRowHeight.toDp() }
     val hasChannelSheet = !inWindow && layout == PlayerLayout.Phone && state is LivePlayerState
     val pictureFrame = uprightPictureFrame(maxWidth, abovePeek, rowHeight, hasChannelSheet)
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Box(pictureFrame.background(Color.Black)) {
             Picture(state, layout, controls, toggle, video, inWindow, opacity, onAction)
             if (!inWindow) {
@@ -286,8 +368,8 @@ private fun UprightPlayer(
                 UprightPictureChrome(
                     state.withFullScreenOffer(layout, inWindow = inMultiWindow), layout, controls, video != null,
                     preview, onPreview,
-                    onAction, onBrightness,
-                    openOptions, onSeek, panels.onChoice, opacity, reveal,
+                    onAction, brightness, onBrightness,
+                    openOptions, onSeek, panels.onChoice, opacity, reveal, skipFeedback,
                 )
                 if (state is RecordingPlayerState) {
                     BareAdOffer(
@@ -302,10 +384,11 @@ private fun UprightPlayer(
             }
         }
         if (!inWindow) UprightPlayerContent(
-            state, layout, preview != null, onAction, panels, onChannel, onSeek, minimumPeek,
+            state, layout, preview != null, onAction, panels, info, onChannel, onSeek, minimumPeek,
             onHandleHeight = { handleHeight = it },
             onActionRowHeight = { actionRowHeight = it },
         )
+        }
     }
     // The upright phone's notice stands at the window's foot, as in browsing, not over the picture.
     if (!inWindow && layout == PlayerLayout.Phone) {
@@ -329,12 +412,14 @@ private fun BoxScope.UprightPictureChrome(
     preview: Long?,
     onPreview: (Long?) -> Unit,
     onAction: (PlayerAction) -> Unit,
+    brightness: State<Float>,
     onBrightness: (Float) -> Unit,
     openOptions: () -> Unit,
     onSeek: (Long) -> Unit,
     onChoice: (PlayerChoice) -> Unit,
     opacity: State<Float>,
     reveal: (() -> Unit)?,
+    skipFeedback: SkipFeedback?,
 ) {
     val timeline = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp)
     if (!controls && state.status.hasTimeline) {
@@ -342,10 +427,13 @@ private fun BoxScope.UprightPictureChrome(
     }
     PlayerChrome(controls, opacity, reveal) {
         if (state.shouldShade(hasVideo)) PictureShade(layout)
-        PictureControls(state, layout, preview, onAction, onBrightness, openOptions, onChoice)
+        PictureControls(
+            state, layout, preview, onAction, brightness, onBrightness, openOptions, onChoice, skipFeedback, opacity,
+        )
         if (state.status.hasTimeline) FaceTimeline(state, layout, true, preview, onPreview, onSeek, timeline)
     }
     if (controls && preview == null) PictureStatus(state, layout, onAction)
+    SkipFeedbackOverlay(skipFeedback.takeIf { !controls }, layout)
 }
 
 @Composable
@@ -423,7 +511,7 @@ private fun BoxScope.Picture(
                         if (left == null) {
                             toggle()
                         } else {
-                            val action = if (left != rtl) PlayerAction.BackTen.takeIf { state.seekable }
+                            val action = if (left != rtl) PlayerAction.BackTen.takeIf { state.canSkipBack }
                             else PlayerAction.ForwardThirty.takeIf { state.canSkipForward }
                             action?.let(onAction)
                         }
@@ -483,13 +571,21 @@ private fun chromeShade(layout: PlayerLayout) = pictureGradient(when (layout) {
 @Composable
 private fun BoxScope.PictureShade(layout: PlayerLayout) {
     val shade = remember(layout) { chromeShade(layout) }
+    PictureBounds(layout) { Box(Modifier.matchParentSize().background(shade)) }
+}
+
+@Composable
+private fun BoxScope.PictureBounds(layout: PlayerLayout, content: @Composable BoxScope.() -> Unit) {
     when (layout) {
         PlayerLayout.Tablet ->
-            Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(16f / 9).background(shade))
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(16f / 9), content = content)
         PlayerLayout.PhoneLandscape -> BoxWithConstraints(Modifier.matchParentSize()) {
-            Box(Modifier.align(Alignment.Center).width(maxHeight * (16f / 9)).height(maxHeight).background(shade))
+            Box(
+                Modifier.align(Alignment.Center).width(maxHeight * (16f / 9)).height(maxHeight),
+                content = content,
+            )
         }
-        else -> Box(Modifier.matchParentSize().background(shade))
+        else -> Box(Modifier.matchParentSize(), content = content)
     }
 }
 
@@ -504,9 +600,30 @@ private fun playerLayout(width: Dp, height: Dp) = when {
 }
 
 private val InfoStackSaver = listSaver<InfoStack, String?>(
-    save = { listOf(it.followWatching.toString(), it.open) + it.details },
-    restore = { InfoStack(it[1], it.drop(2).filterNotNull(), it.first().toBoolean()) },
+    save = { listOf(it.followWatching.toString(), it.fromSchedule.toString(), it.open) + it.details },
+    restore = { InfoStack(it[2], it.drop(3).filterNotNull(), it[0].toBoolean(), it[1].toBoolean()) },
 )
+
+@Composable
+private fun rememberPlayerBrightness(
+    external: Float,
+    onBrightness: (Float) -> Unit,
+): Pair<State<Float>, (Float) -> Unit> {
+    val brightness = remember { mutableFloatStateOf(external) }
+    var lastExternal by remember { mutableFloatStateOf(external) }
+    if (external != lastExternal) {
+        lastExternal = external
+        brightness.floatValue = external
+    }
+    val latestBrightness by rememberUpdatedState(onBrightness)
+    val report = remember {
+        { value: Float ->
+            brightness.floatValue = value
+            latestBrightness(value)
+        }
+    }
+    return brightness to report
+}
 
 /** Every touch, and the end of whatever held the controls, starts the count anew. */
 @Composable

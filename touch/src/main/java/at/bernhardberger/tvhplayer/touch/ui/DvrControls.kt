@@ -69,7 +69,7 @@ import kotlin.time.Instant
 internal enum class ProgramRecordControl(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
     Record(R.drawable.channels_record, R.string.channels_record),
     Cancel(R.drawable.dvr_stop, SharedR.string.cancel_recording),
-    Stop(R.drawable.dvr_stop, SharedR.string.stop_recording),
+    Stop(R.drawable.dvr_stop_recording, SharedR.string.stop_recording),
 }
 
 /** A rule's schedule is shown as a state, not a control, until Skip/Unskip are available. */
@@ -127,7 +127,7 @@ internal enum class RecordingRemoveControl(
         SharedR.string.remove_entry,
     ),
     Stop(
-        R.drawable.dvr_stop, SharedR.string.stop_recording,
+        R.drawable.dvr_stop_recording, SharedR.string.stop_recording,
         SharedR.string.stop_recording_confirm_title, SharedR.string.stop_recording_confirm_body,
         SharedR.string.stop_recording,
     ),
@@ -387,8 +387,15 @@ internal fun DvrChangeDialog(
     confirmEnabled: Boolean = true,
     hideSystemBars: Boolean? = null,
 ) {
+    val iconRes = when (confirm) {
+        SharedR.string.context_delete, SharedR.string.remove_entry -> R.drawable.connect_delete_outline
+        else -> R.drawable.dvr_stop
+    }
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(painterResource(iconRes), null) },
+        iconContentColor = colors.error,
         title = {
             if (hideSystemBars != null) DialogSystemBars(hideSystemBars)
             Text(stringResource(title))
@@ -405,7 +412,13 @@ internal fun DvrChangeDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(stringResource(confirm)) } },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+            ) { Text(stringResource(confirm)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(dismiss)) } },
     )
 }

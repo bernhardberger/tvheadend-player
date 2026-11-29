@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.touch.guide
 
+import at.bernhardberger.tvheadend.sdk.core.ArtworkId
 import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
@@ -13,6 +14,7 @@ import at.bernhardberger.tvheadend.sdk.core.EpgRating
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EventId
+import at.bernhardberger.tvheadend.sdk.core.ProgrammeImage
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.SessionRecoveryDisposition
 import at.bernhardberger.tvheadend.sdk.core.TvheadendTestingApi
@@ -24,6 +26,7 @@ import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.data.ConnectionFailureKind
 import at.bernhardberger.tvhplayer.touch.testutil.ServerGuide
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
+import at.bernhardberger.tvhplayer.touch.ui.FallbackArtworkModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -33,6 +36,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(TvheadendTestingApi::class)
@@ -279,6 +283,27 @@ class GuideMappingTest {
         val details = checkNotNull(detailsMapper(connected, artwork = ArtworkModels(tvheadend = null)).details("1"))
         assertEquals(logo, details.channelLogoModel)
         assertEquals(picture, details.pictureModel)
+
+        val backdropId = ArtworkId(99)
+        val firstEvent = guide.snapshot.events.first()
+        val typed = EpgEvent.create(
+            firstEvent.id, firstEvent.channelId, firstEvent.start, firstEvent.stop, title = firstEvent.title,
+            image = firstEvent.image, backdropImage = ProgrammeImage.ImageCache(backdropId),
+        )
+        val typedConnected = guide.connected(epg = EpgSnapshot.create(listOf(typed) + guide.snapshot.events.drop(1)))
+        val typedState = guideState(
+            scope(all, all, tagged = false, loaded = true), ConnectionUiState.Ready, false, typedConnected,
+            GuideSelection(), false, clock, texts, ArtworkModels(tvheadend = null),
+        )
+        val typedPicture = AppArtworkSource(typedConnected.currentSession, guide.picture)
+        assertEquals(typedPicture, typedState.channels[0].programs[0].stillModel)
+        val typedDetails = checkNotNull(
+            detailsMapper(typedConnected, artwork = ArtworkModels(tvheadend = null)).details("1"),
+        )
+        assertEquals(
+            FallbackArtworkModel(AppArtworkSource(typedConnected.currentSession, backdropId), typedPicture),
+            typedDetails.pictureModel,
+        )
     }
 
     @OptIn(ExperimentalTvheadendApi::class)
@@ -289,7 +314,7 @@ class GuideMappingTest {
             running.id, running.channelId, running.start, running.stop, title = running.title,
             genre = "News", categories = listOf(" Talk ", "Talk", ""), keywords = listOf("Politics"),
             rating = EpgRating(age = null, label = "12", icon = null, authority = null, country = null, stars = 4),
-            copyrightYear = 2026, isNew = false,
+            copyrightYear = 2026, isNew = false, isRepeat = true,
             episode = EpgEpisode(
                 id = null, seriesLinkId = null, seasonNumber = 2, seasonCount = 3, episodeNumber = 7,
                 episodeCount = 5, partNumber = null, partCount = null, onscreen = "Episode seven",
@@ -317,6 +342,14 @@ class GuideMappingTest {
             ),
             details.facts.filter { it.key != FactKey.Year }.map { it.key to it.value },
         )
+        val unmarked = EpgEvent.create(
+            running.id, running.channelId, running.start, running.stop, title = running.title,
+            isNew = false, isRepeat = false,
+        )
+        val unmarkedDetails = checkNotNull(
+            detailsMapper(observation(EpgSnapshot.create(listOf(unmarked) + guide.snapshot.events.drop(1)))).details("1"),
+        )
+        assertTrue(unmarkedDetails.facts.none { it.key == FactKey.Broadcast })
         assertEquals(
             listOf(
                 CreditRole.Cast to listOf("Cleo"), CreditRole.Guests to listOf("Ben"),

@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.touch.player
 
+import android.content.res.Resources
 import android.os.SystemClock
 import android.view.Window
 import androidx.annotation.OptIn
@@ -8,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,12 +48,13 @@ import at.bernhardberger.tvhplayer.touch.ui.joinParts
 import at.bernhardberger.tvhplayer.touch.ui.rememberStandalonePicture
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.ui.common.programmeCreditFacts
-import at.bernhardberger.tvhplayer.ui.common.rememberCurrentEpochSeconds
 import java.io.IOException
 import java.time.ZoneId
-import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
@@ -62,20 +63,15 @@ import at.bernhardberger.tvhplayer.presentation.R as SharedR
 @kotlin.OptIn(ExperimentalTvheadendApi::class)
 @Composable
 internal fun RecordingPlayback(
-    route: RecordingRoute,
-    runtime: AppPlaybackRuntime,
-    session: TvheadendSession,
-    settings: PlayerSettingsStore,
-    artwork: ArtworkModels,
-    pictureWindow: PlayerWindow,
-    window: Window,
-    navigate: (LeaveTrigger) -> Unit,
-    fullScreen: () -> Unit,
+    route: RecordingRoute, runtime: AppPlaybackRuntime, session: TvheadendSession, settings: PlayerSettingsStore,
+    artwork: ArtworkModels, pictureWindow: PlayerWindow, window: Window,
+    navigate: (LeaveTrigger) -> Unit, fullScreen: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val locale = LocalConfiguration.current.locales[0]
     val zone = remember { ZoneId.systemDefault() }
-    val now = Instant.fromEpochSeconds(rememberCurrentEpochSeconds()())
+    val now = rememberMinuteNow()
     val observation by session.observation.collectAsStateWithLifecycle()
     val texts = remember(context, locale, observation.dvrConfigurationsState) {
         recordingsTexts(context, locale, observation)
@@ -89,8 +85,8 @@ internal fun RecordingPlayback(
     val inWindow by pictureWindow.inWindow.collectAsStateWithLifecycle()
     val windowAvailable by pictureWindow.available.collectAsStateWithLifecycle()
     val playWhenReady by rememberPlayWhenReady(runtime.player)
-    var shown by remember(route.id) { mutableStateOf(true) }
-    var brightness by remember { mutableFloatStateOf(brightnessSlider(systemBrightness(context))) }
+    val shown = remember(route.id) { mutableStateOf(true) }
+    val brightness = remember { BrightnessHolder(brightnessSlider(systemBrightness(context))) }
     val target = AppPlaybackTarget.Recording(route.id)
     val owned = selection?.takeIf { it.recordingId == route.id && it.currentSession === observation.currentSession }
     val ownedAdmission = admission.takeIf { owned != null }
@@ -100,11 +96,14 @@ internal fun RecordingPlayback(
     } ?: AppPlaybackState.Starting
     val growing = recordingIsCurrentlyGrowing(observation, owned, ownedAdmission)
     val samples = remember(video.epoch, route.id) { RecordingSamples() }
-    SampleRecording(runtime, samples, installed, growing, shown && playWhenReady && !inWindow)
-    // Timeline geometry is recomputed only when duration changes; position is read by the face's timeline.
+    SampleRecording(runtime, samples, installed, growing, shown, fastAllowed = playWhenReady && !inWindow)
     val timeline = recordingTimelinePresentation(0L, samples.durationMs, growing, samples.displayMs)
-    val clock = RecordingClock(now.toJavaInstant(), zone, locale) { formatClock(it, locale) }
-    val info = recordingPlaybackInfo(observation, route.id, ownedAdmission, clock, texts)
+    val clock = remember(now, zone, locale) {
+        RecordingClock(now.toJavaInstant(), zone, locale) { formatClock(it, locale) }
+    }
+    val info = remember(observation, route.id, ownedAdmission, clock, texts, resources) {
+        recordingPlaybackInfo(observation, route.id, ownedAdmission, clock, texts, resources)
+    }
     val recordedOn = info?.item?.start?.let {
         joinParts(listOf(dayText(recordingDay(it, clock)), clock.time(it.atZone(zone))))
     }.orEmpty()
@@ -112,36 +111,31 @@ internal fun RecordingPlayback(
     val adBreaks = recordingAdBreakChoice(settings, route.id)
     val menus = rememberPlayerOptions(runtime, settings, target, installed) { observation.dvrEntry(it)?.channelId }
     val face = recordingPlayerState(
-        target, observation, ownedPlayback, ownedAdmission, timeline, samples.position,
-        marks = markers.marks, markerRevision = markers.revision,
-        skipPrompt = markers.prompt, controlsSkip = markers.controlsSkip,
-        adBreakSetting = adBreaks.default, adBreakPick = adBreaks.selected,
-        playWhenReady = playWhenReady, now = now,
-        recordedDate = { recordedOn }, finishClock = { formatClock(it.toJavaInstant().atZone(zone), locale) },
-        episodeLine = texts.episode, noChannel = texts.noChannel,
-        unknownTitle = stringResource(SharedR.string.recordings_title),
-        tracks = menus.tracks, options = menus.options, menuControls = menus.offered, brightness = brightness,
-        allowPictureInPicture = windowAvailable, artwork = artwork, failure = failure.takeIf { owned != null },
-        info = info,
-    )
+        target, observation, ownedPlayback, ownedAdmission, timeline, samples.position, markers.marks, markers.revision,
+        markers.prompt, markers.controlsSkip, adBreaks.default, adBreaks.selected, playWhenReady, now, { recordedOn },
+        { formatClock(it.toJavaInstant().atZone(zone), locale) }, texts.episode, texts.noChannel,
+        stringResource(SharedR.string.recordings_title), menus.tracks, menus.options, menus.offered, brightness.value,
+        windowAvailable, artwork, failure.takeIf { owned != null }, info,
+    ).copy(growing = growing)
     RecordingPlaybackFace(
-        face.copy(growing = growing), menus, owned, runtime, session,
-        pictureWindow, installed && video.visible, inWindow, timeline, navigate, fullScreen, { shown = it },
-        onBrightness = { brightness = it; applyBrightness(window, it) },
+        face, menus, owned, runtime, session, pictureWindow, installed && video.visible, inWindow, timeline, samples,
+        navigate, fullScreen,
+        onControlsShown = remember(shown) { { shown.value = it } },
+        onBrightness = remember(brightness, window) { { brightness.value = it; applyBrightness(window, it) } },
         onAdBreakMode = { if (face.hasAdBreakOptions) adBreaks.set(it) },
     )
 }
 
-@Composable
 private fun recordingPlaybackInfo(
     observation: SessionObservation,
     id: DvrEntryId,
     admission: RecordingPlaybackAdmission?,
     clock: RecordingClock,
     texts: RecordingsTexts,
+    resources: Resources,
 ): RecordingPlayerInfo? = observation.dvrEntry(id)?.let { entry ->
     recordingPlayerInfo(entry, admission, clock, texts).copy(
-        credits = programmeCreditFacts(entry.eventId?.let(observation::event), LocalResources.current),
+        credits = programmeCreditFacts(entry.eventId?.let(observation::event), resources),
     )
 }
 
@@ -192,6 +186,7 @@ private fun RecordingPlaybackFace(
     videoVisible: Boolean,
     inWindow: Boolean,
     timeline: RecordingTimelinePresentation,
+    samples: RecordingSamples,
     navigate: (LeaveTrigger) -> Unit,
     fullScreen: () -> Unit,
     onControlsShown: (Boolean) -> Unit,
@@ -211,23 +206,41 @@ private fun RecordingPlaybackFace(
                 PlayerAction.Back -> navigate(LeaveTrigger.Back)
                 PlayerAction.PictureInPicture -> navigate(LeaveTrigger.WindowButton)
                 PlayerAction.FullScreen -> fullScreen()
-                else -> if (ownsPlayback()) runtime.recordingAction(timeline, action)
+                else -> if (ownsPlayback()) runtime.recordingAction(timeline, action, samples)
             }
         },
-        onSeek = { if (ownsPlayback()) recordingDragMove(timeline.at(0L), it)
-            ?.let { move -> runtime.seekTo(move.positionMs) } },
+        onSeek = {
+            if (ownsPlayback()) recordingDragMove(timeline.at(0L), it)?.let { move ->
+                samples.noteSeek(move.positionMs)
+                runtime.seekTo(move.positionMs)
+            }
+        },
         onBrightness = onBrightness,
-        onChoice = { if (ownsPlayback() && !menus.choose(it)) runtime.recordingChoice(it, onAdBreakMode) },
-        video = { TouchVideoSurface(runtime.player, videoVisible, it, pictureWindow::attach, menus.aspect) },
+        onChoice = {
+            if (ownsPlayback() && !menus.choose(it)) runtime.recordingChoice(it, samples, onAdBreakMode)
+        },
+        video = remember(runtime.player, videoVisible, menus.aspect) {
+            { TouchVideoSurface(runtime.player, videoVisible, it, pictureWindow::attach, menus.aspect) }
+        },
         onControlsShown = onControlsShown, inWindow = inWindow, hideAfterMs = rememberControlsTimeout(),
         progressing = rememberPlayerProgressing(runtime.player).value, notices = LocalFrameNotices.current,
     )
 }
 
-private fun AppPlaybackRuntime.recordingChoice(choice: PlayerChoice, onAdBreakMode: (AdBreakMode?) -> Unit) {
+private fun AppPlaybackRuntime.recordingChoice(
+    choice: PlayerChoice,
+    samples: RecordingSamples,
+    onAdBreakMode: (AdBreakMode?) -> Unit,
+) {
     when (choice) {
-        is RecordingMove.Marker -> seekRecordingMarker(choice.positionMs, choice.expectedRevision, choice.programMarks)
-        is RecordingSkipChoice.Accept -> skipRecordingAdBreak(choice.action, choice.fromControls)
+        is RecordingMove.Marker -> {
+            samples.noteSeek(choice.positionMs)
+            seekRecordingMarker(choice.positionMs, choice.expectedRevision, choice.programMarks)
+        }
+        is RecordingSkipChoice.Accept -> {
+            samples.wake()
+            skipRecordingAdBreak(choice.action, choice.fromControls)
+        }
         is RecordingSkipChoice.Dismiss -> dismissRecordingSkipPrompt(choice.action)
         is PlayerChoice.AdBreaks -> onAdBreakMode(choice.mode)
         else -> Unit
@@ -248,10 +261,20 @@ private suspend fun setRecordingAdBreakMode(
 }
 
 @OptIn(UnstableApi::class)
-private fun AppPlaybackRuntime.recordingAction(timeline: RecordingTimelinePresentation, action: PlayerAction) {
+private fun AppPlaybackRuntime.recordingAction(
+    timeline: RecordingTimelinePresentation,
+    action: PlayerAction,
+    samples: RecordingSamples,
+) {
     if (action == PlayerAction.TogglePlay) {
         if (player.playWhenReady) pause() else play()
-    } else recordingSkipMove(timeline.at(player.currentPosition), action)?.let { seekTo(it.positionMs) }
+        samples.wake()
+    } else {
+        recordingSkipMove(timeline.at(player.currentPosition), action, samples.stackedTargetMs)?.let {
+            samples.noteSeek(it.positionMs)
+            seekTo(it.positionMs)
+        }
+    }
 }
 
 private fun RecordingTimelinePresentation.at(positionMs: Long): SeekbarRange? =
@@ -278,9 +301,38 @@ private class RecordingSamples {
     var displayMs by mutableStateOf<Long?>(null)
         private set
     private val display = GrowingTimelineDisplayEnd()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private var pendingTargetMs: Long? = null
+    private var pendingUntilMs = 0L
+
+    val stackedTargetMs: Long? get() = pendingTargetMs
+    val settling: Boolean get() = pendingTargetMs != null
+
+    fun noteSeek(targetMs: Long) {
+        val clamped = durationMs?.let { targetMs.coerceIn(0L, it) } ?: targetMs.coerceAtLeast(0L)
+        pendingTargetMs = clamped
+        pendingUntilMs = SystemClock.elapsedRealtime() + RECORDING_SETTLE_TIMEOUT_MS
+        positionMs.longValue = clamped
+        wake.trySend(Unit)
+    }
+
+    fun wake() {
+        wake.trySend(Unit)
+    }
+
+    suspend fun awaitWake(timeoutMs: Long) {
+        withTimeoutOrNull(timeoutMs) { wake.receive() }
+    }
 
     fun update(position: Long, duration: Long, growing: Boolean) {
-        positionMs.longValue = position.coerceAtLeast(0L)
+        val pending = pendingTargetMs
+        if (pending != null &&
+            (abs(position - pending) <= RECORDING_SETTLE_TOLERANCE_MS ||
+                SystemClock.elapsedRealtime() >= pendingUntilMs)
+        ) {
+            pendingTargetMs = null
+        }
+        positionMs.longValue = (pendingTargetMs ?: position).coerceAtLeast(0L)
         durationMs = duration.takeIf { it > 0 }
         displayMs = display.update(duration.coerceAtLeast(0L), SystemClock.elapsedRealtime(), growing)
             .takeIf { it > 0 }
@@ -294,16 +346,20 @@ private fun SampleRecording(
     samples: RecordingSamples,
     installed: Boolean,
     growing: Boolean,
-    fast: Boolean,
+    shown: State<Boolean>,
+    fastAllowed: Boolean,
 ) {
     val player = runtime.player
+    val fast = fastAllowed && shown.value
     LaunchedEffect(samples, installed, growing, fast) {
         while (installed) {
             samples.update(player.currentPosition, player.duration, growing)
-            delay(if (fast) ACTIVE_SAMPLE_MS else IDLE_SAMPLE_MS)
+            samples.awaitWake(if (fast || samples.settling) ACTIVE_SAMPLE_MS else IDLE_SAMPLE_MS)
         }
     }
 }
 
 private const val ACTIVE_SAMPLE_MS = 250L
 private const val IDLE_SAMPLE_MS = 1_000L
+private const val RECORDING_SETTLE_TIMEOUT_MS = 1_500L
+private const val RECORDING_SETTLE_TOLERANCE_MS = 1_000L

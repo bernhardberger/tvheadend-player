@@ -157,30 +157,63 @@ internal fun rememberPlayerOptions(
     val live = shown as? AppPlaybackTarget.Live
     val listed = (profiles as? StreamProfilesResult.Available)?.profiles.orEmpty()
     val subtitleOverride = parameters.overrides.values.singleOrNull { it.type == C.TRACK_TYPE_TEXT }
-    return PlayerOptions(
-        tracks = playerTracks(
+    val tracksState = remember(
+        audio, subtitles, subtitleOverride, audioAutomatic, subtitlesDefault, parameters.disabledTrackTypes,
+        subtitlesSetting,
+    ) {
+        playerTracks(
             audio.map(UiTrack::lines), audio.indexOfFirst(UiTrack::selected).takeIf { it >= 0 },
             subtitles.map(UiTrack::lines), subtitles.indexOfFirst { it.picked(subtitleOverride) }.takeIf { it >= 0 },
             TrackSettings(audioAutomatic, subtitlesDefault, C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes),
             subtitlesSetting,
-        ),
-        options = playbackOptions(shown, listed, setting, choices?.get(live?.channelId?.value), aspect.mode),
-        offered = optionControls(audio.size, subtitles.size, current),
-        aspect = aspect.mode,
-    ) { choice ->
-        when (choice) {
-            is PlayerChoice.Audio -> runtime.selectAudio(audio.pickOverride(choice.pick), quickListEpoch = epoch)
-            is PlayerChoice.Subtitles ->
-                runtime.selectSubtitles(subtitles.pickOverride(choice.pick), choice.pick == TrackPick.Off, epoch)
-            is PlayerChoice.Profile -> if (live != null) {
-                runtime.selectChannelStreamProfile(live.channelId, choice.index?.let { listed[it].id })
-            } else {
-                return@PlayerOptions false
-            }
-            is PlayerChoice.Display -> aspect.select(choice.mode.aspectMode)
-            else -> return@PlayerOptions false
+        )
+    }
+    val channelId = live?.channelId?.value
+    val profileChoice = choices?.get(channelId)
+    val optionsState = remember(shown, listed, setting, profileChoice, aspect.mode) {
+        playbackOptions(shown, listed, setting, profileChoice, aspect.mode)
+    }
+    val offeredState = remember(audio.size, subtitles.size, current) {
+        optionControls(audio.size, subtitles.size, current)
+    }
+    val choose = remember(runtime, live, listed, audio, subtitles, epoch, aspect) {
+        optionChooser(runtime, live, listed, audio, subtitles, epoch, aspect)
+    }
+    return remember(tracksState, optionsState, offeredState, aspect.mode, choose) {
+        PlayerOptions(tracksState, optionsState, offeredState, aspect.mode, choose)
+    }
+}
+
+@Suppress("LongParameterList")
+private fun optionChooser(
+    runtime: AppPlaybackRuntime,
+    live: AppPlaybackTarget.Live?,
+    listed: List<ServerProfile>,
+    audio: List<UiTrack>,
+    subtitles: List<UiTrack>,
+    epoch: Long,
+    aspect: at.bernhardberger.tvhplayer.ui.player.TargetAspect,
+): (PlayerChoice) -> Boolean = { choice ->
+    when (choice) {
+        is PlayerChoice.Audio -> {
+            runtime.selectAudio(audio.pickOverride(choice.pick), quickListEpoch = epoch)
+            true
         }
-        true
+        is PlayerChoice.Subtitles -> {
+            runtime.selectSubtitles(subtitles.pickOverride(choice.pick), choice.pick == TrackPick.Off, epoch)
+            true
+        }
+        is PlayerChoice.Profile -> if (live != null) {
+            runtime.selectChannelStreamProfile(live.channelId, choice.index?.let { listed[it].id })
+            true
+        } else {
+            false
+        }
+        is PlayerChoice.Display -> {
+            aspect.select(choice.mode.aspectMode)
+            true
+        }
+        else -> false
     }
 }
 

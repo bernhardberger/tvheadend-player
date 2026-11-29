@@ -24,7 +24,10 @@ internal sealed interface PlayerFaceState {
     val options: PlaybackOptions
     val offered: Set<PlayerControl>
     val seekable: Boolean
+    val canSkipBack: Boolean
     val canSkipForward: Boolean
+    val availableSkipBackSeconds: Int
+    val availableSkipForwardSeconds: Int
 }
 
 internal data class RecordingPlayerState(
@@ -66,9 +69,17 @@ internal data class RecordingPlayerState(
     val stops = recordingMarkStops(marks, durationMs)
     val hasMarkers get() = PlayerControl.Markers in offered && stops.isNotEmpty()
     override val seekable get() = durationMs > 0
+    override val canSkipBack get() = seekable && positionMs.value > 0L
     override val canSkipForward get() =
         seekable && (!growing || recordingBarEnd(positionMs.value, durationMs, growing)?.atLive == false)
+    override val availableSkipBackSeconds get() =
+        if (seekable) remainingSeconds(positionMs.value.coerceIn(0L, durationMs)) else 0
+    override val availableSkipForwardSeconds get() =
+        if (canSkipForward) remainingSeconds((durationMs - positionMs.value).coerceAtLeast(0L)) else 0
 }
+
+private fun remainingSeconds(ms: Long): Int =
+    if (ms <= 0L) 0 else (ms / MS_PER_SECOND).toInt().coerceAtLeast(1)
 
 /** The recording's Details and any EPG metadata supplied for it. */
 internal data class RecordingPlayerInfo(

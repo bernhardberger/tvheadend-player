@@ -58,7 +58,18 @@ internal fun TouchVideoSurface(
             if (videoVisible) aspect = pictureAspect(player, mode)
         }
         val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) = update()
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_TRACKS_CHANGED,
+                        Player.EVENT_PLAYER_ERROR,
+                        Player.EVENT_VIDEO_SIZE_CHANGED,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    )
+                ) {
+                    update()
+                }
+            }
         }
         val observer = LifecycleEventObserver { _, _ -> update() }
         player.addListener(listener)

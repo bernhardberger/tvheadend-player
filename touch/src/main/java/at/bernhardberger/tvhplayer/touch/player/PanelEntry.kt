@@ -42,7 +42,7 @@ internal fun panelEntries(
         }
         PlayerPanel.Profile -> make.profiles(options)
         PlayerPanel.AdBreaks -> (state as? RecordingPlayerState)?.let { make.adBreaks(it) }.orEmpty()
-        PlayerPanel.Channels, PlayerPanel.Options, PlayerPanel.Info, PlayerPanel.InfoDetails,
+        PlayerPanel.Channels, PlayerPanel.Options, PlayerPanel.Info, PlayerPanel.InfoDetails, PlayerPanel.Schedule,
         PlayerPanel.Markers -> emptyList()
     }
 }

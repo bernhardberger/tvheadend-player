@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,7 +22,8 @@ import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 internal fun PlayerEffects(
     timeshift: LiveTimeshift,
     shown: ChannelId,
-    fast: Boolean,
+    controlsShown: State<Boolean>,
+    fastAllowed: Boolean,
     liveStart: Boolean,
     session: TvheadendSession,
     runtime: AppPlaybackRuntime,
@@ -39,7 +41,7 @@ internal fun PlayerEffects(
         confirmed?.let { (profile, channel) -> lastPlayed.setChannelId(profile, channel) }
     }
     FollowTimeshift(
-        timeshift, shown, fast, liveStart,
+        timeshift, shown, fastAllowed && controlsShown.value, liveStart,
         eventAt = { session.observation.value.eventAt(shown, it) },
         nextAt = { session.observation.value.nextEvent(shown, it) },
     )

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Constraints
@@ -49,20 +50,53 @@ internal fun BoxScope.PlayerChrome(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val drawn by remember(opacity) { derivedStateOf { opacity.value > 0f } }
-    if (!shown && !drawn) return
     val latestShow by rememberUpdatedState(onShow)
-    // Keep painting the exiting pixels, but don't let hidden or exiting buttons handle a gesture.
-    val exitGate = if (shown && drawn) Modifier else Modifier
+    // Keep hidden chrome mounted in the slot table so reveals fade in without rebuilding the tree.
+    val gate = when {
+        shown -> Modifier
+        drawn -> Modifier
+            .clearAndSetSemantics { hideFromAccessibility() }
+            .focusProperties { canFocus = false }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
+                    latestShow?.invoke()
+                }
+            }
+        else -> Modifier
+            .clearAndSetSemantics { hideFromAccessibility() }
+            .focusProperties { canFocus = false }
+            .layout { _, _ -> layout(0, 0) {} }
+    }
+    Box(
+        Modifier.matchParentSize().then(gate).graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f) },
+        content = content,
+    )
+}
+
+/**
+ * Steps chrome smoothly out of the way during a timeline drag and back in on release, removing
+ * exiting controls from semantics, focus and touch while their pixels finish fading.
+ */
+@Composable
+internal fun DragFadeLayer(
+    shown: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val opacity = playerMotion(shown, MaterialTheme.motionScheme.fastEffectsSpec(), label = "Player drag chrome")
+    val drawn by remember(opacity) { derivedStateOf { opacity.value > 0f } }
+    if (!shown && !drawn) return
+    val inactive = if (shown) Modifier else Modifier
         .clearAndSetSemantics { hideFromAccessibility() }
         .focusProperties { canFocus = false }
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
-                latestShow?.invoke()
             }
         }
     Box(
-        Modifier.matchParentSize().then(exitGate).graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f) },
+        modifier.then(inactive).graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f) },
         content = content,
     )
 }
@@ -70,6 +104,7 @@ internal fun BoxScope.PlayerChrome(
 /** The shown anchor is a distance from the bottom, measured with the program in the footer. */
 internal class LandscapeNoticeAnchor {
     val programInset = mutableIntStateOf(0)
+    val programWidth = mutableIntStateOf(0)
     val messageHeight = mutableIntStateOf(0)
 }
 
@@ -94,7 +129,12 @@ internal fun BoxScope.LandscapeNotice(
         val side = NoticeSidePadding.roundToPx()
         val bottom = NoticeBottomPadding.roundToPx()
         val slotWidth = width - 2 * margin
-        val visibleWidth = if (tablet) slotWidth else (slotWidth * NOTICE_SLOT_FRACTION).roundToInt()
+        val measured = anchor.programWidth.intValue
+        val visibleWidth = when {
+            tablet -> slotWidth
+            measured > 0 -> measured
+            else -> (slotWidth * NOTICE_SLOT_FRACTION).roundToInt()
+        }
         val available = if (aboveFooter) visibleWidth + 2 * side else width - margin + side
         val message = host.measure(Constraints(maxWidth = available.coerceAtLeast(0)))
         anchor.messageHeight.intValue = message.height
