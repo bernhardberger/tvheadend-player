@@ -1,11 +1,18 @@
 name: CI
 
 on:
+  # Website-only changes never touch the app; the site workflow builds them.
   push:
     branches:
       - main
       - release/**
+    paths-ignore:
+      - site/**
+      - .github/workflows/site.yml
   pull_request:
+    paths-ignore:
+      - site/**
+      - .github/workflows/site.yml
   workflow_dispatch:
 
 permissions:
