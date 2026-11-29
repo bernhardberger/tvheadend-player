@@ -56,11 +56,11 @@ class PlayerSettingsStoreTest {
     }
 
     @Test
-    fun continueAutomaticallyDefaultsOnAndPersists() = runTest {
+    fun continueAutomaticallyDefaultsOffAndPersists() = runTest {
         val dataStore = InMemoryPreferencesDataStore()
         val store = PlayerSettingsStore(dataStore)
-        assertTrue(store.playerSettings.first().continueAutomatically)
-        for (enabled in listOf(false, true)) {
+        assertEquals(false, store.playerSettings.first().continueAutomatically)
+        for (enabled in listOf(true, false)) {
             store.setContinueAutomatically(enabled)
             assertEquals(enabled, PlayerSettingsStore(dataStore).playerSettings.first().continueAutomatically)
         }

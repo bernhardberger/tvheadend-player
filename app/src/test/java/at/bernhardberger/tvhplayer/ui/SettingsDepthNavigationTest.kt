@@ -593,12 +593,14 @@ class SettingsDepthNavigationTest {
 
     @Test fun aMoveInTheFrameBackRestoredFocusIsTheRowOkActsOn() {
         leanback.enable()
+        var continueAutomatically by mutableStateOf(SettingsPlayerUiState().continueAutomatically)
         compose.setContent {
             TVHeadendPlayerTheme {
                 val navigation = rememberDepthNavigationState(SETTINGS_ROOT, SettingsSection.PLAYER.name)
                 SettingsScreenNavigation(navigation, listOf(
                     settingsRootLevel(),
-                    settingsPlayerLevel(SettingsPlayerUiState(), {}),
+                    settingsPlayerLevel(SettingsPlayerUiState(continueAutomatically = continueAutomatically), {},
+                        onContinueAutomaticallyChanged = { continueAutomatically = it }),
                     settingsKeepChannelLevel(20) { navigation.pop() },
                     settingsAdBreaksLevel(at.bernhardberger.tvhplayer.settings.AdBreakMode.ASK) { navigation.pop() }))
             }
@@ -620,9 +622,10 @@ class SettingsDepthNavigationTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        compose.onNode(isFocused() and hasText("Keep paused TV tuned")).assertExists()
+        val restored = compose.onNode(isFocused() and hasTestTag("settings-row-continue-automatically"))
+        restored.assertIsOff()
         press(Key.DirectionCenter)
-        compose.onAllNodes(hasText("Keep paused TV tuned") and hasClickAction()).assertCountEquals(0)
+        restored.assertIsOn()
     }
 
     @Test fun recordingsLevelNeedsAProfileChoiceOrRecordingSpace() {

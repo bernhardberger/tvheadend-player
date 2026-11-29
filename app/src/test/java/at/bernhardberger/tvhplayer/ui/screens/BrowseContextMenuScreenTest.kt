@@ -496,33 +496,6 @@ class BrowseContextMenuScreenTest {
         assertEquals(270f, (content.top.value + maxOf(content.bottom.value, actions.bottom.value)) / 2f, 0.5f)
     }
 
-    @Test fun widerDialogKeepsColumnsTopAlignedInContentCenteredContainer() {
-        val wider = androidx.compose.runtime.mutableStateOf(false)
-        compose.setContent {
-            TVHeadendPlayerTheme {
-                TwoColumnDialog("Playback", "Choose what plays next.", {},
-                    contentWidth = if (wider.value) 844.dp else 700.dp,
-                    leadingWidth = if (wider.value) 360.dp else 340.dp,
-                    actionsWidth = if (wider.value) 384.dp else 268.dp) {
-                    TwoColumnDialogButton("First", {})
-                    TwoColumnDialogButton("Second", {})
-                    TwoColumnDialogButton("Third", {})
-                }
-            }
-        }
-        compose.waitForIdle()
-        assertTwoColumnContainerCentred()
-        val defaultLeading = compose.onNodeWithTag("two-column-content").getUnclippedBoundsInRoot()
-        val defaultTrailing = compose.onNodeWithTag("two-column-actions").getUnclippedBoundsInRoot()
-        compose.runOnIdle { wider.value = true }
-        assertTwoColumnContainerCentred()
-        val leading = compose.onNodeWithTag("two-column-content").getUnclippedBoundsInRoot()
-        val trailing = compose.onNodeWithTag("two-column-actions").getUnclippedBoundsInRoot()
-        assertTrue(leading.right < trailing.left)
-        assertTrue(leading.right - leading.left > defaultLeading.right - defaultLeading.left)
-        assertTrue(trailing.right - trailing.left > defaultTrailing.right - defaultTrailing.left)
-    }
-
     @Test fun programmeDescriptionJoinsEpisodeAndSummaryOnSeparateLines() {
         show(recordings = false, guideMenu = true, episodeSubtitle = "Into the Polar Night",
             summary = "A winter expedition.", description = "Longer description.")

@@ -57,7 +57,6 @@ import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.RecordingPlaybackAdmission
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
-import at.bernhardberger.tvheadend.sdk.core.dvrSnapshotForDisplay
 import at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvhplayer.presentation.R
@@ -81,8 +80,7 @@ import at.bernhardberger.tvhplayer.core.playerControlsAutoHideEligible
 import at.bernhardberger.tvhplayer.core.playerForegroundLayer
 import at.bernhardberger.tvhplayer.core.recordingRetryCommand
 import at.bernhardberger.tvhplayer.core.RecordingMarkKind
-import at.bernhardberger.tvhplayer.core.RecordingEndStart
-import at.bernhardberger.tvhplayer.core.RecordingPlayNextPolicy
+import at.bernhardberger.tvhplayer.core.RecordingEndOffer
 import at.bernhardberger.tvhplayer.core.recordingPlayNextBoundaries
 import at.bernhardberger.tvhplayer.core.recordingPlayNextOffer
 import at.bernhardberger.tvhplayer.core.recordingPlayNextTrigger
@@ -102,6 +100,8 @@ import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.components.TvRecoveryOverlay
 import at.bernhardberger.tvhplayer.ui.components.rememberPlaybackIntent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -245,51 +245,46 @@ fun RecordingPlayerScreen(
     val nowSec = timelineState.nowEpochSec
     val isPlaying = timelineState.isPlaying
     val playNextPolicy = session.recordingPlayNextPolicy(retainedSelection)
-    var playNextCrossing by remember(playNextPolicy) {
-        mutableStateOf(playNextPolicy?.crossing ?: RecordingPlayNextPolicy.Crossing.BEFORE)
+    var playNextWithdrawn by remember(playNextPolicy) { mutableStateOf(false) }
+    val playNextTrigger = recordingPlayNextTrigger(durationMs, growing)
+    val playNextEligible = playbackAvailable && playbackState != AppPlaybackState.Finished &&
+        retainedSelection?.currentSession === currentSession && !playNextWithdrawn
+    var playNextPrompt by remember(playNextPolicy, playNextTrigger, playNextEligible) {
+        mutableStateOf<RecordingEndOffer.Recording?>(null)
     }
-    val playNextTrigger = recordingPlayNextTrigger(marks, durationMs.takeIf { it > 0 }, growing)
-    val actualPosition = timelineState.playbackPositionMs
-    val nearEnd = playbackAvailable && playNextTrigger != null && actualPosition >= playNextTrigger &&
-        (growing || durationMs <= 0 || actualPosition < durationMs) && playbackState != AppPlaybackState.Finished
-    LaunchedEffect(playNextPolicy, playNextTrigger, actualPosition) {
-        playNextPolicy?.let {
-            it.update(playNextTrigger, actualPosition)
-            playNextCrossing = it.crossing
+    LaunchedEffect(playNextPolicy, playNextTrigger, playNextEligible, durationMs, timelineState, retainedSelection) {
+        if (!playNextEligible || playNextTrigger == null || playNextPolicy == null || retainedSelection == null) {
+            return@LaunchedEffect
+        }
+        // DVR refreshes and sampled positions are collected here, not read by the screen.
+        tvheadendSession.observation.collectLatest { observed ->
+            if (observed.currentSession !== retainedSelection.currentSession) {
+                playNextPrompt = null
+                return@collectLatest
+            }
+            val boundaries by lazy { recordingPlayNextBoundaries(observed, observed.dvrEntry(recordingId)) }
+            snapshotFlow {
+                val position = timelineState.playbackPositionMs
+                if (!playNextPolicy.offersAt(playNextTrigger, durationMs, position)) null
+                else session.recordingBroadcastTime(retainedSelection, position).let { at ->
+                    // Keep equality separate from the two adjacent buckets (file start/stop).
+                    val bucket = at?.let { boundaries.binarySearch(it) }
+                    bucket to at
+                }
+            }.distinctUntilChangedBy { it?.let { sample -> true to sample.first } }
+                .collect { sample ->
+                    playNextPrompt = sample?.let {
+                        recordingPlayNextOffer(observed, recordingId, it.second, session.recordingOffersNow())
+                    }?.takeUnless { it.entry.id == playNextPolicy.rejectedEntry }
+                }
         }
     }
-    val playNextCrossingId = playNextPolicy?.crossingId ?: 0
-    val playNext = if (nearEnd && playNextCrossing.action && retainedSelection?.currentSession === currentSession &&
-        retainedSelection != null && activeTarget == AppPlaybackTarget.Recording(recordingId)
-    ) {
-        val (positions, openStarts) = remember(observation, recordingId) {
-            recordingPlayNextBoundaries(observation.dvrEntry(recordingId), observation.dvrSnapshotForDisplay?.entries.orEmpty())
-        }
-        val reachedAt = session.recordingBroadcastTime(retainedSelection, actualPosition)
-        val now = session.recordingOffersNow()
-        val positionBucket = reachedAt?.let { positions.binarySearch(it).let { i -> if (i >= 0) i + 1 else -i - 1 } }
-        val clockBucket = openStarts.binarySearch(now).let { if (it >= 0) it + 1 else -it - 1 }
-        // Playhead polls only search the boundary index. Scanning offers is limited to
-        // observation or eligibility changes, and the runtime checks again on activation.
-        val candidate = remember(playNextPolicy, playNextCrossingId, observation, recordingId, positionBucket, clockBucket,
-            openStarts.isNotEmpty() && reachedAt != null && reachedAt < now) {
-            recordingPlayNextOffer(observation, recordingId, reachedAt, now)
-        }
-        if (candidate?.start is RecordingEndStart.AtTime && reachedAt != null)
-            candidate.copy(start = RecordingEndStart.AtTime(reachedAt))
-        else candidate
-    } else null
-    val playNextPrompt = playNext?.takeIf { playNextCrossing.corner }
     fun playNextNow() {
         if (playNextPending) return
         val selection = retainedSelection ?: return
-        val policy = playNextPolicy?.takeIf { it.action } ?: return
-        val shown = playNext ?: return
+        val shown = playNextPrompt ?: return
         val press = session.captureRecordingPlayNextPress(selection, shown) ?: return
-        onPlayNext(press) {
-            policy.withdraw()
-            playNextCrossing = policy.crossing
-        }
+        onPlayNext(press) { playNextWithdrawn = true }
     }
     val lastPlayedStore: LastPlayedChannelStore = koinInject()
     val playingRecording by rememberUpdatedState(isPlaying && activeTarget == AppPlaybackTarget.Recording(recordingId))
@@ -503,7 +498,13 @@ fun RecordingPlayerScreen(
         if (bannerFramePresented) recordingPresented = true
     }
     var bannerSkipBottomInset by remember { mutableIntStateOf(0) }
-    var bannerSkipTextReserve by remember(skipPrompt?.mark?.kind) { mutableStateOf(0.dp) }
+    var bannerSkipTextReserve by remember(skipPrompt?.mark?.kind, playNextPrompt?.entry?.id) { mutableStateOf(0.dp) }
+    fun showAdSkip() = recordingSkipPromptShown(
+        offered = skipPrompt != null && playbackAvailable,
+        playing = isPlaying, canSeek = timelineState.canSeek, presented = bannerFramePresented,
+    )
+    fun offerPlayNext() = skipPrompt == null && !playNextPending && playNextPrompt != null &&
+        playbackAvailable && timelineState.canSeek && bannerFramePresented
     fun currentPlayerForegroundContext() =
         PlayerForegroundContext(
             confirmationVisible = false,
@@ -519,19 +520,15 @@ fun RecordingPlayerScreen(
                         playbackState is AppPlaybackState.Failed)),
             seekPreviewPhase = timelineState.seekPreviewPhase(chrome.controlsVisible),
             controlsVisible = chrome.controlsVisible && playbackAvailable,
-            skipPromptOffered = recordingSkipPromptShown(
-                offered = (skipPrompt != null || (!playNextPending && playNextPrompt != null)) && playbackAvailable,
-                playing = isPlaying,
-                canSeek = timelineState.canSeek,
-                presented = bannerFramePresented,
-            ),
+            skipPromptOffered = showAdSkip() || offerPlayNext(),
         )
     val foregroundContext = currentPlayerForegroundContext()
     val seekPreviewPhase = foregroundContext.seekPreviewPhase
     val foregroundLayer = playerForegroundLayer(foregroundContext)
+    val showSkip = showAdSkip() && foregroundLayer == PlayerForegroundLayer.SKIP_PROMPT
     // Keep Play next focused through ordinary Left/Right feedback. The seek Banner still
     // shows the step, and the ad-skip prompt keeps its existing foreground priority.
-    val showPlayNext = skipPrompt == null && playNextPrompt != null && foregroundContext.skipPromptOffered &&
+    val showPlayNext = offerPlayNext() &&
         when (foregroundLayer) {
             PlayerForegroundLayer.SKIP_PROMPT, PlayerForegroundLayer.PENDING_SEEK_PREVIEW,
             PlayerForegroundLayer.DISPATCHED_SEEK_PREVIEW -> true
@@ -612,7 +609,7 @@ fun RecordingPlayerScreen(
         }
         val action = if (showPlayNext) PlayerBackAction.DISMISS_SKIP_PROMPT else playerBackAction(
             surface = PlayerSurface.RECORDING,
-            context = currentPlayerForegroundContext(),
+            context = currentPlayerForegroundContext().copy(skipPromptOffered = showSkip),
             // Back hides a Banner only when one is drawn: not while the recording still loads.
             bannerVisible = playbackAvailable && chrome.bannerVisible,
         )
@@ -624,13 +621,10 @@ fun RecordingPlayerScreen(
             PlayerBackAction.DISMISS_SEEK_FEEDBACK ->
                 timelineState.dismissDispatchedFeedback()
             PlayerBackAction.DISMISS_SKIP_PROMPT -> {
-                if (skipPrompt != null) skipPrompt?.let(session::dismissRecordingSkipPrompt)
-                else if (playNextPrompt != null) {
-                    playNextPolicy?.let {
-                        it.dismiss()
-                        playNextCrossing = it.crossing
-                    }
-                }
+                if (showPlayNext) {
+                    playNextPolicy?.dismiss()
+                    playNextWithdrawn = true
+                } else if (showSkip) skipPrompt?.let(session::dismissRecordingSkipPrompt)
             }
             else -> Unit
         }
@@ -863,10 +857,6 @@ fun RecordingPlayerScreen(
                             },
                         )
                     },
-                    playNext = playNext?.takeUnless { playNextPending }?.let { offer ->
-                        PlayerSkipAction(offer.entry.id to playNextCrossingId,
-                            stringResource(R.string.recording_play_next), ::playNextNow)
-                    },
                 ),
                 entry = chrome.controlsEntry,
                 panelOpen = chromePanelOpen,
@@ -900,6 +890,8 @@ fun RecordingPlayerScreen(
                     }, onClose = ::closeInfo)
             }
 
+            val nearEndPill = playNextPrompt?.takeIf { showPlayNext }
+            val pillLabel = nearEndPill?.let { recordingPlayNextLabel(it) }
             skipPrompt?.takeIf {
                 chromeMode(foregroundLayer).isBanner &&
                     (it.mark.kind != RecordingMarkKind.PROGRAM_START || playerSettings.offerProgramStart)
@@ -908,9 +900,12 @@ fun RecordingPlayerScreen(
                     bannerSkipTextReserve = it
                 }
             }
+            if (pillLabel != null && chromeMode(foregroundLayer).isBanner) {
+                RecordingPlayNextReserve(pillLabel) { bannerSkipTextReserve = it }
+            }
             RecordingSkipPrompt(
                 prompt = skipPrompt,
-                shown = foregroundLayer == PlayerForegroundLayer.SKIP_PROMPT,
+                shown = showSkip,
                 bannerShown = chrome.bannerVisible,
                 bannerSkipBottomInset = { bannerSkipBottomInset },
                 onSkip = { if (session.skipRecordingAdBreak(it)) timelineState.cancelPendingSeek() },
@@ -922,21 +917,13 @@ fun RecordingPlayerScreen(
             RecordingPlayNextPrompt(
                 offer = playNextPrompt,
                 shown = showPlayNext,
-                observation = observation,
-                nowSec = { nowSec },
+                currentTitle = entry?.title.orEmpty(),
+                remainingMs = { durationMs - timelineState.playbackPositionMs },
                 bannerShown = chromeMode(foregroundLayer).isBanner,
-                bannerBottomInset = { bannerSkipBottomInset },
-                onTimeout = {
-                    playNextPolicy?.let {
-                        it.expire()
-                        playNextCrossing = it.crossing
-                    }
-                },
+                bannerSkipBottomInset = { bannerSkipBottomInset },
                 onPlay = ::playNextNow,
-                crossingId = playNextCrossingId,
-                initialElapsedMs = { playNextPolicy?.elapsedShownMs ?: 0L },
-                onElapsed = { playNextPolicy?.recordShownTime(playNextCrossingId, it) },
-                modifier = Modifier.align(Alignment.BottomEnd),
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
             )
 
         }

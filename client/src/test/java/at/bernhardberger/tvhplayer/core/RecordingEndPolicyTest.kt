@@ -26,7 +26,7 @@ class RecordingEndPolicyTest {
     private val ended = recording(1, 1_000, 2_000)
 
     @Test
-    fun overlappingPartsContinueFromTheSameBroadcastTimeAndEarlierPartsComeFirst() {
+    fun overlappingPartsContinueFromTheSameBroadcastTimeWithTheCurrentProgrammeFirst() {
         val later = recording(2, 1_960, 2_500, files = listOf(
             DvrRecordingFile.create(start = at(1_850), stop = at(1_919)),
             DvrRecordingFile.create(start = at(1_920), stop = at(2_500)),
@@ -39,13 +39,12 @@ class RecordingEndPolicyTest {
         val result = offers(later, subsequent, earlier)
         assertEquals(
             listOf(
-                chain(earlier, RecordingEndStart.AtTime(at(2_000))),
                 chain(later, RecordingEndStart.AtTime(at(2_000))),
-                chain(subsequent, RecordingEndStart.AtTime(at(2_000))),
+                chain(earlier, RecordingEndStart.AtTime(at(2_000))),
             ),
             result,
         )
-        assertEquals(listOf(at(2_000), at(2_000), null),
+        assertEquals(listOf(at(2_000), at(2_000)),
             result.filterIsInstance<RecordingEndOffer.Recording>().map { it.displayContinuationTime })
     }
 
@@ -87,11 +86,13 @@ class RecordingEndPolicyTest {
         val samples = listOf(at(clock(19, 34)), at(clock(20, 34)))
         val results = samples.map { reached -> offers(preMatch, firstHalf, halfTime, secondHalf, analysis,
             finished = firstHalf, reached = reached, now = now) }
-        val expected = listOf(halfTime.id, secondHalf.id, analysis.id)
-        assertEquals("chain at programme stop and EOF", samples.map { expected },
-            results.map { offers -> offers.filterIsInstance<RecordingEndOffer.Recording>()
-                .filter { it.kind == RecordingEndKind.CHAIN_PART }.map { it.entry.id } })
-        assertEquals(samples.map { chain(halfTime, RecordingEndStart.AtTime(it)) }, results.map(::recordingPlayNextOffer))
+        assertEquals(
+            listOf(
+                chain(halfTime, RecordingEndStart.AtTime(samples[0])),
+                chain(analysis, RecordingEndStart.AtTime(samples[1])),
+            ),
+            results.map(::recordingPlayNextOffer),
+        )
     }
 
     @Test
@@ -168,7 +169,6 @@ class RecordingEndPolicyTest {
         assertEquals(listOf(
             chain(first, RecordingEndStart.AtTime(at(2_000))),
             chain(second, RecordingEndStart.AtTime(at(2_000))),
-            RecordingEndOffer.Recording(next, RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning),
         ), offers(next, second, first, finished = finished, lookup = airings::get))
     }
 
@@ -215,7 +215,7 @@ class RecordingEndPolicyTest {
     }
 
     @Test
-    fun ruleFindsNextAndAtMostTwoOthersNewestFirst() {
+    fun ruleFindsNextAndTheNewestOtherEpisode() {
         val rule = AutorecRuleId("rule")
         val earlier = recording(2, 400, 900, rule = rule)
         val next = recording(3, 3_000, 4_000, rule = rule)
@@ -226,7 +226,6 @@ class RecordingEndPolicyTest {
         assertEquals(listOf(
             RecordingEndOffer.Recording(next, RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning),
             RecordingEndOffer.Recording(newest, RecordingEndKind.OTHER_EPISODE, RecordingEndStart.FromBeginning),
-            RecordingEndOffer.Recording(middle, RecordingEndKind.OTHER_EPISODE, RecordingEndStart.FromBeginning),
         ), offers(earlier, newest, next, unrelated, middle, finished = finished))
     }
 
@@ -306,7 +305,7 @@ class RecordingEndPolicyTest {
     }
 
     @Test
-    fun fourCardLimitKeepsPriorityAcrossGroups() {
+    fun chainPartsTakeBothRecordingSlotsAndSuppressDuplicateLive() {
         val rule = AutorecRuleId("rule")
         val finished = recording(1, 1_000, 2_000, rule = rule)
         val part = recording(2, 2_000, 2_800, rule = rule)
@@ -317,16 +316,14 @@ class RecordingEndPolicyTest {
         assertEquals(listOf(
             chain(part, RecordingEndStart.AtTime(at(2_000))),
             chain(second, RecordingEndStart.AtTime(at(2_000))),
-            RecordingEndOffer.Recording(next, RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning),
-            RecordingEndOffer.Recording(older, RecordingEndKind.OTHER_EPISODE, RecordingEndStart.FromBeginning),
         ), offers(oldest, older, next, second, part, finished = finished, now = at(2_001)))
     }
 
     @Test
-    fun fourEarliestChainPartsFillTheOfferSet() {
+    fun futureChainPartUsesEarliestAiringWithRoomForOneMoreRecordingAndLive() {
         val parts = (2L..6L).map { recording(it, 2_000 + it * 10, 2_800) }
-        assertEquals(parts.take(4).map { chain(it, RecordingEndStart.AtTime(at(2_000))) },
-            offers(*parts.asReversed().toTypedArray()))
+        assertEquals(parts.take(2).map { chain(it, RecordingEndStart.AtTime(at(2_000))) } +
+            RecordingEndOffer.WatchLive(ChannelId(1), null), offers(*parts.asReversed().toTypedArray(), now = at(2_010)))
     }
 
     private fun chain(entry: DvrEntry, start: RecordingEndStart) =

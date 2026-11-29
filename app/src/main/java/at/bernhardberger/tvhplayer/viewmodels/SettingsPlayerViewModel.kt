@@ -49,7 +49,7 @@ data class SettingsPlayerUiState(
     val skipCuts: Boolean = true,
     val offerProgramStart: Boolean = true,
     val skipLanding: SkipLanding = SkipLanding.END,
-    val continueAutomatically: Boolean = true,
+    val continueAutomatically: Boolean = false,
 )
 
 class SettingsPlayerViewModel(

@@ -34,11 +34,6 @@ internal fun HomeRecordingActions(
     onShowGuide: (ChannelId, EpgEvent?) -> Unit,
     onReturnToRecording: (DvrEntryId, () -> Unit) -> Boolean,
     onClose: () -> Unit,
-    endStart: RecordingEndStart? = null,
-    endHasContinuationTime: Boolean = false,
-    endWatchSupport: String? = null,
-    onPlayEndDefault: () -> Unit = {},
-    endWatchLiveEligible: Boolean = false,
 ) {
     val opening = remember { observation }
     val frameOwner = LocalTabOwner.current
@@ -62,8 +57,7 @@ internal fun HomeRecordingActions(
     val channel = opened.channelId?.let(observation::channel)
     val closeBehindPlayer = rememberCloseBehindPlayer()
     val pending = rememberPlayerEntryPending()
-    val watchLive: (() -> Unit)? = if (channel != null && capability != null &&
-        (if (endStart == null) recordingIsRunning(opened) else endWatchLiveEligible)
+    val watchLive: (() -> Unit)? = if (channel != null && capability != null && recordingIsRunning(opened)
     ) ({
         if (owner?.isCurrent != false && session.observation.value.currentSession === capability) {
             closeBehindPlayer(onClose); onWatchChannel(channel.id, channel.name.orEmpty())
@@ -94,7 +88,7 @@ internal fun HomeRecordingActions(
             mutations, notices, scope, onPlayRecording = { selection, start ->
                 if (owner?.isCurrent != false) { closeBehindPlayer(onClose); onPlay(selection, start) }
             }, onClose = onClose,
-            onWatchChannel = if (endStart != null && !endWatchLiveEligible) null else { id, name ->
+            onWatchChannel = { id, name ->
                 if (owner?.isCurrent != false) { closeBehindPlayer(onClose); onWatchChannel(id, name) }
             },
             onShowGuide = onShowGuide,
@@ -107,17 +101,8 @@ internal fun HomeRecordingActions(
             ?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
         val actions = recordingContextActions(opened, admission, canModify, canWatchChannel = watchLive != null,
             ruleAvailable = observation.recordingRuleAvailable(opened),
-            playing = endStart == null && capability != null && at.bernhardberger.tvhplayer.ui.warmRecordingId(
+            playing = capability != null && at.bernhardberger.tvhplayer.ui.warmRecordingId(
                 LocalWatchingTarget.current, LocalRecordingPlaybackSelection.current, observation.currentSession) == opened.id)
-        val endActions = if (endStart == null) actions else buildList {
-            add(BrowseContextAction.WATCH)
-            if (endStart is RecordingEndStart.Resume || endHasContinuationTime)
-                add(BrowseContextAction.START_OVER)
-            if (endStart !is RecordingEndStart.Resume && offeredResumePosition(admission) != null)
-                add(BrowseContextAction.RESUME)
-            addAll(actions.filterNot { it in listOf(BrowseContextAction.WATCH, BrowseContextAction.PLAY,
-                BrowseContextAction.RESUME, BrowseContextAction.START_OVER) })
-        }
         BrowseContextMenu(
             title = opened.title.orEmpty(),
             channel = channel?.let { channelTitleText(it.number, it.name.orEmpty()) } ?: opened.channelName.orEmpty(),
@@ -150,8 +135,7 @@ internal fun HomeRecordingActions(
                 }
             },
             playbackIndicator = watchingIndicator(opened.id),
-            actions = endActions,
-            watchSupport = endWatchSupport,
+            actions = actions,
             modifier = Modifier.onPreviewKeyEvent { pending() || mutationBusy || editingRule },
             onClose = onClose,
             backEnabled = pendingMutation == null && !mutationBusy && !editingRule,
@@ -164,8 +148,7 @@ internal fun HomeRecordingActions(
                         else onClose()
                     }
                     BrowseContextAction.CONTINUE_WATCHING -> onReturnToRecording(opened.id) { closeBehindPlayer(onClose) }
-                    BrowseContextAction.WATCH -> if (endStart == null) play(RecordingPlaybackStart.RESUME)
-                        else { onClose(); onPlayEndDefault() }
+                    BrowseContextAction.WATCH -> play(RecordingPlaybackStart.RESUME)
                     BrowseContextAction.RESUME -> play(RecordingPlaybackStart.RESUME)
                     BrowseContextAction.PLAY, BrowseContextAction.START_OVER -> play(RecordingPlaybackStart.START_OVER)
                     BrowseContextAction.WATCH_LIVE -> watchLive?.invoke()

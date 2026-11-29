@@ -1528,16 +1528,11 @@ fun AppRoot(
                         val end = visibleRecordingEnd?.takeIf { it.route == destination }
                         if (end != null) {
                             RecordingEndRoute(
-                                end, recordingEndState, endStartState, backStack, playbackObservation,
+                                end, recordingEndState, endStartState, backStack,
                                 tvheadendSession, playbackRuntime, playbackSelectionScope,
                                 autoContinue = autoContinue, shown = contentAllowed,
                                 suppressUntilUp = (activityKeyCycles ?: endKeyCycles)::consumeUntilUp,
                                 close = { closeRecordingEnd(it) },
-                                showGuide = { channel, event ->
-                                    closeRecordingEnd(end)
-                                    guideChannelRequest = PlayerReturnFocus(channel, channel, event?.id, event?.start?.epochSeconds)
-                                    navigateTopLevel(GuideKey)
-                                },
                             )
                         } else if (backStack.any { it === destination }) {
                             RecordingPlayerRouteContent(

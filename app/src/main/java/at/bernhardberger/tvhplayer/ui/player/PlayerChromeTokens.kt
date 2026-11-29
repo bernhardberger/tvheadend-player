@@ -10,49 +10,14 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
+import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import at.bernhardberger.tvhplayer.ui.TvOverlayFooterGradientRunout
 
 internal object PlayerChromeTokens {
     val chipShape = RoundedCornerShape(4.dp)
     /** Behind a chip's text over a picture or video: the kit's 60% scrim step. */
     val chipScrim = Color.Black.copy(alpha = 0.60f)
-    val playNextBottomInset = 35.dp
-    val playNextBannerGap = 18.dp
-    private val playNextScrimRunout = 60.dp
-
-    /** The resting scrim reaches the viewport edges; a lifted scrim fades out above the Banner. */
-    fun DrawScope.drawPlayNextScrim(opacity: Float, bannerTop: Float?, rise: Int) {
-        val runout = playNextScrimRunout.toPx()
-        val dark = chipScrim.copy(alpha = chipScrim.alpha * opacity)
-        val clear = Color.Transparent
-        val width = size.width + runout
-        val restingBottom = size.height + runout
-        val bottom = bannerTop?.coerceAtMost(restingBottom) ?: restingBottom
-        if (bottom <= 0f) return
-        val bottomFade = if (bottom < restingBottom) {
-            (bottom - (size.height - rise)).coerceIn(8.dp.toPx(), runout).coerceAtMost(bottom)
-        } else 0f
-        val height = bottom - bottomFade
-        scale(scaleX = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f, scaleY = 1f) {
-            drawRect(dark, size = Size(width, height))
-            drawRect(Brush.horizontalGradient(listOf(clear, dark), startX = -runout, endX = 0f),
-                topLeft = Offset(-runout, 0f), size = Size(runout, height))
-            drawRect(Brush.verticalGradient(listOf(clear, dark), startY = -runout, endY = 0f),
-                topLeft = Offset(0f, -runout), size = Size(width, runout))
-            drawRect(Brush.radialGradient(listOf(dark, clear), center = Offset.Zero, radius = runout),
-                topLeft = Offset(-runout, -runout), size = Size(runout, runout))
-            if (bottomFade > 0f) {
-                drawRect(Brush.verticalGradient(listOf(dark, clear), startY = height, endY = bottom),
-                    topLeft = Offset(0f, height), size = Size(width, bottomFade))
-                // Continue both fades through the bottom-start corner without a visible seam.
-                val corner = Offset(0f, height)
-                scale(scaleX = 1f, scaleY = bottomFade / runout, pivot = corner) {
-                    drawRect(Brush.radialGradient(listOf(dark, clear), center = corner, radius = runout),
-                        topLeft = Offset(-runout, height), size = Size(runout, runout))
-                }
-            }
-        }
-    }
     val heroShape = RoundedCornerShape(12.dp)
     val chipHeight = 24.dp
     val identityWidth = 128.dp
@@ -72,6 +37,9 @@ internal object PlayerChromeTokens {
     val channelCardHeight = 110.dp
     /** Trial: a row title's height above a card row. */
     val rowTitleGap = 8.dp
+    val recordingEndColumnWidth = 484.dp
+    val playNextScrimWidth = 280.dp
+    val playNextScrimHeight = 120.dp
 
     /** Full-width top fade behind the clock: 0.72 at the edge, 0.48 at 56dp, clear at 112dp. */
     val topScrimHeight = 112.dp
@@ -81,6 +49,20 @@ internal object PlayerChromeTokens {
         1f to Color.Transparent,
     )
     val topScrim = Brush.verticalGradient(*topScrimStops)
+
+    /** Hold to 800px, then fade across 700px on the 1920px TV reference canvas. */
+    fun recordingEndScrim(width: Float, direction: LayoutDirection): Brush {
+        val ltr = direction == LayoutDirection.Ltr
+        val shade = Color.Black.copy(alpha = .70f)
+        val fadeEnd = width * (1_500f / 1_920f)
+        return Brush.horizontalGradient(
+            0f to shade,
+            (800f / 1_500f) to shade,
+            1f to Color.Transparent,
+            startX = if (ltr) 0f else width,
+            endX = if (ltr) fadeEnd else width - fadeEnd,
+        )
+    }
 
     /**
      * The bottom scrim of a footer [height] px tall, drawn in the footer's own bounds: clear at its
@@ -95,6 +77,39 @@ internal object PlayerChromeTokens {
             ((runout + 52.dp.toPx()) / height).coerceAtMost(1f) to Color.Black.copy(alpha = 0.80f),
             1f to Color.Black.copy(alpha = 0.92f),
             startY = 0f, endY = height,
+        )
+    }
+}
+
+internal fun DrawScope.drawPlayNextCornerScrim(
+    opacity: Float,
+    offsetY: Float,
+    bannerShown: Boolean,
+    focusedButtonWidth: Float,
+) {
+    val safeEnd = TvGridHorizontalMargin.toPx()
+    val width = if (bannerShown) {
+        // All Banner text already leaves the focused button's width plus a gutter. Taper
+        // within that reserved column even while the chip is moving to its lifted position.
+        if (focusedButtonWidth == 0f) return
+        minOf(PlayerChromeTokens.playNextScrimWidth.toPx(), safeEnd + focusedButtonWidth)
+    } else PlayerChromeTokens.playNextScrimWidth.toPx()
+    val height = PlayerChromeTokens.playNextScrimHeight.toPx()
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val end = if (rtl) -safeEnd else size.width + safeEnd
+    val bottom = size.height + TvGridVerticalMargin.toPx() + offsetY
+    val pivot = Offset(end, bottom)
+    scale(scaleX = width / height, scaleY = 1f, pivot = pivot) {
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(PlayerChromeTokens.chipScrim, PlayerChromeTokens.chipScrim.copy(alpha = 0.48f),
+                    Color.Transparent),
+                center = pivot,
+                radius = height,
+            ),
+            topLeft = Offset(if (rtl) end else end - height, bottom - height),
+            size = Size(height, height),
+            alpha = opacity,
         )
     }
 }

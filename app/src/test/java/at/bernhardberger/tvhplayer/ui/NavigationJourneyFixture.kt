@@ -22,8 +22,10 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.exoplayer.source.WrappingMediaSource
@@ -289,7 +291,8 @@ internal class NavigationJourneyFixture(
     fun app(withRecording: Boolean = false, emptyEpg: Boolean = false, scheduled: List<DvrEntry> = emptyList(), autoStartPlayback: Boolean = false,
         guideEntry: Boolean = false, emptyChannels: Boolean = false, driveRecordingEnd: Boolean = false,
         autoContinue: Boolean = false, programmeEndMs: Long? = null, recordingStart: Instant? = null,
-        warmPlaybackMode: WarmPlaybackMode? = null, recentChannels: List<ChannelId> = emptyList()) {
+        warmPlaybackMode: WarmPlaybackMode? = null, recentChannels: List<ChannelId> = emptyList(),
+        adBreak: DvrCutpoint? = null, currentAiringEnd: Instant = AIRS_UNTIL) {
         val now = NOW.epochSeconds
         val fileStart = recordingStart ?: Instant.fromEpochSeconds(now - 7200)
         val programmeStop = fileStart + (programmeEndMs ?: 3_600_000L).milliseconds
@@ -300,7 +303,7 @@ internal class NavigationJourneyFixture(
             title = "Programme $channel", contentGenre = ContentGenre.fromContentType(genre))
         val events = catalog.channels.map { channel ->
             if (withRecording && channel.id == ChannelId(6)) EpgEvent.create(EventId(6), channel.id,
-                Instant.fromEpochSeconds(now - 1800), AIRS_UNTIL, title = "Programme 6")
+                Instant.fromEpochSeconds(now - 1800), currentAiringEnd, title = "Programme 6")
             else event(channel.id.value, if (channel.id == ChannelId(1)) 0x40L else 0x50L)
         } + if (withRecording) listOf(EpgEvent.create(EventId(66), ChannelId(6), Instant.fromEpochSeconds(now - 7200),
             Instant.fromEpochSeconds(now - 3600), title = "Recorded programme")) else emptyList()
@@ -324,6 +327,12 @@ internal class NavigationJourneyFixture(
             if (autoStartPlayback) scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
             else scriptLivePlaybackSuccess()
             if (withRecording) scriptRecordingPlaybackSuccess()
+        }
+        val playbackSession = if (adBreak == null) session else object : TvheadendSession by session {
+            override fun bindRecordingPlayback(currentSession: CurrentSessionObservation, recordingId: DvrEntryId) =
+                TvheadendTestResultFactory.boundCompletedRecordingPlayback(session, currentSession, recordingId, cutpoints = {
+                    DvrCutpointsResult.Available.create(listOf(adBreak))
+                })
         }
         val playerData = InMemoryData().also { playbackSettingsData = it }
         val settings = PlayerSettingsStore(playerData)
@@ -380,6 +389,18 @@ internal class NavigationJourneyFixture(
                     SilenceMediaSource(3_600_000_000L),
                 ) {
                     override fun getMediaItem() = source.mediaItem
+
+                    override fun onChildSourceInfoRefreshed(newTimeline: Timeline) {
+                        // Keep the SDK item identity after the silence timeline becomes ready.
+                        refreshSourceInfo(object : ForwardingTimeline(newTimeline) {
+                            override fun getWindow(
+                                windowIndex: Int, window: Timeline.Window, defaultPositionProjectionUs: Long,
+                            ): Timeline.Window =
+                                super.getWindow(windowIndex, window, defaultPositionProjectionUs).also {
+                                    it.mediaItem = source.mediaItem
+                                }
+                        })
+                    }
                 }.also {
                     recordingInstalls++
                     lastRecordingSeekMs = null
@@ -410,7 +431,7 @@ internal class NavigationJourneyFixture(
             },
         )
         coordinator = createTvheadendPlaybackCoordinator(playbackPlayer).also { it.launchIn(coordinatorScope) }
-        runtime = AppPlaybackRuntime(playbackPlayer, session, coordinator, settings, profiles, scope,
+        runtime = AppPlaybackRuntime(playbackPlayer, playbackSession, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None, PlaybackRuntimePolicy.fromPlayerSettings(),
             noticeCenter = playbackNotices, clock = object : Clock {
                 override fun now() = offerNow
@@ -421,7 +442,7 @@ internal class NavigationJourneyFixture(
         val dependencies = module {
             includes(playerStatsTestModule())
             single<CoroutineScope>(qualifier = named("application")) { scope }
-            single<TvheadendSession> { session }
+            single<TvheadendSession> { playbackSession }
             single { runtime }
             single { profiles }
             single { settings }

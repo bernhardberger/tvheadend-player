@@ -41,6 +41,18 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import at.bernhardberger.tvhplayer.playback.RecordingSkipAction
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import at.bernhardberger.tvhplayer.core.RecordingEndKind
+import at.bernhardberger.tvhplayer.core.RecordingEndOffer
+import at.bernhardberger.tvhplayer.core.RecordingEndStart
 import at.bernhardberger.tvhplayer.core.RecordingMark
 import at.bernhardberger.tvhplayer.core.RecordingMarkKind
 import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
@@ -705,55 +717,113 @@ class RecordingPlayerChromeScreenTest {
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun theBannerMakesRoomForSkipUntilItLeavesButControlsDoNot() {
-        val title = "A very long title that needs all of the available width in the recording player ".repeat(3)
         val ad = RecordingMark(RecordingMarkKind.AD_BREAK, 900_000, 910_000)
         val start = RecordingMark(RecordingMarkKind.PROGRAM_START, 120_000, 120_000)
         var offer by mutableStateOf<RecordingMark?>(ad)
         var shown by mutableStateOf(false)
         var mode by mutableStateOf(PlayerChromeMode.BANNER)
+        bannerCornerScene({ mode }, { offer != null }) { _, corner, inset, reserve ->
+            offer?.let {
+                val action = RecordingSkipAction(it, it.endMs)
+                RecordingSkipReserve(action, onReserve = reserve)
+                RecordingSkipPrompt(action, shown, {}, {}, corner,
+                    bannerShown = true, bannerSkipBottomInset = inset)
+            }
+        }
+        val narrow = bannerBounds("player-info-title")
+        updateBannerScene { shown = true }
+        assertEquals("room is reserved before the offer appears", narrow, bannerBounds("player-info-title"))
+        updateBannerScene { offer = start }
+        val wide = bannerBounds("player-info-title")
+        assertTrue("the wider offer reserves more space", wide.right < narrow.right)
+        val pill = bannerBounds("recording-skip-prompt")
+        val gap = with(compose.density) { TvGridGutter.toPx() }
+        assertTrue("the title ends before the focused offer",
+            wide.right <= pill.left - pill.width * SKIP_FOCUS_OVERHANG - gap + 1)
+        updateBannerScene { offer = ad }
+        assertEquals("the narrower offer cannot take back room", wide, bannerBounds("player-info-title"))
+        updateBannerScene { offer = null }
+        assertEquals("dismissing the offer must not change the Banner text", wide, bannerBounds("player-info-title"))
+        updateBannerScene { mode = PlayerChromeMode.CONTROLS }
+        assertTrue(exists("player-actions"))
+        assertTrue("controls use the full width", bannerBounds("player-info-title").right > wide.right)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun thePlayNextPillProtectsItsCornerWithoutChangingBannerText() {
+        var shown by mutableStateOf(false)
+        var mode by mutableStateOf(PlayerChromeMode.BANNER)
+        val offer = RecordingEndOffer.Recording(DvrEntry.create(DvrEntryId(123)),
+            RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning)
+        bannerCornerScene({ mode }, { true }) { title, corner, inset, reserve ->
+            RecordingPlayNextReserve(recordingPlayNextLabel(offer), onReserve = reserve)
+            RecordingPlayNextPrompt(offer, shown, title, { 25_000 },
+                bannerShown = mode == PlayerChromeMode.BANNER, bannerSkipBottomInset = inset,
+                onPlay = {}, modifier = corner)
+        }
+        val title = bannerBounds("player-info-title")
+        val withoutPill = compose.onRoot().captureToImage().toPixelMap()
+        updateBannerScene { shown = true }
+        val node = compose.onNodeWithTag("recording-play-next-prompt")
+        node.assertIsFocused()
+        assertEquals("room is reserved before the offer appears", title, bannerBounds("player-info-title"))
+        val withPill = compose.onRoot().captureToImage().toPixelMap()
+        val titlePixelsChanged = (title.top.toInt() until title.bottom.toInt()).sumOf { y ->
+            (title.left.toInt() until title.right.toInt()).count { x -> withoutPill[x, y] != withPill[x, y] }
+        }
+        assertEquals("showing the pill does not change Banner title pixels", 0, titlePixelsChanged)
+        val liftedPill = bannerBounds("recording-play-next-prompt")
+        val gap = with(compose.density) { TvGridGutter.toPx() }
+        assertTrue("the Banner text leaves a gutter before the focused pill",
+            title.right <= liftedPill.left - liftedPill.width * SKIP_FOCUS_OVERHANG - gap + 1)
+        updateBannerScene { mode = PlayerChromeMode.HIDDEN }
+        node.assertIsFocused()
+        val restingPill = bannerBounds("recording-play-next-prompt")
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val safeRight = root.right - with(compose.density) { TvGridHorizontalMargin.toPx() }
+        val safeBottom = root.bottom - with(compose.density) { TvGridVerticalMargin.toPx() }
+        assertTrue("the pill returns to the safe bottom-end corner",
+            restingPill.top > liftedPill.top && restingPill.right <= safeRight + 1 &&
+                restingPill.bottom <= safeBottom + 1)
+        val darkened = compose.onRoot().captureToImage().toPixelMap()
+        updateBannerScene { shown = false }
+        val video = compose.onRoot().captureToImage().toPixelMap()
+        val x = ((safeRight + root.right) / 2).toInt()
+        val y = ((safeBottom + root.bottom) / 2).toInt()
+        assertTrue("the corner scrim darkens the video outside the unlifted pill", darkened[x, y].red < video[x, y].red)
+    }
+
+    private fun bannerCornerScene(
+        mode: () -> PlayerChromeMode,
+        hasOffer: () -> Boolean,
+        prompt: @Composable (String, Modifier, () -> Int, (Dp) -> Unit) -> Unit,
+    ) {
+        val title = "A very long title that needs all of the available width in the recording player ".repeat(3)
         compose.setContent {
             TVHeadendPlayerTheme {
                 var inset by remember { mutableStateOf(0) }
                 var reserve by remember { mutableStateOf(0.dp) }
-                androidx.compose.foundation.layout.Box {
-                    RecordingChromeFixture(mode = mode, info = fixtureRecordingInfo(title = title),
-                        bannerSkipTextReserve = if (offer != null) reserve else 0.dp,
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    RecordingChromeFixture(mode = mode(), info = fixtureRecordingInfo(title = title),
+                        bannerSkipTextReserve = if (hasOffer()) reserve else 0.dp,
                         onBannerSkipBottomInset = { inset = it })
-                    offer?.let {
-                        val action = at.bernhardberger.tvhplayer.playback.RecordingSkipAction(it, it.endMs)
-                        RecordingSkipReserve(action) { reserve = it }
-                        RecordingSkipPrompt(action, shown, {}, {},
-                            Modifier.align(Alignment.BottomEnd).padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
-                            bannerShown = true, bannerSkipBottomInset = { inset })
-                    }
+                    val corner = Modifier.align(Alignment.BottomEnd)
+                        .padding(end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin)
+                    prompt(title, corner, { inset }) { reserve = it }
                 }
             }
         }
         compose.mainClock.autoAdvance = false
-        fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        fun titleBounds() = bounds("player-info-title")
-        fun update(change: () -> Unit) {
-            compose.runOnIdle(change)
-            compose.settleFrames(20, frameMillis = 16)
-        }
-        update {}
-        val narrow = titleBounds()
-        update { shown = true }
-        assertEquals("room is reserved before the offer appears", narrow, titleBounds())
-        update { offer = start }
-        val wide = titleBounds()
-        assertTrue("the wider offer reserves more space", wide.right < narrow.right)
-        val pill = bounds("recording-skip-prompt")
-        val gap = with(compose.density) { 20.dp.toPx() }
-        assertTrue("the title ends before the focused offer",
-            wide.right <= pill.left - pill.width * .05f - gap + 1)
-        update { offer = ad }
-        assertEquals("the narrower offer cannot take back room", wide, titleBounds())
-        update { offer = null }
-        assertEquals("dismissing the offer must not change the Banner text", wide, titleBounds())
-        update { mode = PlayerChromeMode.CONTROLS }
-        assertTrue(exists("player-actions"))
-        assertTrue("controls use the full width", titleBounds().right > wide.right)
+        updateBannerScene {}
+    }
+
+    private fun bannerBounds(tag: String) =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun updateBannerScene(change: () -> Unit) {
+        compose.runOnIdle(change)
+        compose.settleFrames(20, frameMillis = 16)
     }
 
     @Test fun backDismissesTheOfferBeforeTheBanner() {

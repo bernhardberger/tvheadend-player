@@ -176,6 +176,7 @@ internal fun ProgrammeArtwork(
     /** Corners the caller draws its own marks in right now, such as a card's recording mark. */
     takenCorners: Set<ArtworkLogoCorner> = emptySet(),
     pictureLoad: ProgrammePictureLoad? = null,
+    backdrop: Boolean = false,
 ) {
     val session = LocalArtworkContext.current.currentSession
     val activeImage = if (pictureLoad != null) pictureLoad.image else image
@@ -187,9 +188,10 @@ internal fun ProgrammeArtwork(
     val request = rememberProgrammeImageRequest(model, avoidPlate = channelIcon != null,
         logoShare = if (channelIcon != null) ArtworkLogoShare else 0.0)
     var widthPx by remember { mutableIntStateOf(0) }
-    Box(modifier.onSizeChanged { widthPx = it.width }
-        .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)) {
-        if (!pictured || (channelIcon != null && load.needsFallback)) {
+    val surface = if (backdrop) Modifier else Modifier.onSizeChanged { widthPx = it.width }
+        .clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)
+    Box(modifier.then(surface)) {
+        if (!backdrop && (!pictured || (channelIcon != null && load.needsFallback))) {
             PiconBox(channelIcon, Modifier.align(Alignment.Center).size(100.dp, 45.dp))
         }
         if (pictured) {

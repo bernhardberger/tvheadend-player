@@ -13,52 +13,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordingSkipPolicyTest {
-    @Test fun playNextCrossesTheProgrammeEndMarkEvenWhenGrowing() {
+    @Test fun playNextFollowsTheLastThirtySecondsOfTheFile() {
         val policy = RecordingPlayNextPolicy()
-        val marks = listOf(RecordingMark(RecordingMarkKind.PROGRAM_END, 70_000))
-        val trigger = recordingPlayNextTrigger(marks, 120_000, growing = true)
-        assertEquals(70_000L, trigger)
-        policy.update(trigger, 69_999)
-        assertFalse(policy.corner)
-        policy.update(trigger, 70_000)
-        assertTrue(policy.corner)
-    }
-
-    @Test fun playNextExpiryLeavesTheEndCountdownArmed() {
-        val policy = RecordingPlayNextPolicy()
-        policy.update(70_000, 70_000)
-        policy.expire()
-        assertFalse(policy.corner)
-        assertTrue(policy.action)
+        val trigger = recordingPlayNextTrigger(120_000, growing = false)
+        assertEquals(90_000L, trigger)
+        assertFalse(policy.offersAt(trigger, 120_000, 89_999))
+        assertTrue(policy.offersAt(trigger, 120_000, 90_000))
+        assertTrue(policy.offersAt(trigger, 120_000, 119_999))
+        assertFalse(policy.offersAt(trigger, 120_000, 120_000))
         assertFalse(policy.dismissed)
     }
 
-    @Test fun playNextDismissalSurvivesWithdrawingTheAction() {
+    @Test fun seekingBeforeTheTriggerDoesNotUndoBackDismissal() {
         val policy = RecordingPlayNextPolicy()
-        policy.update(70_000, 71_000)
+        assertTrue(policy.offersAt(70_000, 100_000, 71_000))
         policy.dismiss()
-        assertFalse(policy.corner)
-        assertTrue(policy.action)
+        assertFalse(policy.offersAt(70_000, 100_000, 69_000))
         assertTrue(policy.dismissed)
-        policy.withdraw()
-        assertFalse(policy.action)
-        assertTrue(policy.dismissed)
+        assertFalse(policy.offersAt(70_000, 100_000, 70_000))
     }
 
-    @Test fun seekingBeforeTheTriggerClearsTheDismissalAndRearmsPlayNext() {
-        val policy = RecordingPlayNextPolicy()
-        policy.update(70_000, 71_000)
-        policy.dismiss()
-        policy.update(70_000, 69_000)
-        assertFalse(policy.dismissed)
-        policy.update(70_000, 70_000)
-        assertTrue(policy.corner)
-    }
-
-    @Test fun playNextFallbackRequiresAKnownEndThatIsNotGrowing() {
-        assertEquals(90_000L, recordingPlayNextTrigger(emptyList(), 120_000, growing = false))
-        assertNull(recordingPlayNextTrigger(emptyList(), 120_000, growing = true))
-        assertNull(recordingPlayNextTrigger(emptyList(), null, growing = false))
+    @Test fun playNextRequiresAKnownEndThatIsNotGrowing() {
+        assertNull(recordingPlayNextTrigger(120_000, growing = true))
+        assertNull(recordingPlayNextTrigger(null, growing = false))
     }
 
     @Test fun playNextUsesOnlyTheFirstOfferAndOnlyForAChainOrNextEpisode() {

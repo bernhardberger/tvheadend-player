@@ -114,7 +114,7 @@ data class PlayerSettings(
     val skipCuts: Boolean = true,
     val skipLanding: SkipLanding = SkipLanding.END,
     val offerProgramStart: Boolean = true,
-    val continueAutomatically: Boolean = true,
+    val continueAutomatically: Boolean = false,
 )
 
 /** Stored [PlayerSettings.startupBufferMillis] value for the learned, per-server buffer. */
@@ -401,7 +401,7 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
                 adBreakMode = AdBreakMode.entries.firstOrNull { it.name == p[Keys.AD_BREAK_MODE] } ?: AdBreakMode.ASK,
                 skipCuts = p[Keys.SKIP_CUTS] ?: true,
                 offerProgramStart = p[Keys.OFFER_PROGRAM_START] ?: true,
-                continueAutomatically = p[Keys.CONTINUE_AUTOMATICALLY] ?: true,
+                continueAutomatically = p[Keys.CONTINUE_AUTOMATICALLY] ?: false,
                 skipLanding = SkipLanding.entries.firstOrNull { it.name == p[Keys.SKIP_LANDING] } ?: SkipLanding.END,
                 audioLanguages = normalizeAudioLanguages(p[Keys.AUDIO_LANGUAGES]?.split(',').orEmpty()),
                 audioFormat = runCatching { p[Keys.AUDIO_FORMAT]?.let(AudioFormatPreference::valueOf) }

@@ -3,15 +3,14 @@ package at.bernhardberger.tvhplayer.ui.player
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.view.KeyEvent as NativeKey
 import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
@@ -19,22 +18,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -43,7 +43,9 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeSessionObservation
 import at.bernhardberger.tvhplayer.core.RecordingEndKind
 import at.bernhardberger.tvhplayer.core.RecordingEndOffer
 import at.bernhardberger.tvhplayer.core.RecordingEndStart
+import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
+import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
@@ -53,9 +55,8 @@ import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
-import at.bernhardberger.tvhplayer.ui.components.TwoColumnDialog
-import at.bernhardberger.tvhplayer.ui.components.TwoColumnDialogButton
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -68,7 +69,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.TimeZone
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -78,97 +78,129 @@ import kotlin.time.Instant
 class RecordingEndScreenTest {
     @get:Rule val compose = createComposeRule()
     private val first = episode(2, "Second episode")
-    private val second = episode(3, "Third episode")
+    private val second = episode(3, "Third episode", DvrEntryState.RECORDING_ERROR)
     private val live = RecordingEndOffer.WatchLive(ChannelId(1), null)
     private val offers = mutableStateOf(listOf(first, second, live))
     private val shown = mutableStateOf(true)
     private val played = mutableListOf<RecordingEndOffer>()
     private var closed = 0
     private lateinit var back: OnBackPressedDispatcher
-    private lateinit var view: View
-
-    @Test fun firstHeldOkOnlyStopsCountdownAndTheNextOkPlays() {
+    @Test fun cardsStayVisibleAndMovingFocusCancelsAutoplay() {
         show()
         card(0).assertIsFocused()
-        compose.runOnIdle { center(NativeKey.ACTION_UP) }
-        compose.settleFrames(1)
         countdown().assertExists()
-        compose.runOnIdle { center(NativeKey.ACTION_DOWN) }
-        compose.settleFrames(1)
-        compose.runOnIdle {
-            center(NativeKey.ACTION_DOWN, repeat = 1, flags = NativeKey.FLAG_LONG_PRESS)
-            center(NativeKey.ACTION_DOWN, repeat = 2)
-            center(NativeKey.ACTION_UP)
-        }
-        compose.settleFrames(1)
+        countdownRing().assertExists()
+        card(1).assertExists()
+        card(2).assertExists()
+        val recordingStatus = ApplicationProvider.getApplicationContext<Application>()
+            .getString(R.string.recording_state_recording_errors)
+        assertTrue(card(1).fetchSemanticsNode().config[SemanticsProperties.ContentDescription]
+            .first().contains(recordingStatus))
+        val picture = card(1).fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText("Third episode", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("the caption is below the focusable picture", title.top >= picture.bottom)
+        assertTrue("the caption stays inside the TV-safe area",
+            title.bottom <= bottom - with(compose.density) { TvGridVerticalMargin.toPx() })
+        compose.pressKey(Key.DirectionDown)
+        card(1).assertIsFocused()
         countdown().assertDoesNotExist()
-        compose.onNodeWithTag("end-test-menu").assertDoesNotExist()
+        countdownRing().assertDoesNotExist()
+        compose.settleFrames(1, EndCountdownMs + 200)
         compose.runOnIdle { assertEquals(emptyList<RecordingEndOffer>(), played) }
         compose.pressKey(Key.DirectionCenter)
-        compose.runOnIdle { assertEquals(listOf(first), played) }
-    }
-
-    @Test fun removingFirstPreservesShownTimeAndFocusAcrossHiding() {
-        val preHideMs = 4_000L
-        val remainingMs = EndCountdownMs - preHideMs
-        show()
-        compose.settleFrames(1, preHideMs)
-        compose.changeState { shown.value = false }
-        compose.settleFrames(1, EndCountdownMs + 200)
-        compose.changeState { offers.value = listOf(second, live); shown.value = true }
-        compose.settleFrames(3)
-        card(0).assertIsFocused()
-        compose.settleFrames(1, remainingMs - 1_000)
-        compose.runOnIdle { assertEquals(emptyList<RecordingEndOffer>(), played) }
-        compose.settleFrames(1, 1_000 + 200L)
         compose.runOnIdle { assertEquals(listOf(second), played) }
     }
 
-    @Test fun playNextReplacementUsesOnlyTheRemainingTimeForTheCrossing() {
-        val candidate = mutableStateOf<RecordingEndOffer.Recording?>(first)
+    @Test fun countdownUsesOnlyShownTime() {
         compose.mainClock.autoAdvance = false
-        compose.setContent {
-            TVHeadendPlayerTheme {
-                RecordingPlayNextPrompt(
-                    offer = candidate.value, shown = true, observation = SessionObservation.create(),
-                    nowSec = { 1_700_000_000 }, bannerShown = false, bannerBottomInset = { 0 },
-                    onTimeout = { candidate.value = null }, onPlay = {},
-                )
-            }
-        }
-        compose.settleFrames(3)
-        val prompt = compose.onNodeWithTag("recording-play-next-prompt").assertIsFocused()
-        val remainingMs = 1_000L
-        compose.settleFrames(1, SKIP_PROMPT_MS - remainingMs)
-        compose.changeState { candidate.value = second }
-        compose.settleFrames(3)
-        prompt.assertIsFocused()
-        compose.settleFrames(1, remainingMs + 200)
-        prompt.assertDoesNotExist()
+        show(frameMillis = 16)
+        compose.settleFrames(1, 4_000)
+        compose.changeState { shown.value = false }
+        compose.settleFrames(1, 16)
+        compose.settleFrames(1, 10_200)
+        compose.changeState { shown.value = true }
+        compose.settleFrames(3, 16)
+        card(0).assertIsFocused()
+        compose.settleFrames(1, 5_800) // 9,800 ms of visible time across both visits.
+        compose.runOnIdle { assertEquals(emptyList<RecordingEndOffer>(), played) }
+        compose.settleFrames(1, 400) // 10,200 ms of visible time.
+        compose.runOnIdle { assertEquals(listOf(first), played) }
     }
 
-    @Test fun navigationStopsAtEdgesAndMenuBackRestoresFocus() {
+    @Test fun expiryWhileCancelHasFocusStartsOnlyTheHeroAndReturnsFocus() {
+        show()
+        compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("recording-end-cancel").assertIsFocused()
+        compose.settleFrames(1, 10_200)
+        compose.runOnIdle { assertEquals(listOf(first), played) }
+        card(0).assertIsFocused()
+    }
+
+    @Test fun countdownAnnouncesOnceAndDoesNotMoveCancelAsDigitsChange() {
+        offers.value = listOf(first)
+        show()
+        val cancel = compose.onNodeWithTag("recording-end-cancel")
+        val cancelBounds = cancel.fetchSemanticsNode().boundsInRoot
+        val hero = card(0).fetchSemanticsNode().config
+        assertEquals(LiveRegionMode.Polite, hero[SemanticsProperties.LiveRegion])
+        val announcement = ApplicationProvider.getApplicationContext<Application>()
+            .getString(R.string.recording_end_autoplay_announcement, 10)
+        assertEquals(announcement, hero[SemanticsProperties.StateDescription])
+        assertFalse(countdown().fetchSemanticsNode().config.contains(SemanticsProperties.Text))
+        compose.settleFrames(1, 1_100)
+        assertEquals(hero[SemanticsProperties.StateDescription],
+            card(0).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals(cancelBounds, cancel.fetchSemanticsNode().boundsInRoot)
+        compose.changeState { offers.value = listOf(first, live) }
+        compose.settleFrames(2, 16)
+        card(1).assertExists()
+        val heroWithRow = card(0).fetchSemanticsNode().boundsInRoot
+        val cancelWithRow = cancel.fetchSemanticsNode().boundsInRoot
+        compose.changeState { offers.value = listOf(first) }
+        compose.settleFrames(2, 16)
+        card(1).assertDoesNotExist()
+        countdown().assertExists()
+        assertEquals("Removing a late row leaves the hero in place", heroWithRow, card(0).fetchSemanticsNode().boundsInRoot)
+        assertEquals(cancelWithRow, cancel.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun cancelRestoresHeroFocus() {
+        show()
+        compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("recording-end-cancel").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        compose.settleFrames(2)
+        card(0).assertIsFocused()
+        countdown().assertDoesNotExist()
+        countdownRing().assertDoesNotExist()
+    }
+
+    @Test fun backLeavesDuringCountdown() {
+        show()
+        countdown().assertExists()
+        compose.runOnIdle { back.onBackPressed() }
+        assertEquals(1, closed)
+        assertEquals(emptyList<RecordingEndOffer>(), played)
+    }
+
+    @Test fun navigationStopsAtEdgesAndUpReturnsToTheHero() {
         show(auto = false)
         countdown().assertDoesNotExist()
-        compose.onNodeWithTag("recording-skip-countdown", useUnmergedTree = true).assertDoesNotExist()
+        countdownRing().assertDoesNotExist()
         compose.pressKey(Key.DirectionUp)
         compose.pressKey(Key.DirectionRight)
         card(0).assertIsFocused()
         compose.pressKey(Key.DirectionDown)
         compose.pressKey(Key.DirectionDown)
-        compose.pressKey(Key.DirectionDown)
-        compose.changeState { offers.value = listOf(live, first, second) }
-        compose.settleFrames(3)
-        compose.pressKey(Key.DirectionDown)
         card(1).assertIsFocused()
-        compose.pressKey(Key.Menu, settleFrames = 3)
-        compose.onNodeWithTag("end-test-menu").assertIsFocused()
-        compose.runOnIdle { back.onBackPressed() }
-        compose.settleFrames(3)
-        compose.onNodeWithTag("end-test-menu").assertDoesNotExist()
+        compose.pressKey(Key.DirectionLeft)
         card(1).assertIsFocused()
-        compose.pressKey(Key.DirectionCenter)
-        compose.runOnIdle { assertEquals(listOf(first), played) }
+        compose.pressKey(Key.DirectionRight)
+        compose.pressKey(Key.DirectionRight)
+        card(2).assertIsFocused()
+        compose.pressKey(Key.DirectionUp)
+        card(0).assertIsFocused()
     }
 
     @Test fun onlyLiveNeverCountsDownAndEmptyCloses() {
@@ -180,45 +212,75 @@ class RecordingEndScreenTest {
         compose.runOnIdle { assertEquals(1, closed); assertEquals(emptyList<RecordingEndOffer>(), played) }
     }
 
-    private fun show(auto: Boolean = true) {
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w960dp-h540dp-land-xhdpi")
+    fun longHeroTitleKeepsTwoLinesAndTheRowInsideTheSameKeylines() {
+        val channel = Channel.create(live.channelId, name = "Ridge Earth", icon = ChannelIcon.ImageCache(ArtworkId(1)))
+        val observation = SessionObservation.create(
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(channels = listOf(channel))),
+        )
+        val start = Instant.parse("2026-11-27T16:40:00Z")
+        fun hero(title: String) = first.copy(
+            entry = DvrEntry.create(first.entry.id, title = title, channelId = channel.id,
+                start = start, stop = start + 85.minutes),
+            start = RecordingEndStart.Resume(12.minutes),
+        )
+        val longTitle = "Ridge Light: The remarkable journey along the mountain ridge before the first snow"
+        offers.value = listOf(hero("Ridge Light"), second, live)
+        show(auto = false, observation = observation)
+        val root = compose.onNodeWithTag("recording-end-screen").fetchSemanticsNode().boundsInRoot
+        val margin = with(compose.density) { TvGridVerticalMargin.roundToPx() }
+        val facts = ApplicationProvider.getApplicationContext<Application>()
+            .getString(R.string.recording_end_on_now, channel.name)
+        fun assertKeylines(): Float {
+            val picon = compose.onNodeWithTag("recording-end-picon", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val rowBottom = compose.onNodeWithText(facts, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom
+            assertTrue("The picon starts inside the top keyline", picon.top >= root.top + margin)
+            assertTrue("The row facts end inside the bottom keyline", rowBottom <= root.bottom - margin)
+            return rowBottom
+        }
+        val shortTitleRowBottom = assertKeylines()
+        compose.changeState { offers.value = listOf(hero(longTitle), second, live) }
+        compose.settleFrames(2, 16)
+        assertEquals("Both title lengths share a bottom keyline", shortTitleRowBottom, assertKeylines())
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(isHeading() and hasText(longTitle))
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals("The gap compresses before the hero title loses a line", 2, layouts.single().lineCount)
+    }
+
+    private fun show(
+        auto: Boolean = true,
+        frameMillis: Long = 100,
+        observation: SessionObservation = SessionObservation.create(),
+    ) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
-            view = LocalView.current
             TVHeadendPlayerTheme {
                 RecordingEndScreen(
-                    ended = DvrEntry.create(DvrEntryId(1), title = "First episode"),
-                    offers = offers.value,
-                    observation = SessionObservation.create(),
-                    origin = "Recordings",
+                    offers = recordingEndDisplayOffers(offers.value, observation),
                     autoContinue = auto,
-                    onPlay = { played += it },
+                    onPlay = { offer, _ -> played += offer },
                     onClose = { closed++ },
                     nowSec = { 1_700_000_000 },
                     shown = shown.value,
-                    menu = { _, dismiss ->
-                        val focus = remember { FocusRequester() }
-                        TwoColumnDialog("Actions", "", dismiss, dismissLevel = true) {
-                            TwoColumnDialogButton("Watch", dismiss, Modifier.focusRequester(focus).testTag("end-test-menu"))
-                            LaunchedEffect(Unit) { focus.requestFocus() }
-                        }
-                    },
+                    suppressUntilUp = {},
                 )
             }
         }
-        compose.settleFrames(3)
+        compose.settleFrames(3, frameMillis)
     }
 
     private fun card(index: Int) = compose.onNodeWithTag("recording-end-card-$index")
-    private fun countdown() = compose.onNodeWithTag("recording-end-countdown")
+    private fun countdown() = compose.onNodeWithTag("recording-end-countdown", useUnmergedTree = true)
+    private fun countdownRing() = compose.onNodeWithTag("recording-skip-countdown", useUnmergedTree = true)
 
-    private fun center(action: Int, repeat: Int = 0, flags: Int = 0) {
-        view.dispatchKeyEvent(NativeKey(0L, 0L, action, NativeKey.KEYCODE_DPAD_CENTER, repeat,
-            0, 0, 0, flags))
-    }
-
-    private fun episode(id: Long, title: String) = RecordingEndOffer.Recording(
-        DvrEntry.create(DvrEntryId(id), title = title), RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning,
+    private fun episode(id: Long, title: String, state: DvrEntryState = DvrEntryState.COMPLETED) = RecordingEndOffer.Recording(
+        DvrEntry.create(DvrEntryId(id), title = title, state = state),
+        RecordingEndKind.NEXT_EPISODE, RecordingEndStart.FromBeginning,
     )
 }
 
@@ -241,86 +303,56 @@ class RecordingEndScreenCaptureTest {
         TimeZone.setDefault(defaultZone)
     }
 
-    @Test fun oneOffer() = capture("E4-1-offer", 1)
-    @Test fun twoOffers() = capture("E4-2-offers", 2)
-    @Test fun fourOffers() = capture("E4-4-offers", 4)
-    @Test fun stress() = capture("E4-stress", 4, stress = true)
-    @Test fun playNextCorner() = capturePlayNext("P1-focused", banner = false)
-    @Test fun playNextCornerWithBanner() = capturePlayNext("P1-with-banner", banner = true)
+    @Test fun oneOffer() = capture("01-end-screen-one-offer", 1)
+    @Test fun threeOffers() = capture("02-end-screen-three-offers", 3)
+    @Test fun autoplay() = capture("03-end-screen-autoplay-countdown", 3, auto = true)
+    @Test fun stress() = capture("04-end-screen-stress-long-titles", 3, stress = true)
+    @Test fun playNextPill() = capturePlayNext("pill-without-banner", banner = false)
+    @Test fun playNextBannerPill() = capturePlayNext("pill-with-banner", banner = true)
+    @Test fun autoplayCardFocus() = capture("03-end-screen-card-1-focused", 3, auto = true, move = Key.DirectionDown)
+    @Test fun autoplayCancelFocus() = capture("03-end-screen-cancel-focused", 3, auto = true, move = Key.DirectionRight)
 
-    private fun capture(name: String, count: Int, stress: Boolean = false) {
-        val (view, focus) = render(stress) { ended, cards, observation, _, now ->
-            RecordingEndScreen(ended, cards.take(count), observation, "Recordings", true, {}, {}, { _, _ -> },
-                nowSec = { now.epochSeconds })
+    private fun capture(
+        name: String, count: Int, stress: Boolean = false, auto: Boolean = false,
+        move: Key? = null,
+    ) {
+        val view = render(stress) { _, cards, observation, _, now ->
+            RecordingEndScreen(recordingEndDisplayOffers(cards.take(count), observation), auto, { _, _ -> }, {},
+                nowSec = { now.epochSeconds }, suppressUntilUp = {})
         }
-        val card = compose.onNodeWithTag("recording-end-card-0").assertIsFocused()
-        compose.runOnIdle { write(view, 'B', "$name-focused") }
-        compose.changeState { focus.clearFocus(force = true) }
-        compose.settleFrames(3)
-        card.assertIsNotFocused()
-        compose.runOnIdle { write(view, 'B', "$name-unfocused") }
+        if (auto) compose.settleFrames(1, 1_800)
+        if (move != null) compose.pressKey(move)
+        compose.runOnIdle { write(view, name) }
     }
 
     private fun capturePlayNext(name: String, banner: Boolean) {
-        val showCard = mutableStateOf(true)
-        val (view) = render { ended, cards, observation, channel, now ->
+        val view = render { ended, cards, _, channel, now ->
             var inset by remember { mutableIntStateOf(0) }
+            var reserve by remember { mutableStateOf(0.dp) }
+            val offer = cards[if (banner) 1 else 0] as RecordingEndOffer.Recording
             if (banner) PlayerChrome(
                 mode = PlayerChromeMode.BANNER,
                 content = PlayerChromeContent(now.epochSeconds, recordingInfoBarData(
-                    DvrEntry.create(ended.id, title = "Harbor Cup Final: FC Harbor – Riverside",
+                    DvrEntry.create(ended.id, title = ended.title,
                         channelId = ended.channelId, start = now - 59.minutes, stop = now + 1.minutes),
-                    channel.number, now.epochSeconds, 3_540_000L, 3_600_000L, false),
+                    channel.number, now.epochSeconds, 3_570_000L, 3_600_000L, false),
                     picon = channel.icon, channelId = channel.id),
-                timeline = PlayerChromeTimeline.Recording(3_540_000L, 3_600_000L),
+                timeline = PlayerChromeTimeline.Recording(3_570_000L, 3_600_000L),
                 actions = PlayerChromeActions(active = false),
                 onTogglePause = {}, onSeek = {}, onStop = {}, onInfo = {}, onOptions = {},
-                onInteraction = {}, onBannerSkipBottomInset = { inset = it },
+                onInteraction = {}, onBannerSkipBottomInset = { inset = it }, bannerSkipTextReserve = reserve,
             )
+            if (banner) RecordingPlayNextReserve(recordingPlayNextLabel(offer)) { reserve = it }
             RecordingPlayNextPrompt(
-                offer = cards.first() as RecordingEndOffer.Recording, shown = showCard.value,
-                observation = observation, nowSec = { now.epochSeconds }, onTimeout = {}, onPlay = {},
-                modifier = Modifier.align(Alignment.BottomEnd),
-                bannerShown = banner, bannerBottomInset = { inset },
+                offer = offer, shown = true, currentTitle = ended.title.orEmpty(),
+                remainingMs = { if (banner) 30_000 else 28_000 }, onPlay = {},
+                modifier = Modifier.align(Alignment.BottomEnd).padding(
+                    end = TvGridHorizontalMargin, bottom = TvGridVerticalMargin),
+                bannerShown = banner, bannerSkipBottomInset = { inset },
             )
         }
-        val card = compose.onNodeWithTag("recording-play-next-prompt").assertIsFocused()
         compose.settleFrames(16)
-        val safeBottom = compose.onRoot().getUnclippedBoundsInRoot().bottom - TvGridVerticalMargin
-        assertTrue("The focused card stays inside the bottom safe area",
-            card.getUnclippedBoundsInRoot().bottom <= safeBottom)
-        if (banner) {
-            val info = compose.onNodeWithTag("player-info-bar").getUnclippedBoundsInRoot()
-            assertTrue("The corner card sits above the Banner information",
-                card.getUnclippedBoundsInRoot().bottom + 16.dp <= info.top)
-            // Compare the same Banner pixels, including antialiased glyphs, over the same still.
-            val left = (info.left.value * 2).roundToInt()
-            val top = (info.top.value * 2).roundToInt()
-            val width = (info.right.value * 2).roundToInt() - left
-            val height = (info.bottom.value * 2).roundToInt() - top
-            fun bannerPixels(bitmap: Bitmap) = IntArray(width * height).also {
-                bitmap.getPixels(it, 0, width, left, top, width, height)
-            }
-            val withCard = compose.runOnIdle { snapshot(view) }
-            try {
-                compose.changeState { showCard.value = false }
-                compose.settleFrames(16)
-                val changed = compose.runOnIdle {
-                    val withoutCard = snapshot(view)
-                    try {
-                        val before = bannerPixels(withCard)
-                        val after = bannerPixels(withoutCard)
-                        before.indices.count { before[it] != after[it] }
-                    } finally {
-                        withoutCard.recycle()
-                    }
-                }
-                assertEquals("The corner scrim changes Banner pixels", 0, changed)
-                CaptureOutput.writePng(File("../artifacts/review-32-sliceC/captures/$name.png"), withCard)
-            } finally {
-                withCard.recycle()
-            }
-        } else compose.runOnIdle { write(view, 'C', name) }
+        compose.runOnIdle { write(view, name) }
     }
 
     private fun render(
@@ -328,7 +360,7 @@ class RecordingEndScreenCaptureTest {
         content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(
             DvrEntry, List<RecordingEndOffer>, SessionObservation, Channel, Instant,
         ) -> Unit,
-    ): Pair<View, FocusManager> {
+    ): View {
         val now = Instant.parse("2026-11-27T16:52:00Z")
         val logo = ArtworkId(1)
         val art = ArtworkId(2)
@@ -343,7 +375,7 @@ class RecordingEndScreenCaptureTest {
         val ended = DvrEntry.create(DvrEntryId(1), title = title, channelId = channel.id)
         val part = DvrEntry.create(DvrEntryId(2), title = title,
             subtitle = if (stress) "The first mountain snowfall on the north ridge" else "The first mountain snowfall",
-            channelId = channel.id, image = art, start = now - 12.minutes, stop = now + 73.minutes,
+            channelId = channel.id, image = art.takeUnless { stress }, start = now - 12.minutes, stop = now + 73.minutes,
             state = DvrEntryState.RECORDING,
             files = listOf(TvheadendTestResultFactory.recordingFile(
                 serverPath = "part.ts", start = now - 12.minutes, stop = now + 7.minutes)))
@@ -357,7 +389,6 @@ class RecordingEndScreenCaptureTest {
         val cards = listOf(
             RecordingEndOffer.Recording(part, RecordingEndKind.CHAIN_PART, RecordingEndStart.AtTime(now)),
             RecordingEndOffer.Recording(next, RecordingEndKind.NEXT_EPISODE, RecordingEndStart.Resume(760.seconds)),
-            RecordingEndOffer.Recording(other, RecordingEndKind.OTHER_EPISODE, RecordingEndStart.FromBeginning),
             RecordingEndOffer.WatchLive(channel.id, null),
         )
         val observation = SessionObservation.create(
@@ -369,11 +400,9 @@ class RecordingEndScreenCaptureTest {
         )
         val session = FakeSessionObservation(observation).captureCurrentSession()
         lateinit var view: View
-        lateinit var focus: FocusManager
         compose.mainClock.autoAdvance = false
         compose.setContent {
             view = LocalView.current
-            focus = LocalFocusManager.current
             CompositionLocalProvider(LocalDensity provides Density(2f, 1f)) {
                 TVHeadendPlayerTheme { ProvideArtworkSession(session, observation) {
                     Box(Modifier.fillMaxSize()) {
@@ -384,15 +413,15 @@ class RecordingEndScreenCaptureTest {
             }
         }
         compose.settleFrames(10)
-        return view to focus
+        return view
     }
 
     private fun snapshot(view: View): Bitmap =
         Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
 
-    private fun write(view: View, slice: Char, name: String) {
+    private fun write(view: View, name: String) {
         val bitmap = snapshot(view)
-        CaptureOutput.writePng(File("../artifacts/review-32-slice$slice/captures/$name.png"), bitmap)
+        CaptureOutput.writePng(File("build/outputs/recording-end-captures", "$name.png"), bitmap)
         bitmap.recycle()
     }
 }

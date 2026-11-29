@@ -88,8 +88,6 @@ internal fun PlayerActionRow(
     audioFocus: FocusRequester? = null,
     skip: PlayerSkipAction? = null,
     skipFocus: FocusRequester? = null,
-    playNext: PlayerSkipAction? = null,
-    playNextFocus: FocusRequester? = null,
 ) {
     val playPause = stringResource(if (paused) R.string.play else R.string.pause)
     val settings = stringResource(R.string.nav_settings)
@@ -114,7 +112,6 @@ internal fun PlayerActionRow(
     val skipPresses = remember { mutableMapOf<Key, Any>() }
     val focusedOffer = remember { mutableStateOf<Any?>(null) }
     val skipIdentity = skip?.let { "recording-skip" to it.identity }
-    val nextIdentity = playNext?.let { "recording-play-next" to it.identity }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -129,8 +126,7 @@ internal fun PlayerActionRow(
                     }
                     KeyEventType.KeyUp -> {
                         val pressed = skipPresses[event.key]
-                        if (pressed != null && (pressed != focusedOffer.value ||
-                                (pressed != skipIdentity && pressed != nextIdentity))) {
+                        if (pressed != null && (pressed != focusedOffer.value || pressed != skipIdentity)) {
                             skipPresses.remove(event.key)
                             true
                         } else false
@@ -141,10 +137,8 @@ internal fun PlayerActionRow(
         horizontalArrangement = Arrangement.spacedBy(TvOverlayActionGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val rowActions = if (skip == null && playNext == null) actions else actions.toMutableList().apply {
-            // Both follow Stop; ad-break Skip keeps priority over Play next.
-            playNext?.let { add(playbackEnd, PlayerAction("recording-play-next", it.label, null, it.onClick, playNextFocus)) }
-            skip?.let { add(playbackEnd, PlayerAction("recording-skip", it.label, null, it.onClick, skipFocus)) }
+        val rowActions = if (skip == null) actions else actions.toMutableList().apply {
+            add(playbackEnd, PlayerAction("recording-skip", skip.label, null, skip.onClick, skipFocus))
         }
         rowActions.forEach { action ->
             key(action.tag) {
@@ -152,7 +146,7 @@ internal fun PlayerActionRow(
                 PlayerActionButton(
                     action, recordState, pauseUnavailableReason, scheduleAvailable,
                     onActionFocused, onInteraction,
-                    if (action.tag == "recording-play-next") nextIdentity else skipIdentity,
+                    skipIdentity,
                     skipPresses, focusedOffer,
                 )
             }
