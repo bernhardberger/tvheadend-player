@@ -1,0 +1,16 @@
+{
+  // Cloudflare Pages project for tvhplayer.bernhardberger.at. Static files from dist/,
+  // plus one Pages Function (/api/consent) backed by a D1 database in the EU jurisdiction.
+  // The database IDs are filled in when the databases are created.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tvheadend-player",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-10-13",
+  "send_metrics": false,
+  "d1_databases": [{
+    "binding": "CONSENT_DB",
+    "database_name": "tvhplayer-consent",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "migrations"
+  }]
+}

@@ -1,18 +1,54 @@
 ---
-// The policy lives in the repository root: the app bundles the same file under
-// Settings → About, and the Play listing links to it on GitHub.
+// The app's policy lives in the repository root: the app bundles the same file under
+// Settings → About, and the Play listing links to it on GitHub. The section about this
+// website follows it here only; the app never shows it.
 import Manual from '../layouts/Manual.astro';
-import * as policy from '../../../privacy-policy.md';
+import * as appPolicy from '../../../privacy-policy.md';
+import { policy } from '../lib/consent';
+
+const cloudflare = import.meta.env.PUBLIC_HOSTING === 'cloudflare';
+const consent = cloudflare || import.meta.env.DEV;
 
 // The file starts with its own "# Privacy Policy"; the layout draws the title.
-const html = (await policy.compiledContent()).replace(/^\s*<h1[^>]*>.*?<\/h1>\s*/s, '');
-const headings = policy.getHeadings();
+const html = (await appPolicy.compiledContent()).replace(/^\s*<h1[^>]*>.*?<\/h1>\s*/s, '');
+const headings = [...appPolicy.getHeadings(), { depth: 2, slug: 'website', text: 'This website' }];
 ---
 <Manual
   title="Privacy policy"
-  description="What Tvheadend Player stores on the TV and what it sends over the network."
+  description="What Tvheadend Player stores on the TV, what it sends over the network, and what this website does with your visit."
   headings={headings}
   showBreadcrumb={false}
 >
   <Fragment set:html={html} />
+
+  <h2 id="website">This website</h2>
+  <p>I'm Bernhard Berger. I run this website and I'm responsible for the personal data it processes. If you have a privacy question or request about the website, email me at <a href="mailto:hello@bernhardberger.at">hello@bernhardberger.at</a>. The <a href="/imprint/">imprint</a> has my other legal details.</p>
+  <p>The website doesn't set cookies of its own. Fonts, pictures and videos load from this website, not from other services. If you pick a theme in the header, your browser keeps that pick in local storage under the name <code>theme</code>; it never leaves your browser.</p>
+
+  {cloudflare && <>
+    <h3 id="hosting">Hosting and connection data</h3>
+    {policy.cloudflare.map((paragraph) => <p>{paragraph}</p>)}
+    <p>Your browser has to send this connection data for the website to load. Cloudflare's privacy policy says it handles the logs it shows me, and the content passing through its network, on my behalf. For other visitor data it collects, Cloudflare is a controller in its own right. It doesn't give a single retention period for connection data; it keeps personal information as long as its stated purposes and legal obligations require.</p>
+    <p>If Cloudflare's security checks challenge your browser, Cloudflare may set a cookie called cf_clearance. It records that you passed the check.</p>
+    <p>The consent database described below is an exception to the global setup: it is created in Cloudflare's EU jurisdiction, so Cloudflare runs it and stores its data inside the EU. Requests to it still travel through Cloudflare's global network.</p>
+    <p>More from Cloudflare: its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a> and <a href="https://www.cloudflare.com/cloudflare-customer-dpa/">data processing addendum</a>.</p>
+  </>}
+
+  {consent && <>
+    <h3 id="analytics">Optional analytics</h3>
+    {!import.meta.env.PUBLIC_ANALYTICS_TOKEN && <p>Analytics isn't set up in this build, so it stays off even if you accept.</p>}
+    {policy.analytics.map((paragraph) => <p>{paragraph}</p>)}
+    <p>More from Cloudflare: <a href="https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/">how Web Analytics collects data</a>, the <a href="https://developers.cloudflare.com/web-analytics/faq/">Web Analytics FAQ</a> and its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
+
+    <h3 id="privacy-choices">Remembering and recording your choice</h3>
+    {policy.choices.map((paragraph) => <p>{paragraph}</p>)}
+    <p>Consent notice version: {policy.version}.</p>
+  </>}
+
+  <h3 id="rights">Your rights</h3>
+  <p>You can ask me for access to your personal data and have it corrected or deleted. You can also ask me to restrict processing, and in some cases to give you your data in a portable format. Each right applies under the conditions the GDPR sets for it.</p>
+  {cloudflare && <p><strong>You can object at any time, on grounds relating to your particular situation, to processing based on Article 6(1)(f) GDPR.</strong> Email me at the address above.</p>}
+  {consent && <p>If you accepted analytics, you can withdraw your consent at any time under Privacy choices in the footer.</p>}
+  <p>I don't use your data for automated decisions that have legal or similarly significant effects on you.</p>
+  <p>You can also complain to a data protection supervisory authority, such as the <a href="https://www.dsb.gv.at/">Austrian Data Protection Authority</a>.</p>
 </Manual>

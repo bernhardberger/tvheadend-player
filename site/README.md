@@ -1,18 +1,58 @@
 # Website and manual
 
 The site at https://tvhplayer.bernhardberger.at: the landing page, the manual
-under `/help/` and the privacy policy. It is built with Astro and deployed to
-GitHub Pages by `.github/workflows/site.yml` from release tags, so the manual
-never describes features that haven't shipped.
+under `/help/`, the privacy policy and the imprint. It is built with Astro and
+deployed to Cloudflare Pages by `.github/workflows/site.yml` from release tags,
+so the manual never describes features that haven't shipped.
 
 ```sh
 npm ci
-npm run dev      # http://localhost:4321, without search
-npm run build    # dist/, with the Pagefind search index
-npm run preview
+npm run dev               # http://localhost:4321, without search
+npm run build             # dist/, with the Pagefind search index
+npm run build:cloudflare  # the same, with the analytics consent card
+npm run check             # type-checks the consent code
+npm run test:consent      # Playwright tests against a local Pages + D1 setup
 ```
 
 Astro needs Node.js 22.23.4 or newer.
+
+## Analytics consent
+
+Cloudflare Web Analytics runs only after a visitor accepts it, and each
+acceptance is recorded in a D1 database. The parts:
+
+- `src/consent/notice-*.json`: the wording of the notice and its version. A new
+  version asks every visitor again.
+- `src/components/AnalyticsConsent.astro` and `src/scripts/consent.ts`: the card,
+  the Privacy choices button in the footer, and the beacon, which loads only
+  after a recorded acceptance.
+- `functions/api/consent.ts`: the Pages Function that records, checks and
+  withdraws receipts. `public/_routes.json` keeps every other path static.
+- `migrations/`: the D1 schema. `workers/consent-cleanup.ts`
+  (`wrangler.cleanup.jsonc`) deletes receipts 30 days after they expire or are
+  withdrawn.
+
+`npm run build` leaves all of this out; only `PUBLIC_HOSTING=cloudflare` (and
+`npm run dev`) include it. The privacy page shows the Cloudflare and analytics
+sections under the same condition.
+
+## Cloudflare setup
+
+Done once, before the first deploy:
+
+1. Create the D1 database in the EU jurisdiction:
+   `npx wrangler d1 create tvhplayer-consent --jurisdiction eu`, and put its ID
+   into `database_id` in both `wrangler.jsonc` and `wrangler.cleanup.jsonc`.
+2. Create the Pages project `tvheadend-player` for direct upload (no Git
+   connection), production branch `main`, and add the custom domain
+   `tvhplayer.bernhardberger.at`.
+3. Add the site to Web Analytics without the automatic snippet, and store its
+   site token as the repository variable `CLOUDFLARE_ANALYTICS_TOKEN`. The token
+   ends up in the page source, so it isn't a secret.
+4. Create an API token with Account → Cloudflare Pages: Edit, D1: Edit and
+   Workers Scripts: Edit, and store it with the account ID as the secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the GitHub environment
+   `website`.
 
 ## Where things come from
 

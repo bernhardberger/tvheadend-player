@@ -459,6 +459,8 @@ kbd {
 .site-footer .wrap { display: grid; gap: 18px; }
 .site-footer nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .site-footer nav a { display: inline-block; padding: 8px 0; color: var(--text); }
+.site-footer .footer-link { padding: 8px 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.site-footer .footer-link:hover { color: var(--link); }
 .site-footer p { margin: 0; max-width: 46em; }
 .site-footer .brand svg { width: 24px; height: 24px; }
 .site-footer .brand .wordmark { font-size: 1rem; }

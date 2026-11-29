@@ -1,0 +1,27 @@
+{
+  "version": "2026-11-29.1",
+  "purpose": "usage-analytics",
+  "title": "A little curiosity.",
+  "request": "Can I use cookie-free analytics to count visits and check loading speed?",
+  "accept": "Sure, go ahead",
+  "decline": "No thanks",
+  "details": "Privacy details",
+  "reminder": "Change your mind in the footer.",
+  "analytics": [
+    "If you accept, I use Cloudflare Web Analytics to measure page visits and loading performance. It receives page and referrer information, browser and device information, and performance measurements. Cloudflare's statistics also show which country each visit comes from. This helps me understand which pages are useful and find loading problems. The legal basis is your consent under Article 6(1)(a) GDPR and § 165(3) TKG 2021.",
+    "The analytics script loads only after your acceptance has been recorded. Cloudflare says Web Analytics does not use cookies, local storage or fingerprints to track visitors across sites. Your IP address reaches Cloudflare when your browser connects; Cloudflare says its RUM service discards it at the receiving data center.",
+    "Cloudflare keeps unsampled RUM data for seven days, then reduces it for longer-term statistics. The dashboard provides up to six months of statistics; that is not a promise that all provider data is deleted after six months.",
+    "You can refuse without losing access to the site. Use Privacy choices in the footer to withdraw consent at any time. Withdrawal stops future analytics and reloads the page. It does not change the lawfulness of processing before withdrawal or erase statistics already collected."
+  ],
+  "choices": [
+    "I remember either choice in this browser for six months using local storage. That entry serves only your privacy choice. If storage is unavailable, analytics stays off. Clearing site data removes the remembered choice. Your choice applies to this site origin, not to other browsers or devices.",
+    "The Privacy choices panel also uses session storage, which your browser normally clears when you close the tab. While your acceptance is being recorded, it holds a retry ID so that a lost response does not create a second receipt. When the page reloads to stop analytics, a short-lived flag returns keyboard focus to the privacy choices button.",
+    "When you accept, a Cloudflare D1 database records a random receipt ID, a retry ID, the purpose, the notice version, and the server's acceptance and expiry times. If you withdraw, it also records the withdrawal time. The receipt is not used as an analytics identifier. I do not add your IP address, browser fingerprint or browsing history to this database. An initial refusal stays in your browser.",
+    "These records help me demonstrate consent under Article 7(1) GDPR; the legal basis for that recordkeeping is Article 6(1)(c) GDPR. Records are scheduled for deletion 30 days after consent expires or is withdrawn, whichever happens first. Daily cleanup may take up to another day, and Cloudflare's D1 recovery copies may retain deleted records for a further seven days on the free plan.",
+    "If recording fails, analytics stays off. A withdrawal takes effect in your browser immediately, even if its receipt cannot be updated. The browser keeps that update pending and retries when you next use the site. The Privacy choices panel shows your receipt ID, which you can include in a privacy request."
+  ],
+  "cloudflare": [
+    "Cloudflare hosts this website and processes connection data, including IP addresses and requested resources, to deliver and protect it. The legal basis is Article 6(1)(f) GDPR: my legitimate interest in running a reliable, secure website. Infrastructure processing is separate from optional analytics and from the consent database.",
+    "Cloudflare operates internationally, including in the United States. EU-only processing is not promised. Its data processing addendum describes applicable transfer safeguards, including standard contractual clauses and the EU-US Data Privacy Framework where applicable."
+  ]
+}

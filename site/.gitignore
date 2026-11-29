@@ -3,3 +3,6 @@ dist/
 .astro/
 public/screenshots/
 public/art/
+.wrangler/
+test-results/
+playwright-report/
