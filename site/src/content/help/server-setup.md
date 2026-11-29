@@ -1,6 +1,7 @@
 ---
 title: Set up your server for the app
-description: What to set in Tvheadend so channel logos, program pictures, favorites, genres, timeshift and recordings work in Tvheadend Player.
+order: 1
+description: What to set in Tvheadend so channel logos, program pictures, favorites, genres, timeshift, recordings and ad breaks work in Tvheadend Player.
 ---
 
 Tvheadend Player shows what your Tvheadend server sends it. When logos,
@@ -153,3 +154,44 @@ running. That works with MPEG-TS and with Tvheadend's built-in Matroska
 profile. MP4 recordings and recordings from the libav Matroska profile play
 once they're finished; until then the app says *This recording can be played once it's
 finished*.
+
+## Ad breaks and cuts
+
+The app shows ad breaks and cuts on a recording's timeline and can skip them.
+Tvheadend doesn't find ad breaks by itself. It reads them from files with the
+same name as the recording, next to it:
+
+- `.txt`: the frame list that [Comskip](https://github.com/erikkaashoek/Comskip)
+  writes. Every entry counts as an ad break.
+- `.edl`: one line per span, with start and end in seconds and a type: `0` cut,
+  `1` mute, `3` ad break.
+
+For `News.ts`, that's `News.txt` or `News.edl` in the same folder. Tvheadend
+deletes these files along with the recording.
+
+To make them for every new recording, run Comskip or a similar tool from
+Tvheadend's **Post-processor command** in the recording profile under
+**Configuration → Recording → Digital Video Recorder Profiles** (an *Advanced*
+field). It runs when a recording ends, and `%f` stands for the recording's full
+path. For recordings you already have, run the tool on the files directly.
+
+The app asks for the marks when you start playing a recording. When a mark
+file appears later, start the recording again.
+
+In the app, **Settings → Playback → Recording marks** decides what happens:
+
+- *Ad breaks*: *Ask* (the default) shows a *Skip ad break* button when a break
+  starts, *Skip automatically* jumps over each break once, *Off* plays them.
+  The breaks still show on the timeline.
+- *Skip cuts* is on by default and jumps over spans marked as cuts. The file
+  itself isn't shortened. Mute spans play silent.
+- *Skip lands* decides whether playback continues at the end of a break or a
+  few seconds before it.
+
+A recording's playback options also have an *Ad breaks* entry that overrides
+the setting for that recording only. It reads *None marked* when the recording
+has no ad breaks.
+
+MKV and MP4 recordings that store chapters in the file show those as marks too,
+without any extra file. When a recording also has ad breaks or cuts marked,
+only chapters with a name show.
