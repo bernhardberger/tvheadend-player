@@ -503,11 +503,11 @@ kbd {
 .tour.is-pinned .tour-head { position: absolute; z-index: 2; top: calc(clamp(28px, 5vh, 48px) + var(--header-offset, 0px)); transition: top var(--dur-m) var(--ease-emph); left: 0; right: 0; padding: 0;
   padding-inline: inherit; max-width: none; margin: 0; }
 .tour.is-pinned .tour-head h2 { font: 500 .9375rem/1.3 var(--font-body); color: var(--muted); letter-spacing: .01em; }
-/* The app's side rail, collapsed as on the TV: icons on the header logo's axis, the first one level
-   with the top of the screen, the part on show lit. Pointing or focus shows its name as a tooltip. */
+/* The app's side rail, collapsed as on the TV: icons on the header logo's axis, centered on the
+   screen as the app centers its destinations, the part on show lit. Pointing or focus shows its name as a tooltip. */
 .app-rail { display: none; }
 .tour.is-pinned .app-rail:not([hidden]) {
-  display: block; position: absolute; z-index: 2; left: var(--rail-x); top: var(--screen-top, 30vh);
+  display: block; position: absolute; z-index: 2; left: var(--rail-x); top: var(--screen-mid, 50%); translate: 0 -50%;
   transition: top var(--dur-l) var(--ease-emph);
 }
 .app-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

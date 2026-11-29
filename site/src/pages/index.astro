@@ -316,14 +316,15 @@ const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
       buttons.forEach((b) => (Number(b.dataset.go) === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
       place();
     };
-    // The rail's first icon lines up with the top of the screen on show (layout offsets, so the
-    // screens' entrance movement doesn't count)
+    // The rail's icons sit centered on the screen on show, as the app centers its destinations
+    // (layout offsets, so the screens' entrance movement doesn't count)
     const place = () => {
       if (!pinned || active < 0) return;
-      let el: HTMLElement | null = scenes[active].querySelector<HTMLElement>('.scene-screen');
-      let y = 0;
+      const screen = scenes[active].querySelector<HTMLElement>('.scene-screen')!;
+      let el: HTMLElement | null = screen;
+      let y = screen.offsetHeight / 2;
       while (el && el !== sticky) { y += el.offsetTop; el = el.offsetParent as HTMLElement | null; }
-      sticky.style.setProperty('--screen-top', `${y}px`);
+      sticky.style.setProperty('--screen-mid', `${y}px`);
     };
     const top = () => tour.getBoundingClientRect().top + window.scrollY;
     const onScroll = () => {
