@@ -31,14 +31,14 @@ const headings = [...appPolicy.getHeadings(), { depth: 2, slug: 'website', text:
     <p>Your browser has to send this connection data for the website to load. Cloudflare's privacy policy says it handles the logs it shows me, and the content passing through its network, on my behalf. For other visitor data it collects, Cloudflare is a controller in its own right. It doesn't give a single retention period for connection data; it keeps personal information as long as its stated purposes and legal obligations require.</p>
     <p>If Cloudflare's security checks challenge your browser, Cloudflare may set a cookie called cf_clearance. It records that you passed the check.</p>
     <p>The consent database described below is an exception to the global setup: it is created in Cloudflare's EU jurisdiction, so Cloudflare runs it and stores its data inside the EU. Requests to it still travel through Cloudflare's global network.</p>
-    <p>More from Cloudflare: its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a> and <a href="https://www.cloudflare.com/cloudflare-customer-dpa/">data processing addendum</a>.</p>
+    <p>More from Cloudflare: its <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a> and <a href="https://www.cloudflare.com/cloudflare-customer-dpa/" target="_blank" rel="noopener">data processing addendum</a>.</p>
   </>}
 
   {consent && <>
     <h3 id="analytics">Optional analytics</h3>
     {!import.meta.env.PUBLIC_ANALYTICS_TOKEN && <p>Analytics isn't set up in this build, so it stays off even if you accept.</p>}
     {policy.analytics.map((paragraph) => <p>{paragraph}</p>)}
-    <p>More from Cloudflare: <a href="https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/">how Web Analytics collects data</a>, the <a href="https://developers.cloudflare.com/web-analytics/faq/">Web Analytics FAQ</a> and its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
+    <p>More from Cloudflare: <a href="https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/" target="_blank" rel="noopener">how Web Analytics collects data</a>, the <a href="https://developers.cloudflare.com/web-analytics/faq/" target="_blank" rel="noopener">Web Analytics FAQ</a> and its <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>.</p>
 
     <h3 id="privacy-choices">Remembering and recording your choice</h3>
     {policy.choices.map((paragraph) => <p>{paragraph}</p>)}
@@ -50,5 +50,5 @@ const headings = [...appPolicy.getHeadings(), { depth: 2, slug: 'website', text:
   {cloudflare && <p><strong>You can object at any time, on grounds relating to your particular situation, to processing based on Article 6(1)(f) GDPR.</strong> Email me at the address above.</p>}
   {consent && <p>If you accepted analytics, you can withdraw your consent at any time under Privacy choices in the footer.</p>}
   <p>I don't use your data for automated decisions that have legal or similarly significant effects on you.</p>
-  <p>You can also complain to a data protection supervisory authority, such as the <a href="https://www.dsb.gv.at/">Austrian Data Protection Authority</a>.</p>
+  <p>You can also complain to a data protection supervisory authority, such as the <a href="https://www.dsb.gv.at/" target="_blank" rel="noopener">Austrian Data Protection Authority</a>.</p>
 </Manual>

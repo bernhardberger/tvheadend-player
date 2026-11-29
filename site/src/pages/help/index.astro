@@ -24,7 +24,7 @@ const pages = (await getCollection('help')).sort((a, b) => a.data.order - b.data
           </li>
         ))}
       </ul>
-      <p class="help-foot">Still stuck? <a href={issues}>Open an issue on GitHub</a>. For what to include, see <a href="/help/playback-problems/#reporting-a-bug">Reporting a bug</a>. · <a href="/privacy/">Privacy policy</a></p>
+      <p class="help-foot">Still stuck? <a href={issues} target="_blank" rel="noopener">Open an issue on GitHub</a>. For what to include, see <a href="/help/playback-problems/#reporting-a-bug">Reporting a bug</a>. · <a href="/privacy/">Privacy policy</a></p>
     </div>
   </main>
 </Base>

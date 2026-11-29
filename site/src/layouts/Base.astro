@@ -75,7 +75,7 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
         <nav class="site-nav" aria-label="Site">
           <ul>
             <li><a class="nav-btn" href="/help/" aria-current={inManual ? 'page' : undefined}><Icon name="manual" /><span class="nav-label">Manual</span></a></li>
-            <li><a class="nav-btn" href={github}><Icon name="github" /><span class="nav-label">Source code</span></a></li>
+            <li><a class="nav-btn" href={github} target="_blank" rel="noopener"><Icon name="github" /><span class="nav-label">Source code</span></a></li>
             <li class="theme-pick" hidden>
               <button class="nav-btn nav-btn--icon" type="button" popovertarget="theme-menu" aria-label="Theme" title="Theme">
                 <span class="when-dark"><Icon name="dark" /></span><span class="when-light"><Icon name="light" /></span><span class="when-system"><Icon name="system" /></span>
@@ -98,9 +98,9 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
           <ul>
             <li><a href="/help/">Manual</a></li>
             <li><a href="/privacy/">Privacy</a></li>
-            <li><a href={github}>Source code</a></li>
-            <li><a href={releases}>Releases</a></li>
-            <li><a href={issues}>Report a bug</a></li>
+            <li><a href={github} target="_blank" rel="noopener">Source code</a></li>
+            <li><a href={releases} target="_blank" rel="noopener">Releases</a></li>
+            <li><a href={issues} target="_blank" rel="noopener">Report a bug</a></li>
             <li><a href="/imprint/">Imprint</a></li>
             {consent && <li><button class="footer-link" type="button" data-analytics-settings aria-controls="analytics-choices" aria-expanded="false" hidden>Privacy choices</button></li>}
           </ul>

@@ -6,11 +6,11 @@ import { playBadge, playStore, releases } from '../site';
 ---
 <div class="stores">
   {playBadge ? (
-    <a class="store store--badge" href={playStore}><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
+    <a class="store store--badge" href={playStore} target="_blank" rel="noopener"><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
   ) : (
-    <a class="store store--play" href={playStore}><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>
+    <a class="store store--play" href={playStore} target="_blank" rel="noopener"><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>
   )}
-  <a class="store store--github" href={releases}>
+  <a class="store store--github" href={releases} target="_blank" rel="noopener">
     <Icon name="github" />
     <span><small>Get it on</small>GitHub</span>
   </a>

@@ -49,7 +49,7 @@ const next = index >= 0 ? sequence[index + 1] : undefined;
           {next && <a class="next" href={next.href}><small>Next</small>{next.title}</a>}
         </nav>
       )}
-      <p class="help-out" data-pagefind-ignore>Something missing or wrong on this page? <a href={issues}>Tell me on GitHub</a>.</p>
+      <p class="help-out" data-pagefind-ignore>Something missing or wrong on this page? <a href={issues} target="_blank" rel="noopener">Tell me on GitHub</a>.</p>
     </main>
     {sections.length > 0 && (
       <nav class="toc-side" aria-labelledby="toc-h">
@@ -70,7 +70,7 @@ const next = index >= 0 ? sequence[index + 1] : undefined;
         </ul>
         <ul class="nav-extra">
           <li><a href="/privacy/" aria-current={Astro.url.pathname === '/privacy/' ? 'page' : undefined}>Privacy policy</a></li>
-          <li><a href={issues}>Report a bug</a></li>
+          <li><a href={issues} target="_blank" rel="noopener">Report a bug</a></li>
         </ul>
       </div>
     </nav>
