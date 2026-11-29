@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { readdirSync } from 'node:fs';
 
-// Every page, as search engines and assistive technology see it.
-const pages = ['/', '/help/', '/help/server-setup/', '/help/remote/', '/help/playback-problems/', '/help/appliance/', '/privacy/', '/imprint/'];
+// Every page, as search engines and assistive technology see it: the manual's pages are its Markdown files.
+const manual = readdirSync(new URL('../src/content/help/', import.meta.url))
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => `/help/${name.replace(/\.md$/, '')}/`);
+const pages = ['/', '/help/', ...manual, '/privacy/', '/imprint/'];
 const site = 'https://tvhplayer.bernhardberger.at';
 
 test.beforeEach(async ({ context }) => {

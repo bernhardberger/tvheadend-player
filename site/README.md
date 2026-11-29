@@ -67,6 +67,11 @@ Done once, before the first deploy:
   key art and channel logos to `public/art/` from the fictional capture fixtures
   in `../app/src/test/resources/fixture-art/`. Channels outside the fixture pack
   have their art and logos ready-sized in `assets/onnow/`, copied as they are.
+- Manual screenshots: `public/help-shots/` holds captures from the app's
+  offline capture lane, committed because making them needs the Android build.
+  `scripts/help-shots.mjs` lists which capture each one comes from and the
+  Gradle command that makes them; after a UI change, run that, then
+  `npm run help-shots`, and commit the result.
 - Video: the card previews in `public/video/` and the 1280×720 backgrounds in
   `public/video/bg/` (each with its first frame as a WebP still) are cut from
   fictional programmes generated for the capture fixtures. `video-sources.json`

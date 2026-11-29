@@ -14,7 +14,8 @@
     "dev:cloudflare": "wrangler pages dev dist --port 4340",
     "db:migrate:local": "wrangler d1 migrations apply tvhplayer-consent --local",
     "check": "tsc -p tsconfig.consent.json",
-    "test": "playwright test"
+    "test": "playwright test",
+    "help-shots": "node scripts/help-shots.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "0.4.10",
