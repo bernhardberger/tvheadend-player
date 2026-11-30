@@ -151,7 +151,7 @@ val touchModule = module {
             startupBuffer = startupBuffer,
             noticeCenter = get(),
         )
-        videoPipeline.install(player)
+        videoPipeline.install(player, context.assets)
         applicationScope.launch { videoPipeline.observe(playerSettings, playbackRuntime.frameRate.declared) }
         applicationScope.launch {
             val receiver = object : BroadcastReceiver() {

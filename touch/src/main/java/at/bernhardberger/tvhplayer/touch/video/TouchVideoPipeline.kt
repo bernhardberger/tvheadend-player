@@ -3,12 +3,14 @@
 
 package at.bernhardberger.tvhplayer.touch.video
 
+import android.content.res.AssetManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -39,6 +41,7 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
 import at.bernhardberger.tvheadend.sdk.media3.videoScanType
 import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.video.ffmpeg.FfmpegVideoDecoder
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -77,11 +80,16 @@ internal class TouchVideoPipeline {
     private var activeMode = DeinterlaceMode.AUTOMATIC
     private var format: Format? = null
     private var size = VideoSize.UNKNOWN
+    private var scaling = VideoScalingPreset.DEVICE
+    private var splitCompare = false
     private var fixedWidth = 0
     private var fixedHeight = 0
     private var votedSurface: Surface? = null
     private var appliedRate = 0f
     private var stageOwnsRate: Boolean? = null
+    private val layoutListener = View.OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+        if (r - l != oldR - oldL || b - t != oldB - oldT) apply()
+    }
 
     private val holderCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
@@ -89,7 +97,9 @@ internal class TouchVideoPipeline {
             apply()
         }
 
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            stage?.takeIf { view?.holder === holder && it.requestedOutput != null }?.redraw()
+        }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             if (view?.holder === holder) {
@@ -120,6 +130,7 @@ internal class TouchVideoPipeline {
             } finally {
                 // SdkRuntimeOwner cancels this scope after releasing the player.
                 view?.holder?.removeCallback(holderCallback)
+                view?.removeOnLayoutChangeListener(layoutListener)
                 stageProbe.complete(null)
                 ownedStage?.close()
                 ownedStage = null
@@ -198,10 +209,11 @@ internal class TouchVideoPipeline {
         fun routingChanged() = invalidate(parameters)
     }
 
-    fun install(player: ExoPlayer) {
+    fun install(player: ExoPlayer, assets: AssetManager) {
         this.player = player
         setRateOwner(player, staged = false)
         ownedStage = VideoStage.create(
+            assets = assets,
             onWindowFailure = { output -> main.post { windowFailed(output) } },
             onFirstSwap = { output, epoch, atMs ->
                 main.post {
@@ -213,6 +225,7 @@ internal class TouchVideoPipeline {
             },
             onReady = { ready ->
                 if (!stageProbe.complete(ready)) ready?.close()
+                else if (ready != null) main.post { apply() }
             },
         )
         player.addListener(object : Player.Listener {
@@ -243,6 +256,7 @@ internal class TouchVideoPipeline {
             view?.let(::detach)
             view = surfaceView
             surfaceView.holder.addCallback(holderCallback)
+            surfaceView.addOnLayoutChangeListener(layoutListener)
         }
         // PlayerView has just set the player's output, even if this is the same view.
         appliedOutput = surfaceView
@@ -254,6 +268,7 @@ internal class TouchVideoPipeline {
         view = null
         softwareOutput = null
         surfaceView.holder.removeCallback(holderCallback)
+        surfaceView.removeOnLayoutChangeListener(layoutListener)
         stage?.setOutput(null)
         clearVote()
         (appliedOutput as? Surface)?.let { player?.clearVideoSurface(it) }
@@ -261,6 +276,13 @@ internal class TouchVideoPipeline {
         fixedWidth = 0
         fixedHeight = 0
         appliedOutput = null
+    }
+
+    fun updateScaling(preset: VideoScalingPreset, split: Boolean) {
+        if (scaling == preset && splitCompare == split) return
+        scaling = preset
+        splitCompare = split
+        apply()
     }
 
     fun modeFor(period: MediaPeriodId): DeinterlaceMode =
@@ -334,8 +356,8 @@ internal class TouchVideoPipeline {
             return
         }
         val epoch = stage.currentEpoch()
-        fun submit() = stage.submitPlanes(picture, releaseTimeNs, (picture.timeUs * 1000.0 / playbackSpeed).toLong(),
-            epoch, pictureMode, streamRate(format) * playbackSpeed)
+        fun submit() = stage.submitPlanes(picture, releaseTimeNs, playbackSpeed, epoch, pictureMode,
+            streamRate(format) * playbackSpeed, format.colorInfo?.colorRange)
         if (softwareOutput === rendererOutput && softwareBwdif == bwdif) {
             submit()
             return
@@ -434,24 +456,30 @@ internal class TouchVideoPipeline {
         val hardwareBwdif = !softwareActive && input != null &&
             deinterlacesVideoPicture(activeMode, input.sampleMimeType, input.videoScanType(),
                 input.height.takeIf { it > 0 } ?: height)
+        val scaled = scalingApplies(scaling, width, height, view.width, view.height)
         val holder = view.holder
         val surface = holder.surface.takeIf { it.isValid }
         val stage = stage
-        if (!stageUnavailable && stage != null && (softwareActive || hardwareBwdif)) {
-            stage.setCodecSource(
-                if (hardwareBwdif) VideoStage.CodecSource(width, height, streamRate) else null,
-            )
+        if (!stageUnavailable && stage != null && (softwareActive || hardwareBwdif || scaled)) {
+            stage.setCodecSource(if (softwareActive) null else VideoStage.CodecSource(
+                width, height, streamRate, if (hardwareBwdif) VideoStage.Mode.BWDIF else VideoStage.Mode.WEAVE,
+            ))
             if (appliedOutput !== stage.inputSurface) {
                 // ExoPlayer detaches its codec from the screen before EGL can use the window.
                 setRateOwner(player, staged = true)
                 player.setVideoSurface(stage.inputSurface)
                 appliedOutput = stage.inputSurface
             }
-            if (width > 0 && height > 0 && (width != fixedWidth || height != fixedHeight)) {
+            if (scaled) {
+                if (fixedWidth > 0) holder.setSizeFromLayout()
+                fixedWidth = 0
+                fixedHeight = 0
+            } else if (width > 0 && height > 0 && (width != fixedWidth || height != fixedHeight)) {
                 holder.setFixedSize(width, height)
                 fixedWidth = width
                 fixedHeight = height
             }
+            stage.setScaling(if (scaled) scaling else VideoScalingPreset.DEVICE, scaled && splitCompare)
             stage.setOutput(surface)
             softwareOutput = stage.inputSurface.takeIf { softwareActive && surface != null }
             if (surface != null && (!softwareActive || softwareBwdif != null)) {
@@ -462,6 +490,7 @@ internal class TouchVideoPipeline {
             softwareOutput = null
             stage?.setCodecSource(null)
             stage?.setOutput(null)
+            stage?.setScaling(VideoScalingPreset.DEVICE, false)
             clearVote()
             if (fixedWidth > 0) {
                 holder.setSizeFromLayout()

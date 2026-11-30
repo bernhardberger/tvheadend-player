@@ -38,7 +38,6 @@ import org.koin.compose.koinInject
  * can't be hidden by its view's alpha). The screen stays on by [keepPlayerScreenOn].
  */
 @OptIn(UnstableApi::class)
-@Suppress("UnusedParameter")
 @Composable
 internal fun TouchVideoSurface(
     player: ExoPlayer,
@@ -102,6 +101,7 @@ internal fun TouchVideoSurface(
                 }.also(onView)
             },
             update = { view ->
+                videoPipeline.updateScaling(scaling, splitCompare)
                 if (view.player !== player) {
                     view.player = player
                     (view.videoSurfaceView as? SurfaceView)?.let(videoPipeline::attach)

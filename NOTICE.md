@@ -81,6 +81,17 @@ Corresponding FFmpeg source: `decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz
 `decoder-ffmpeg-video/README.md`. The LGPL text is bundled in the touch APK at
 `assets/licenses/FFmpeg-LGPL-2.1.txt`.
 
+Touch's tuned GSR 1 shader is derived from
+`SnapdragonGameStudios/snapdragon-gsr` (Copyright (c) 2025 Qualcomm
+Innovation Center, Inc., BSD-3-Clause). Its shader source retains the licence;
+the full text is also bundled at `assets/licenses/GSR1-BSD-3-Clause.txt`.
+Touch also bundles `bjin/mpv-prescalers`' RAVU-Lite-AR r3, `ravu-lite-ar-r3.hook`
+at revision `3f24e7c53085854d122bb5d6629d1d503ba29e35`, under LGPL-3.0-or-later.
+The unmodified asset is bundled at `assets/video/ravu-lite-ar-r3.glsl`
+(SHA-256 `6225c2362567f818cf6e67e66cd7125a32ec0ea727285643b1e5a377387c5b5f`).
+The full LGPL and GPL texts are bundled at `assets/licenses/LGPL-3.0.txt` and
+`assets/licenses/GPL-3.0.txt`.
+
 Unused inherited AV1, IAMF, and MPEG-H decoder AARs were removed. Every binary
 release must ship that byte-pinned native corresponding-source archive beside
 the APK and normal application and released SDK source classifiers.
