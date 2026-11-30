@@ -3,6 +3,7 @@
 package at.bernhardberger.tvhplayer.touch.video
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.VideoDecoderOutputBuffer
@@ -38,19 +39,31 @@ internal fun scalingApplies(
 ): Boolean = preset != VideoScalingPreset.DEVICE && width > 0 && height > 0 &&
     windowWidth > 0 && windowHeight > 0 && (windowWidth > width || windowHeight > height)
 
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun canStageHardware(color: ColorInfo?): Boolean =
+    !ColorInfo.isTransferHdr(color) && (color == null || color.lumaBitdepth <= 8 && color.chromaBitdepth <= 8)
+
+internal fun stagesProgressiveHardware(
+    preset: VideoScalingPreset, scaled: Boolean, alreadyStaged: Boolean,
+): Boolean = preset != VideoScalingPreset.DEVICE && (scaled || alreadyStaged)
+
 internal fun pictureIntervalNs(previousPtsUs: Long, ptsUs: Long, playbackSpeed: Float): Long? =
     (ptsUs - previousPtsUs).takeIf { it in 8_000L..200_000L }?.let { (it * 1000.0 / playbackSpeed).toLong() }
 
 /** DEVICE here means the bilinear draw, not a decoder surface handoff. */
 internal fun scalingCandidate(
-    preset: VideoScalingPreset, height: Int, ravuRefused: Boolean, lanczosRefused: Boolean, gsrRefused: Boolean,
+    preset: VideoScalingPreset, width: Int, height: Int, windowWidth: Int, windowHeight: Int,
+    ravuRefused: Boolean, lanczosRefused: Boolean, gsrRefused: Boolean,
 ): VideoScalingPreset {
     val natural = if (lanczosRefused) VideoScalingPreset.DEVICE else VideoScalingPreset.NATURAL
     return when (preset) {
         VideoScalingPreset.DEVICE -> VideoScalingPreset.DEVICE
         VideoScalingPreset.NATURAL -> natural
         VideoScalingPreset.CRISP, VideoScalingPreset.SHARP -> if (gsrRefused) natural else preset
-        VideoScalingPreset.ENHANCED -> if (height < 1080 && !ravuRefused && !lanczosRefused) preset else natural
+        VideoScalingPreset.ENHANCED -> if (
+            height < 1080 && windowWidth * 10L >= width * 13L && windowHeight * 10L >= height * 13L &&
+            !ravuRefused && !lanczosRefused
+        ) preset else natural
     }
 }
 

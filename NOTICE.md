@@ -87,8 +87,9 @@ Innovation Center, Inc., BSD-3-Clause). Its shader source retains the licence;
 the full text is also bundled at `assets/licenses/GSR1-BSD-3-Clause.txt`.
 Touch also bundles `bjin/mpv-prescalers`' RAVU-Lite-AR r3, `ravu-lite-ar-r3.hook`
 at revision `3f24e7c53085854d122bb5d6629d1d503ba29e35`, under LGPL-3.0-or-later.
-The unmodified asset is bundled at `assets/video/ravu-lite-ar-r3.glsl`
-(SHA-256 `6225c2362567f818cf6e67e66cd7125a32ec0ea727285643b1e5a377387c5b5f`).
+The asset is bundled unmodified at `assets/video/ravu-lite-ar-r3.glsl`
+(SHA-256 `6225c2362567f818cf6e67e66cd7125a32ec0ea727285643b1e5a377387c5b5f`)
+and adapted at load time by `LumaNet`.
 The full LGPL and GPL texts are bundled at `assets/licenses/LGPL-3.0.txt` and
 `assets/licenses/GPL-3.0.txt`.
 

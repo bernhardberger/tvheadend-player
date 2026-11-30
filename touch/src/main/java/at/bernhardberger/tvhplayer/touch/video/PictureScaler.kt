@@ -14,13 +14,19 @@ import at.bernhardberger.tvhplayer.settings.VideoScalingPreset.*
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sin
 
-/** Optional scaler. Everything except the process-wide RAVU refusal belongs to the GL thread. */
+/** Optional scaler. Only shader compilation/link refusals are shared across GL contexts. */
 internal class PictureScaler(private val assets: AssetManager) {
-    private var lanczosRefused = false
-    private var gsrRefused = false
+    private data class DrawSize(val width: Int, val height: Int, val outW: Int, val outH: Int)
+
+    private var drawSize: DrawSize? = null
+    private var refusedNetworkSize: Pair<Int, Int>? = null
+    private val refusedForSize = EnumSet.noneOf(VideoScalingPreset::class.java)
+    private val warned = EnumSet.noneOf(VideoScalingPreset::class.java)
+    private var splitRefused = false
     private var intermediate: ScalingTarget? = null
     private var source: ScalingTarget? = null
     private var network: LumaNet? = null
@@ -51,8 +57,22 @@ internal class PictureScaler(private val assets: AssetManager) {
 
     /** Returns false for the stage's known-good bilinear draw. Never swaps the window itself. */
     fun draw(preset: VideoScalingPreset, texture: Int, width: Int, height: Int, outW: Int, outH: Int, split: Boolean): Boolean {
+        val previousSize = drawSize
+        if (previousSize == null || previousSize.width != width || previousSize.height != height ||
+            previousSize.outW != outW || previousSize.outH != outH
+        ) {
+            drawSize = DrawSize(width, height, outW, outH)
+            refusedForSize.clear()
+        }
         while (true) {
-            val candidate = scalingCandidate(preset, height, ravuRefused.get(), lanczosRefused, gsrRefused)
+            val refusedSource = refusedNetworkSize
+            val networkRefusedForSource = refusedSource?.first == width && refusedSource.second == height
+            val candidate = scalingCandidate(
+                preset, width, height, outW, outH,
+                ravuRefused.get() || networkRefusedForSource || ENHANCED in refusedForSize,
+                lanczosRefused.get() || NATURAL in refusedForSize,
+                gsrRefused.get() || preset in refusedForSize,
+            )
             if (candidate == DEVICE) return false
             if (candidate != ENHANCED && network != null) forgetNetwork()
             val doubled = if (candidate == ENHANCED) doubled(texture, width, height) ?: continue else null
@@ -74,11 +94,12 @@ internal class PictureScaler(private val assets: AssetManager) {
                     }
                 }
                 return true
-            } catch (_: GlUtil.GlException) {
+            } catch (_: ScalingProgramRefused) {
+                if (candidate == NATURAL || candidate == ENHANCED) lanczosRefused.set(true)
+                else gsrRefused.set(true)
                 refuse(candidate)
-            } catch (_: RuntimeException) {
-                refuse(candidate)
-            } catch (_: IOException) {
+            } catch (e: Exception) {
+                if (e !is GlUtil.GlException && e !is RuntimeException && e !is IOException) throw e
                 refuse(candidate)
             }
         }
@@ -93,13 +114,14 @@ internal class PictureScaler(private val assets: AssetManager) {
                 network = current
             }
             return current.draw(texture)
-        } catch (_: GlUtil.GlException) {
-            refuseNetwork()
-        } catch (_: RuntimeException) {
-            refuseNetwork()
-        } catch (_: IOException) {
-            refuseNetwork()
+        } catch (_: ScalingProgramRefused) {
+            ravuRefused.set(true)
+        } catch (e: Exception) {
+            if (e !is GlUtil.GlException && e !is RuntimeException && e !is IOException) throw e
+            refusedNetworkSize = width to height
         }
+        forgetNetwork()
+        warn(ENHANCED)
         return null
     }
 
@@ -108,28 +130,23 @@ internal class PictureScaler(private val assets: AssetManager) {
         network = null
     }
 
-    private fun refuseNetwork() {
-        forgetNetwork()
-        if (ravuRefused.compareAndSet(false, true)) Log.w(TAG, "RAVU-lite unavailable; using Lanczos")
+    private fun refuse(candidate: VideoScalingPreset) {
+        refusedForSize.add(candidate)
+        if (candidate == NATURAL || candidate == ENHANCED) {
+            intermediate?.release()
+            intermediate = null
+        }
+        // Release the doubled buffers before trying native-size Lanczos.
+        if (candidate == ENHANCED) forgetNetwork()
+        warn(candidate)
     }
 
-    private fun refuse(candidate: VideoScalingPreset) {
+    private fun warn(candidate: VideoScalingPreset) {
+        if (!warned.add(candidate)) return
         when (candidate) {
-            ENHANCED, NATURAL -> {
-                intermediate?.release()
-                intermediate = null
-                // The doubled input can fail an allocation that native-size Lanczos can make.
-                if (candidate == ENHANCED) {
-                    refuseNetwork()
-                } else {
-                    lanczosRefused = true
-                    Log.w(TAG, "Lanczos unavailable; using bilinear")
-                }
-            }
-            CRISP, SHARP -> {
-                gsrRefused = true
-                Log.w(TAG, "GSR unavailable; using Lanczos")
-            }
+            ENHANCED -> Log.w(TAG, "Enhanced scaling unavailable; using Lanczos when possible")
+            NATURAL -> Log.w(TAG, "Lanczos unavailable; using bilinear")
+            CRISP, SHARP -> Log.w(TAG, "GSR unavailable; using Lanczos when possible")
             DEVICE -> Unit
         }
     }
@@ -137,11 +154,19 @@ internal class PictureScaler(private val assets: AssetManager) {
     private inline fun drawWindow(texture: Int, width: Int, height: Int, split: Boolean, filtered: () -> Unit) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
         glViewport(0, 0, width, height)
-        if (!split) {
+        if (!split || splitRefused) {
             filtered()
             return
         }
-        drawScaling(plain, texture) {}
+        try {
+            drawScaling(plain, texture) {}
+        } catch (e: Exception) {
+            if (e !is ScalingProgramRefused && e !is GlUtil.GlException && e !is RuntimeException) throw e
+            splitRefused = true
+            Log.w(TAG, "Scaling comparison unavailable; drawing without the split")
+            filtered()
+            return
+        }
         glEnable(GL_SCISSOR_TEST)
         try {
             glScissor(width / 2, 0, width - width / 2, height)
@@ -195,6 +220,8 @@ internal class PictureScaler(private val assets: AssetManager) {
 
     private companion object {
         val ravuRefused = AtomicBoolean()
+        val lanczosRefused = AtomicBoolean()
+        val gsrRefused = AtomicBoolean()
         const val TAG = "TouchPictureScaler"
         const val PLAIN = """
 uniform highp sampler2D uTex;
@@ -230,11 +257,24 @@ void main() {
     }
 }
 
-internal fun scalingProgram(fragment: String, version: Int = 300): GlProgram = GlProgram(
-    "#version $version es\nin vec4 aPos;\nout vec2 vTex;\n" +
-        "void main() { gl_Position = aPos; vTex = aPos.xy * 0.5 + 0.5; }\n",
-    "#version $version es\nprecision highp float;\nin vec2 vTex;\n$fragment",
-).apply { setBufferAttribute("aPos", GlUtil.getNormalizedCoordinateBounds(), 4) }
+private class ScalingProgramRefused(cause: GlUtil.GlException) : Exception(cause)
+
+internal fun scalingProgram(fragment: String, version: Int = 300): GlProgram {
+    val program = try {
+        GlProgram(
+            "#version $version es\nin vec4 aPos;\nout vec2 vTex;\n" +
+                "void main() { gl_Position = aPos; vTex = aPos.xy * 0.5 + 0.5; }\n",
+            "#version $version es\nprecision highp float;\nin vec2 vTex;\n$fragment",
+        )
+    } catch (e: GlUtil.GlException) {
+        // GlProgram reports compile/link status without GL codes. Resource errors can also
+        // leave a pending code when the status check failed before GlProgram checked it.
+        if (e.errorCodes.isNotEmpty()) throw e
+        GlUtil.checkGlError()
+        throw ScalingProgramRefused(e)
+    }
+    return program.apply { setBufferAttribute("aPos", GlUtil.getNormalizedCoordinateBounds(), 4) }
+}
 
 internal inline fun drawScaling(program: GlProgram, input: Int, uniforms: (GlProgram) -> Unit) {
     program.use()

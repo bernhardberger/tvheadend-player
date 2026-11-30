@@ -29,6 +29,7 @@ import kotlin.math.abs
 internal class VideoStage private constructor(
     assets: AssetManager,
     private val onWindowFailure: (Output) -> Unit,
+    private val onSourcePassRefused: () -> Unit,
     private val onFirstSwap: (Output, Long, Long) -> Unit,
 ) {
     enum class Mode { BWDIF, WEAVE }
@@ -69,7 +70,7 @@ internal class VideoStage private constructor(
     private var splitCompare = false
     private var requestedScaling = VideoScalingPreset.DEVICE
     private var requestedSplitCompare = false
-    private var sourcePassRefused = false
+    @Volatile private var refusedSourceSize: Pair<Int, Int>? = null
 
     private var codecSource: CodecSource? = null
     private var requestedCodecSource: CodecSource? = null
@@ -337,10 +338,8 @@ internal class VideoStage private constructor(
         accept(w, h, timestamp, release.ptsUs, release.speed, epoch, source.mode, topFirst = true,
             rate = source.rate * release.speed) {
             codecTexture.getTransformMatrix(textureMatrix)
-            if (bwdif) {
-                removeCropInset(textureMatrix, 0, 12, w)
-                removeCropInset(textureMatrix, 5, 13, h)
-            }
+            removeCropInset(textureMatrix, 0, 12, w)
+            removeCropInset(textureMatrix, 5, 13, h)
             externalImport.use()
             externalImport.setSamplerTexIdUniform("uExt", externalTexture, 0)
             externalImport.setFloatsUniform("uTexMatrix", textureMatrix)
@@ -482,7 +481,7 @@ internal class VideoStage private constructor(
         val scaled = scalingApplies(scaling, width, height, outW, outH)
         val source = when {
             frame.mode == Mode.WEAVE -> frame.slot.texture
-            scaled && !sourcePassRefused -> renderSource(frame, second)
+            scaled && canScaleSource(width, height) -> renderSource(frame, second)
             else -> null
         }
         if (!scaled || source == null || !scaler.draw(scaling, source, width, height, outW, outH, splitCompare)) {
@@ -521,9 +520,14 @@ internal class VideoStage private constructor(
     }
 
     private fun refuseSourcePass() {
-        sourcePassRefused = true
-        Log.w(TAG, "Source-size deinterlacing pass unavailable; using the window pass")
+        refusedSourceSize = width to height
+        Log.w(TAG, "Source-size deinterlacing pass unavailable; using compositor scaling")
+        // Keep drawing the baseline window pass until the source-size buffer takes effect.
+        onSourcePassRefused()
     }
+
+    fun canScaleSource(width: Int, height: Int): Boolean =
+        refusedSourceSize?.let { it.first != width || it.second != height } ?: true
 
     private fun drawPicture(frame: Frame, second: Boolean, woven: Int? = null) {
         draw.use()
@@ -577,9 +581,10 @@ internal class VideoStage private constructor(
         fun create(
             assets: AssetManager,
             onWindowFailure: (Output) -> Unit,
+            onSourcePassRefused: () -> Unit,
             onFirstSwap: (Output, Long, Long) -> Unit,
             onReady: (VideoStage?) -> Unit,
-        ): VideoStage = VideoStage(assets, onWindowFailure, onFirstSwap).also { stage ->
+        ): VideoStage = VideoStage(assets, onWindowFailure, onSourcePassRefused, onFirstSwap).also { stage ->
             stage.gl.post {
                 if (stage.closed) return@post
                 val ready = try {

@@ -82,6 +82,7 @@ internal class TouchVideoPipeline {
     private var size = VideoSize.UNKNOWN
     private var scaling = VideoScalingPreset.DEVICE
     private var splitCompare = false
+    private var progressiveScalingRetained = false
     private var fixedWidth = 0
     private var fixedHeight = 0
     private var votedSurface: Surface? = null
@@ -215,6 +216,7 @@ internal class TouchVideoPipeline {
         ownedStage = VideoStage.create(
             assets = assets,
             onWindowFailure = { output -> main.post { windowFailed(output) } },
+            onSourcePassRefused = { main.post { apply() } },
             onFirstSwap = { output, epoch, atMs ->
                 main.post {
                     val stage = stage
@@ -231,6 +233,7 @@ internal class TouchVideoPipeline {
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                    progressiveScalingRetained = false
                     format = null
                     size = VideoSize.UNKNOWN
                     apply()
@@ -238,6 +241,9 @@ internal class TouchVideoPipeline {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val previousWidth = size.width.takeIf { it > 0 } ?: format?.width
+                val previousHeight = size.height.takeIf { it > 0 } ?: format?.height
+                if (previousWidth != videoSize.width || previousHeight != videoSize.height) progressiveScalingRetained = false
                 size = videoSize
                 apply()
             }
@@ -280,6 +286,7 @@ internal class TouchVideoPipeline {
 
     fun updateScaling(preset: VideoScalingPreset, split: Boolean) {
         if (scaling == preset && splitCompare == split) return
+        if (preset == VideoScalingPreset.DEVICE) progressiveScalingRetained = false
         scaling = preset
         splitCompare = split
         apply()
@@ -318,6 +325,10 @@ internal class TouchVideoPipeline {
     }
 
     fun setInputFormat(format: Format) {
+        if (this.format != format) {
+            progressiveScalingRetained = false
+            if (this.format?.width != format.width || this.format?.height != format.height) size = VideoSize.UNKNOWN
+        }
         this.format = format
         apply()
     }
@@ -331,6 +342,7 @@ internal class TouchVideoPipeline {
     }
 
     private fun setHardwareInactive() {
+        progressiveScalingRetained = false
         softwareBwdif = null
         format = null
         size = VideoSize.UNKNOWN
@@ -398,7 +410,9 @@ internal class TouchVideoPipeline {
             val payload = if (messageType == Renderer.MSG_SET_VIDEO_FRAME_METADATA_LISTENER) {
                 val listener = message as VideoFrameMetadataListener?
                 VideoFrameMetadataListener { ptsUs, releaseTimeNs, format, mediaFormat ->
-                    codecStage?.expectCodecPicture(releaseTimeNs, ptsUs, playbackSpeed)
+                    // The app-looper format event may not have switched the output yet.
+                    codecStage?.takeIf { canStageHardware(format.colorInfo) }
+                        ?.expectCodecPicture(releaseTimeNs, ptsUs, playbackSpeed)
                     listener?.onVideoFrameAboutToBeRendered(ptsUs, releaseTimeNs, format, mediaFormat)
                 }
             } else message
@@ -426,6 +440,7 @@ internal class TouchVideoPipeline {
             val mode = modeFor(period)
             main.post {
                 activeMode = mode
+                progressiveScalingRetained = false
                 apply()
             }
         }
@@ -453,14 +468,21 @@ internal class TouchVideoPipeline {
         val width = size.width.takeIf { it > 0 } ?: input?.width ?: 0
         val height = size.height.takeIf { it > 0 } ?: input?.height ?: 0
         val streamRate = streamRate(input)
-        val hardwareBwdif = !softwareActive && input != null &&
+        val hardwareCanStage = input != null && canStageHardware(input.colorInfo)
+        val hardwareBwdif = !softwareActive && hardwareCanStage && input != null &&
             deinterlacesVideoPicture(activeMode, input.sampleMimeType, input.videoScanType(),
                 input.height.takeIf { it > 0 } ?: height)
-        val scaled = scalingApplies(scaling, width, height, view.width, view.height)
         val holder = view.holder
         val surface = holder.surface.takeIf { it.isValid }
         val stage = stage
-        if (!stageUnavailable && stage != null && (softwareActive || hardwareBwdif || scaled)) {
+        val deinterlacing = hardwareBwdif || softwareActive && softwareBwdif == true
+        val scaled = (softwareActive || hardwareCanStage) &&
+            (!deinterlacing || stage?.canScaleSource(width, height) != false) &&
+            scalingApplies(scaling, width, height, view.width, view.height)
+        val progressiveStaged = !softwareActive && hardwareCanStage && !hardwareBwdif &&
+            stagesProgressiveHardware(scaling, scaled, progressiveScalingRetained)
+        progressiveScalingRetained = !stageUnavailable && stage != null && progressiveStaged
+        if (!stageUnavailable && stage != null && (softwareActive || hardwareBwdif || progressiveStaged)) {
             stage.setCodecSource(if (softwareActive) null else VideoStage.CodecSource(
                 width, height, streamRate, if (hardwareBwdif) VideoStage.Mode.BWDIF else VideoStage.Mode.WEAVE,
             ))
@@ -483,7 +505,6 @@ internal class TouchVideoPipeline {
             stage.setOutput(surface)
             softwareOutput = stage.inputSurface.takeIf { softwareActive && surface != null }
             if (surface != null && (!softwareActive || softwareBwdif != null)) {
-                val deinterlacing = hardwareBwdif || softwareBwdif == true
                 vote(surface, if (deinterlacing) streamRate * 2 else streamRate)
             }
         } else {

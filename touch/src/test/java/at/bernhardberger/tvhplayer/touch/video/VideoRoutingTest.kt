@@ -3,6 +3,7 @@
 package at.bernhardberger.tvhplayer.touch.video
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.VideoDecoderOutputBuffer
@@ -72,26 +73,49 @@ class VideoRoutingTest {
     }
 
     @Test
+    fun hdrAndKnownDeepColorHardwareStayOutOfTheSdrStage() {
+        assertFalse(canStageHardware(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_ST2084).build()))
+        assertFalse(canStageHardware(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()))
+        assertFalse(canStageHardware(ColorInfo.Builder().setLumaBitdepth(10).build()))
+        assertFalse(canStageHardware(ColorInfo.Builder().setChromaBitdepth(10).build()))
+        assertTrue(canStageHardware(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_SDR)
+            .setLumaBitdepth(8).setChromaBitdepth(8).build()))
+        assertTrue(canStageHardware(null))
+    }
+
+    @Test
+    fun progressiveScalingKeepsTheStageThroughWindowShrinkUntilDevicePreset() {
+        assertFalse(stagesProgressiveHardware(NATURAL, scaled = false, alreadyStaged = false))
+        assertTrue(stagesProgressiveHardware(NATURAL, scaled = true, alreadyStaged = false))
+        assertTrue(stagesProgressiveHardware(NATURAL, scaled = false, alreadyStaged = true))
+        assertFalse(stagesProgressiveHardware(DEVICE, scaled = false, alreadyStaged = true))
+    }
+
+    @Test
     fun scalingFallsBackToLanczosThenBilinear() {
-        assertEquals(ENHANCED, scalingCandidate(ENHANCED, 1079, false, false, false))
-        assertEquals(NATURAL, scalingCandidate(ENHANCED, 1080, false, false, false))
-        assertEquals(NATURAL, scalingCandidate(ENHANCED, 576, true, false, false))
-        assertEquals(DEVICE, scalingCandidate(ENHANCED, 576, true, true, false))
-        assertEquals(DEVICE, scalingCandidate(ENHANCED, 576, false, true, false))
-        assertEquals(CRISP, scalingCandidate(CRISP, 576, false, false, false))
-        assertEquals(SHARP, scalingCandidate(SHARP, 576, false, false, false))
-        assertEquals(NATURAL, scalingCandidate(SHARP, 576, false, false, true))
-        assertEquals(DEVICE, scalingCandidate(CRISP, 576, false, true, true))
+        assertEquals(ENHANCED, scalingCandidate(ENHANCED, 1000, 1000, 1300, 1300, false, false, false))
+        assertEquals(NATURAL, scalingCandidate(ENHANCED, 1000, 1000, 1299, 1300, false, false, false))
+        assertEquals(NATURAL, scalingCandidate(ENHANCED, 1000, 1000, 1300, 1299, false, false, false))
+        assertEquals(ENHANCED, scalingCandidate(ENHANCED, 1920, 1079, 2560, 1440, false, false, false))
+        assertEquals(NATURAL, scalingCandidate(ENHANCED, 1920, 1080, 2560, 1440, false, false, false))
+        assertEquals(NATURAL, scalingCandidate(ENHANCED, 720, 576, 1920, 1080, true, false, false))
+        assertEquals(DEVICE, scalingCandidate(ENHANCED, 720, 576, 1920, 1080, true, true, false))
+        assertEquals(DEVICE, scalingCandidate(ENHANCED, 720, 576, 1920, 1080, false, true, false))
+        assertEquals(CRISP, scalingCandidate(CRISP, 720, 576, 1920, 1080, false, false, false))
+        assertEquals(SHARP, scalingCandidate(SHARP, 720, 576, 1920, 1080, false, false, false))
+        assertEquals(NATURAL, scalingCandidate(SHARP, 720, 576, 1920, 1080, false, false, true))
+        assertEquals(DEVICE, scalingCandidate(CRISP, 720, 576, 1920, 1080, false, true, true))
     }
 
     @Test
     fun softwareColorPrefersPictureRangeThenFormatThenLimited() {
         fun endpoints(picture: Int, format: Int?): FloatArray {
             val (yOffset, cOffset, yScale, cScale) = planarColorRange(picture, format)
-            return floatArrayOf(-yOffset * yScale, (1f - yOffset) * yScale, (128f / 255 - cOffset) * cScale)
+            return floatArrayOf(-yOffset * yScale, (1f - yOffset) * yScale,
+                (128f / 255 - cOffset) * cScale, (240f / 255 - cOffset) * cScale)
         }
-        val full = floatArrayOf(0f, 1f, 0f)
-        val limited = floatArrayOf(-16f / 219, 239f / 219, 0f)
+        val full = floatArrayOf(0f, 1f, 0f, 112f / 255)
+        val limited = floatArrayOf(-16f / 219, 239f / 219, 0f, .5f)
         assertArrayEquals(full, endpoints(C.COLOR_RANGE_FULL, C.COLOR_RANGE_LIMITED), 1e-6f)
         assertArrayEquals(limited, endpoints(C.COLOR_RANGE_LIMITED, C.COLOR_RANGE_FULL), 1e-6f)
         assertArrayEquals(full, endpoints(Format.NO_VALUE, C.COLOR_RANGE_FULL), 1e-6f)
