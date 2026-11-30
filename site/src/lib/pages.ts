@@ -25,6 +25,12 @@ export async function sitePages(): Promise<SitePage[]> {
       sources: [`src/content/help/${p.id}.md`],
     })),
     {
+      path: '/download/',
+      title: 'Download',
+      description: 'Get Tvheadend Player and its appliance companion for Android TV, Google TV and Fire TV.',
+      sources: ['src/pages/download.astro'],
+    },
+    {
       path: '/privacy/',
       title: 'Privacy policy',
       description: 'What the app stores and sends, and what this website does with your visit.',

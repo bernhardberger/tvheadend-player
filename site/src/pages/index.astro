@@ -219,6 +219,20 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
       </div>
     </section>
 
+    <section class="section section--tonal companion" id="companion" aria-labelledby="companion-h">
+      <div class="wrap companion-wrap">
+        <figure class="companion-shot">
+          <img src="/screenshots/companion-all-set.webp" alt="The companion saying All set, with Tvheadend Player, the accessibility service and the home app ready" width="1280" height="720" loading="lazy" decoding="async" />
+        </figure>
+        <div class="companion-copy">
+          <p class="scene-kicker">Optional add-on</p>
+          <h2 id="companion-h">A TV that starts in Tvheadend</h2>
+          <p class="lede">If you watch TV through Tvheadend instead of the TV's own tuners, the appliance companion makes the player feel built in. The TV can start in Tvheadend Player, and the TV, Guide and Recordings buttons the manufacturer keeps for its own apps open it. Where the TV allows it, it can replace the home screen, too.</p>
+          <p class="links"><a href="/help/appliance/">Set up the companion</a><a href="/download/#companion">Download it</a></p>
+        </div>
+      </div>
+    </section>
+
     <section class="section" aria-labelledby="need-h">
       <div class="wrap">
         <h2 id="need-h">What you need</h2>
@@ -252,7 +266,7 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
           <h2 id="get-h">Get it</h2>
           <p class="lede">{onPlay ? 'Install it from Google Play on the TV, or download the APK from the GitHub releases.' : 'Join the beta on Google Play, or download the APK from the GitHub releases.'}</p>
           <StoreButtons />
-          <p class="fine">The GitHub releases also have the optional <a href="/help/appliance/">appliance companion</a>, which isn't on Google Play.</p>
+          <p class="fine">For Fire TV, the Downloader codes and the optional appliance companion, see <a href="/download/">all downloads</a>.</p>
         </div>
         <div>
           <h2 id="privacy-h">Privacy</h2>

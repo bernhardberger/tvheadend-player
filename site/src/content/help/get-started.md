@@ -38,9 +38,10 @@ Leaving the group also takes you out of the beta.
 ### From GitHub
 
 Every version is also on [GitHub](https://github.com/bernhardberger/tvheadend-player/releases/latest)
-as an APK. Take the file ending in `-play.apk`. To install it, allow installs
-from unknown sources for the app you open it with, a file manager for example.
-Both are signed with the same key, so either one updates the other.
+as an APK. The [download page](/download/) has the newest one, and a code for
+the Downloader app that fetches it, on Fire TV for example. To install an APK,
+allow installs from unknown sources for the app you open it with. Both are
+signed with the same key, so either one updates the other.
 
 ## Connect to your server
 

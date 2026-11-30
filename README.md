@@ -114,7 +114,9 @@ The [Get started](https://tvhplayer.bernhardberger.at/help/get-started/) page of
 the manual walks you through installing the app and connecting it to your
 server.
 
-Download from the
+The [download page](https://tvhplayer.bernhardberger.at/download/) has the
+newest APKs and codes for the Downloader app, on Fire TV for example. They also
+come from the
 [latest release](https://github.com/bernhardberger/tvheadend-player/releases/latest):
 
 | APK | Take it when |

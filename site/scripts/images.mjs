@@ -63,5 +63,10 @@ jobs.push(
     .png()
     .toFile(path(new URL('apple-touch-icon.png', publicDir))),
 );
+// The 404 page glows like the app's start-up screen, with the app's own plate.
+jobs.push(copyFile(
+  path(new URL('../../app/src/main/res/drawable-nodpi/startup_background_plate.webp', import.meta.url)),
+  path(new URL('startup-plate.webp', artOut)),
+));
 await Promise.all(jobs);
 console.log(`images: ${jobs.length} files in public/screenshots/ and public/art/`);

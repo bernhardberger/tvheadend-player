@@ -19,9 +19,11 @@ interface Props {
   inManual?: boolean;
   /** Structured data (schema.org) for this page. */
   jsonLd?: object;
+  /** A page search engines should leave out, such as the 404 page: no canonical address either. */
+  noindex?: boolean;
 }
 
-const { title, fullTitle = false, description, overlay = false, search = false, inManual = false, jsonLd } = Astro.props;
+const { title, fullTitle = false, description, overlay = false, search = false, inManual = false, jsonLd, noindex = false } = Astro.props;
 // JSON inside <script> must not close the element early.
 const ld = jsonLd && JSON.stringify(jsonLd).replace(/</g, '\\u003c');
 const pageTitle = fullTitle ? title : `${title} · Tvheadend Player`;
@@ -61,7 +63,7 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
         };
       })();
     </script>
-    <link rel="canonical" href={canonical} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="sitemap" href="/sitemap.xml" />
@@ -111,6 +113,7 @@ const consent = import.meta.env.DEV || import.meta.env.PUBLIC_HOSTING === 'cloud
         <nav aria-label="Footer">
           <ul>
             <li><a href="/help/">Manual</a></li>
+            <li><a href="/download/">Download</a></li>
             <li><a href="/privacy/">Privacy</a></li>
             <li><a href={github} target="_blank" rel="noopener">Source code</a></li>
             <li><a href={releases} target="_blank" rel="noopener">Releases</a></li>

@@ -25,3 +25,13 @@ export const playBadge = existsSync(resolve('public/badges/google-play.svg'))
  */
 export const onPlay = false;
 export const joinBeta = '/help/get-started/#join-the-beta';
+
+/** Stable download addresses; scripts/downloads.mjs points them at the newest release. */
+export const getPlayer = '/get/android-tv/player';
+export const getCompanion = '/get/android-tv/companion';
+
+/**
+ * Codes for the Downloader app (aftv.news, created 2026-11-30) that lead to the addresses above.
+ * They are permanent and can't be edited, so the two addresses must stay.
+ */
+export const downloaderCodes = { player: '3059215', companion: '7180979' };

@@ -6,7 +6,9 @@ import { readdirSync } from 'node:fs';
 const manual = readdirSync(new URL('../src/content/help/', import.meta.url))
   .filter((name) => name.endsWith('.md'))
   .map((name) => `/help/${name.replace(/\.md$/, '')}/`);
-const pages = ['/', '/help/', ...manual, '/privacy/', '/imprint/'];
+const pages = ['/', '/help/', ...manual, '/download/', '/privacy/', '/imprint/'];
+// An address without a page gets the 404 page.
+const missing = '/no-such-page/';
 const site = 'https://tvhplayer.bernhardberger.at';
 
 test.beforeEach(async ({ context }) => {
@@ -19,7 +21,7 @@ for (const theme of ['dark', 'light']) {
     test(`every page passes axe, ${theme} at ${width} px`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
       await page.setViewportSize({ width, height: 900 });
-      for (const path of pages) {
+      for (const path of [...pages, missing]) {
         await page.goto(path);
         // Let entrances (the consent card, scroll reveals) finish; looping motion keeps running.
         await page.evaluate(() => Promise.all(document.getAnimations()
@@ -53,6 +55,20 @@ test('every page has its own title, one h1, a canonical address, a preview image
   expect(titles.size).toBe(pages.length);
   const types = await page.request.get('/').then((r) => r.text()).then((html) => html.match(/"@type":"[A-Za-z]+"/g));
   expect(types).toEqual(expect.arrayContaining(['"@type":"SoftwareApplication"', '"@type":"WebSite"']));
+});
+
+test('an address without a page answers 404 with a page search engines leave out, and number keys tune', async ({ page }) => {
+  const response = await page.goto(missing);
+  expect(response?.status()).toBe(404);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await page.keyboard.press('7');
+  await expect(page.locator('[data-tune]')).toContainText('No channel');
+  // Escape drops the entry, as Back does on the remote.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('3');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/help\/$/);
 });
 
 test('the sitemap lists every page, robots.txt points to it, and llms.txt links only to pages that exist', async ({ request }) => {

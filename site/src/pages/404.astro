@@ -1,0 +1,86 @@
+---
+// Cloudflare Pages serves this for any address without a page. It reads like the player when you
+// type a channel number nobody has: the entry plate says "No channel", over the start-up glow.
+// Number keys tune to the pages below, as digits do on the remote.
+import Base from '../layouts/Base.astro';
+import Mark from '../components/Mark.astro';
+
+const channels = [
+  { no: 1, name: 'Home', href: '/' },
+  { no: 2, name: 'Get started', href: '/help/get-started/' },
+  { no: 3, name: 'Manual', href: '/help/' },
+  { no: 4, name: 'Download', href: '/download/' },
+];
+---
+<Base title="No channel" description="There's no page at this address." overlay noindex>
+  <main id="main" class="nochan" data-theme="dark" data-nochan>
+    <div class="nochan-glow" aria-hidden="true"></div>
+    <div class="wrap nochan-wrap">
+      <p class="tune" data-tune role="status" aria-live="polite">
+        <span class="tune-chip" aria-hidden="true"><Mark class="tune-logo" /></span>
+        <span class="tune-digits" data-digits aria-hidden="true"><span>4</span><span>0</span><span>4</span></span>
+        <span class="tune-name" data-name aria-hidden="true">No channel</span>
+        <span class="visually-hidden" data-spoken>404, No channel</span>
+      </p>
+      <div class="nochan-copy">
+        <h1>Nothing on this channel</h1>
+        <p>There's no page at this address. It may have moved, or the link has a typo. Tune to one of these instead, with a click or a number key:</p>
+      </div>
+      <ol class="nochan-row">
+        {channels.map((c) => (
+          <li><a href={c.href} data-no={c.no}><span class="nochan-no">{c.no}</span><span class="nochan-name">{c.name}</span></a></li>
+        ))}
+      </ol>
+    </div>
+  </main>
+</Base>
+
+<script>
+  // Digits work as on the remote: the plate shows the number and where it goes, and after a moment
+  // without another key, or on Enter, it tunes. A number nobody has says No channel.
+  const plate = document.querySelector<HTMLElement>('[data-tune]');
+  const digits = plate?.querySelector<HTMLElement>('[data-digits]');
+  const name = plate?.querySelector<HTMLElement>('[data-name]');
+  const spoken = plate?.querySelector<HTMLElement>('[data-spoken]');
+  const links = new Map(
+    [...document.querySelectorAll<HTMLAnchorElement>('.nochan-row a')].map((a) => [a.dataset.no ?? '', a]),
+  );
+  let typed = '';
+  let timer = 0;
+
+  const tune = () => {
+    const link = links.get(typed);
+    typed = '';
+    if (link) location.href = link.href;
+  };
+
+  addEventListener('keydown', (e) => {
+    if (!plate || !digits || !name || !spoken) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
+    if (e.key === 'Enter' && typed) { e.preventDefault(); clearTimeout(timer); tune(); return; }
+    // Escape drops the entry, as Back does on the remote.
+    if (e.key === 'Escape' && typed) {
+      clearTimeout(timer);
+      typed = '';
+      links.forEach((a) => a.classList.remove('is-tuning'));
+      plate.classList.remove('is-match');
+      return;
+    }
+    if (!/^[0-9]$/.test(e.key)) return;
+    e.preventDefault();
+    typed = (typed + e.key).slice(-3);
+    const link = links.get(typed);
+    const dest = link?.querySelector('.nochan-name')?.textContent ?? 'No channel';
+    digits.replaceChildren(...[...typed].map((d) => Object.assign(document.createElement('span'), { textContent: d })));
+    name.textContent = dest;
+    spoken.textContent = `${typed}, ${dest}`;
+    plate.classList.toggle('is-match', !!link);
+    plate.classList.remove('is-typed');
+    void plate.offsetWidth;
+    plate.classList.add('is-typed');
+    links.forEach((a) => a.classList.toggle('is-tuning', a === link));
+    clearTimeout(timer);
+    timer = window.setTimeout(tune, 1500);
+  });
+</script>

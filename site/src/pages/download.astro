@@ -1,0 +1,109 @@
+---
+// Every way to get the app and the companion. The APK links are the stable /get/ addresses;
+// version, sizes and checksums come from the newest release (scripts/downloads.mjs).
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Mark from '../components/Mark.astro';
+import release from '../generated/release.json';
+import { downloaderCodes, getCompanion, getPlayer, github, joinBeta, onPlay, playBadge, playStore } from '../site';
+
+const player = release.files[getPlayer as keyof typeof release.files];
+const companion = release.files[getCompanion as keyof typeof release.files];
+const released = new Date(release.published).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
+const host = 'tvhplayer.bernhardberger.at';
+---
+<Base title="Download" description="Get Tvheadend Player and its appliance companion for Android TV, Google TV and Fire TV.">
+  <div class="wrap dl">
+    <main id="main" class="doc">
+      <header class="doc-header">
+        <h1>Download</h1>
+        <p class="description">Version {release.version}, released {released}.</p>
+      </header>
+
+      <section class="dl-app" id="player" aria-labelledby="player-h">
+        <div class="dl-head">
+          <Mark class="dl-mark" />
+          <div>
+            <h2 id="player-h">Tvheadend Player</h2>
+            <p>For Android TV and Google TV, and for Fire TV with Fire OS 7 or newer. <a href="/help/get-started/">Get started</a> walks you through the first start.</p>
+          </div>
+        </div>
+        <ul class="dl-ways">
+          <li class="card">
+            <h3>Google Play</h3>
+            {onPlay ? (
+              <p>Install it on the TV from Google Play, which keeps it up to date.</p>
+            ) : (
+              <p>The app is in beta on Google Play until it's published there, and anyone can join. Play keeps it up to date.</p>
+            )}
+            <div class="stores">
+              {!onPlay ? (
+                <a class="store store--beta" href={joinBeta}><Mark class="store-mark" /><span><small>Coming to Google Play</small>Join the beta</span></a>
+              ) : playBadge ? (
+                <a class="store store--badge" href={playStore} target="_blank" rel="noopener"><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
+              ) : (
+                <a class="store store--play" href={playStore} target="_blank" rel="noopener"><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>
+              )}
+            </div>
+          </li>
+          <li class="card">
+            <h3>Downloader</h3>
+            <p>On Fire TV, and on any TV that has the free Downloader app from the Amazon Appstore or Google Play, enter this code:</p>
+            <p class="dl-code" aria-label={`Code ${downloaderCodes.player.split('').join(' ')}`}>{downloaderCodes.player}</p>
+            <p class="fine">Or type <code class="dl-addr"><span>{host}</span><wbr /><span>{getPlayer}</span></code>. The first time, the TV asks you to let Downloader install apps.</p>
+          </li>
+          <li class="card">
+            <h3>APK</h3>
+            <p>To install by hand, or with <code>adb install</code> from a computer. Allow installs from unknown sources for the app you open it with.</p>
+            <a class="button button--primary" href={getPlayer} download><Icon name="download" />Download the APK</a>
+            <p class="fine">{player.name}, {mb(player.size)}</p>
+          </li>
+        </ul>
+        <div class="dl-notes">
+          <p>An APK install doesn't update itself: install the next release over it. The APK and Google Play are signed with the same key, so either one installs over the other.</p>
+          <p>Fire TV sticks with Vega OS can't run Android apps, so the app doesn't work on the Fire TV Stick 4K Select or on the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
+          <details>
+            <summary>SHA-256 checksum</summary>
+            <p><code class="dl-hash">{player.sha256}</code></p>
+          </details>
+        </div>
+      </section>
+
+      <section class="dl-app" id="companion" aria-labelledby="companion-h">
+        <div class="dl-head">
+          <Mark class="dl-mark dl-mark--quiet" />
+          <div>
+            <h2 id="companion-h">Tvheadend Player Appliance</h2>
+            <p>The optional companion for TVs you watch through Tvheadend instead of their own tuners. It opens the player when the TV turns on and takes over the TV, Guide and Recordings buttons. For Android TV and Google TV only: it does nothing on Fire TV, and it isn't on Google Play. <a href="/help/appliance/">Set up the companion</a>.</p>
+          </div>
+        </div>
+        <ul class="dl-ways dl-ways--two">
+          <li class="card">
+            <h3>Downloader</h3>
+            <p>In the Downloader app, enter this code:</p>
+            <p class="dl-code" aria-label={`Code ${downloaderCodes.companion.split('').join(' ')}`}>{downloaderCodes.companion}</p>
+            <p class="fine">Or type <code class="dl-addr"><span>{host}</span><wbr /><span>{getCompanion}</span></code>.</p>
+          </li>
+          <li class="card">
+            <h3>APK</h3>
+            <p>Install Tvheadend Player first. After that, the companion updates itself from the GitHub releases.</p>
+            <a class="button button--primary" href={getCompanion} download><Icon name="download" />Download the APK</a>
+            <p class="fine">{companion.name}, {mb(companion.size)}</p>
+          </li>
+        </ul>
+        <div class="dl-notes">
+          <details>
+            <summary>SHA-256 checksum</summary>
+            <p><code class="dl-hash">{companion.sha256}</code></p>
+          </details>
+        </div>
+      </section>
+
+      <section class="dl-app dl-all" id="releases" aria-labelledby="releases-h">
+        <h2 id="releases-h">All releases</h2>
+        <p>Every release, with what changed and a <code>SHA256SUMS</code> file for its APKs, is on <a href={`${github}/releases`} target="_blank" rel="noopener">GitHub</a>. The downloads on this page and the Downloader codes always lead to the newest one.</p>
+      </section>
+    </main>
+  </div>
+</Base>
