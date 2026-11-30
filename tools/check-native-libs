@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify app-owned audio decoder provenance, APK bytes, and released SDK sources."""
+"""Verify app-owned decoder provenance, TV APK bytes, and released SDK sources."""
 
 from __future__ import annotations
 
@@ -309,6 +309,48 @@ def validate_native_module(directory: Path, errors: list[str]) -> dict[str, byte
     return libraries
 
 
+def validate_video_module(directory: Path, errors: list[str]) -> None:
+    provenance_path = directory / "provenance.json"
+    if not regular_file(provenance_path, "video decoder provenance", errors):
+        return
+    try:
+        provenance = json.loads(provenance_path.read_text())
+        if not isinstance(provenance, dict):
+            raise ValueError("expected a JSON object")
+    except (OSError, ValueError) as error:
+        errors.append(f"video decoder provenance is unreadable: {error}")
+        return
+    if (provenance.get("sourceArchive") != FFMPEG_SOURCES_NAME
+            or provenance.get("sourceArchiveSha256") != EXPECTED_FFMPEG_SOURCES_SHA256):
+        errors.append("video decoder provenance does not match the pinned shared FFmpeg source")
+    # main() verifies the bytes of this same shared archive in both modes.
+    if provenance.get("decoders") != ["h264", "mpeg2video"]:
+        errors.append("video decoder provenance must list only h264 and mpeg2video")
+    hashes = provenance.get("libraries")
+    if not isinstance(hashes, dict) or set(hashes) != set(EXPECTED_ABIS):
+        errors.append("video decoder provenance ABI inventory differs from the four approved ABIs")
+        return
+
+    native_root = directory / "src/main/jniLibs"
+    expected_files = {f"{abi}/libffmpegvideo.so" for abi in EXPECTED_ABIS}
+    actual_files = {str(p.relative_to(native_root)) for p in native_root.rglob("*") if p.is_file()}
+    if actual_files != expected_files:
+        errors.append("video decoder library inventory differs from the four approved libraries")
+    for abi in EXPECTED_ABIS:
+        path = native_root / abi / "libffmpegvideo.so"
+        label = f"video decoder {abi}"
+        require_hash(path, hashes[abi], label, errors)
+        if abi not in ALIGNMENT_ABIS or not path.is_file() or path.is_symlink():
+            continue
+        try:
+            data = path.read_bytes()
+            alignments = load_alignments(data, label)
+            if data[4] != 2 or any(a < EXPECTED_MINIMUM_ALIGNMENT for a in alignments):
+                errors.append(f"{label}: expected ELF64 with load alignment at least {EXPECTED_MINIMUM_ALIGNMENT}")
+        except (OSError, ValueError, struct.error) as error:
+            errors.append(f"{label}: {error}")
+
+
 def sdk_pin_errors(catalog_version: str, pinned_version: str, release: bool) -> list[str]:
     """Check the catalog SDK against the hash-pinned SDK for public SDK evidence."""
     errors = []
@@ -385,6 +427,7 @@ def main() -> int:
                                  NATIVE_DIRECTORY / "upstream")
     libraries = validate_native_module(NATIVE_DIRECTORY, errors)
     validate_apk(apk, libraries, errors)
+    validate_video_module(ROOT / "decoder-ffmpeg-video", errors)
 
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
@@ -397,6 +440,7 @@ def main() -> int:
         f"alignment on {', '.join(ALIGNMENT_ABIS)}, complete corresponding source, "
         f"and matching {mode} APK"
     )
+    print("Touch video decoder gate passed: shared source, h264 + mpeg2video, four pinned ABIs, 16 KiB ELF64 alignment")
     if args.staged_sdk:
         print("Staged SDK: public SDK provenance NOT verified; not release evidence")
     elif DEVELOPMENT_SDK_VERSION.fullmatch(SDK_VERSION):

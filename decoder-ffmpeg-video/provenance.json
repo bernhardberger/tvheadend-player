@@ -1,0 +1,50 @@
+{
+  "sourceArchive": "ffmpeg-media3-1.11.1-sources.tar.xz",
+  "sourceArchiveSha256": "7f84a79a525f80fa89ca4bf541325b5a068a20fc59ad5835fa6d148e68177a54",
+  "ffmpegReleaseFile": "6.0.2",
+  "ndk": "26.1.10909125",
+  "compiler": "Android (10552028, +pgo, +bolt, +lto, -mlgo, based on r487747d) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)",
+  "androidApi": 28,
+  "host": "linux-x86_64",
+  "makeJobs": 4,
+  "configureFlags": {
+    "common": [
+      "--target-os=android",
+      "--enable-cross-compile",
+      "--cc={cc}",
+      "--ar=llvm-ar",
+      "--nm=llvm-nm",
+      "--ranlib=llvm-ranlib",
+      "--strip=llvm-strip",
+      "--enable-static",
+      "--disable-shared",
+      "--enable-pic",
+      "--enable-pthreads",
+      "--disable-everything",
+      "--enable-decoder=h264,mpeg2video",
+      "--disable-programs",
+      "--disable-doc",
+      "--disable-avdevice",
+      "--disable-avformat",
+      "--disable-avfilter",
+      "--disable-swscale",
+      "--disable-swresample",
+      "--disable-postproc",
+      "--disable-network",
+      "--disable-autodetect",
+      "--disable-symver",
+      "--extra-ldexeflags=-pie"
+    ],
+    "arm64-v8a": ["--arch=aarch64", "--cpu=armv8-a"],
+    "armeabi-v7a": ["--arch=arm", "--cpu=armv7-a", "--extra-cflags=-march=armv7-a -mfloat-abi=softfp", "--extra-ldflags=-Wl,--fix-cortex-a8"],
+    "x86": ["--arch=x86", "--cpu=i686", "--disable-asm"],
+    "x86_64": ["--arch=x86_64", "--cpu=x86-64", "--disable-asm"]
+  },
+  "decoders": ["h264", "mpeg2video"],
+  "libraries": {
+    "arm64-v8a": "4d79496140c07c13c067109b4772e3d561c0f2c18a24a044412a7b50c56c3e78",
+    "armeabi-v7a": "88ef5c5f70048ce57c03ee247a3d1e0b8637efa81b960a99624cb515377120c7",
+    "x86": "21c143624c1bb1b20cce80ae5f96f5404bd97b8f345b769507de70e27052541e",
+    "x86_64": "e9471a06f4e4d2d2c5fcb82ca82440ebbe6360dcfc33f604201bae7d315c1764"
+  }
+}
