@@ -1258,6 +1258,7 @@ class PlayerScreenTest {
         tag("player-transport").assertDoesNotExist()
         captureWindows("$prefix-info", canvas)
         if (details) {
+            assertInfoOverlayScrollsByTouch()
             compose.onNodeWithText("Sun 4:00 PM").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(PlayerChoice.Details(RIDGE_LIGHT_REPEAT_ID), choices.last()) }
             compose.onNodeWithText("Today 8:00 PM").assertExists()
@@ -1320,6 +1321,7 @@ class PlayerScreenTest {
             text(R.string.channels_show_in_guide).assertDoesNotExist()
             compose.onNodeWithContentDescription(recordOptions).assertDoesNotExist()
             captureWindows("$prefix-info-details", canvas)
+            assertInfoOverlayScrollsByTouch()
             compose.onNodeWithText("Sun 4:00 PM").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(PlayerChoice.Details(RIDGE_LIGHT_REPEAT_ID), choices.last()) }
             compose.onNodeWithText("Today 8:00 PM").assertExists()
@@ -1543,6 +1545,27 @@ class PlayerScreenTest {
     private fun moveTo(fraction: Float) = timeline().performTouchInput { moveTo(Offset(width * fraction, center.y)) }
 
     private fun tag(name: String) = compose.onNodeWithTag(name)
+
+    private fun assertInfoOverlayScrollsByTouch() {
+        tag("player-info-dialog").performTouchInput { click(center) }
+        tag("player-info-dialog").assertIsDisplayed()
+        val probe = compose.onNodeWithText("Tomorrow 2:00 AM")
+        val beforeTop = probe.getUnclippedBoundsInRoot().top
+        val stepPx = with(compose.density) { 3.dp.toPx() }
+        tag("player-info-dialog").performTouchInput {
+            var y = bottom * 0.8f
+            down(Offset(center.x, y))
+            repeat(80) {
+                advanceEventTime(8L)
+                y = (y - stepPx).coerceAtLeast(top + (bottom - top) * 0.1f)
+                moveTo(Offset(center.x, y))
+            }
+            up()
+        }
+        compose.waitForIdle()
+        val afterTop = probe.getUnclippedBoundsInRoot().top
+        assertTrue("Expected info overlay to scroll on touch drag ($beforeTop -> $afterTop)", afterTop < beforeTop)
+    }
     private fun text(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
     private fun button(id: Int) = compose.activity.getString(id).let {
         compose.onNode(hasClickAction() and (hasText(it) or hasContentDescription(it)))

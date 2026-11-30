@@ -61,8 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -295,13 +293,6 @@ private fun PlayerFullScreenInfo(
             .semantics {
                 paneTitle = title
                 isTraversalGroup = true
-            }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
-                    }
-                }
             },
         color = colors.surface,
         contentColor = colors.onSurface,
@@ -367,13 +358,6 @@ private fun PlayerInfoDialog(
                 .semantics {
                     paneTitle = title
                     isTraversalGroup = true
-                }
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
-                        }
-                    }
                 },
             shape = MaterialTheme.shapes.extraLarge,
             color = colors.surfaceContainerHigh,
