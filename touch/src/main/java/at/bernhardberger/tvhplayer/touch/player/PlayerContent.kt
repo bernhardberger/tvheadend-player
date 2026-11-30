@@ -280,6 +280,20 @@ internal fun UprightPlayerContent(
         )
         return
     }
+    if (state is RecordingPlayerState && layout == PlayerLayout.Phone && state.hasMarkers) {
+        PhoneRecordingMarkersSheet(
+            state, recordingMarkerTap(state, onSeek, panels.onChoice),
+            Modifier.fillMaxSize(), minimumPeek, panels.panel != null,
+            onHandleHeight = onHandleHeight,
+            header = { modifier ->
+                UprightProgramActions(
+                    state, layout, dragging, panels, modifier, info = info,
+                    actionRowMeasurement = Modifier.onSizeChanged { onActionRowHeight(it.height) },
+                )
+            },
+        )
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         UprightProgramActions(state, layout, dragging, panels, info = info)
         when (state) {

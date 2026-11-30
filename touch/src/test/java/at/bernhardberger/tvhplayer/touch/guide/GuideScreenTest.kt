@@ -33,6 +33,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -428,9 +429,23 @@ class GuideScreenTest {
     @Test
     @Config(qualifiers = PHONE)
     fun phoneOverviewOpensInPlace() {
-        show(overviewFixture())
+        val base = overviewFixture()
+        val withUpcomingStill = base.copy(
+            channels = base.channels.map { ch ->
+                val leadStill = ch.programs.firstOrNull()?.still
+                ch.copy(
+                    programs = ch.programs.mapIndexed { idx, p ->
+                        if (idx == 1 && leadStill != null) p.copy(still = leadStill) else p
+                    },
+                )
+            },
+        )
+        val upcomingId = withUpcomingStill.channels.first().programs[1].id
+        show(withUpcomingStill)
         assertPartLinesWhole()
         compose.onNode(isSelectable() and hasText("Ridge Earth")).assertIsSelected()
+        compose.onNodeWithText(compose.activity.getString(R.string.channels_on_now)).assertIsDisplayed()
+        compose.onNodeWithTag("guide-column-picture-$upcomingId", useUnmergedTree = true).assertDoesNotExist()
         compose.onAllNodesWithText("Tide Watch").onFirst().assertIsDisplayed()
         capture("phone-guide-overview", TouchCanvas.PHONE)
 
@@ -441,10 +456,12 @@ class GuideScreenTest {
         compose.onNodeWithText("Details").assertIsDisplayed()
         capture("phone-guide-overview-open", TouchCanvas.PHONE)
 
-        // Expanding a future program omits Watch.
+        // Expanding a future program omits Watch and reveals its thumbnail.
         compose.onAllNodesWithText("Tide Watch").onFirst().performClick()
         compose.onAllNodes(hasText("Watch")).assertCountEquals(0)
         compose.onNodeWithText("Record").assertIsDisplayed()
+        compose.onNodeWithTag("guide-column-picture-$upcomingId", useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
 
         back()
         compose.onAllNodes(hasText("Record")).assertCountEquals(0)

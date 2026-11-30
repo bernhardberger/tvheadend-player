@@ -2,17 +2,30 @@
 
 package at.bernhardberger.tvhplayer.touch.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,9 +33,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -31,24 +47,40 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvhplayer.core.RecordingMarkKind
 import at.bernhardberger.tvhplayer.core.RecordingMarkStop
 import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
 import at.bernhardberger.tvhplayer.playback.RecordingSkipAction
 import at.bernhardberger.tvhplayer.touch.R
+import at.bernhardberger.tvhplayer.touch.ui.CompactBrowseMargin
+import at.bernhardberger.tvhplayer.touch.ui.DetailsSynopsis
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
 @Composable
@@ -124,6 +156,174 @@ private fun SkipAdButton(
     PictureOfferButton(label, R.drawable.player_skip_ad, dragging, {
         onChoice(RecordingSkipChoice.Accept(offer, fromControls = !bare))
     }, prominent = bare)
+}
+
+private enum class MarkerSheetDetent { Expanded, Collapsed }
+
+/** Collapsed-by-default draggable Jump marks sheet for portrait phones, matching Channels. */
+@Composable
+internal fun PhoneRecordingMarkersSheet(
+    state: RecordingPlayerState,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier,
+    minimumPeek: Dp,
+    sheetOpen: Boolean = false,
+    onHandleHeight: (Int) -> Unit,
+    header: @Composable (Modifier) -> Unit,
+) {
+    val dragState = remember { AnchoredDraggableState(MarkerSheetDetent.Collapsed) }
+    val scope = rememberCoroutineScope()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    var handleHeight by remember { mutableIntStateOf(0) }
+    var headingHeight by remember { mutableIntStateOf(0) }
+    val handleAlpha = playerMotion(!sheetOpen, MaterialTheme.motionScheme.fastEffectsSpec(), "Markers handle")
+    val animateTo = { target: MarkerSheetDetent ->
+        scope.launch { dragState.animateTo(target, spatialSpec) }
+        Unit
+    }
+    BackHandler(enabled = dragState.currentValue == MarkerSheetDetent.Expanded) {
+        animateTo(MarkerSheetDetent.Collapsed)
+    }
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current
+        val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+        val collapsedPeekDp = with(density) {
+            if (handleHeight == 0) 70.dp + navBottomPx.toDp() else (handleHeight + headingHeight + navBottomPx).toDp()
+        }
+        val peekDp = maxOf(collapsedPeekDp, minimumPeek).coerceAtMost(maxHeight)
+        val peekOffset = (constraints.maxHeight.toFloat() - with(density) { peekDp.toPx() }).coerceAtLeast(0f)
+        val anchors = remember(peekOffset) {
+            DraggableAnchors {
+                MarkerSheetDetent.Expanded at 0f
+                MarkerSheetDetent.Collapsed at peekOffset
+            }
+        }
+        SideEffect { dragState.updateAnchors(anchors, dragState.targetValue) }
+        val currentOffset = { dragState.offset.takeIf { !it.isNaN() } ?: peekOffset }
+        val openFraction = { ((peekOffset - currentOffset()) / peekOffset.coerceAtLeast(1f)).coerceIn(0f, 1f) }
+        val isCollapsed = dragState.currentValue == MarkerSheetDetent.Collapsed &&
+            dragState.targetValue == MarkerSheetDetent.Collapsed && currentOffset() >= peekOffset - 1f
+        PhoneMarkersBackground(
+            peekDp, peekOffset, openFraction,
+            state.info?.item?.details?.synopsis?.takeIf { it.isNotBlank() }, header,
+            onCollapse = { animateTo(MarkerSheetDetent.Collapsed) },
+        )
+        PhoneMarkersDrawer(
+            state, onSeek, dragState, spatialSpec, handleAlpha.value, peekOffset,
+            currentOffset, openFraction, isCollapsed, animateTo,
+            onHandleHeight = { h, minTouch -> handleHeight = h; onHandleHeight(maxOf(h, minTouch)) },
+            onHeadingHeight = { if (isCollapsed) headingHeight = it },
+        )
+    }
+}
+
+@Composable
+private fun PhoneMarkersBackground(
+    peekDp: Dp,
+    peekOffset: Float,
+    openFraction: () -> Float,
+    synopsis: String?,
+    header: @Composable (Modifier) -> Unit,
+    onCollapse: () -> Unit,
+) {
+    val hasScrim by remember(peekOffset) { derivedStateOf { openFraction() > 0.01f } }
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxSize().padding(bottom = peekDp)) {
+        header(Modifier)
+        if (synopsis != null) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Box(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = CompactBrowseMargin, vertical = 12.dp),
+            ) {
+                DetailsSynopsis(synopsis, Modifier)
+            }
+        }
+    }
+    if (hasScrim) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = openFraction() * 0.55f }.background(Color.Black)
+                .clickable(interactionSource = scrimInteraction, indication = null, onClick = onCollapse),
+        )
+    }
+}
+
+@Composable
+private fun PhoneMarkersDrawer(
+    state: RecordingPlayerState,
+    onSeek: (Long) -> Unit,
+    dragState: AnchoredDraggableState<MarkerSheetDetent>,
+    spatialSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float>,
+    handleAlpha: Float,
+    peekOffset: Float,
+    currentOffset: () -> Float,
+    openFraction: () -> Float,
+    isCollapsed: Boolean,
+    onAnimateTo: (MarkerSheetDetent) -> Unit,
+    onHandleHeight: (Int, Int) -> Unit,
+    onHeadingHeight: (Int) -> Unit,
+) {
+    val toggle = {
+        onAnimateTo(
+            if (dragState.currentValue == MarkerSheetDetent.Collapsed) MarkerSheetDetent.Expanded
+            else MarkerSheetDetent.Collapsed,
+        )
+    }
+    val nested = remember(dragState, spatialSpec, peekOffset) {
+        sheetNestedScroll(dragState, spatialSpec) { offset, velocityY ->
+            pickMarkerDetent(offset, velocityY, peekOffset)
+        }
+    }
+    val fling = AnchoredDraggableDefaults.flingBehavior(dragState, animationSpec = spatialSpec)
+    Surface(
+        Modifier.fillMaxSize().offset { IntOffset(0, currentOffset().roundToInt()) }
+            .nestedScroll(nested).anchoredDraggable(dragState, Orientation.Vertical, flingBehavior = fling),
+        shape = ChannelListShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 16.dp,
+        tonalElevation = 4.dp,
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+            PhoneSheetDragHandle(
+                handleAlpha,
+                canExpand = dragState.currentValue != MarkerSheetDetent.Expanded,
+                canCollapse = dragState.currentValue != MarkerSheetDetent.Collapsed,
+                onTap = toggle,
+                onExpand = { onAnimateTo(MarkerSheetDetent.Expanded) },
+                onCollapse = { onAnimateTo(MarkerSheetDetent.Collapsed) },
+                onHeight = onHandleHeight,
+            )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = if (isCollapsed) 44.dp else 50.dp)
+                    .onSizeChanged { onHeadingHeight(it.height) }
+                    .clickable(onClick = toggle)
+                    .padding(horizontal = CompactBrowseMargin)
+                    .padding(bottom = if (isCollapsed) 6.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.player_markers),
+                    Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (isCollapsed) PeekExpandChevron()
+            }
+            if (!isCollapsed) {
+                Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = openFraction() }) {
+                    RecordingMarkerRows(state, onSeek, Modifier.fillMaxSize(), inline = true)
+                }
+            }
+        }
+    }
+}
+
+private fun pickMarkerDetent(offset: Float, velocityY: Float, peekOffset: Float): MarkerSheetDetent = when {
+    velocityY < -180f -> MarkerSheetDetent.Expanded
+    velocityY > 180f -> MarkerSheetDetent.Collapsed
+    abs(offset) < abs(peekOffset - offset) -> MarkerSheetDetent.Expanded
+    else -> MarkerSheetDetent.Collapsed
 }
 
 @Composable

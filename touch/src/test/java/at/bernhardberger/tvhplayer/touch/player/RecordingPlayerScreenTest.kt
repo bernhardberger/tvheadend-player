@@ -1023,13 +1023,22 @@ class RecordingPlayerScreenTest {
     fun portraitPhoneHasInlineMarkersAndBottomSheetOptions() {
         show()
         val canvas = TouchCanvas.PHONE
-        button(R.string.player_markers).assertDoesNotExist()
-        tag("recording-markers").assertIsDisplayed()
+        val markersLabel = compose.activity.getString(R.string.player_markers)
+        compose.onNode(
+            hasClickAction() and (hasText(markersLabel) or hasContentDescription(markersLabel)) and
+                hasAnyAncestor(hasTestTag("player-actions")),
+        ).assertDoesNotExist()
+        tag("recording-markers").assertDoesNotExist()
+        compose.onNodeWithText(markersLabel).assertIsDisplayed()
         capture("phone-recording", canvas)
         compose.capturePausedPlayer("phone-recording", canvas, ::button) { paused.value = it }
         compose.runOnIdle { position.longValue = RECORDING_INSIDE_AD }
         capture("phone-recording-ad", canvas)
         compose.runOnIdle { position.longValue = RECORDING_BEFORE_AD }
+        compose.onNodeWithText(markersLabel).performClick()
+        tag("recording-markers").assertIsDisplayed()
+        back()
+        tag("recording-markers").assertDoesNotExist()
         button(R.string.player_settings).performClick()
         captureWindows("phone-recording-options", canvas)
     }

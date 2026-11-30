@@ -101,11 +101,13 @@ internal fun RecordingList(
                 section.label?.let { label ->
                     item(key = "section:${section.items.first().id}") { SectionLabel(label.label) }
                 }
-                val context = RowContext(section.label?.dates ?: RowDates.None, oneChannel)
+                val context = RowContext(section.label?.dates ?: RowDates.None)
                 group(section.items, key = { it.id }) { item, index, count ->
                     val line = recordingLine(item, context, clock)
                     RecordingRow(
-                        item, line, level.showsThumbnails, item.id == pickedId, highlightPlaying, index, count,
+                        item, line, level.showsThumbnails, showChannel = !oneChannel,
+                        selected = item.id == pickedId, highlightPlaying = highlightPlaying,
+                        index = index, count = count,
                     ) {
                         onPick(item.id)
                     }
@@ -298,6 +300,7 @@ private fun RecordingRow(
     item: RecordingItem,
     line: List<RecordingLinePart>,
     thumbnail: Boolean,
+    showChannel: Boolean,
     selected: Boolean,
     highlightPlaying: Boolean,
     index: Int,
@@ -309,6 +312,7 @@ private fun RecordingRow(
         item.playing -> splitPlayingContainerColor()
         else -> MaterialTheme.colorScheme.surfaceContainer
     }
+    val channel = item.channel?.takeIf { showChannel && it.isNotBlank() }
     ListItem(
         selected = selected,
         onClick = onPick,
@@ -322,6 +326,9 @@ private fun RecordingRow(
                 )
             })
             else -> null
+        },
+        overlineContent = channel?.let { name ->
+            { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
         supportingContent = { RecordingLineText(line) },
         shapes = ListItemDefaults.segmentedShapes(index, count),
@@ -344,23 +351,16 @@ private fun RecordingLineText(line: List<RecordingLinePart>) {
     val style = LocalTextStyle.current
     val measurer = rememberTextMeasurer()
     val texts = line.map { partText(it) }
-    val hasChannel = line.lastOrNull() is RecordingLinePart.Channel
-    val required = if (hasChannel) texts.dropLast(1) else texts
-    val episode = line.getOrNull(required.lastIndex) as? RecordingLinePart.Episode
+    val episode = line.lastOrNull() as? RecordingLinePart.Episode
     val fullLine = joinParts(texts)
-    val requiredLine = if (hasChannel) joinParts(required) else fullLine
-    val facts = if (episode != null) joinParts(required.dropLast(1)) else requiredLine
+    val facts = if (episode != null) joinParts(texts.dropLast(1)) else fullLine
     val minimum = if (episode != null && facts.isNotEmpty()) joinParts(listOf(facts, "…")) else facts
     BoxWithConstraints {
         fun fits(text: String) =
             measurer.measure(text, style, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth
 
-        val showChannel = hasChannel && fits(fullLine)
-        if (showChannel || fits(minimum)) {
-            Text(
-                if (showChannel) fullLine else requiredLine,
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
+        if (fits(minimum)) {
+            Text(fullLine, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         } else {
             // Large font scales or very narrow windows can leave no room for even an ellipsis.
             // Let the facts wrap rather than cutting them off.
@@ -380,7 +380,6 @@ internal fun partText(part: RecordingLinePart): String = when (part) {
     is RecordingLinePart.Length -> durationText(part.length)
     is RecordingLinePart.Left -> stringResource(R.string.recordings_time_left, durationText(part.left))
     is RecordingLinePart.Until -> stringResource(R.string.recordings_until, part.time)
-    is RecordingLinePart.Channel -> part.name
 }
 
 @Composable

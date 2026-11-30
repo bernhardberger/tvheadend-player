@@ -225,6 +225,7 @@ internal fun TouchApp(
                     entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
                     transitionSpec = { forward },
                     popTransitionSpec = { backward },
+                    predictivePopTransitionSpec = { backward },
                     entryProvider = { page ->
                         NavEntry(page) {
                             when (page) {

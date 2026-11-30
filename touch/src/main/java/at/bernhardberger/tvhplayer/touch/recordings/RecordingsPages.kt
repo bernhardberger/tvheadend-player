@@ -79,6 +79,7 @@ internal fun RecordingsPages(
     NavDisplay(
         scene, navigation, modifier = Modifier.fillMaxSize(),
         transitionSpec = { forward }, popTransitionSpec = { backward },
+        predictivePopTransitionSpec = { backward },
     )
     NavigationBackHandler(navigation, isBackEnabled = canHandleBack && pageItem != null, onBackCompleted = onClose)
 }

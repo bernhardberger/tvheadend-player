@@ -10,8 +10,8 @@ import java.util.Locale
 /** What the label above a row already says, or that the list has no date labels. */
 internal enum class RowDates { DayLabel, MonthLabel, None }
 
-/** Where a row stands: the label above it, and whether the whole list is one channel's. */
-internal data class RowContext(val dates: RowDates, val oneChannel: Boolean = false)
+/** Where a row stands: the label above it. */
+internal data class RowContext(val dates: RowDates)
 
 /**
  * The clock and the reader's locale for the texts on rows and the pane; [time] writes a clock time
@@ -41,14 +41,12 @@ internal sealed interface RecordingLinePart {
     data class Length(val length: Duration) : RecordingLinePart
     data class Left(val left: Duration) : RecordingLinePart
     data class Until(val time: String) : RecordingLinePart
-    /** The only part that may be omitted for width. */
-    data class Channel(val name: String) : RecordingLinePart
 }
 
 /**
- * A recording row's second line (touch-design §8): when and length first, then the episode
- * and the optional channel. A running recording replaces when and length with "until"; a partly
- * watched recording shows what's left instead of length. Only the episode can be ellipsized.
+ * A recording row's second line: when and length first, then the optional episode.
+ * A running recording replaces when and length with "until"; a partly watched recording shows
+ * what's left instead of length. Only the episode can be ellipsized.
  */
 internal fun recordingLine(item: RecordingItem, context: RowContext, clock: RecordingClock): List<RecordingLinePart> =
     buildList {
@@ -72,7 +70,6 @@ internal fun recordingLine(item: RecordingItem, context: RowContext, clock: Reco
         }
         item.episode?.takeIf { it.isNotBlank() && !it.equals(item.title, ignoreCase = true) }
             ?.let { add(RecordingLinePart.Episode(it)) }
-        item.channel?.takeIf { !context.oneChannel }?.let { add(RecordingLinePart.Channel(it)) }
     }
 
 /** A clock time, "8:15 PM" or "20:15". */

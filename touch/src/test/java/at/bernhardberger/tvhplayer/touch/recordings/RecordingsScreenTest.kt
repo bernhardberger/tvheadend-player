@@ -43,6 +43,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -103,9 +104,10 @@ class RecordingsScreenTest {
     fun tabletPickShowsDetailsBesideTheList() {
         show()
         compose.onNodeWithText("Pick a recording to see it here").assertIsDisplayed()
-        // A wide row carries every part.
+        // A wide row carries its channel overline plus the full line.
         assertLongEpisodeKeepsItsFacts()
-        assertLine("8:15 PM • 1h 45m • Kingsbridge – Northport • Harbor Sport")
+        assertLine("8:15 PM • 1h 45m • Kingsbridge – Northport")
+        compose.onAllNodes(hasText("Harbor Sport")).onFirst().assertIsDisplayed()
         capture("tablet-recordings-root", TouchCanvas.TABLET)
 
         pickTheHalfWatchedMatch()
@@ -243,7 +245,8 @@ class RecordingsScreenTest {
 
         listOf("Sport", "Football", "Harbor Sport", "Week 46").forEach { compose.onNodeWithText(it).performClick() }
         compose.onNodeWithText("Recordings › Sport › Football › Harbor Sport").assertIsDisplayed()
-        assertLine("Sat, Nov 14 • 1h 45m • Kingsbridge – Northport • Harbor Sport")
+        assertLine("Sat, Nov 14 • 1h 45m • Kingsbridge – Northport")
+        compose.onAllNodes(hasText("Harbor Sport")).onFirst().assertIsDisplayed()
         compose.onNodeWithText("Basketball").assertDoesNotExist()
         pickTheHalfWatchedMatch()
         resumeButton().assertIsDisplayed()
@@ -659,6 +662,7 @@ class RecordingsScreenTest {
         val visible = text.take(layout.getLineEnd(0, visibleEnd = true)).replace('\u202f', ' ').replace('\u00a0', ' ')
         assertTrue("Visible line must keep time and length: $visible", visible.startsWith("12:15 PM • 45m • E91"))
         assertTrue("Only the episode may be ellipsized: $text", layout.isLineEllipsized(0) && !text.contains("Northline News"))
+        compose.onNodeWithText("Northline News").assertIsDisplayed()
     }
 
     // Times and lengths keep their parts together with (narrow) no-break spaces.

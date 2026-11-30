@@ -144,6 +144,7 @@ internal fun ProgramPageHost(
         scene, navigation, modifier = modifier.fillMaxSize(),
         transitionSpec = { if (redraw) noMove else forward },
         popTransitionSpec = { if (redraw) noMove else backward },
+        predictivePopTransitionSpec = { if (redraw) noMove else backward },
     )
 }
 

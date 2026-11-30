@@ -9,6 +9,7 @@ import at.bernhardberger.tvhplayer.touch.ui.ScrollToStartOnReselect
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -199,33 +201,18 @@ internal fun ColumnItem(
     ) {
         Column {
             val leadNow = lead && program.onNow
-            val picture = if (leadNow) rememberStandalonePicture(program.still, program.stillModel) else null
+            val picture = columnItemPicture(program, leadNow, open)
             // Without its picture the leading program keeps the bar and REC under and after its text (section 13).
             val bare = leadNow && picture == null
             if (picture != null) {
                 ProgramPicture(
-                    picture, Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp).fillMaxWidth(),
+                    picture,
+                    Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp).fillMaxWidth()
+                        .testTag("guide-column-picture-${program.id}"),
                     program.progress, program.recording, watching = program.watching,
                 )
             }
-            Row(Modifier.padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 8.dp)) {
-                Text(
-                    program.start, Modifier.width(68.dp).padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1,
-                )
-                Column(Modifier.weight(1f)) {
-                    val type = MaterialTheme.typography
-                    TitleWithRecording(
-                        program.title, if (lead) type.titleMedium else type.titleSmall, maxLines = 2,
-                        recording = bare && program.recording,
-                    )
-                    PartsLine(
-                        if (open) program.openLine() else program.rowLine(),
-                        style = if (lead) type.bodyMedium else type.bodySmall, color = scheme.onSurfaceVariant,
-                    )
-                }
-                if (program.scheduled) ScheduledIcon(program.ruleSchedule)
-            }
+            ColumnProgramRow(program, lead, open, hasPicture = picture != null)
             program.progress?.takeIf { bare }?.let {
                 ProgramBar(
                     it, program.recording,
@@ -235,6 +222,39 @@ internal fun ColumnItem(
             }
             if (open) OpenInColumn(program, actions, phone = phone) { onDetails(program.id) }
         }
+    }
+}
+
+@Composable
+private fun columnItemPicture(program: GuideProgram, leadNow: Boolean, open: Boolean) = when {
+    open -> rememberStandalonePicture(program.art ?: program.still, program.stillModel)
+    leadNow -> rememberStandalonePicture(program.still, program.stillModel)
+    else -> null
+}
+
+@Composable
+private fun ColumnProgramRow(program: GuideProgram, lead: Boolean, open: Boolean, hasPicture: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 8.dp)) {
+        Text(
+            program.start, Modifier.width(68.dp).padding(top = 2.dp),
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1,
+        )
+        Column(Modifier.weight(1f)) {
+            val type = MaterialTheme.typography
+            if (program.onNow) {
+                Box(Modifier.padding(bottom = 4.dp)) { OnNowBadge() }
+            }
+            TitleWithRecording(
+                program.title, if (lead) type.titleMedium else type.titleSmall, maxLines = 2,
+                recording = program.recording && !hasPicture,
+            )
+            PartsLine(
+                if (open) program.openLine() else program.rowLine(),
+                style = if (lead) type.bodyMedium else type.bodySmall, color = scheme.onSurfaceVariant,
+            )
+        }
+        if (program.scheduled) ScheduledIcon(program.ruleSchedule)
     }
 }
 

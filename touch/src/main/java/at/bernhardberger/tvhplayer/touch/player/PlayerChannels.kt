@@ -93,7 +93,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-private val ChannelListShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+internal val ChannelListShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 private enum class PhoneSheetDetent { Expanded, Mid, Peek }
 
@@ -236,7 +236,9 @@ private fun PhoneChannelDrawer(
         }
     }
     val nested = remember(dragState, spatialSpec, geometry.canShowSchedule, geometry.midOffset, geometry.peekOffset) {
-        phoneSheetNestedScroll(dragState, spatialSpec, geometry)
+        sheetNestedScroll(dragState, spatialSpec) { offset, velocityY ->
+            pickFlingDetent(offset, velocityY, geometry)
+        }
     }
     Surface(
         Modifier.fillMaxSize()
@@ -251,7 +253,9 @@ private fun PhoneChannelDrawer(
     ) {
         Column(Modifier.fillMaxSize()) {
             PhoneSheetDragHandle(
-                handleAlpha, dragState.currentValue,
+                handleAlpha,
+                canExpand = dragState.currentValue != PhoneSheetDetent.Expanded,
+                canCollapse = dragState.currentValue != PhoneSheetDetent.Peek,
                 onTap = toggleStep,
                 onExpand = { scope.launch { dragState.animateTo(PhoneSheetDetent.Expanded, spatialSpec) } },
                 onCollapse = { scope.launch { dragState.animateTo(PhoneSheetDetent.Peek, spatialSpec) } },
@@ -273,10 +277,10 @@ private fun nextTapDetent(current: PhoneSheetDetent, canShowSchedule: Boolean): 
     PhoneSheetDetent.Expanded -> if (canShowSchedule) PhoneSheetDetent.Mid else PhoneSheetDetent.Peek
 }
 
-private fun phoneSheetNestedScroll(
-    dragState: AnchoredDraggableState<PhoneSheetDetent>,
+internal fun <T : Any> sheetNestedScroll(
+    dragState: AnchoredDraggableState<T>,
     spatialSpec: FiniteAnimationSpec<Float>,
-    geometry: PhoneSheetGeometry,
+    pickTarget: (offset: Float, velocityY: Float) -> T,
 ) = object : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
         if (available.y < 0f && source == NestedScrollSource.UserInput) {
@@ -289,7 +293,7 @@ private fun phoneSheetNestedScroll(
     override suspend fun onPreFling(available: Velocity): Velocity {
         val offset = dragState.offset
         if (available.y < 0f && !offset.isNaN() && offset > 0f) {
-            dragState.animateTo(pickFlingDetent(offset, available.y, geometry), spatialSpec)
+            dragState.animateTo(pickTarget(offset, available.y), spatialSpec)
             return available
         }
         return Velocity.Zero
@@ -298,7 +302,7 @@ private fun phoneSheetNestedScroll(
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         val offset = dragState.offset
         if (!offset.isNaN()) {
-            dragState.animateTo(pickFlingDetent(offset, available.y, geometry), spatialSpec)
+            dragState.animateTo(pickTarget(offset, available.y), spatialSpec)
         }
         return available
     }
@@ -358,9 +362,10 @@ private fun PhoneSheetBackground(
 }
 
 @Composable
-private fun PhoneSheetDragHandle(
+internal fun PhoneSheetDragHandle(
     alpha: Float,
-    current: PhoneSheetDetent,
+    canExpand: Boolean,
+    canCollapse: Boolean,
     onTap: () -> Unit,
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
@@ -369,8 +374,8 @@ private fun PhoneSheetDragHandle(
     val colors = MaterialTheme.colorScheme
     val minTouchPx = with(LocalDensity.current) { 48.dp.roundToPx() }
     val semanticsModifier = Modifier.semantics {
-        if (current != PhoneSheetDetent.Expanded) expand { onExpand(); true }
-        if (current != PhoneSheetDetent.Peek) collapse { onCollapse(); true }
+        if (canExpand) expand { onExpand(); true }
+        if (canCollapse) collapse { onCollapse(); true }
     }
     Box(
         Modifier.fillMaxWidth()
@@ -482,7 +487,7 @@ private fun ChannelHeadingTitle(showCount: Boolean, count: Int) {
 }
 
 @Composable
-private fun PeekExpandChevron() {
+internal fun PeekExpandChevron() {
     Box(
         Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
         contentAlignment = Alignment.Center,

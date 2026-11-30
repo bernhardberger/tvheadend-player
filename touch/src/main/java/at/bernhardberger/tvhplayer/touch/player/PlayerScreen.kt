@@ -357,8 +357,9 @@ private fun UprightPlayer(
     val abovePeek = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - minimumPeek
     // The row is measured inside verticalScroll, so its height does not depend on the remaining room.
     val rowHeight = with(LocalDensity.current) { actionRowHeight.toDp() }
-    val hasChannelSheet = !inWindow && layout == PlayerLayout.Phone && state is LivePlayerState
-    val pictureFrame = uprightPictureFrame(maxWidth, abovePeek, rowHeight, hasChannelSheet)
+    val hasBottomSheet = !inWindow && layout == PlayerLayout.Phone &&
+        (state is LivePlayerState || (state is RecordingPlayerState && state.hasMarkers))
+    val pictureFrame = uprightPictureFrame(maxWidth, abovePeek, rowHeight, hasBottomSheet)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
