@@ -41,6 +41,7 @@ internal sealed interface RecordingLinePart {
     data class Length(val length: Duration) : RecordingLinePart
     data class Left(val left: Duration) : RecordingLinePart
     data class Until(val time: String) : RecordingLinePart
+    data class Channel(val name: String) : RecordingLinePart
 }
 
 /**
@@ -49,6 +50,20 @@ internal sealed interface RecordingLinePart {
  * what's left instead of length. Only the episode can be ellipsized.
  */
 internal fun recordingLine(item: RecordingItem, context: RowContext, clock: RecordingClock): List<RecordingLinePart> =
+    if (item.schedule != null) scheduledLine(item, clock) else libraryLine(item, context, clock)
+
+private fun scheduledLine(item: RecordingItem, clock: RecordingClock): List<RecordingLinePart> = buildList {
+    scheduleWindow(item, clock)?.let { add(RecordingLinePart.Time(it)) }
+    item.channel?.let { add(RecordingLinePart.Channel(it)) }
+}
+
+internal fun scheduleWindow(item: RecordingItem, clock: RecordingClock): String? =
+    item.start?.let { start ->
+        val begin = recordingTime(start, clock)
+        item.schedule?.stop?.let { "$begin–${recordingTime(it, clock)}" } ?: begin
+    }
+
+private fun libraryLine(item: RecordingItem, context: RowContext, clock: RecordingClock): List<RecordingLinePart> =
     buildList {
         when (val state = item.state) {
             is RecordingProgress.Recording -> add(RecordingLinePart.Until(recordingTime(state.until, clock)))

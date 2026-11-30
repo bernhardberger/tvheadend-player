@@ -1,10 +1,14 @@
 package at.bernhardberger.tvhplayer.touch.recordings
 
 import at.bernhardberger.tvhplayer.touch.ui.recordingRemoveControl
+import at.bernhardberger.tvhplayer.touch.ui.ruleSchedule
+import at.bernhardberger.tvhplayer.touch.ui.scheduledEntryAction
 import at.bernhardberger.tvhplayer.core.recordingStill
 import at.bernhardberger.tvhplayer.touch.ui.ArtworkModels
+import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.RecordingPlaybackAdmission
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
@@ -15,6 +19,8 @@ import at.bernhardberger.tvhplayer.core.DvrArchiveNaming
 import at.bernhardberger.tvhplayer.core.DvrArchiveSort
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.DvrDateSection
+import at.bernhardberger.tvhplayer.core.DvrScheduleSection
+import at.bernhardberger.tvhplayer.core.DvrScheduleSectionKind
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.RecordingWatchState
 import at.bernhardberger.tvhplayer.core.allRecordings
@@ -22,6 +28,7 @@ import at.bernhardberger.tvhplayer.core.browseAppError
 import at.bernhardberger.tvhplayer.core.buildDvrArchive
 import at.bernhardberger.tvhplayer.core.deleteRemovesEntryOnly
 import at.bernhardberger.tvhplayer.core.dvrDateSectionStarts
+import at.bernhardberger.tvhplayer.core.groupDvrSchedule
 import at.bernhardberger.tvhplayer.core.offeredResumePosition
 import at.bernhardberger.tvhplayer.core.partitionDvrLibrary
 import at.bernhardberger.tvhplayer.core.recordingContextActions
@@ -30,6 +37,7 @@ import at.bernhardberger.tvhplayer.core.recordingIsRunning
 import at.bernhardberger.tvhplayer.core.recordingLengthSeconds
 import at.bernhardberger.tvhplayer.core.recordingNowEntries
 import at.bernhardberger.tvhplayer.core.recordingPaddedStop
+import at.bernhardberger.tvhplayer.core.recordingRuleKind
 import at.bernhardberger.tvhplayer.core.recordingSizeBytes
 import at.bernhardberger.tvhplayer.core.recordingSpaceIndicator
 import at.bernhardberger.tvhplayer.core.recordingTimeLeft
@@ -83,17 +91,13 @@ internal fun recordingsState(
     val space = observation.dvrDiskSpaceState.recordingSpaceIndicator()?.let {
         RecordingSpace(texts.size(it.freeBytes), texts.size(it.totalBytes), it.usedFraction)
     }
-    val entries = observation.dvrSnapshotForDisplay?.entries
-    val availability = when {
-        connection == ConnectionUiState.CredentialUnavailable -> RecordingsAvailability.SignInNeeded
-        entries == null -> connection.browseAppError()
-            ?.let(RecordingsAvailability::Failed) ?: RecordingsAvailability.Loading
-        degraded -> RecordingsAvailability.Offline
-        else -> RecordingsAvailability.Current
-    }
+    val snapshot = observation.dvrSnapshotForDisplay
+    val entries = snapshot?.entries
+    val ruleCount = snapshot?.let { it.autorecRules.size + it.timerecRules.size }
+    val availability = recordingsAvailability(connection, entries != null, degraded)
     val shown = availability == RecordingsAvailability.Current || availability == RecordingsAvailability.Offline
     if (entries == null || !shown) {
-        return RecordingsState(view, empty, clock, space, availability)
+        return RecordingsState(view, empty, clock, space, availability, ruleCount = ruleCount)
     }
     val nowSec = clock.now.epochSecond
     val catalog = observation.channelCatalogForDisplay?.channels.orEmpty()
@@ -105,7 +109,8 @@ internal fun recordingsState(
         noChannel = texts.noChannel,
         noGenre = texts.noGenre,
     )
-    val archive = partitionDvrLibrary(entries).archive + entries.filter(::recordingIsRunning)
+    val library = partitionDvrLibrary(entries)
+    val archive = library.archive + entries.filter(::recordingIsRunning)
     val folder = buildDvrArchive(archive.distinctBy { it.id }, view.grouping, naming, view.sort, view.show) {
         recordingWatchState(it, offeredResumePosition(observation.recordingPlaybackAdmission(it)), nowSec)
     }
@@ -122,7 +127,18 @@ internal fun recordingsState(
     val root = rows.folder(folder, sections = datesLabelled(view)).let {
         if (recordingNow == null) it else it.copy(folders = listOf(recordingNow) + it.folders)
     }
-    return RecordingsState(view, root, clock, space, availability)
+    return RecordingsState(view, root, clock, space, availability, rows.schedule(library.schedule), ruleCount)
+}
+
+private fun recordingsAvailability(
+    connection: ConnectionUiState,
+    hasSnapshot: Boolean,
+    degraded: Boolean,
+): RecordingsAvailability = when {
+    connection == ConnectionUiState.CredentialUnavailable -> RecordingsAvailability.SignInNeeded
+    !hasSnapshot -> connection.browseAppError()?.let(RecordingsAvailability::Failed) ?: RecordingsAvailability.Loading
+    degraded -> RecordingsAvailability.Offline
+    else -> RecordingsAvailability.Current
 }
 
 /** As on the TV: date labels only on the flat list in date order. */
@@ -143,6 +159,29 @@ private class RowMapper(
     val artwork: (DvrEntry) -> RowArtwork,
 ) {
     private val canOfferPlayback = availability == RecordingsAvailability.Current && observation.currentSession != null
+
+    fun schedule(entries: List<DvrEntry>): RecordingFolder {
+        val scheduled = entries.filter { it.state == DvrEntryState.SCHEDULED }.distinctBy { it.id }
+        val items = groupDvrSchedule(scheduled, clock.now.epochSecond, clock.zone).flatMap { group ->
+            val label = scheduleSection(group, texts)
+            group.entries.mapIndexed { index, entry ->
+                val art = artwork(entry)
+                recordingItem(entry, null, naming.channelName(entry), texts, clock.now.epochSecond).copy(
+                    channelLogoModel = art.logo,
+                    pictureModel = art.picture,
+                    section = label.takeIf { index == 0 },
+                    schedule = ScheduledRecording(
+                        entry.id, entry.stop?.let { Instant.ofEpochSecond(it.epochSeconds) },
+                        if (entry.enabled == false) RuleSchedule.Skipped else ruleSchedule(entry),
+                        observation.recordingRuleKind(entry),
+                        observation.scheduledEntryAction(entry)
+                            .takeIf { availability == RecordingsAvailability.Current },
+                    ),
+                )
+            }
+        }
+        return RecordingFolder(ROOT_ID, "", recordings = items)
+    }
 
     fun folder(folder: DvrArchiveFolder, sections: Boolean): RecordingFolder {
         val starts = if (sections) {
@@ -174,6 +213,17 @@ private class RowMapper(
             playing = playing,
         )
     }
+}
+
+private fun scheduleSection(group: DvrScheduleSection, texts: RecordingsTexts): RecordingSection {
+    val label = when (group.kind) {
+        DvrScheduleSectionKind.TODAY -> texts.section(DvrDateSection.Today)
+        DvrScheduleSectionKind.YESTERDAY -> texts.section(DvrDateSection.Yesterday)
+        DvrScheduleSectionKind.TOMORROW -> texts.tomorrow
+        DvrScheduleSectionKind.DATE -> texts.section(DvrDateSection.Day(checkNotNull(group.date)))
+        DvrScheduleSectionKind.RECORDING_NOW -> texts.recordingNow
+    }
+    return RecordingSection(label, RowDates.DayLabel)
 }
 
 /** One entry's content, without archive-only section, artwork, or actions. */

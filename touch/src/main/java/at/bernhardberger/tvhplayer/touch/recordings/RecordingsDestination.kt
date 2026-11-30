@@ -49,6 +49,8 @@ internal fun RecordingsDestination(
     onSignIn: () -> Unit,
     onPlay: ((String, Boolean) -> Unit)?,
     playingRecordingId: DvrEntryId?,
+    requestedView: RecordingsView? = null,
+    onViewRequestHandled: () -> Unit = {},
 ) {
     ArtworkScreenShown("Recordings")
     val presentation by connection.uiState.collectAsStateWithLifecycle()
@@ -99,8 +101,14 @@ internal fun RecordingsDestination(
             onRetry = { connection.reconnectNow() },
             onOpenConnectionSettings = onOpenConnections,
             onSignIn = onSignIn,
+            onScheduleAction = current?.let { opening ->
+                { id, action -> dvr.changeScheduledEntry(opening, id, action) }
+            },
+            scheduleActionInFlight = dvr.commandInFlight,
         ),
         destinations = destinations,
+        requestedView = requestedView,
+        onViewRequestHandled = onViewRequestHandled,
     )
 }
 
@@ -115,6 +123,7 @@ internal fun recordingsTexts(
         noChannel = resources.getString(SharedR.string.recordings_group_no_channel),
         noGenre = resources.getString(SharedR.string.recordings_group_no_genre),
         recordingNow = resources.getString(SharedR.string.recordings_recording_now),
+        tomorrow = resources.getString(SharedR.string.tomorrow),
         genre = { entry ->
             programmeCategory(entry.contentGenre)?.let { resources.getString(programmeCategoryLabelRes(it)) }
         },

@@ -7,6 +7,8 @@ import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.touch.player.playingRecordingId
 
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
+import at.bernhardberger.tvheadend.sdk.core.AutorecRule
+import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
@@ -19,10 +21,14 @@ import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.SessionRecoveryDisposition
 import at.bernhardberger.tvheadend.sdk.core.TvheadendTestResultFactory
 import at.bernhardberger.tvheadend.sdk.core.TvheadendTestingApi
+import at.bernhardberger.tvheadend.sdk.core.TimerecRule
+import at.bernhardberger.tvheadend.sdk.core.TimerecRuleId
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionStreamType
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
 import at.bernhardberger.tvhplayer.core.AppErrorCondition
+import at.bernhardberger.tvhplayer.core.BrowseContextAction
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingKind
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
@@ -62,6 +68,13 @@ class RecordingsMappingTest {
             val expected: (RecordingsState) -> Boolean,
         )
         val all = DvrRepositoryState.Current(guide.dvr)
+        val seriesId = AutorecRuleId("series")
+        val skipped = guide.scheduling(50, event = 3, rule = seriesId, enabled = false)
+        val schedule = DvrSnapshot.create(
+            entries = guide.dvr.entries + skipped,
+            autorecRules = listOf(AutorecRule.create(seriesId, seriesLinkUri = "series-link")),
+            timerecRules = listOf(TimerecRule.create(TimerecRuleId("timer"))),
+        )
         val cases = listOf(
             Case("password unreadable", ConnectionUiState.CredentialUnavailable, all) {
                 it.availability == RecordingsAvailability.SignInNeeded
@@ -83,6 +96,20 @@ class RecordingsMappingTest {
             ) { it.availability == RecordingsAvailability.Current && it.root.recordings.isEmpty() },
             Case("offline with the saved list", unreachable, DvrRepositoryState.Stale(guide.dvr), degraded = true) {
                 it.availability == RecordingsAvailability.Offline && it.titles() == FLAT_NEWEST
+            },
+            Case("keeps separate scheduled entries for the same event", ConnectionUiState.Ready,
+                DvrRepositoryState.Current(schedule), DvrArchiveView(show = DvrArchiveShow.WATCHED),
+            ) {
+                it.ruleCount == 2 && it.scheduled?.recordings?.map { row -> row.schedule?.id } ==
+                    listOf(guide.scheduled.id, skipped.id) &&
+                    it.scheduled.recordings.last().schedule?.rule == AutomaticRecordingKind.SERIES
+            },
+            Case("retains scheduled rows without DVR actions", unreachable,
+                DvrRepositoryState.Stale(schedule), degraded = true,
+            ) {
+                it.ruleCount == 2 && it.scheduled?.recordingCount == 2 &&
+                    it.scheduled.recordings.none { row -> row.schedule?.action in
+                        listOf(BrowseContextAction.CANCEL, BrowseContextAction.SKIP, BrowseContextAction.UNSKIP) }
             },
             Case("newest first, dated, without the scheduled one", ConnectionUiState.Ready, all) {
                 it.titles() == FLAT_NEWEST && it.root.recordings.all { row -> row.section != null }

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recordings_tab_library">Library</string>
+    <string name="recordings_tab_rules">Rules</string>
+    <string name="recordings_tab_count">%1$s (%2$d)</string>
     <!-- TV: recording_space_value -->
     <string name="recordings_space">%1$s free of %2$s</string>
     <!-- TV: recording_space_description -->

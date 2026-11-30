@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import kotlin.math.roundToInt
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
+import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
 /**
  * Recordings > Browse. The tablet keeps one list column and a pane for the picked recording; the
@@ -72,66 +74,123 @@ internal fun RecordingsScreen(
     initialPath: List<String> = emptyList(),
     initiallyPicked: String? = null,
     destinations: List<Destination> = Destination.entries,
+    requestedView: RecordingsView? = null,
+    onViewRequestHandled: () -> Unit = {},
 ) {
     val layout = recordingsLayout()
+    var view by rememberSaveable { mutableStateOf(requestedView ?: RecordingsView.Library) }
+    val views = rememberSaveableStateHolder()
+    var scheduledPick by rememberSaveable { mutableStateOf<String?>(null) }
     var path by rememberSaveable(state.view.grouping) { mutableStateOf<List<String>>(ArrayList(initialPath)) }
     var picked by rememberSaveable(state.view.grouping) { mutableStateOf(initiallyPicked) }
     var sheet by remember { mutableStateOf<SheetPage?>(null) }
-
-    val levels = state.root.levels(path)
-    val pickedItem = picked?.let(state.root::find)
-    LaunchedEffect(state.availability, levels, path, picked, pickedItem) {
-        if (state.availability != RecordingsAvailability.Current) return@LaunchedEffect
-        path = ArrayList(levels.drop(1).map { it.id })
-        picked = pickedItem?.id
+    LaunchedEffect(requestedView) {
+        if (requestedView != null) {
+            view = requestedView
+            sheet = null
+            onViewRequestHandled()
+        }
     }
 
+    val libraryLevels = state.root.levels(path)
+    val libraryItem = picked?.let(state.root::find)
+    val scheduledItem = state.scheduled?.recordings?.find { it.id == scheduledPick }
+    LaunchedEffect(state.availability, libraryLevels, path, picked, libraryItem, scheduledItem) {
+        if (state.availability != RecordingsAvailability.Current) return@LaunchedEffect
+        path = ArrayList(libraryLevels.drop(1).map { it.id })
+        picked = libraryItem?.id
+        scheduledPick = scheduledItem?.id
+    }
+    val pickedItem = pickedFor(view, libraryItem, scheduledItem)
+    val onPick: (String?) -> Unit = { id ->
+        if (view == RecordingsView.Scheduled) scheduledPick = id else picked = id
+    }
+
+    val pageItem = pickedItem?.takeIf { layout != RecordingsLayout.Wide && state.listed }
     Box(modifier.fillMaxSize()) {
-        val listed = state.listed
-        val pageItem = pickedItem?.takeIf { layout != RecordingsLayout.Wide && listed }
         RecordingsPages(
-            pageItem, state.clock, layout, actions, destinations, onClose = { picked = null },
+            pageItem, state.clock, layout, actions, destinations, onClose = { onPick(null) },
         ) { active, frame ->
-            TouchFrame(
+            RecordingsBrowseFrame(
+                state, actions, view, layout, destinations, sheet != null,
                 modifier = frame,
-                initialDestination = Destination.Recordings, destinations = destinations,
-                lastActionIsIconOnly = true,
-                actions = { destination ->
-                    if (destination == Destination.Recordings) {
-                        if (listed) TitleActions(state.space, state.view, layout, sheet != null) {
-                            sheet = SheetPage.Main
-                        }
-                        SettingsActionButton(actions.onOpenConnectionSettings)
-                    }
-                },
-                belowTopBar = { if (it == Destination.Recordings) RecordingsLoadingLine(state.availability) },
-            ) { destination ->
-                if (destination != Destination.Recordings) return@TouchFrame
-                val up = { path = ArrayList(path.take(levels.size - 2)) }
-                BackHandler(active && levels.size > 1, onBack = up)
-                if (!listed) {
+                onSelect = { view = it },
+                onOpenOptions = { sheet = SheetPage.Main },
+            ) {
+                val up = { path = ArrayList(path.take(libraryLevels.size - 2)) }
+                if (!state.listed) {
                     RecordingsStandIn(state.availability, layout, actions)
-                } else {
-                    // The list may be visible under Details, but only the top page handles reselection.
-                    val taps = if (active) LocalDestinationReselections.current else emptyFlow()
-                    CompositionLocalProvider(LocalDestinationReselections provides taps) {
-                        Browse(
-                            state, levels, layout, pickedItem, actions,
-                            onOpen = { path = ArrayList(levels.drop(1).map { it.id } + it) },
-                            onUp = up,
-                            onPick = { if (active) picked = it },
-                        )
-                    }
+                } else views.SaveableStateProvider(view.name) {
+                    ActiveBrowse(
+                        state, view, libraryLevels, layout, pickedItem, actions, active,
+                        onOpen = { path = ArrayList(libraryLevels.drop(1).map { it.id } + it) },
+                        onUp = up, onPick = onPick,
+                    )
                 }
             }
         }
         sheet?.let { current ->
             ViewOptionsSheet(
-                page = current, view = state.view,
-                side = layout != RecordingsLayout.Phone,
+                page = current, view = state.view, side = !layout.compact,
                 onPage = { sheet = it }, onView = actions.onView, onClose = { sheet = null },
             )
         }
+    }
+}
+
+@Composable
+private fun RecordingsBrowseFrame(
+    state: RecordingsState,
+    actions: RecordingsActions,
+    view: RecordingsView,
+    layout: RecordingsLayout,
+    destinations: List<Destination>,
+    sheetOpen: Boolean,
+    modifier: Modifier,
+    onSelect: (RecordingsView) -> Unit,
+    onOpenOptions: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    TouchFrame(
+        modifier = modifier,
+        initialDestination = Destination.Recordings, destinations = destinations,
+        lastActionIsIconOnly = true,
+        actions = { destination ->
+            if (destination == Destination.Recordings) {
+                state.space?.let { FreeSpace(it, layout.compact) }
+                if (state.listed && view == RecordingsView.Library) {
+                    TitleActions(state.view, layout, sheetOpen, onOpenOptions)
+                }
+                SettingsActionButton(actions.onOpenConnectionSettings)
+            }
+        },
+        belowTopBar = {
+            if (it == Destination.Recordings) {
+                RecordingsSwitcher(view, layout, state, onSelect)
+                RecordingsLoadingLine(state.availability)
+            }
+        },
+    ) { if (it == Destination.Recordings) content() }
+}
+
+@Composable
+private fun ActiveBrowse(
+    state: RecordingsState,
+    view: RecordingsView,
+    levels: List<RecordingFolder>,
+    layout: RecordingsLayout,
+    picked: RecordingItem?,
+    actions: RecordingsActions,
+    active: Boolean,
+    onOpen: (String) -> Unit,
+    onUp: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    BackHandler(active && view == RecordingsView.Library && levels.size > 1, onBack = onUp)
+    // The list may be visible under Details, but only the top page handles reselection.
+    val taps = if (active) LocalDestinationReselections.current else emptyFlow()
+    CompositionLocalProvider(LocalDestinationReselections provides taps) {
+        Browse(state, view, levels, layout, picked, actions, onOpen, onUp) { if (active) onPick(it) }
     }
 }
 
@@ -151,19 +210,8 @@ internal enum class RecordingsLayout {
     val compact: Boolean get() = this == Phone
 }
 
-/** The folders from the root to the deepest one [path] still names. */
-private fun RecordingFolder.levels(path: List<String>): List<RecordingFolder> {
-    val levels = mutableListOf(this)
-    for (id in path) levels += levels.last().folders.find { it.id == id } ?: break
-    return levels
-}
-
-private fun RecordingFolder.find(id: String): RecordingItem? =
-    recordings.find { it.id == id } ?: folders.firstNotNullOfOrNull { it.find(id) }
-
 @Composable
 private fun TitleActions(
-    space: RecordingSpace?,
     view: DvrArchiveView,
     layout: RecordingsLayout,
     sheetOpen: Boolean,
@@ -191,7 +239,6 @@ private fun TitleActions(
             restoreFocus = false
         }
     }
-    if (space != null) FreeSpace(space)
     FilterChip(
         selected = active,
         onClick = {
@@ -208,7 +255,7 @@ private fun TitleActions(
 }
 
 @Composable
-private fun FreeSpace(space: RecordingSpace) {
+private fun FreeSpace(space: RecordingSpace, compact: Boolean) {
     val used = space.usedFraction.coerceIn(0f, 1f)
     val description = stringResource(
         R.string.recordings_space_description, space.free, space.total, (used * PERCENT).roundToInt(),
@@ -225,7 +272,7 @@ private fun FreeSpace(space: RecordingSpace) {
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         Text(
-            stringResource(R.string.recordings_space, space.free, space.total),
+            if (compact) space.free else stringResource(R.string.recordings_space, space.free, space.total),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -235,6 +282,7 @@ private fun FreeSpace(space: RecordingSpace) {
 @Composable
 private fun Browse(
     state: RecordingsState,
+    view: RecordingsView,
     levels: List<RecordingFolder>,
     layout: RecordingsLayout,
     picked: RecordingItem?,
@@ -245,17 +293,23 @@ private fun Browse(
 ) {
     val keyline = LocalBrowseMargin.current
     val margin = if (layout == RecordingsLayout.Wide) {
-        Modifier.padding(start = 8.dp, end = keyline)
+        Modifier.padding(start = WideRecordingsStart, end = keyline)
     } else {
         Modifier.padding(horizontal = keyline)
     }
-    if (state.availability != RecordingsAvailability.Offline) {
-        BrowseLevel(state, levels, layout, margin, picked, actions, onOpen, onUp, onPick)
-        return
+    val content: @Composable () -> Unit = {
+        when (view) {
+            RecordingsView.Library -> BrowseLevel(state, levels, layout, margin, picked, actions, onOpen, onUp, onPick)
+            RecordingsView.Scheduled -> ScheduledBrowse(state, layout, margin, picked, actions, onPick)
+            RecordingsView.Rules ->
+                RecordingsMessage(R.drawable.dvr_schedule_rule, R.string.recordings_tab_rules)
+        }
     }
     Column(Modifier.fillMaxSize()) {
-        RecordingsOfflineBanner(layout, actions.onOpenConnectionSettings, margin.padding(top = 8.dp))
-        Box(Modifier.weight(1f)) { BrowseLevel(state, levels, layout, margin, picked, actions, onOpen, onUp, onPick) }
+        if (state.availability == RecordingsAvailability.Offline) {
+            RecordingsOfflineBanner(layout, actions.onOpenConnectionSettings, margin.padding(top = 8.dp))
+        }
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
@@ -326,10 +380,10 @@ private fun FilterEmpty(view: DvrArchiveView, onView: (DvrArchiveView) -> Unit, 
 }
 
 @Composable
-private fun RecordingsMessage(
+internal fun RecordingsMessage(
     icon: Int,
     title: Int,
-    reason: Int,
+    reason: Int? = null,
     horizontalMargin: Dp = LocalBrowseMargin.current,
     action: @Composable () -> Unit = {},
 ) {
@@ -347,17 +401,19 @@ private fun RecordingsMessage(
                 stringResource(title), Modifier.padding(top = 8.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
             )
-            Text(
-                stringResource(reason), style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
+            if (reason != null) {
+                Text(
+                    stringResource(reason), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
+            }
             Box(Modifier.padding(top = 16.dp)) { action() }
         }
     }
 }
 
 @Composable
-private fun Placeholder(level: RecordingFolder) {
+internal fun Placeholder(level: RecordingFolder) {
     val recordings = pluralStringResource(R.plurals.recordings_count, level.recordingCount, level.recordingCount)
     val folders = level.folderCount
     val count = if (folders == 0) recordings else stringResource(

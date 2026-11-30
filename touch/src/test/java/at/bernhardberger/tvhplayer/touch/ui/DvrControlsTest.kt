@@ -15,7 +15,11 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
+import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
+import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
 import at.bernhardberger.tvheadend.sdk.core.TimerecRuleId
+import at.bernhardberger.tvhplayer.touch.testutil.ServerGuide
+import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -55,6 +59,27 @@ class DvrControlsTest {
             entry(DvrEntryState.RECORDING, series) to null,
             null to null,
         ).forEach { (entry, schedule) -> assertEquals(entry.toString(), schedule, ruleSchedule(entry)) }
+    }
+
+    @Test
+    fun scheduledEntriesOfferOnlyTheActionForTheirStateAndWriteAccess() {
+        val guide = ServerGuide(Instant.fromEpochSeconds(0))
+        val series = AutorecRuleId("series")
+        listOf(
+            guide.scheduled to CANCEL,
+            guide.scheduling(21, event = 2, rule = series) to SKIP,
+            guide.scheduling(22, event = 2, rule = series, enabled = false) to UNSKIP,
+            guide.recordingNow to null,
+        ).forEach { (entry, action) ->
+            val entries = listOf(entry)
+            val current = guide.connected(entries)
+            assertEquals(action, current.scheduledEntryAction(entry))
+            val stale = at.bernhardberger.tvheadend.sdk.core.SessionObservation.create(
+                sessionState = current.sessionState,
+                dvrState = DvrRepositoryState.Stale(DvrSnapshot.create(entries)),
+            )
+            assertEquals(null, stale.scheduledEntryAction(entry))
+        }
     }
 
     private fun entry(

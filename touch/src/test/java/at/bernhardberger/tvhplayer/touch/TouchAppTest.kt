@@ -1251,6 +1251,41 @@ class TouchAppTest {
     }
 
     @Test
+    fun scheduledCancellationUsesTheEntryWithoutAGuideEventAndRechecksTheOffer() {
+        val guide = savedConnectionWithGuide()
+        val entry = at.bernhardberger.tvheadend.sdk.core.DvrEntry.create(
+            id = guide.scheduled.id, title = guide.scheduled.title, start = guide.scheduled.start,
+            stop = guide.scheduled.stop, channelId = guide.scheduled.channelId, state = guide.scheduled.state,
+        )
+        val entries = guide.dvr.entries - guide.scheduled
+        fun publishEntry() = connection.session.publish(guide.connected(entries + entry))
+        publishEntry()
+        openRecordings()
+        compose.onNodeWithText("${label(SharedR.string.recording_state_scheduled)} (1)").performClick()
+        compose.onNodeWithText(checkNotNull(entry.title)).performClick()
+        val cancel = compose.onNode(hasClickAction() and hasText(label(SharedR.string.cancel_recording)))
+
+        cancel.performClick()
+        compose.onNodeWithText(label(SharedR.string.cancel_recording_confirm_title)).assertIsDisplayed()
+        val staleConfirm = inDialog(SharedR.string.cancel_recording)
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnIdle {
+            connection.session.publish(guide.connected(entries))
+            staleConfirm()
+        }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertTrue(FakeSessionCall.DVR_CANCEL_ENTRY !in connection.session.calls)
+
+        publishEntry()
+        compose.onNodeWithText(checkNotNull(entry.title)).performClick()
+        connection.session.dvrRepository.scriptCancelEntry(DvrMutationResult.Confirmed(Unit))
+        cancel.performClick()
+        inDialog(SharedR.string.cancel_recording).performClick()
+        compose.waitForIdle()
+        assertEquals(1, connection.session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
+    }
+
+    @Test
     fun removeEntryDismissesWhenTheRecordingGainsAFile() {
         // Failed entries without files are not in the Archive destination. Drive its actual confirmation host.
         val guide = ServerGuide(FIXTURE_NOW)

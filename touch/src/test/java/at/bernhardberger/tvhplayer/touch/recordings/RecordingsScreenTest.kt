@@ -98,11 +98,67 @@ class RecordingsScreenTest {
     private val stopped = mutableListOf<String>()
     private val played = mutableListOf<Pair<String, Boolean>>()
     private var asking by mutableStateOf(false)
+    private var askingToCancel by mutableStateOf(false)
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun scheduledDoesNotShowLibraryViewOptions() {
+        state.value = noRecordingsFixture().copy(scheduled = RecordingFolder("root", ""), ruleCount = 0)
+        show(fontScale = 1f)
+        compose.onNodeWithText("Scheduled", substring = true).performClick()
+        compose.onNodeWithContentDescription("View options").assertDoesNotExist()
+        compose.onNodeWithText("Nothing scheduled").assertIsDisplayed()
+        capture("phone-scheduled-empty", TouchCanvas.PHONE)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun tabletScheduleKeepsItsPickAcrossViews() {
+        show(fontScale = 1f)
+        val scheduled = compose.onNodeWithText("Scheduled (3)")
+        scheduled.performSemanticsAction(SemanticsActions.OnClick)
+        scheduled.assertIsSelected()
+        val pane = hasAnyAncestor(androidx.compose.ui.test.hasTestTag("recordings-pane"))
+        compose.onNodeWithText(ManualScheduleTitle).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(pane and hasText(compose.activity.getString(SharedR.string.cancel_recording))).assertIsDisplayed()
+        capture("tablet-scheduled-manual-picked", TouchCanvas.TABLET)
+
+        compose.onNode(hasClickAction() and hasText(RuleScheduleTitle)).performSemanticsAction(SemanticsActions.OnClick)
+        val skip = compose.onNode(pane and hasText(compose.activity.getString(SharedR.string.context_skip_episode)))
+        skip.assertIsDisplayed()
+        capture("tablet-scheduled-rule-picked", TouchCanvas.TABLET)
+        compose.onNodeWithText("Library").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("View options").assertIsDisplayed()
+        scheduled.performSemanticsAction(SemanticsActions.OnClick)
+        skip.assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun phoneScheduleBackReturnsFromDetailsToItsList() {
+        show(fontScale = 1f)
+        val scheduled = compose.onNodeWithText("Scheduled (3)")
+        scheduled.performSemanticsAction(SemanticsActions.OnClick)
+        capture("phone-scheduled-list", TouchCanvas.PHONE)
+
+        compose.onNodeWithText(ManualScheduleTitle).performSemanticsAction(SemanticsActions.OnClick)
+        val cancel = compose.onNodeWithText(compose.activity.getString(SharedR.string.cancel_recording))
+        cancel.assertIsDisplayed()
+        capture("phone-scheduled-page", TouchCanvas.PHONE)
+        cancel.performSemanticsAction(SemanticsActions.OnClick)
+        compose.captureTouchWindows(GROUP, "phone-scheduled-cancel-confirm", TouchCanvas.PHONE)
+        compose.onNodeWithText(compose.activity.getString(SharedR.string.keep_recording)).performClick()
+        back()
+        scheduled.assertIsSelected()
+        cancel.assertDoesNotExist()
+    }
 
     @Test
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun tabletPickShowsDetailsBesideTheList() {
         show()
+        compose.onNodeWithText("Scheduled (3)").assertIsDisplayed()
+        compose.onNodeWithText("Rules (2)").assertIsDisplayed()
         compose.onNodeWithText("Pick a recording to see it here").assertIsDisplayed()
         // A wide row carries its channel overline plus the full line.
         assertLongEpisodeKeepsItsFacts()
@@ -269,7 +325,9 @@ class RecordingsScreenTest {
     @Test
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun tabletFirstLoad() {
-        state.value = flatFixture().copy(availability = RecordingsAvailability.Loading)
+        state.value = flatFixture().copy(
+            availability = RecordingsAvailability.Loading, scheduled = null, ruleCount = null,
+        )
         show()
         compose.onNodeWithText("Loading recordings…").assertIsDisplayed()
         // The view options and the pane's placeholder come with the list.
@@ -504,7 +562,9 @@ class RecordingsScreenTest {
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun phoneFirstLoad() {
-        state.value = flatFixture().copy(availability = RecordingsAvailability.Loading)
+        state.value = flatFixture().copy(
+            availability = RecordingsAvailability.Loading, scheduled = null, ruleCount = null,
+        )
         show()
         compose.onNodeWithText("Loading recordings…").assertIsDisplayed()
         compose.onNodeWithContentDescription("View options").assertDoesNotExist()
@@ -570,6 +630,7 @@ class RecordingsScreenTest {
             onDelete = { deleted += it },
             onMore = {},
             onStop = { stopped += it },
+            onScheduleAction = { _, _ -> askingToCancel = true },
         )
         val content: @Composable () -> Unit = {
             MaterialTheme(colorScheme = TouchDarkColors) {
@@ -590,6 +651,12 @@ class RecordingsScreenTest {
                     DvrChangeDialog(
                         control.confirmTitle, control.confirmBody, SharedR.string.cancel, control.confirmButton,
                         {}, { asking = false },
+                    )
+                }
+                if (askingToCancel) {
+                    DvrChangeDialog(
+                        SharedR.string.cancel_recording_confirm_title, SharedR.string.cancel_recording_confirm_body,
+                        SharedR.string.keep_recording, SharedR.string.cancel_recording, {}, { askingToCancel = false },
                     )
                 }
             }

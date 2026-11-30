@@ -4,6 +4,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import at.bernhardberger.tvhplayer.touch.testutil.TouchFixtureArt
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingKind
+import at.bernhardberger.tvhplayer.core.BrowseContextAction
+import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -21,6 +25,36 @@ internal val FixtureSpace = RecordingSpace("1.2 TB", "4.0 TB", usedFraction = 0.
 
 /** The id of the half-watched match every drawing picks. */
 internal const val PickedId = "kickoff-nov-11"
+internal const val ManualScheduleTitle = "Harbor Lights Live"
+internal const val RuleScheduleTitle = "Glass Harbor"
+
+private const val FixtureRuleCount = 2
+
+private fun scheduledEntries() = RecordingFolder(
+    ROOT_ID, "", recordings = listOf(
+        recording("21", ManualScheduleTitle, "still-harbor-lights-live", HarborLights, at(16, 22, 0), 120)
+            .copy(
+                section = day("Today"), remove = null,
+                schedule = ScheduledRecording(DvrEntryId(21), at(17, 0, 0), null, null, BrowseContextAction.CANCEL),
+            ),
+        recording("22", RuleScheduleTitle, "still-glass-harbor", AmberStage, at(17, 21, 0), 87)
+            .copy(
+                section = day("Tomorrow"), episode = "The Lantern Room", remove = null,
+                schedule = ScheduledRecording(
+                    DvrEntryId(22), at(17, 22, 27), RuleSchedule.Scheduled,
+                    AutomaticRecordingKind.SERIES, BrowseContextAction.SKIP,
+                ),
+            ),
+        recording("23", "Field Desk", "still-field-desk-street", NorthlineNews, at(18, 12, 15), 45)
+            .copy(
+                section = day("Wed, Nov 18"), picture = null, remove = null,
+                schedule = ScheduledRecording(
+                    DvrEntryId(23), at(18, 13, 0), RuleSchedule.Skipped,
+                    AutomaticRecordingKind.TITLE, BrowseContextAction.UNSKIP,
+                ),
+            ),
+    ),
+)
 
 /**
  * All recordings, newest first, on the evening of Mon, Nov 16; [harborLights] and [glassHarbor] add the rows
@@ -34,6 +68,8 @@ internal fun flatFixture(
         view = view,
         clock = FixtureClock,
         space = FixtureSpace,
+        scheduled = scheduledEntries(),
+        ruleCount = FixtureRuleCount,
         root = RecordingFolder(
             id = "root", name = "Recordings", recordingCount = 116,
             recordings = listOfNotNull(
@@ -63,6 +99,8 @@ internal fun foldersFixture() = RecordingsState(
     view = DvrArchiveView(grouping = DvrArchiveGrouping.FOLDERS),
     clock = FixtureClock,
     space = FixtureSpace,
+    scheduled = scheduledEntries(),
+    ruleCount = FixtureRuleCount,
     root = RecordingFolder(
         id = "root", name = "Recordings", recordingCount = 116,
         folders = listOf(
@@ -109,14 +147,18 @@ internal fun unwatchedEmptyFixture() = RecordingsState(
     clock = FixtureClock,
     space = FixtureSpace,
     root = RecordingFolder("root", "Recordings"),
+    scheduled = scheduledEntries(),
+    ruleCount = FixtureRuleCount,
 )
 
-/** No recordings on the server. */
+/** Nothing in the Library; the server still has upcoming recordings. */
 internal fun noRecordingsFixture() = RecordingsState(
     view = DvrArchiveView(),
     clock = FixtureClock,
     space = RecordingSpace("4.0 TB", "4.0 TB", usedFraction = 0f),
     root = RecordingFolder("root", "Recordings"),
+    scheduled = scheduledEntries(),
+    ruleCount = FixtureRuleCount,
 )
 
 private fun weekRows() = listOf(

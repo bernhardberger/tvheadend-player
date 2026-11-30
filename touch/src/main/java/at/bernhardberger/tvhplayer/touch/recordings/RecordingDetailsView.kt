@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -86,36 +88,82 @@ import at.bernhardberger.tvhplayer.presentation.R as SharedR
 internal fun RecordingPane(item: RecordingItem, clock: RecordingClock, actions: RecordingsActions) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= WIDE_PANE_WIDTH) 2 else 1
+        val pictureBesideHeading = item.schedule == null || maxWidth >= SCHEDULE_WIDE_HEADING
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ChannelTile(item, Modifier.size(64.dp, 36.dp))
-                        Column(Modifier.padding(start = if (item.hasLogo) 12.dp else 0.dp)) {
-                            item.channel?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                            Text(
-                                whenText(item, clock), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Title(item, Modifier.padding(top = 16.dp), MaterialTheme.typography.headlineSmall)
-                    DetailsEpisode(item.episode)
-                    Facts(item)
+            if (pictureBesideHeading) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    PaneHeading(item, clock, Modifier.weight(1f))
+                    PanePicture(item)
                 }
-                rememberStandalonePicture(item.picture, item.pictureModel)?.let {
-                    Picture(it, Modifier.width(240.dp).clip(RoundedCornerShape(16.dp)))
-                }
+            } else {
+                PaneHeading(item, clock)
+                PanePicture(item, Modifier.align(Alignment.End).padding(top = 16.dp))
             }
-            Progress(item.state, clock, Modifier.padding(top = 16.dp))
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlayButtons(item, actions)
-                Spacer(Modifier.weight(1f))
-                ItemIcons(item, actions)
-            }
+            PaneControls(item, clock, actions)
             DetailsSynopsis(item.details.synopsis, Modifier.padding(top = 20.dp))
             Facts(item.details, columns = columns, keyWidth = 132.dp)
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun PaneHeading(item: RecordingItem, clock: RecordingClock, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        PaneChannel(item, whenText(item, clock))
+        Title(item, Modifier.padding(top = 16.dp), MaterialTheme.typography.headlineSmall)
+        DetailsEpisode(item.episode)
+        Facts(item)
+    }
+}
+
+@Composable
+private fun PaneChannel(item: RecordingItem, whenLine: String) {
+    BoxWithConstraints {
+        val tileWidth = 64.dp
+        val gap = if (item.hasLogo) 12.dp else 0.dp
+        val style = MaterialTheme.typography.bodyMedium
+        val whenFitsBesideLogo = if (item.schedule != null && item.hasLogo) {
+            val line = rememberTextMeasurer().measure(whenLine, style, maxLines = 1)
+            with(LocalDensity.current) { line.size.width.toDp() <= maxWidth - tileWidth - gap }
+        } else true
+        val dateAndTime: @Composable () -> Unit = {
+            Text(
+                whenLine, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (item.schedule != null) 1 else Int.MAX_VALUE,
+                overflow = if (item.schedule != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+            )
+        }
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChannelTile(item, Modifier.size(tileWidth, 36.dp))
+                Column(Modifier.padding(start = gap)) {
+                    item.channel?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                    if (whenFitsBesideLogo) dateAndTime()
+                }
+            }
+            if (!whenFitsBesideLogo) dateAndTime()
+        }
+    }
+}
+
+@Composable
+private fun PanePicture(item: RecordingItem, modifier: Modifier = Modifier) {
+    rememberStandalonePicture(item.picture, item.pictureModel)?.let {
+        Picture(it, modifier.width(240.dp).clip(RoundedCornerShape(16.dp)))
+    }
+}
+
+@Composable
+private fun PaneControls(item: RecordingItem, clock: RecordingClock, actions: RecordingsActions) {
+    if (item.schedule != null) {
+        ScheduledControls(item.schedule, actions)
+    } else {
+        Progress(item.state, clock, Modifier.padding(top = 16.dp))
+        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlayButtons(item, actions)
+            Spacer(Modifier.weight(1f))
+            ItemIcons(item, actions)
         }
     }
 }
@@ -129,7 +177,30 @@ internal fun RecordingPage(
     actions: RecordingsActions,
     onBack: () -> Unit,
 ) {
-    if (layout.compact) PhonePage(item, clock, actions, onBack) else UprightPage(item, clock, actions, onBack)
+    when {
+        layout.compact -> PhonePage(item, clock, actions, onBack)
+        item.schedule != null -> UprightScheduledPage(item, clock, actions, onBack)
+        else -> UprightPage(item, clock, actions, onBack)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UprightScheduledPage(
+    item: RecordingItem,
+    clock: RecordingClock,
+    actions: RecordingsActions,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            navigationIcon = { DetailsBackButton(stringResource(R.string.recordings_back), onBack) },
+            title = { Text(stringResource(SharedR.string.recording_state_scheduled)) },
+        )
+        Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.navigationBars)) {
+            RecordingPane(item, clock, actions)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -184,7 +255,7 @@ private fun PhonePage(item: RecordingItem, clock: RecordingClock, actions: Recor
                     item, clock, Modifier.size(56.dp, 32.dp), MaterialTheme.typography.titleMedium, withDate = false,
                 )
             },
-            actions = { ItemIcons(item, actions) },
+            actions = { if (item.schedule == null) ItemIcons(item, actions) },
         )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -196,8 +267,12 @@ private fun PhonePage(item: RecordingItem, clock: RecordingClock, actions: Recor
                 item, whenText(item, clock),
                 whenModifier = Modifier.padding(top = if (picture != null) 16.dp else 8.dp),
                 beforeSynopsis = {
-                    Progress(item.state, clock, Modifier.padding(top = 16.dp))
-                    Row(Modifier.padding(top = 16.dp)) { PlayButtons(item, actions, compact = true) }
+                    if (item.schedule != null) {
+                        ScheduledControls(item.schedule, actions)
+                    } else {
+                        Progress(item.state, clock, Modifier.padding(top = 16.dp))
+                        Row(Modifier.padding(top = 16.dp)) { PlayButtons(item, actions, compact = true) }
+                    }
                 },
             )
         }
@@ -233,7 +308,10 @@ internal fun RecordingDetailsBody(
 /** The start in full for the pane and the page, "Wed, Nov 11 • 8:30 PM". */
 @Composable
 private fun whenText(item: RecordingItem, clock: RecordingClock): String =
-    item.start?.let { joinParts(listOf(dayText(recordingDay(it, clock)), recordingTime(it, clock))) }.orEmpty()
+    item.start?.let {
+        val time = scheduleWindow(item, clock) ?: recordingTime(it, clock)
+        joinParts(listOf(dayText(recordingDay(it, clock)), time))
+    }.orEmpty()
 
 @Composable
 private fun PageChannel(
@@ -468,5 +546,6 @@ private fun Facts(
 private const val PICTURE_RATIO = 16f / 9f
 private val TEXT_WIDTH = 576.dp
 private val WIDE_PANE_WIDTH = 560.dp
+private val SCHEDULE_WIDE_HEADING = 440.dp
 private const val TITLE_OVER_PICTURE = 0.75f
 private val BAR_HEIGHT = 64.dp

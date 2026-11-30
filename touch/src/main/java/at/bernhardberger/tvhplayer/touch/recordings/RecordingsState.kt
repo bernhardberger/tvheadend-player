@@ -5,13 +5,17 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvhplayer.core.AppError
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingKind
+import at.bernhardberger.tvhplayer.core.BrowseContextAction
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
 import at.bernhardberger.tvhplayer.core.DvrArchiveSort
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.DvrDateSection
 import at.bernhardberger.tvhplayer.touch.R
+import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
 import java.time.Duration
 import java.time.Instant
 
@@ -26,6 +30,8 @@ internal data class RecordingsState(
     val clock: RecordingClock,
     val space: RecordingSpace? = null,
     val availability: RecordingsAvailability = RecordingsAvailability.Current,
+    val scheduled: RecordingFolder? = null,
+    val ruleCount: Int? = null,
 )
 
 /** Whether [RecordingsState.root] is the server's current list, a saved one, or stands in for nothing. */
@@ -110,6 +116,23 @@ internal data class RecordingFolder(
         get() = folders.isNotEmpty() || recordings.any { it.hasPicture || it.hasLogo }
 }
 
+/** The folders from the root to the deepest one [path] still names. */
+internal fun RecordingFolder.levels(path: List<String>): List<RecordingFolder> {
+    val levels = mutableListOf(this)
+    for (id in path) levels += levels.last().folders.find { it.id == id } ?: break
+    return levels
+}
+
+internal fun RecordingFolder.find(id: String): RecordingItem? =
+    recordings.find { it.id == id } ?: folders.firstNotNullOfOrNull { it.find(id) }
+
+internal fun pickedFor(view: RecordingsView, library: RecordingItem?, scheduled: RecordingItem?): RecordingItem? =
+    when (view) {
+        RecordingsView.Library -> library
+        RecordingsView.Scheduled -> scheduled
+        RecordingsView.Rules -> null
+    }
+
 internal data class RecordingItem(
     val id: String,
     val title: String,
@@ -133,10 +156,20 @@ internal data class RecordingItem(
     val remove: RecordingRemoveControl? = RecordingRemoveControl.Delete,
     val play: List<RecordingPlayAction> = emptyList(),
     val playing: Boolean = false,
+    val schedule: ScheduledRecording? = null,
 ) {
     val hasPicture: Boolean get() = picture != null || pictureModel != null
     val hasLogo: Boolean get() = channelLogo != null || channelLogoModel != null
 }
+
+/** Schedule-specific presentation on the same artwork and metadata used by Library. */
+internal data class ScheduledRecording(
+    val id: DvrEntryId,
+    val stop: Instant?,
+    val mark: RuleSchedule?,
+    val rule: AutomaticRecordingKind?,
+    val action: BrowseContextAction?,
+)
 
 internal sealed interface RecordingPlayAction {
     data object Watch : RecordingPlayAction
@@ -175,6 +208,8 @@ internal class RecordingsActions(
     val onOpenConnectionSettings: () -> Unit = {},
     val onSignIn: (() -> Unit)? = null,
     val onStop: ((String) -> Unit)? = null,
+    val onScheduleAction: ((DvrEntryId, BrowseContextAction) -> Unit)? = null,
+    val scheduleActionInFlight: Boolean = false,
 )
 
 /**
@@ -191,4 +226,5 @@ internal class RecordingsTexts(
     val section: (DvrDateSection) -> String,
     val size: (Long) -> String,
     val facts: (DvrEntry, nowSec: Long) -> List<Pair<String, String>>,
+    val tomorrow: String = "Tomorrow",
 )

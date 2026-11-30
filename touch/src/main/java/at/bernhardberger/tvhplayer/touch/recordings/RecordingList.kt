@@ -105,7 +105,8 @@ internal fun RecordingList(
                 group(section.items, key = { it.id }) { item, index, count ->
                     val line = recordingLine(item, context, clock)
                     RecordingRow(
-                        item, line, level.showsThumbnails, showChannel = !oneChannel,
+                        item, line, level.showsThumbnails || item.schedule != null,
+                        showChannel = !oneChannel && item.schedule == null,
                         selected = item.id == pickedId, highlightPlaying = highlightPlaying,
                         index = index, count = count,
                     ) {
@@ -317,7 +318,7 @@ private fun RecordingRow(
         selected = selected,
         onClick = onPick,
         leadingContent = if (thumbnail) ({ Thumbnail(item) }) else null,
-        trailingContent = when (item.state) {
+        trailingContent = item.schedule?.let { { ScheduleMark(it) } } ?: when (item.state) {
             is RecordingProgress.Recording -> ({ RecPill() })
             RecordingProgress.Watched -> ({
                 Icon(
@@ -380,6 +381,7 @@ internal fun partText(part: RecordingLinePart): String = when (part) {
     is RecordingLinePart.Length -> durationText(part.length)
     is RecordingLinePart.Left -> stringResource(R.string.recordings_time_left, durationText(part.left))
     is RecordingLinePart.Until -> stringResource(R.string.recordings_until, part.time)
+    is RecordingLinePart.Channel -> part.name
 }
 
 @Composable

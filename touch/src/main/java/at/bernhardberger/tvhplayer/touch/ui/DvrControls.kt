@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
+import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
@@ -155,9 +156,18 @@ internal fun recordingRemoveControl(actions: List<BrowseContextAction>): Recordi
 /** What [entry] offers to remove it, by the shared rule of the TV's Recordings screen. */
 @OptIn(ExperimentalTvheadendApi::class)
 internal fun SessionObservation.recordingRemoveControl(entry: DvrEntry): RecordingRemoveControl? {
-    val canModify = currentSession != null && dvrState is DvrRepositoryState.Current &&
+    return recordingRemoveControl(recordingContextActions(entry, recordingPlaybackAdmission(entry), canWriteDvr))
+}
+
+private val SessionObservation.canWriteDvr: Boolean
+    get() = currentSession != null && dvrState is DvrRepositoryState.Current &&
         (sessionState as? SessionState.Ready)?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
-    return recordingRemoveControl(recordingContextActions(entry, recordingPlaybackAdmission(entry), canModify))
+
+internal fun SessionObservation.scheduledEntryAction(entry: DvrEntry): BrowseContextAction? {
+    if (entry.state != DvrEntryState.SCHEDULED) return null
+    return recordingContextActions(entry, admission = null, canModifyRecordings = canWriteDvr)
+        .firstOrNull { it == BrowseContextAction.CANCEL || it == BrowseContextAction.SKIP ||
+            it == BrowseContextAction.UNSKIP }
 }
 
 /** The exact offer confirmed by the viewer, not just the wire mutation it maps to. */
@@ -174,6 +184,8 @@ internal sealed interface DvrConfirmationTarget {
         override val recordingId: DvrEntryId,
         val control: RecordingRemoveControl,
     ) : DvrConfirmationTarget
+
+    data class Scheduled(override val recordingId: DvrEntryId) : DvrConfirmationTarget
 }
 
 internal class PendingDvrChange(
@@ -255,6 +267,30 @@ internal class DvrControls(
         programId.toLongOrNull()?.let { current.event(EventId(it)) }?.let { askCancel(it, current) }
     }
 
+    fun changeScheduledEntry(
+        openingSession: CurrentSessionObservation,
+        id: DvrEntryId,
+        action: BrowseContextAction,
+    ) {
+        val current = observation
+        val entry = current.dvrEntry(id)
+        if (commandInFlight || pending != null || entry == null) return
+        val stillOffered: (SessionObservation) -> Boolean = { latest ->
+            latest.currentSession === openingSession &&
+                latest.dvrEntry(id)?.let(latest::scheduledEntryAction) == action
+        }
+        if (stillOffered(current)) {
+            when (action) {
+                BrowseContextAction.CANCEL -> askCancellation(current, DvrConfirmationTarget.Scheduled(id))
+                BrowseContextAction.SKIP, BrowseContextAction.UNSKIP -> launch(
+                    DvrMutationAction.SetEntryEnabled(openingSession, entry, action == BrowseContextAction.UNSKIP),
+                    current, stillOffered,
+                )
+                else -> Unit
+            }
+        }
+    }
+
     fun stopProgram(programId: String) {
         val current = observation
         val event = programId.toLongOrNull()?.let { current.event(EventId(it)) } ?: return
@@ -301,11 +337,14 @@ internal class DvrControls(
     }
 
     private fun askCancel(event: EpgEvent, current: SessionObservation) {
-        val capability = current.currentSession ?: return
         val recording = current.dvrEntryForEvent(event) ?: return
+        askCancellation(current, DvrConfirmationTarget.Programme(recording.id, event.id, ProgramRecordControl.Cancel))
+    }
+
+    private fun askCancellation(current: SessionObservation, target: DvrConfirmationTarget) {
+        val capability = current.currentSession ?: return
         ask(
-            DvrMutationAction.Cancel(capability, recording.id), current,
-            DvrConfirmationTarget.Programme(recording.id, event.id, ProgramRecordControl.Cancel),
+            DvrMutationAction.Cancel(capability, target.recordingId), current, target,
             SharedR.string.cancel_recording_confirm_title, SharedR.string.cancel_recording_confirm_body,
             SharedR.string.keep_recording, SharedR.string.cancel_recording,
         )
@@ -341,6 +380,8 @@ internal class DvrControls(
         return when (val asked = target) {
             is DvrConfirmationTarget.Recording ->
                 current.dvrEntry(asked.recordingId)?.let(current::recordingRemoveControl) == asked.control
+            is DvrConfirmationTarget.Scheduled ->
+                current.dvrEntry(asked.recordingId)?.let(current::scheduledEntryAction) == BrowseContextAction.CANCEL
             is DvrConfirmationTarget.Programme -> current.event(asked.eventId)?.let { event ->
                 current.dvrEntryForEvent(event)?.id == asked.recordingId &&
                     programRecordControl(programmeRecordKeyAction(event, current, nowSec())) == asked.control
