@@ -75,6 +75,36 @@ class PlayerSettingsStoreTest {
     }
 
     @Test
+    fun touchVideoSettingsDefaultAndPersistEveryChoice() = runTest {
+        val dataStore = InMemoryPreferencesDataStore()
+        val store = PlayerSettingsStore(dataStore)
+        val defaults = store.playerSettings.first()
+        assertEquals(VideoScalingPreset.DEVICE, defaults.videoScaling)
+        assertEquals(DeinterlaceMode.AUTOMATIC, defaults.deinterlacing)
+        for (preset in VideoScalingPreset.entries) {
+            store.setVideoScaling(preset)
+            assertEquals(preset, PlayerSettingsStore(dataStore).playerSettings.first().videoScaling)
+            assertEquals(preset.name, dataStore.data.first()[stringPreferencesKey("videoScaling")])
+        }
+        for (mode in DeinterlaceMode.entries) {
+            store.setDeinterlacing(mode)
+            assertEquals(mode, PlayerSettingsStore(dataStore).playerSettings.first().deinterlacing)
+            assertEquals(mode.name, dataStore.data.first()[stringPreferencesKey("deinterlacing")])
+        }
+    }
+
+    @Test
+    fun unknownTouchVideoSettingsUseDefaults() = runTest {
+        val store = PlayerSettingsStore(InMemoryPreferencesDataStore(preferencesOf(
+            stringPreferencesKey("videoScaling") to "unknown",
+            stringPreferencesKey("deinterlacing") to "unknown",
+        )))
+        val settings = store.playerSettings.first()
+        assertEquals(VideoScalingPreset.DEVICE, settings.videoScaling)
+        assertEquals(DeinterlaceMode.AUTOMATIC, settings.deinterlacing)
+    }
+
+    @Test
     fun keepChannelDefaultsToTwentyAndPersistsEveryChoice() = runTest {
         val dataStore = InMemoryPreferencesDataStore()
         val store = PlayerSettingsStore(dataStore)

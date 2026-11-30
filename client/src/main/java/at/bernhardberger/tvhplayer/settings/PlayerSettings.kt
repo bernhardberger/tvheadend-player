@@ -19,6 +19,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 
 @Serializable enum class AspectRatioMode { FIT, FORCE_16_9, FORCE_4_3 }
+
+/** How the touch player enlarges the picture; DEVICE leaves it to the device (no GPU stage). */
+@Serializable enum class VideoScalingPreset { DEVICE, NATURAL, CRISP, SHARP, ENHANCED }
+
+/** AUTOMATIC deinterlaces interlaced video with the app's own decoder; OFF leaves it to the device. */
+enum class DeinterlaceMode { AUTOMATIC, OFF }
+
 enum class AudioFormatPreference { AUTOMATIC, PREFER_DOLBY, PREFER_STEREO }
 @Serializable enum class AdBreakMode { ASK, AUTOMATIC, OFF }
 enum class SkipLanding(val beforeEndMs: Long) { END(0), TWO_SECONDS_BEFORE(2_000), FIVE_SECONDS_BEFORE(5_000) }
@@ -114,6 +121,8 @@ data class PlayerSettings(
     val skipCuts: Boolean = true,
     val skipLanding: SkipLanding = SkipLanding.END,
     val offerProgramStart: Boolean = true,
+    val videoScaling: VideoScalingPreset = VideoScalingPreset.DEVICE,
+    val deinterlacing: DeinterlaceMode = DeinterlaceMode.AUTOMATIC,
 )
 
 /** Stored [PlayerSettings.startupBufferMillis] value for the learned, per-server buffer. */
@@ -171,6 +180,12 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
     val channelAspects = ItemChoiceStore(
         dataStore, "channel_aspect_modes_v1", "channel", "mode", AspectRatioMode.serializer(), maxEntries = 256,
     )
+
+    /** A channel's scaling preset; without an entry it follows [PlayerSettings.videoScaling]. */
+    val channelVideoScaling = ItemChoiceStore(
+        dataStore, "channel_video_scaling_v1", "channel", "preset", VideoScalingPreset.serializer(), maxEntries = 256,
+    )
+
     val channelStreamProfiles = ItemChoiceStore(
         dataStore, "channel_stream_profiles_v1", "channel", "streamProfile", String.serializer(), maxEntries = 256,
     )
@@ -190,6 +205,7 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         recordingAudioChoices.removeProfile(id.value)
         recordingSubtitleChoices.removeProfile(id.value)
         channelAspects.removeProfile(id.value)
+        channelVideoScaling.removeProfile(id.value)
         channelStreamProfiles.removeProfile(id.value)
         recordingAdBreaks.removeProfile(id.value)
         dataStore.edit { p ->
@@ -208,6 +224,8 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         val SUBTITLE_LANGUAGE = stringPreferencesKey("subtitleLanguage")
         val TIMESHIFT_ENABLED = booleanPreferencesKey("timeshiftEnabled")
         val FRAME_RATE_SWITCHING = stringPreferencesKey("frameRateSwitching")
+        val VIDEO_SCALING = stringPreferencesKey("videoScaling")
+        val DEINTERLACING = stringPreferencesKey("deinterlacing")
         val TUNNELING_ENABLED = booleanPreferencesKey("tunnelingEnabled")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audioPassthroughEnabled")
         val KEEP_CHANNEL_MINUTES = intPreferencesKey("keepChannelMinutes")
@@ -311,6 +329,14 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.FRAME_RATE_SWITCHING] = switching.name }
     }
 
+    suspend fun setVideoScaling(preset: VideoScalingPreset) {
+        dataStore.edit { it[Keys.VIDEO_SCALING] = preset.name }
+    }
+
+    suspend fun setDeinterlacing(mode: DeinterlaceMode) {
+        dataStore.edit { it[Keys.DEINTERLACING] = mode.name }
+    }
+
     suspend fun setTunnelingEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.TUNNELING_ENABLED] = enabled }
     }
@@ -403,6 +429,10 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
                 subtitleLanguage = p[Keys.SUBTITLE_LANGUAGE]?.let(::normalizePreferenceLanguage),
                 timeshiftEnabled = p[Keys.TIMESHIFT_ENABLED] ?: true,
                 frameRateSwitching = resolveFrameRateSwitching(p[Keys.FRAME_RATE_SWITCHING]),
+                videoScaling = VideoScalingPreset.entries.firstOrNull { it.name == p[Keys.VIDEO_SCALING] }
+                    ?: VideoScalingPreset.DEVICE,
+                deinterlacing = DeinterlaceMode.entries.firstOrNull { it.name == p[Keys.DEINTERLACING] }
+                    ?: DeinterlaceMode.AUTOMATIC,
                 tunnelingEnabled = p[Keys.TUNNELING_ENABLED] ?: false,
                 audioPassthroughEnabled = p[Keys.AUDIO_PASSTHROUGH_ENABLED] ?: true,
                 keepChannelMinutes = p[Keys.KEEP_CHANNEL_MINUTES]?.takeIf { it in keepChannelMinuteChoices } ?: 20,
