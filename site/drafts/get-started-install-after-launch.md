@@ -4,8 +4,10 @@ Replaces the "Install the app" section of src/content/help/get-started.md
 together with onPlay = true in src/site.ts. Add *Leave the program* to
 labels-allowed.txt then. The "Join the beta" heading keeps its anchor:
 /help/get-started/#join-the-beta is linked from the README and release posts.
-Text approved by the owner on 2026-11-29. Still open: whether GitHub releases
-keep carrying every version ("From GitHub" section).
+Text approved by the owner on 2026-11-29. The "From GitHub" section stays as it
+is: the owner decided on 2026-11-30 that every build keeps its GitHub release,
+and a beta-only build is a pre-release until it's promoted, so "Every version
+is also on GitHub" stays true and /releases/latest is the public version.
 -->
 
 ## Install the app
