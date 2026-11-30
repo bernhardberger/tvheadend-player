@@ -53,6 +53,7 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.SessionGenerationIdentity
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
+import at.bernhardberger.tvhplayer.core.HomePlaying
 import at.bernhardberger.tvhplayer.core.BrowseContextAction
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.touch.channels.ChannelRowPrograms
@@ -79,6 +80,9 @@ import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.touch.ui.DestinationFrame
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationBackEnabled
 import at.bernhardberger.tvhplayer.touch.guide.GuideDestination
+import at.bernhardberger.tvhplayer.touch.home.HomeDestination
+import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
+import at.bernhardberger.tvhplayer.touch.home.homeLanding
 import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsDestination
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
@@ -115,6 +119,7 @@ internal fun TouchApp(
     recordings: RecordingsViewModel,
     guide: GuideViewModel,
     notices: NoticeCenter,
+    home: HomeViewModel,
     playingId: String? = null,
     playingRecordingId: DvrEntryId? = null,
     onWatch: ((String) -> Unit)? = null,
@@ -205,6 +210,7 @@ internal fun TouchApp(
                         AppDestinations(
                             channelsCache, dvr, connection, channels, recordings, guide,
                             playingId, onWatch, onPlayRecording,
+                            home = home,
                             openChannelModel = openChannelModel,
                             channelsDispatcher = channelsDispatcher,
                             playingRecordingId = playingRecordingId,
@@ -455,6 +461,7 @@ private fun AppDestinations(
     playingId: String?,
     onWatch: ((String) -> Unit)?,
     onPlayRecording: ((String, Boolean) -> Unit)?,
+    home: HomeViewModel,
     openChannelModel: ChannelPageModel?,
     channelsDispatcher: CoroutineDispatcher,
     playingRecordingId: DvrEntryId?,
@@ -467,9 +474,24 @@ private fun AppDestinations(
     connectionHealth: ConnectionHealth,
 ) {
     ConfirmDvrChange(dvr)
+    val homeModel by home.state.collectAsStateWithLifecycle()
+    val playing = playingRecordingId?.let(HomePlaying::Recording)
+        ?: playingId?.toLongOrNull()?.let { HomePlaying.LiveChannel(ChannelId(it)) }
+    SideEffect { home.setPlaying(playing) }
+    // Decided once per launch from Home's first local model, and kept across restores.
+    var start by rememberSaveable { mutableStateOf<Destination?>(null) }
+    val landing = start ?: homeModel?.let(::homeLanding) ?: return
+    if (start == null) SideEffect { start = landing }
     CompositionLocalProvider(LocalArtworkModels provides channelsCache.artwork) {
-        DestinationFrame(onOpenSettings = onOpenSettings, connectionHealth = connectionHealth) { destination ->
+        DestinationFrame(
+            initialDestination = landing,
+            onOpenSettings = onOpenSettings,
+            connectionHealth = connectionHealth,
+        ) { destination ->
             when (destination) {
+                Destination.Home -> HomeDestination(
+                    homeModel, connection, onWatch, onPlayRecording, onOpenSettings, onOpenConnections, onSignIn,
+                )
                 Destination.Recordings ->
                     RecordingsDestination(
                         recordings, connection, AppDestinationList, dvr, onOpenConnections, onSignIn, onPlayRecording,

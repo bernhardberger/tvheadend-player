@@ -60,6 +60,9 @@ internal enum class MessageKind(
     ),
     Empty(R.drawable.play_tv_outline, R.string.channels_empty, R.string.channels_empty_reason),
     EmptyTag(R.drawable.channels_tag, R.string.channels_empty, R.string.channels_empty_tag),
+
+    /** Home with nothing left to show after it opened on it: everything it listed has gone. */
+    HomeEmpty(R.drawable.home_outline, SharedR.string.home_start_watching, SharedR.string.home_start_watching_hint),
 }
 
 /**
@@ -169,7 +172,7 @@ private fun FlowRowScope.MessageButtons(
         MessageKind.SignInFailed, MessageKind.SignInNeeded -> {
             if (onSettings != null) Button(onClick = onSettings) { Text(settings) }
         }
-        MessageKind.Empty -> Unit
+        MessageKind.Empty, MessageKind.HomeEmpty -> Unit
         MessageKind.EmptyTag -> Button(onClick = onShowAll) { Text(stringResource(R.string.channels_all)) }
     }
 }

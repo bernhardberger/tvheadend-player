@@ -120,6 +120,7 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.koin.core.module.dsl.viewModel
+import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -327,6 +328,7 @@ class RecordingPlayerScreenTest {
                 viewModel { connection.presentation() }
                 viewModel { connection.recordings() }
                 viewModel { connection.guide() }
+                viewModel { HomeViewModel(get(), get(), mappingDispatcher = Dispatchers.Main.immediate) }
             })
         }
         try {

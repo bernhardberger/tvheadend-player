@@ -4,6 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
@@ -25,7 +29,9 @@ import at.bernhardberger.tvhplayer.notices.NoticeContext
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
+import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewStore
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
@@ -79,8 +85,10 @@ internal class FakeConnection(
     val writesHeld = MutableStateFlow(false)
     private val writes = HeldWrites(store, writesHeld)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** The player settings' store, where the owner keeps the active connection that recents are kept for. */
+    private val playerPreferences = preferences ?: MemoryPreferences()
     val owner = AppProfileOwner(
-        session, writes, PlayerSettingsStore(preferences ?: MemoryPreferences()), Dispatchers.Main,
+        session, writes, PlayerSettingsStore(playerPreferences), Dispatchers.Main,
         { readForEditing },
     )
     /** The queue's clock; a test that times notices sets it to the Compose main clock. */
@@ -94,8 +102,12 @@ internal class FakeConnection(
         session.observation, owner.configurationGeneration, noticeCenter, owner.switchInProgress,
     )
 
-    /** Starts the owner, which reads the saved connection as the app does at start. */
+    private var started = false
+
+    /** Starts the owner once, which reads the saved connection as the app does at start. */
     fun start() = apply {
+        if (started) return@apply
+        started = true
         scope.launch { owner.run() }
         scope.launch { notices.run() }
     }
@@ -125,7 +137,23 @@ internal class FakeConnection(
     fun guide(savedState: SavedStateHandle = SavedStateHandle()) =
         GuideViewModel(session, savedState, EmptyCoroutineContext, mappingDispatcher = Dispatchers.Main.immediate)
 
-    fun close() = scope.cancel()
+    /** The recent channels and recordings of the connection in use, as the app keeps them. */
+    val lastPlayed = LastPlayedChannelStore(playerPreferences)
+
+    private val viewModels = ViewModelStore()
+
+    /** Home on the test looper over [channels], owned here as an activity owns it and cleared in [close]. */
+    fun home(channels: ChannelsViewModel): HomeViewModel = ViewModelProvider.create(
+        viewModels,
+        viewModelFactory {
+            initializer { HomeViewModel(channels, lastPlayed, mappingDispatcher = Dispatchers.Main.immediate) }
+        },
+    )[HomeViewModel::class]
+
+    fun close() {
+        viewModels.clear()
+        scope.cancel()
+    }
 }
 
 private class HeldWrites(

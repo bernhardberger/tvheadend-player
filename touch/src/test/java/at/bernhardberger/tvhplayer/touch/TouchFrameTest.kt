@@ -75,6 +75,8 @@ import at.bernhardberger.tvhplayer.touch.guide.GuideActions
 import at.bernhardberger.tvhplayer.touch.guide.GuideScreen
 import at.bernhardberger.tvhplayer.touch.guide.overviewFixture
 import at.bernhardberger.tvhplayer.touch.guide.phoneOverviewFixture
+import at.bernhardberger.tvhplayer.touch.home.HomeDestination
+import at.bernhardberger.tvhplayer.touch.testutil.FakeConnection
 import at.bernhardberger.tvhplayer.touch.testutil.TouchCanvas
 import at.bernhardberger.tvhplayer.touch.testutil.captureTouch
 import at.bernhardberger.tvhplayer.touch.testutil.reserveSystemBars
@@ -83,6 +85,7 @@ import at.bernhardberger.tvhplayer.touch.ui.DestinationFrame
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationReselections
 import at.bernhardberger.tvhplayer.touch.ui.TouchFrame
 import at.bernhardberger.tvhplayer.touch.ui.TouchDarkColors
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -102,6 +105,10 @@ class TouchFrameTest {
 
     private val destination = hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
     private val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+    private val connection = FakeConnection()
+
+    @After
+    fun closeConnection() = connection.close()
 
     @Test
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
@@ -402,13 +409,16 @@ class TouchFrameTest {
         val recordingsEnd = symbolEnd(SharedR.string.nav_settings)
         val keyline = if (compact) settingsEnd else compose.onNodeWithTag("recordings-pane")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.right
+        val recordingsMatch = !compact || rowSharesKeyline("Recordings", "Field Desk", recordingsEnd)
+        compose.onNode(destination and hasText("Home")).performClick()
+        compose.onNode(heading and hasText("Home")).assertIsDisplayed()
+        val homeEnd = symbolEnd(SharedR.string.nav_settings)
         assertEquals(
-            "Action end: Channels / Guide / Recordings",
-            List(3) { keyline },
-            listOf(settingsEnd, guideEnd, recordingsEnd),
+            "Action end: Channels / Guide / Recordings / Home",
+            List(4) { keyline },
+            listOf(settingsEnd, guideEnd, recordingsEnd, homeEnd),
         )
         if (compact) {
-            val recordingsMatch = rowSharesKeyline("Recordings", "Field Desk", recordingsEnd)
             assertEquals(
                 "Row edges share the title/action keyline: Channels / Guide / Recordings",
                 List(3) { true },
@@ -429,10 +439,16 @@ class TouchFrameTest {
             onWatch = null, onRecord = null, onRecordOptions = null, onDay = {}, onJump = {}, onTag = {},
         )
         val recordingsActions = RecordingsActions(onView = {}, onPlay = null, onDelete = null, onMore = null)
+        val presentation = connection.presentation()
         compose.setContent {
             MaterialTheme(colorScheme = TouchDarkColors) {
                 DestinationFrame { current ->
                     when (current) {
+                        // Without a model, as while a new session's scope is on its way: the page keeps its bar.
+                        Destination.Home -> HomeDestination(
+                            null, presentation, null, null, onOpenSettings = {},
+                            onOpenConnections = {}, onSignIn = null,
+                        )
                         Destination.Channels -> ChannelsScreen(channels, channelsActions)
                         Destination.Guide -> GuideScreen(guide, guideActions)
                         Destination.Recordings -> RecordingsScreen(recordings, recordingsActions)
@@ -482,6 +498,21 @@ class TouchFrameTest {
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNode(destination and hasText("Channels")).assertIsSelected()
         compose.onNode(heading and hasText("Channels")).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun standaloneBackLeadsToTheDestinationTheFrameOpenedOn() {
+        motionScale.scaleFactor = 0f
+        compose.setContent {
+            MaterialTheme(colorScheme = TouchDarkColors) { TouchFrame(initialDestination = Destination.Home) {} }
+        }
+        compose.onNode(destination and hasText("Home")).assertIsSelected()
+        selectOnTheNextFrame("Guide")
+        compose.onNode(destination and hasText("Guide")).assertIsSelected()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNode(destination and hasText("Home")).assertIsSelected()
     }
 
     @Test
@@ -564,7 +595,7 @@ class TouchFrameTest {
         val labels = compose.onAllNodes(destination).fetchSemanticsNodes()
             .sortedBy { if (vertical) it.boundsInRoot.top else it.boundsInRoot.left }
             .map { it.config.getOrNull(SemanticsProperties.Text)?.single()?.text }
-        assertEquals(listOf("Channels", "Guide", "Recordings"), labels)
+        assertEquals(listOf("Home", "Channels", "Guide", "Recordings"), labels)
         compose.onNode(destination and hasText("Channels")).assertIsSelected()
         compose.onNode(heading and hasText("Channels")).assertIsDisplayed()
     }

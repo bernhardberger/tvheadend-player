@@ -50,6 +50,7 @@ import at.bernhardberger.tvhplayer.ui.screens.onboarding.discoverServers
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel
 import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
+import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
 import at.bernhardberger.tvhplayer.touch.ui.LocalChannelAccents
 import org.koin.android.ext.android.get
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private val channels: ChannelsViewModel by inject()
     private val recordings: RecordingsViewModel by viewModel()
     private val guide: GuideViewModel by viewModel()
+    private val home: HomeViewModel by viewModel()
     private val applicationScope: CoroutineScope by inject(Application)
     private val watchRequests: WatchRequests by viewModels { viewModelFactory { initializer { WatchRequests() } } }
     private val behindLiveChannel = MutableStateFlow<ChannelId?>(null)
@@ -110,6 +112,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalChannelAccents provides get<ChannelAccents>()) {
                     TouchApp(
                         session, owner, connection, channels, recordings, guide, notices,
+                        home = home,
                         playingId = playingChannelId(target, playback)?.value?.toString(),
                         playingRecordingId = playingRecordingId(target, playback),
                         onWatch = ::watch,

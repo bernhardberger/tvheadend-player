@@ -58,6 +58,7 @@ import at.bernhardberger.tvhplayer.notices.ConnectionNoticeSource
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel
 import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
+import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewStore
 import at.bernhardberger.tvhplayer.touch.ui.withArtworkTrace
@@ -196,6 +197,7 @@ val touchModule = module {
     single { RecordingsViewStore(androidContext().dataStore) }
     viewModel { RecordingsViewModel(session = get(), viewStore = get(), applicationScope = get(Application)) }
     viewModel { GuideViewModel(session = get(), savedState = get()) }
+    viewModel { HomeViewModel(channels = get(), lastPlayed = get()) }
 
     // The TV's loader (AppModule): server artwork with the session, remote logos through the shared cache.
     single { RemoteLogoCache(androidContext(), onClear = DetailsArtColors::clear) }

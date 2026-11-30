@@ -92,6 +92,7 @@ internal enum class Destination(
     @param:DrawableRes val outline: Int,
     @param:DrawableRes val filled: Int,
 ) {
+    Home(R.string.nav_home, R.drawable.home_outline, R.drawable.home_filled),
     Channels(R.string.nav_channels, R.drawable.play_tv_outline, R.drawable.play_tv_filled),
     Guide(R.string.nav_epg, R.drawable.calendar_month_outline, R.drawable.calendar_month_filled),
     Recordings(R.string.nav_recordings, R.drawable.video_library_outline, R.drawable.video_library_filled),
@@ -122,6 +123,9 @@ internal val LocalDestinationBackEnabled = compositionLocalOf { true }
 
 /** The shown page may collect taps on its already selected destination; events are not replayed. */
 internal val LocalDestinationReselections = staticCompositionLocalOf<Flow<Destination>> { emptyFlow() }
+
+/** Selects another destination of the shared frame, as its navigation item does; null outside the frame. */
+internal val LocalSelectDestination = staticCompositionLocalOf<((Destination) -> Unit)?> { null }
 
 /** The outer horizontal margin for browsing pages. */
 internal val CompactBrowseMargin = 16.dp
@@ -177,7 +181,8 @@ internal fun DestinationFrame(
         if (it == selected) scope.launch { taps.emit(it) } else selected = it
     }
     val canHandleBack = LocalDestinationBackEnabled.current
-    BackHandler(enabled = canHandleBack && selected != Destination.Channels) { selected = Destination.Channels }
+    // Back leads to the destination this launch opened on.
+    BackHandler(enabled = canHandleBack && selected != initialDestination) { selected = initialDestination }
     FrameShell(Modifier, Destination.entries, selected, select, bars, onOpenSettings = onOpenSettings,
         connectionHealth = connectionHealth) { padding ->
         AnimatedContent(
@@ -196,6 +201,7 @@ internal fun DestinationFrame(
                 LocalReportFrameBars provides report,
                 LocalDestinationBackEnabled provides (canHandleBack && destination == selected),
                 LocalDestinationReselections provides reselections,
+                LocalSelectDestination provides select,
             ) {
                 saved.SaveableStateProvider(destination) { content(destination) }
             }
@@ -234,8 +240,9 @@ internal fun TouchFrame(
         return
     }
     var selected by rememberSaveable { mutableStateOf(initialDestination) }
-    BackHandler(enabled = selected != Destination.Channels) {
-        selected = Destination.Channels
+    // As in the shared frame: Back leads to the destination this frame opened on.
+    BackHandler(enabled = selected != initialDestination) {
+        selected = initialDestination
     }
     val bars = FrameBars(showTopBar(selected), showNavigation(selected))
     FrameShell(
@@ -357,7 +364,8 @@ private fun DestinationTopBar(
     actions: @Composable RowScope.(Destination) -> Unit,
 ) {
     val keyline = LocalBrowseMargin.current
-    val titleInset = if (mediumOrWider && (!expanded || selected == Destination.Channels)) keyline - 16.dp else 0.dp
+    val keylinePage = selected == Destination.Channels || selected == Destination.Home
+    val titleInset = if (mediumOrWider && (!expanded || keylinePage)) keyline - 16.dp else 0.dp
     // The stock bar leaves 4 dp at the end; a 24 dp symbol in its 48 dp target adds another 12 dp.
     val stockInset = if (lastActionIsIconOnly) 16.dp else 4.dp
     TopAppBar(

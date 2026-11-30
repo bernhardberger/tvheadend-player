@@ -251,6 +251,27 @@ class TouchAppTest {
     }
 
     @Test
+    fun aLaunchWithRecentChannelsOpensOnHomeKeepsItAndBackLeadsThere() {
+        val guide = ServerGuide(FIXTURE_NOW)
+        runBlocking { connection.store.addAnonymous(server.host, server.port, "Home server", true) }
+        // A channel watched in an earlier launch, before the server answers this one.
+        connection.start()
+        compose.waitForIdle()
+        runBlocking { connection.lastPlayed.setChannelId(guide.first.id) }
+        show()
+        compose.onNode(heading and hasText(label(R.string.nav_home))).assertIsDisplayed()
+
+        // Home keeps its place for the launch even once it has nothing left to show.
+        runBlocking { connection.lastPlayed.clear() }
+        connection.session.publish(guide.connected(entries = emptyList()))
+        compose.onNode(heading and hasText(label(R.string.nav_home))).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText(label(R.string.nav_epg))).performClick()
+        compose.onNode(heading and hasText(label(R.string.nav_epg))).assertIsDisplayed()
+        back()
+        compose.onNode(heading and hasText(label(R.string.nav_home))).assertIsDisplayed()
+    }
+
+    @Test
     fun refusedSignInMarksTheAccountFields() {
         signInToFoundServer()
         connection.session.publish(
@@ -2097,12 +2118,13 @@ class TouchAppTest {
         val channels = connection.channels().also { browseChannels = it }
         val recordings = connection.recordings()
         val guide = connection.guide()
+        val home = connection.home(channels)
         val app: @Composable () -> Unit = {
             MaterialTheme(colorScheme = TouchDarkColors) {
                 TouchApp(
                     connection.browseSession, connection.owner, presentation, channels,
                     relaunchedRecordings.value ?: recordings, guide,
-                    connection.noticeCenter, playingId = playingChannel.value, onWatch = watchChannel,
+                    connection.noticeCenter, home = home, playingId = playingChannel.value, onWatch = watchChannel,
                     onChannelWatch = watchWay, behindLiveId = behindLive.value,
                     channelsDispatcher = mappingDispatcher(),
                 ) {
