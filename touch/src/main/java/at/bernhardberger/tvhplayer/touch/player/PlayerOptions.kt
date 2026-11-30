@@ -6,8 +6,11 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,11 +28,16 @@ import at.bernhardberger.tvhplayer.core.HumanTrackLabel
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.settings.AspectRatioMode
+import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.ui.player.UiTrack
 import at.bernhardberger.tvhplayer.ui.player.collectTracks
 import at.bernhardberger.tvhplayer.ui.player.rememberTargetAspect
+import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import at.bernhardberger.tvheadend.sdk.core.StreamProfile as ServerProfile
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
@@ -77,15 +85,19 @@ internal fun optionControls(audioTracks: Int, subtitleTracks: Int, targetCurrent
         if (targetCurrent && subtitleTracks > 0) add(PlayerControl.Subtitles)
     }
 
-/** Display mode for either target; only live has stream profiles. */
+/** Display mode and scaling for either target; only live has stream profiles. */
 internal fun playbackOptions(
     target: AppPlaybackTarget,
     listed: List<ServerProfile>,
     setting: StreamProfileId?,
     choice: String?,
     mode: AspectRatioMode,
+    scalingDefault: VideoScalingPreset = VideoScalingPreset.DEVICE,
+    scalingPick: VideoScalingPreset? = null,
+    splitCompare: Boolean = false,
 ): PlaybackOptions {
     val profiles = listed.takeIf { target is AppPlaybackTarget.Live }.orEmpty()
+    val effective = scalingPick ?: scalingDefault
     return PlaybackOptions(
         displayMode = mode.displayMode,
         profiles = profiles.map { StreamProfile(it.name, direct = it.name.trim().equals(DIRECT_PROFILE, true)) },
@@ -93,6 +105,9 @@ internal fun playbackOptions(
         profilePick = profiles.indexOfFirst { it.id.value == choice }.takeIf { it >= 0 },
         // The TV's stream statistics overlay is its own; touch has none to switch.
         stats = null,
+        scalingDefault = scalingDefault,
+        scalingPick = scalingPick,
+        splitCompare = splitCompare && effective != VideoScalingPreset.DEVICE,
     )
 }
 
@@ -117,6 +132,54 @@ private fun UiTrack.picked(override: TrackSelectionOverride?) =
 
 private fun UiTrack.override() = TrackSelectionOverride(group.mediaTrackGroup, listOf(trackIndexInGroup))
 
+/** The scaling preset in effect, any channel override, and how to change or clear it. */
+internal class TargetScaling(
+    val preset: VideoScalingPreset,
+    val override: VideoScalingPreset?,
+    val default: VideoScalingPreset,
+    val select: (VideoScalingPreset?) -> Unit,
+)
+
+/** Per-channel video scaling with fallback to [PlayerSettings.videoScaling] (null clears override). */
+@Composable
+internal fun rememberTargetScaling(
+    target: AppPlaybackTarget?,
+    store: PlayerSettingsStore,
+    recordingChannel: (DvrEntryId) -> ChannelId?,
+): TargetScaling {
+    val scope = rememberCoroutineScope()
+    val defaultPreset by remember(store) { store.playerSettings.map { it.videoScaling } }
+        .collectAsStateWithLifecycle(VideoScalingPreset.DEVICE)
+    val overrides by store.channelVideoScaling.choices.collectAsStateWithLifecycle(null)
+    val channel = when (target) {
+        is AppPlaybackTarget.Live -> target.channelId
+        is AppPlaybackTarget.Recording -> recordingChannel(target.recordingId)
+        null -> null
+    }
+    val profile = overrides?.profile
+    var unsaved by remember(store, profile, target) { mutableStateOf<VideoScalingPreset?>(null) }
+    val select = remember(store, scope, profile, target, channel) {
+        { preset: VideoScalingPreset? ->
+            if (target != null) {
+                scope.launch {
+                    val stored = try {
+                        channel != null && store.channelVideoScaling.set(profile, channel.value, preset)
+                    } catch (_: IOException) {
+                        false
+                    }
+                    unsaved = if (stored) null else preset
+                }
+            }
+            Unit
+        }
+    }
+    val override = unsaved ?: overrides?.get(channel?.value)
+    val effective = override ?: defaultPreset
+    return remember(effective, override, defaultPreset, select) {
+        TargetScaling(effective, override, defaultPreset, select)
+    }
+}
+
 /** The menus' state and what a pick in them does; [choose] answers false for a choice it does not own. */
 internal class PlayerOptions(
     val tracks: PlayerTracks,
@@ -125,6 +188,8 @@ internal class PlayerOptions(
     /** The display mode the picture and its window are drawn in. */
     val aspect: AspectRatioMode,
     val choose: (PlayerChoice) -> Boolean,
+    val scaling: VideoScalingPreset = VideoScalingPreset.DEVICE,
+    val splitCompare: Boolean = false,
 )
 
 /**
@@ -148,6 +213,9 @@ internal fun rememberPlayerOptions(
     val choices by runtime.channelStreamProfiles.collectAsStateWithLifecycle()
     val target by runtime.activeTarget.collectAsStateWithLifecycle()
     val aspect = rememberTargetAspect(target, settings, recordingChannel)
+    val scaling = rememberTargetScaling(target, settings, recordingChannel)
+    var splitCompare by remember(shown) { mutableStateOf(false) }
+    val activeSplitCompare = splitCompare && scaling.preset != VideoScalingPreset.DEVICE
     val epoch = runtime.videoPresentation.collectAsStateWithLifecycle().value.epoch
     val (audio, subtitles) = trackLists(tracks)
     val locale = LocalConfiguration.current.locales[0]
@@ -170,17 +238,23 @@ internal fun rememberPlayerOptions(
     }
     val channelId = live?.channelId?.value
     val profileChoice = choices?.get(channelId)
-    val optionsState = remember(shown, listed, setting, profileChoice, aspect.mode) {
-        playbackOptions(shown, listed, setting, profileChoice, aspect.mode)
+    val optionsState = remember(
+        shown, listed, setting, profileChoice, aspect.mode, scaling.default, scaling.override, activeSplitCompare,
+    ) {
+        playbackOptions(
+            shown, listed, setting, profileChoice, aspect.mode, scaling.default, scaling.override, activeSplitCompare,
+        )
     }
     val offeredState = remember(audio.size, subtitles.size, current) {
         optionControls(audio.size, subtitles.size, current)
     }
-    val choose = remember(runtime, live, listed, audio, subtitles, epoch, aspect) {
-        optionChooser(runtime, live, listed, audio, subtitles, epoch, aspect)
+    val choose = remember(runtime, live, listed, audio, subtitles, epoch, aspect, scaling) {
+        optionChooser(runtime, live, listed, audio, subtitles, epoch, aspect, scaling) { splitCompare = it }
     }
-    return remember(tracksState, optionsState, offeredState, aspect.mode, choose) {
-        PlayerOptions(tracksState, optionsState, offeredState, aspect.mode, choose)
+    return remember(tracksState, optionsState, offeredState, aspect.mode, scaling.preset, activeSplitCompare, choose) {
+        PlayerOptions(
+            tracksState, optionsState, offeredState, aspect.mode, choose, scaling.preset, activeSplitCompare,
+        )
     }
 }
 
@@ -193,6 +267,8 @@ private fun optionChooser(
     subtitles: List<UiTrack>,
     epoch: Long,
     aspect: at.bernhardberger.tvhplayer.ui.player.TargetAspect,
+    scaling: TargetScaling,
+    onSplitCompare: (Boolean) -> Unit,
 ): (PlayerChoice) -> Boolean = { choice ->
     when (choice) {
         is PlayerChoice.Audio -> {
@@ -211,6 +287,16 @@ private fun optionChooser(
         }
         is PlayerChoice.Display -> {
             aspect.select(choice.mode.aspectMode)
+            true
+        }
+        is PlayerChoice.Scaling -> {
+            scaling.select(choice.preset)
+            val next = choice.preset ?: scaling.default
+            if (next == VideoScalingPreset.DEVICE) onSplitCompare(false)
+            true
+        }
+        is PlayerChoice.SplitCompare -> {
+            onSplitCompare(choice.enabled && scaling.preset != VideoScalingPreset.DEVICE)
             true
         }
         else -> false

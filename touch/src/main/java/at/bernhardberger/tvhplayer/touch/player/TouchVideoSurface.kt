@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import at.bernhardberger.tvhplayer.settings.AspectRatioMode
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.ui.player.surfaceFrameAspect
 
 /**
@@ -34,6 +35,7 @@ import at.bernhardberger.tvhplayer.ui.player.surfaceFrameAspect
  * can't be hidden by its view's alpha). The screen stays on by [keepPlayerScreenOn].
  */
 @OptIn(UnstableApi::class)
+@Suppress("UnusedParameter")
 @Composable
 internal fun TouchVideoSurface(
     player: ExoPlayer,
@@ -41,6 +43,8 @@ internal fun TouchVideoSurface(
     modifier: Modifier = Modifier,
     onView: (PlayerView?) -> Unit = {},
     mode: AspectRatioMode = AspectRatioMode.FIT,
+    scaling: VideoScalingPreset = VideoScalingPreset.DEVICE,
+    splitCompare: Boolean = false,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var keepScreenOn by remember { mutableStateOf(false) }

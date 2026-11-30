@@ -219,8 +219,13 @@ private fun RecordingPlaybackFace(
         onChoice = {
             if (ownsPlayback() && !menus.choose(it)) runtime.recordingChoice(it, samples, onAdBreakMode)
         },
-        video = remember(runtime.player, videoVisible, menus.aspect) {
-            { TouchVideoSurface(runtime.player, videoVisible, it, pictureWindow::attach, menus.aspect) }
+        video = remember(runtime.player, videoVisible, menus.aspect, menus.scaling, menus.splitCompare) {
+            {
+                TouchVideoSurface(
+                    runtime.player, videoVisible, it, pictureWindow::attach, menus.aspect,
+                    scaling = menus.scaling, splitCompare = menus.splitCompare,
+                )
+            }
         },
         onControlsShown = onControlsShown, inWindow = inWindow, hideAfterMs = rememberControlsTimeout(),
         progressing = rememberPlayerProgressing(runtime.player).value, notices = LocalFrameNotices.current,

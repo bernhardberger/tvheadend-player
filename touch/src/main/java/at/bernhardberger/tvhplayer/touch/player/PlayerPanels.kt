@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -51,6 +53,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -74,12 +77,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.touch.R
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsLayout
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsState
 import at.bernhardberger.tvhplayer.touch.channels.TagFilter
 import at.bernhardberger.tvhplayer.touch.ui.SideSheetStyle
 import at.bernhardberger.tvhplayer.touch.ui.TouchSideSheet
+import at.bernhardberger.tvhplayer.touch.ui.labelRes
+import at.bernhardberger.tvhplayer.touch.ui.summaryRes
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 
 /** Menus open at their button on tablet; phone landscape and upright phone use sheets where dropdowns won't fit. */
@@ -95,6 +101,7 @@ private val PlayerPanel.title: Int
         PlayerPanel.Schedule -> SharedR.string.channel_schedule
         PlayerPanel.Options -> R.string.player_settings
         PlayerPanel.DisplayMode -> R.string.player_display_mode
+        PlayerPanel.Scaling -> R.string.player_video_scaling
         PlayerPanel.Profile -> R.string.player_stream_profile
         PlayerPanel.Stats -> R.string.player_stats
         PlayerPanel.Markers -> R.string.player_markers
@@ -514,6 +521,7 @@ private fun ColumnScope.SheetBody(
             )
         }
         PlayerPanel.Options -> OptionRows(state, onPanel)
+        PlayerPanel.Scaling -> ScalingSheetBody(state.options, onChoice)
         PlayerPanel.Info, PlayerPanel.InfoDetails, PlayerPanel.Schedule -> when (state) {
             is LivePlayerState -> key(state.channel.id) {
                 InfoBody(panel, state.schedule, info, onPanel, onChoice, detailId) {
@@ -586,8 +594,11 @@ private fun PlayerBottomSheet(
 private fun OptionRows(state: PlayerFaceState, onPanel: (PlayerPanel?) -> Unit) {
     val options = state.options
     val profile = options.profilePick?.let { options.profiles.getOrNull(it) }
+    val scalingSummary = options.scalingPick?.let { stringResource(it.labelRes) }
+        ?: stringResource(R.string.player_option_default, stringResource(options.scalingDefault.labelRes))
     val rows = listOfNotNull(
         Triple(R.string.player_display_mode, stringResource(options.displayMode.label), PlayerPanel.DisplayMode),
+        Triple(R.string.player_video_scaling, scalingSummary, PlayerPanel.Scaling),
         if (state is RecordingPlayerState) {
             if (state.hasAdBreakOptions) {
                 val selected = state.adBreakPick?.let { stringResource(it.label) } ?: adBreakDefault(state)
@@ -616,6 +627,57 @@ private fun OptionRows(state: PlayerFaceState, onPanel: (PlayerPanel?) -> Unit) 
                 ) { Text(stringResource(label)) }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScalingSheetBody(options: PlaybackOptions, onChoice: (PlayerChoice) -> Unit) {
+    val colors = playerSegmentedItemColors()
+    val entries = listOf<VideoScalingPreset?>(null) + VideoScalingPreset.entries
+    val compareEnabled = options.effectiveScaling != VideoScalingPreset.DEVICE
+    Rows {
+        entries.forEachIndexed { index, preset ->
+            val selected = preset == options.scalingPick
+            val label = preset?.let { stringResource(it.labelRes) } ?: stringResource(
+                R.string.player_option_default,
+                stringResource(options.scalingDefault.labelRes),
+            )
+            val detail = preset?.let { stringResource(it.summaryRes) }
+            Segment(index, entries.size) {
+                ListItem(
+                    selected = selected,
+                    onClick = { onChoice(PlayerChoice.Scaling(preset)) },
+                    leadingContent = { RadioButton(selected = selected, onClick = null) },
+                    supportingContent = detail?.let { { Text(it) } },
+                    shapes = ListItemDefaults.segmentedShapes(index, entries.size),
+                    colors = colors,
+                ) { Text(label) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ListItem(
+            checked = options.splitCompare,
+            onCheckedChange = { onChoice(PlayerChoice.SplitCompare(it)) },
+            enabled = compareEnabled,
+            supportingContent = {
+                Text(
+                    stringResource(
+                        if (compareEnabled) R.string.player_scaling_compare_summary
+                        else R.string.player_scaling_compare_disabled,
+                    ),
+                )
+            },
+            trailingContent = {
+                Switch(
+                    checked = options.splitCompare,
+                    onCheckedChange = { onChoice(PlayerChoice.SplitCompare(it)) },
+                    enabled = compareEnabled,
+                )
+            },
+            shapes = ListItemDefaults.segmentedShapes(0, 1),
+            colors = colors,
+        ) { Text(stringResource(R.string.player_scaling_compare)) }
     }
 }
 
