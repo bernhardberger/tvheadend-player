@@ -8,17 +8,13 @@ Tvheadend Player is an Android TV and Google TV app for live TV, the program
 guide and the recordings on your own Tvheadend server. You can do all of it with
 the D-pad.
 
+**[Get it on Google Play](https://play.google.com/store/apps/details?id=at.bernhardberger.tvhplayer)**
+
 **Website and manual: [tvhplayer.bernhardberger.at](https://tvhplayer.bernhardberger.at)**
 
-> [!IMPORTANT]
-> The app is still in active development, and there's no stable release yet.
-> It isn't an official Tvheadend app and isn't affiliated with or endorsed by
-> the Tvheadend project.
-
 > [!NOTE]
-> I'm looking for beta testers on Google Play. If you have an Android TV or
-> Google TV device and a Tvheadend server,
-> [here's how to join](#beta-testing-on-google-play).
+> Tvheadend Player isn't an official Tvheadend app and isn't affiliated with or
+> endorsed by the Tvheadend project.
 
 ![Home with Northline Tonight playing, Harbor Kickoff recording and recent channels below](artwork/screenshots/home.png)
 
@@ -108,13 +104,15 @@ Most of the translations are machine-generated (see
 language, please
 [open an issue](https://github.com/bernhardberger/tvheadend-player/issues).
 
-## Download and install
+## Install
 
-The [Get started](https://tvhplayer.bernhardberger.at/help/get-started/) page of
-the manual walks you through installing the app and connecting it to your
-server.
+Get Tvheadend Player from
+[Google Play](https://play.google.com/store/apps/details?id=at.bernhardberger.tvhplayer):
+search for it on your TV, or open its Play page on a phone or computer and pick
+your TV. The [Get started](https://tvhplayer.bernhardberger.at/help/get-started/)
+page of the manual walks you through connecting it to your server.
 
-Download from the
+The APKs are also on GitHub, in the
 [latest release](https://github.com/bernhardberger/tvheadend-player/releases/latest):
 
 | APK | Take it when |
@@ -124,6 +122,9 @@ Download from the
 
 To install an APK outside the Play Store, allow installs from unknown sources
 for the app you open it with, a file manager for example.
+
+The Play version and the GitHub APKs are signed with the same key, so either
+one updates the other.
 
 ## Appliance companion
 
@@ -140,27 +141,16 @@ Setup, what to do when it says Blocked, and notes for TCL TVs are in
 [The appliance companion](https://tvhplayer.bernhardberger.at/help/appliance/)
 in the manual.
 
-## Beta testing on Google Play
+## Beta
 
-Tvheadend Player is in a closed test on Google Play, and you're welcome to join.
-I'd love your feedback and ideas, and data points from different hardware and
-setups. The beta is also the way onto the Play Store, which will make it much
-easier for everyone to install.
+Every update goes to the beta first, and not every update goes on to the
+public version. If you want new versions early and don't mind the odd bug,
+[join the beta](https://tvhplayer.bernhardberger.at/help/get-started/#join-the-beta).
+Beta versions are also on GitHub, marked as pre-releases.
 
-You need an Android TV or Google TV device and your own Tvheadend server. With the
-Google account on your TV, join the
-[testers group](https://groups.google.com/g/tvheadend-player-testers), then
-[opt in](https://play.google.com/apps/testing/at.bernhardberger.tvhplayer) on a
-phone or computer. On that page, follow the Google Play link, select Install and
-pick your TV. The app isn't in Play search yet. I'd appreciate it if you stayed for
-the 14 days Google requires before the app can be published and gave feedback.
-
-Please report bugs on [GitHub](https://github.com/bernhardberger/tvheadend-player/issues) if you can. Feedback and discussion are
-welcome in the group.
-
-The Play version and the GitHub APKs are signed with the same key, so either
-one updates the other. The steps are also in the manual:
-[Join the beta](https://tvhplayer.bernhardberger.at/help/get-started/#join-the-beta).
+Please report bugs on [GitHub](https://github.com/bernhardberger/tvheadend-player/issues)
+if you can. Feedback and discussion are welcome in the
+[testers group](https://groups.google.com/g/tvheadend-player-testers).
 
 ## Help
 
