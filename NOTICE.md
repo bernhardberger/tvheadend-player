@@ -73,8 +73,11 @@ Exact source revisions, build inputs and native hashes are recorded in
 
 The touch app links FFmpeg 6.0.2's `libavcodec` and `libavutil` statically into
 `libffmpegvideo.so`, under LGPL-2.1-or-later. Its bwdif shader is a GLSL port of
-FFmpeg's `libavfilter/vf_bwdif.c` and retains that licence. Corresponding FFmpeg
-source: `decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz`. Video library rebuild:
+FFmpeg's `libavfilter/vf_bwdif.c` and retains that licence. Copyright (C) 2016
+Thomas Mundt; based on YADIF by Michael Niedermayer and James Darnley. It uses
+the Weston 3 Field Deinterlacing Filter, Copyright (C) 2012 British Broadcasting
+Corporation, algorithm by Jim Easterbrook, based on the process by Martin Weston.
+Corresponding FFmpeg source: `decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz`. Video library rebuild:
 `decoder-ffmpeg-video/README.md`. The LGPL text is bundled in the touch APK at
 `assets/licenses/FFmpeg-LGPL-2.1.txt`.
 

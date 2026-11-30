@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.decoder.CryptoConfig;
@@ -29,8 +30,9 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
     private final TouchVideoPipeline pipeline;
     private DeinterlaceMode mode = DeinterlaceMode.AUTOMATIC;
     private long earlyUs = C.TIME_UNSET;
-    private long releaseOffsetNs = C.TIME_UNSET;
     private long releaseTimeNs;
+    private float playbackSpeed = 1f;
+    @Nullable private Format streamFormat;
     private Format pictureFormat;
 
     SoftwareVideoRenderer(Handler handler, VideoRendererEventListener listener, TouchVideoPipeline pipeline) {
@@ -48,7 +50,8 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
         if (!MimeTypes.isVideo(format.sampleMimeType)) {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE);
         }
-        if (!FfmpegVideoDecoder.isAvailable() || !pipeline.wantsSoftware(format)) {
+        if (!pipeline.wantsSoftware(format)
+                || (!FfmpegVideoDecoder.isAvailable() && !pipeline.cannotPresent(format))) {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE);
         }
         if (format.drmInitData != null) {
@@ -71,39 +74,57 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
     protected void onStreamChanged(
             Format[] formats, long startPositionUs, long offsetUs, MediaSource.MediaPeriodId mediaPeriodId)
             throws ExoPlaybackException {
-        mode = pipeline.requestedMode();
+        mode = pipeline.modeFor(mediaPeriodId);
+        streamFormat = formats[0];
+        pipeline.resetSoftwarePictures();
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId);
     }
 
     @Override
     protected void onPositionReset(long positionUs, boolean joining, boolean sampleStreamIsResetToKeyFrame)
             throws ExoPlaybackException {
+        pipeline.resetSoftwarePictures();
         super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame);
         earlyUs = C.TIME_UNSET;
-        releaseOffsetNs = C.TIME_UNSET;
+    }
+
+    @Override
+    protected void onDisabled() {
         pipeline.resetSoftwarePictures();
+        streamFormat = null;
+        pictureFormat = null;
+        super.onDisabled();
+    }
+
+    @Override
+    public void render(long positionUs, long elapsedRealtimeUs) throws ExoPlaybackException {
+        Format format = pictureFormat != null ? pictureFormat : streamFormat;
+        if (format != null && pipeline.cannotPresent(format)) {
+            throw createRendererException(
+                    new IllegalStateException("Video output is unavailable for software decoding"),
+                    format, PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED);
+        }
+        earlyUs = C.TIME_UNSET;
+        super.render(positionUs, elapsedRealtimeUs);
+    }
+
+    @Override
+    public void setPlaybackSpeed(float currentPlaybackSpeed, float targetPlaybackSpeed) {
+        playbackSpeed = currentPlaybackSpeed;
     }
 
     @Override
     protected boolean shouldDropOutputBuffer(long earlyUs, long elapsedRealtimeUs) {
-        this.earlyUs = earlyUs - (SystemClock.elapsedRealtimeNanos() / 1000 - elapsedRealtimeUs);
+        // DecoderVideoRenderer's hook receives the difference in media time.
+        this.earlyUs = (long) (earlyUs / (double) playbackSpeed)
+                - (SystemClock.elapsedRealtimeNanos() / 1000 - elapsedRealtimeUs);
         return super.shouldDropOutputBuffer(earlyUs, elapsedRealtimeUs);
     }
 
     @Override
     protected void renderOutputBuffer(VideoDecoderOutputBuffer buffer, long presentationTimeUs, Format format)
             throws DecoderException {
-        long now = System.nanoTime();
-        releaseTimeNs = now;
-        if (earlyUs != C.TIME_UNSET) {
-            long offset = now + (earlyUs - buffer.timeUs) * 1000;
-            if (releaseOffsetNs == C.TIME_UNSET || Math.abs(offset - releaseOffsetNs) > 50_000_000L) {
-                releaseOffsetNs = offset;
-            } else {
-                releaseOffsetNs += (offset - releaseOffsetNs) / 16;
-            }
-            releaseTimeNs = buffer.timeUs * 1000 + releaseOffsetNs;
-        }
+        releaseTimeNs = System.nanoTime() + (earlyUs == C.TIME_UNSET ? 0 : earlyUs * 1000);
         earlyUs = C.TIME_UNSET;
         pictureFormat = format;
         super.renderOutputBuffer(buffer, presentationTimeUs, format);
@@ -136,7 +157,8 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
 
         @Override
         public void setOutputBuffer(VideoDecoderOutputBuffer buffer) {
-            pipeline.submitPicture((FfmpegVideoDecoder.Picture) buffer, pictureFormat, mode, releaseTimeNs, playerOutput);
+            pipeline.submitPicture(
+                    (FfmpegVideoDecoder.Picture) buffer, pictureFormat, mode, releaseTimeNs, playbackSpeed, playerOutput);
         }
     }
 
@@ -164,6 +186,7 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
         @Override
         public void onVideoInputFormatChanged(Format format, @Nullable DecoderReuseEvaluation evaluation) {
             pixelRatio = format.pixelWidthHeightRatio > 0 ? format.pixelWidthHeightRatio : 1f;
+            pipeline.setInputFormat(format);
             target.onVideoInputFormatChanged(format, evaluation);
         }
 
@@ -177,12 +200,8 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
             target.onVideoSizeChanged(new VideoSize(size.width, size.height, pixelRatio));
         }
 
-        @Override
-        public void onRenderedFirstFrame(Object output, long renderTimeMs) {
-            if (output instanceof Planes) {
-                target.onRenderedFirstFrame(pipeline.softwareFrameOutput(((Planes) output).playerOutput), renderTimeMs);
-            }
-        }
+        // DecoderVideoRenderer reports first frame when it hands the picture to Planes. The
+        // pipeline dispatches this event only after the stage swaps the current window.
 
         @Override
         public void onVideoDecoderReleased(String name) {

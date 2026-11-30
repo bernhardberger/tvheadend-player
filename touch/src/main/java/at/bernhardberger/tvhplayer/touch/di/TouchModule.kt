@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import at.bernhardberger.tvheadend.sdk.android.TvheadendElapsedTimeSource
 import at.bernhardberger.tvheadend.sdk.android.TvheadendServerProfileStore
 import at.bernhardberger.tvheadend.sdk.core.createTvheadendSession
@@ -114,6 +115,7 @@ val touchModule = module {
         val videoPipeline = get<TouchVideoPipeline>()
         val player = loadControl.configure(ExoPlayer.Builder(context))
             .setRenderersFactory(videoPipeline.renderers(createTvheadendRenderersFactory(context, audioOutput)))
+            .setTrackSelector(videoPipeline.VideoTrackSelector(DefaultTrackSelector(context)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -122,7 +124,6 @@ val touchModule = module {
             )
             .setHandleAudioBecomingNoisy(false)
             .build()
-        videoPipeline.install(player)
         val startupBuffer = StartupBufferController(
             liveStartBuffer = liveStartBuffer,
             settings = playerSettings,
@@ -150,6 +151,7 @@ val touchModule = module {
             startupBuffer = startupBuffer,
             noticeCenter = get(),
         )
+        videoPipeline.install(player)
         applicationScope.launch { videoPipeline.observe(playerSettings, playbackRuntime.frameRate.declared) }
         applicationScope.launch {
             val receiver = object : BroadcastReceiver() {

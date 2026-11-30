@@ -12,6 +12,7 @@ import android.opengl.GLES30
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.media3.common.C
@@ -20,22 +21,32 @@ import androidx.media3.common.util.GlUtil
 import androidx.media3.decoder.VideoDecoderOutputBuffer
 import at.bernhardberger.tvhplayer.video.ffmpeg.FfmpegVideoDecoder
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 /** Touch's source-size GL path. All EGL and texture state belongs to the GL thread. */
-internal class VideoStage private constructor() {
+internal class VideoStage private constructor(
+    private val onWindowFailure: (Output) -> Unit,
+    private val onFirstSwap: (Output, Long, Long) -> Unit,
+) {
     enum class Mode { BWDIF, WEAVE }
 
     data class CodecSource(val width: Int, val height: Int, val rate: Float)
+
+    class Output(val surface: Surface)
 
     private class Slot(val texture: Int, val framebuffer: Int) {
         var frame: Frame? = null
     }
 
-    private class Frame(val slot: Slot, val timeNs: Long, val mode: Mode, val topFirst: Boolean) {
+    private class Frame(
+        val slot: Slot, val epoch: Long, val cadenceNs: Long, val mode: Mode, val topFirst: Boolean,
+    ) {
         var previous: Slot? = null
         var following: Slot? = null
     }
+
+    private data class CodecRelease(val timeNs: Long, val ptsUs: Long, val speed: Float, val epoch: Long)
 
     private val thread = HandlerThread("TouchVideoGL", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val gl = Handler(thread.looper)
@@ -53,19 +64,25 @@ internal class VideoStage private constructor() {
     private lateinit var draw: GlProgram
 
     private var codecSource: CodecSource? = null
-    private var output: Surface? = null
+    private var requestedCodecSource: CodecSource? = null
+    @Volatile var requestedOutput: Output? = null
+        private set
+    private var output: Output? = null
     private var window: EGLSurface? = null
     private var windowFailures = 0
+    private var reportedEpoch: Long? = null
     private var warned = false
     private var slots = emptyList<Slot>()
     private var slotIndex = 0
     private var last: Frame? = null
     private var lastPresented: Frame? = null
     private var lastField = false
-    private var lastScheduledNs = 0L
+    private var lastSwapTimeNs = Long.MIN_VALUE
     private var width = 0
     private var height = 0
     private var generation = 0
+    private val playbackEpoch = AtomicLong()
+    private val codecReleases = ArrayDeque<CodecRelease>()
     private val textureMatrix = FloatArray(16)
     private val windowSize = IntArray(2)
 
@@ -91,11 +108,19 @@ internal class VideoStage private constructor() {
     private fun guarded(block: () -> Unit) {
         try {
             block()
-        } catch (failure: GlUtil.GlException) {
+        } catch (_: GlUtil.GlException) {
+            failOutput()
+        } catch (_: RuntimeException) {
+            failOutput()
+        }
+    }
+
+    private fun failOutput() {
+        val target = output?.takeIf { it.surface.isValid } ?: return
+        if (windowFailures < MAX_WINDOW_FAILURES) {
+            windowFailures = MAX_WINDOW_FAILURES
             warnOnce()
-        } catch (failure: RuntimeException) {
-            // A disappearing Surface/SurfaceTexture can invalidate an in-flight operation.
-            warnOnce()
+            onWindowFailure(target)
         }
     }
 
@@ -107,22 +132,40 @@ internal class VideoStage private constructor() {
     }
 
     /** SurfaceHolder destruction must synchronously relinquish the EGL producer. */
-    fun setOutput(surface: Surface?) = onGl {
-        if (surface !== output) {
-            destroyWindow()
-            output = surface
-            windowFailures = 0
-            generation++
-            if (ensureWindow() != null) {
-                // A surface swap while paused does not cause the software decoder to run again.
-                val shown = lastPresented?.takeIf { it.slot.frame === it }
-                val picture = shown ?: last
-                if (picture != null) present(picture, shown != null && lastField, System.nanoTime())
+    fun setOutput(surface: Surface?) {
+        val old = requestedOutput
+        if (old?.surface === surface) return
+        val next = surface?.let(::Output)
+        requestedOutput = next
+        if (old != null) onGl {
+            try {
+                destroyWindow()
+            } finally {
+                output = null
+                generation++
             }
+        }
+        if (next != null) gl.post {
+            if (closed || requestedOutput !== next) return@post
+            output = next
+            windowFailures = 0
+            reportedEpoch = null
+            lastSwapTimeNs = Long.MIN_VALUE
+            tryWindow()
         }
     }
 
+    private fun tryWindow() {
+        if (ensureWindow() == null) return
+        // A surface swap while paused does not cause the decoder to run again.
+        val shown = lastPresented?.takeIf { it.slot.frame === it }
+        val picture = shown ?: last
+        if (picture != null) guarded { present(picture, shown != null && lastField, System.nanoTime()) }
+    }
+
     fun setCodecSource(source: CodecSource?) {
+        if (requestedCodecSource == source) return
+        requestedCodecSource = source
         gl.post {
             if (closed || codecSource == source) return@post
             val dimensionsChanged = codecSource?.width != source?.width || codecSource?.height != source?.height
@@ -135,16 +178,36 @@ internal class VideoStage private constructor() {
         }
     }
 
-    fun reset() {
+    fun resetPictures() {
+        playbackEpoch.incrementAndGet()
         gl.post { clearHistory() }
     }
 
-    fun close() {
-        onGl {
-            closed = true
-            cleanUp()
+    fun isCurrent(target: Output, epoch: Long) = requestedOutput === target && playbackEpoch.get() == epoch
+
+    fun currentEpoch() = playbackEpoch.get()
+
+    /** Both this release marker and resetPictures are called on the playback thread. */
+    fun expectCodecPicture(releaseTimeNs: Long, ptsUs: Long, speed: Float) {
+        val epoch = playbackEpoch.get()
+        gl.post {
+            if (closed) return@post
+            if (codecReleases.size == MAX_CODEC_RELEASES) codecReleases.removeFirst()
+            codecReleases.addLast(CodecRelease(releaseTimeNs, ptsUs, speed, epoch))
         }
-        thread.quitSafely()
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        requestedOutput = null
+        gl.post {
+            try {
+                cleanUp()
+            } finally {
+                thread.quitSafely()
+            }
+        }
     }
 
     /** Waits only for EGL ownership changes, never for a scheduled future field. */
@@ -185,14 +248,26 @@ internal class VideoStage private constructor() {
 
     private fun ensureWindow(): EGLSurface? {
         window?.let { return it }
-        val surface = output?.takeIf { it.isValid } ?: return null
-        if (windowFailures >= 3) return null
+        val target = output?.takeIf { it === requestedOutput && it.surface.isValid } ?: return null
+        if (windowFailures >= MAX_WINDOW_FAILURES) return null
         try {
-            return GlUtil.createEglSurface(display, surface, C.COLOR_TRANSFER_SDR, false).also { window = it }
+            return GlUtil.createEglSurface(display, target.surface, C.COLOR_TRANSFER_SDR, false).also { window = it }
         } catch (_: GlUtil.GlException) {
-            // A just-detached codec may still own the window. Retry on incoming pictures.
-            if (++windowFailures == 3) warnOnce()
+            retryWindow(target)
             return null
+        }
+    }
+
+    private fun retryWindow(target: Output) {
+        if (target !== requestedOutput || !target.surface.isValid) return
+        if (windowFailures + 1 >= MAX_WINDOW_FAILURES) {
+            failOutput()
+        } else {
+            windowFailures++
+            // Also retry when paused and no further pictures will arrive.
+            gl.postDelayed({
+                if (!closed && target === requestedOutput && window == null) guarded(::tryWindow)
+            }, WINDOW_RETRY_MS)
         }
     }
 
@@ -200,12 +275,24 @@ internal class VideoStage private constructor() {
         if (closed) return
         // Always release queued codec images, even if there is currently no screen.
         codecTexture.updateTexImage()
+        val timestamp = codecTexture.timestamp
+        // The SurfaceTexture time is the release timestamp supplied to MediaCodec, not the
+        // seek position. An image already queued to the producer can survive codec flush.
+        val release = codecReleases.firstOrNull { it.timeNs == timestamp } ?: return
+        while (codecReleases.removeFirst() !== release) Unit
+        val epoch = release.epoch
+        // If Media3 snap-adjusted two releases on opposite sides of the reset to the same
+        // vsync, the timestamp cannot identify either buffer. Reject both.
+        if (codecReleases.any { it.timeNs == timestamp && it.epoch != epoch }) {
+            codecReleases.removeAll { it.timeNs == timestamp }
+            return
+        }
+        if (epoch != playbackEpoch.get()) return
         val source = codecSource ?: return
         val w = source.width
         val h = source.height
-        val timestamp = codecTexture.timestamp
-        if (timestamp == 0L || timestamp == last?.timeNs) return
-        accept(w, h, timestamp, Mode.BWDIF, topFirst = true, rate = source.rate) {
+        val cadenceNs = (release.ptsUs * 1000.0 / release.speed).toLong()
+        accept(w, h, timestamp, cadenceNs, epoch, Mode.BWDIF, topFirst = true, rate = source.rate * release.speed) {
             codecTexture.getTransformMatrix(textureMatrix)
             removeCropInset(textureMatrix, 0, 12, w)
             removeCropInset(textureMatrix, 5, 13, h)
@@ -234,10 +321,14 @@ internal class VideoStage private constructor() {
     }
 
     /** Takes ownership, also if no screen is attached or the stage is closing. */
-    fun submitPlanes(picture: FfmpegVideoDecoder.Picture, timeNs: Long, mode: Mode, rate: Float) {
+    fun submitPlanes(
+        picture: FfmpegVideoDecoder.Picture, timeNs: Long, cadenceNs: Long, epoch: Long, mode: Mode, rate: Float,
+    ) {
         if (closed || !gl.post {
                 try {
-                    if (!closed) guarded { importPlanarPicture(picture, timeNs, mode, rate) }
+                    if (!closed && epoch == playbackEpoch.get()) {
+                        guarded { importPlanarPicture(picture, timeNs, cadenceNs, epoch, mode, rate) }
+                    }
                 } finally {
                     picture.release()
                 }
@@ -245,25 +336,28 @@ internal class VideoStage private constructor() {
         ) picture.release()
     }
 
-    private fun importPlanarPicture(picture: FfmpegVideoDecoder.Picture, timeNs: Long, mode: Mode, rate: Float) {
+    private fun importPlanarPicture(
+        picture: FfmpegVideoDecoder.Picture, timeNs: Long, cadenceNs: Long, epoch: Long, mode: Mode, rate: Float,
+    ) {
         val data = picture.yuvPlanes ?: return
         val strides = picture.yuvStrides ?: return
         val w = picture.width
         val h = picture.height
-        accept(w, h, timeNs, mode, picture.topFieldFirst, rate) {
+        accept(w, h, timeNs, cadenceNs, epoch, mode, picture.topFieldFirst, rate) {
             GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
             try {
                 for (i in planes.indices) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + i)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, planes[i])
                     GLES20.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, strides[i])
-                    GLES20.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D, 0, GLES30.GL_R8, if (i == 0) w else (w + 1) / 2,
-                        if (i == 0) h else (h + 1) / 2, 0, GLES30.GL_RED, GLES20.GL_UNSIGNED_BYTE, data[i],
+                    GLES20.glTexSubImage2D(
+                        GLES20.GL_TEXTURE_2D, 0, 0, 0, if (i == 0) w else (w + 1) / 2,
+                        if (i == 0) h else (h + 1) / 2, GLES30.GL_RED, GLES20.GL_UNSIGNED_BYTE, data[i],
                     )
                 }
             } finally {
                 GLES20.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, 0)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
             }
             planarImport.use()
             planarImport.setSamplerTexIdUniform("uY", planes[0], 0)
@@ -277,14 +371,21 @@ internal class VideoStage private constructor() {
         }
     }
 
-    private inline fun accept(w: Int, h: Int, timeNs: Long, mode: Mode, topFirst: Boolean, rate: Float, import: () -> Unit) {
-        if (w <= 0 || h <= 0 || ensureWindow() == null) return
+    private inline fun accept(
+        w: Int, h: Int, timeNs: Long, cadenceNs: Long, epoch: Long,
+        mode: Mode, topFirst: Boolean, rate: Float, import: () -> Unit,
+    ) {
+        if (w <= 0 || h <= 0 || epoch != playbackEpoch.get()) return
+        // The first paused picture may arrive before the holder's surface is ready. Keep
+        // its texture offscreen so attaching a window doesn't require another decoded frame.
+        if (output != null && (output !== requestedOutput || windowFailures >= MAX_WINDOW_FAILURES)) return
+        ensureWindow()
         configure(w, h)
-        val delta = last?.let { timeNs - it.timeNs }
-        if (delta != null && delta !in 5_000_000L..200_000_000L) clearHistory()
+        val delta = last?.let { cadenceNs - it.cadenceNs }
+        if (delta != null && delta !in MIN_PICTURE_NS..MAX_PICTURE_NS) clearHistory()
         val slot = slots[slotIndex]
         slotIndex = (slotIndex + 1) % slots.size
-        val picture = Frame(slot, timeNs, mode, topFirst)
+        val picture = Frame(slot, epoch, cadenceNs, mode, topFirst)
         slot.frame = picture
         GlUtil.focusFramebufferUsingCurrentContext(slot.framebuffer, w, h)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -296,32 +397,32 @@ internal class VideoStage private constructor() {
 
         // Allow the following picture to arrive before drawing the missing lines. At a paused
         // first frame or stream tail, the current picture substitutes for the absent neighbour.
-        val deinterlace = mode == Mode.BWDIF
-        val atNs = maxOf(if (deinterlace) timeNs + FIELD_LOOKAHEAD_NS else timeNs, lastScheduledNs + 1_000_000)
-        if (deinterlace) {
-            val fieldNs = when {
-                rate.isFinite() && rate in 10f..60f -> (500_000_000L / rate.toDouble()).toLong()
-                delta != null && delta in 16_000_000L..100_000_000L -> delta / 2
-                else -> 20_000_000L
-            }
-            later(picture, atNs) { present(picture, second = false, atNs) }
-            later(picture, atNs + fieldNs) { present(picture, second = true, atNs + fieldNs) }
-            lastScheduledNs = atNs + fieldNs
-        } else {
-            later(picture, atNs) { present(picture, second = false, atNs) }
-            lastScheduledNs = atNs
+        val interval = if (mode == Mode.BWDIF) {
+            delta?.takeIf { it in MIN_PICTURE_NS..MAX_PICTURE_NS }
+                ?: rate.takeIf { it.isFinite() && it in 5f..125f }?.let { (1_000_000_000.0 / it).toLong() }
+        } else null
+        val lookahead = interval?.let { (it + 5_000_000L).coerceIn(13_000_000L, 75_000_000L) } ?: 0L
+        val atNs = timeNs + lookahead
+        later(picture, atNs, second = false)
+        if (interval != null) {
+            later(picture, atNs + interval / 2, second = true)
         }
     }
 
-    private fun later(frame: Frame, atNs: Long, block: () -> Unit) {
+    private fun later(frame: Frame, atNs: Long, second: Boolean) {
         val expectedGeneration = generation
         val waitMs = (atNs - RELEASE_LEAD_NS - System.nanoTime()) / 1_000_000
         gl.postDelayed({
-            if (!closed && generation == expectedGeneration && frame.slot.frame === frame) guarded(block)
+            if (!closed && generation == expectedGeneration && frame.slot.frame === frame &&
+                atNs > lastSwapTimeNs &&
+                (System.nanoTime() - atNs <= MAX_LATE_NS || !second && reportedEpoch != frame.epoch)
+            ) guarded { present(frame, second, atNs) }
         }, maxOf(0L, waitMs))
     }
 
     private fun present(frame: Frame, second: Boolean, atNs: Long) {
+        val target = output ?: return
+        if (!isCurrent(target, frame.epoch)) return
         val surface = window ?: return
         check(EGL14.eglMakeCurrent(display, surface, surface, context))
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -345,13 +446,20 @@ internal class VideoStage private constructor() {
         draw.setFloatUniform("uKeepParity", if (frame.topFirst xor second) 0f else 1f)
         draw.bindAttributesAndUniforms()
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (!isCurrent(target, frame.epoch)) return
         EGLExt.eglPresentationTimeANDROID(display, surface, atNs)
         if (!EGL14.eglSwapBuffers(display, surface)) {
             destroyWindow()
-            warnOnce()
+            retryWindow(target)
         } else {
+            windowFailures = 0
+            lastSwapTimeNs = atNs
             lastPresented = frame
             lastField = second
+            if (reportedEpoch != frame.epoch && isCurrent(target, frame.epoch)) {
+                reportedEpoch = frame.epoch
+                onFirstSwap(target, frame.epoch, SystemClock.elapsedRealtime())
+            }
         }
     }
 
@@ -366,6 +474,13 @@ internal class VideoStage private constructor() {
             val texture = GlUtil.createTexture(w, h, false)
             Slot(texture, GlUtil.createFboForTexture(texture))
         }
+        for (i in planes.indices) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, planes[i])
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES30.GL_R8, if (i == 0) w else (w + 1) / 2,
+                if (i == 0) h else (h + 1) / 2, 0, GLES30.GL_RED, GLES20.GL_UNSIGNED_BYTE, null,
+            )
+        }
         width = w
         height = h
     }
@@ -374,26 +489,42 @@ internal class VideoStage private constructor() {
         generation++
         last = null
         lastPresented = null
-        lastScheduledNs = 0L
+        lastSwapTimeNs = Long.MIN_VALUE
         slots.forEach { it.frame = null }
     }
 
     companion object {
-        fun create(): VideoStage? {
-            val stage = VideoStage()
-            var ready = false
-            stage.onGl {
-                stage.setUp()
-                ready = true
+        fun create(
+            onWindowFailure: (Output) -> Unit,
+            onFirstSwap: (Output, Long, Long) -> Unit,
+            onReady: (VideoStage?) -> Unit,
+        ): VideoStage = VideoStage(onWindowFailure, onFirstSwap).also { stage ->
+            stage.gl.post {
+                if (stage.closed) return@post
+                val ready = try {
+                    stage.setUp()
+                    true
+                } catch (_: GlUtil.GlException) {
+                    false
+                } catch (_: RuntimeException) {
+                    false
+                }
+                if (!ready) stage.warnOnce()
+                if (!stage.closed) onReady(stage.takeIf { ready })
+                if (!ready) stage.close()
             }
-            if (ready) return stage
-            stage.close()
-            return null
         }
 
         private const val TAG = "TouchVideoStage"
-        private const val RELEASE_LEAD_NS = 16_000_000L
-        private const val FIELD_LOOKAHEAD_NS = 60_000_000L
+        // Submit shortly before the intended timestamp, after the one-frame lookahead
+        // has had a chance to acquire the adjacent codec picture.
+        private const val RELEASE_LEAD_NS = 4_000_000L
+        private const val MIN_PICTURE_NS = 8_000_000L
+        private const val MAX_PICTURE_NS = 200_000_000L
+        private const val MAX_LATE_NS = 16_000_000L
+        private const val MAX_WINDOW_FAILURES = 3
+        private const val WINDOW_RETRY_MS = 20L
+        private const val MAX_CODEC_RELEASES = 32
         private val ALIGNMENTS = intArrayOf(1, 2, 8, 16, 32, 64, 128, 256)
         private val INSETS = floatArrayOf(0f, 0.5f, 1f)
 
@@ -427,8 +558,9 @@ void main() {
   float field = floor(line / 2.0);
   float pos = (field - 0.25 - 0.5 * parity) / 2.0;
   float k = floor(pos);
-  vec3 a = at(2.0 * max(2.0 * k + parity, parity));
-  vec3 b = at(2.0 * (2.0 * (k + 1.0) + parity));
+  float last = max(parity, 2.0 * floor((ceil(uHeight * 0.5) - 1.0 - parity) * 0.5) + parity);
+  vec3 a = at(2.0 * clamp(2.0 * k + parity, parity, last));
+  vec3 b = at(2.0 * clamp(2.0 * (k + 1.0) + parity, parity, last));
   vec3 chroma = mix(a - y709(a), b - y709(b), pos - k);
   gl_FragColor = vec4(clamp(y709(here) + chroma, 0.0, 1.0), 1.0);
 }
@@ -461,7 +593,9 @@ void main() {
     float field = floor(line / 2.0);
     float pos = (field - 0.25 - 0.5 * parity) / 2.0;
     float k = floor(pos);
-    c = mix(chromaAt(u, max(2.0 * k + parity, parity)), chromaAt(u, 2.0 * (k + 1.0) + parity), pos - k);
+    float last = max(parity, 2.0 * floor((ceil(uHeight * 0.5) - 1.0 - parity) * 0.5) + parity);
+    c = mix(chromaAt(u, clamp(2.0 * k + parity, parity, last)),
+            chromaAt(u, clamp(2.0 * (k + 1.0) + parity, parity, last)), pos - k);
   } else {
     float pos = (line - 0.5) / 2.0;
     float k = floor(pos);
