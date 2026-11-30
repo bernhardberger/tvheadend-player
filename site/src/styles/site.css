@@ -68,7 +68,8 @@
   --border: var(--md-outline-variant);
   --border-strong: var(--md-outline);
   --text: var(--md-on-surface);
-  --muted: var(--md-on-surface-variant);
+  /* Secondary text sits clearly below the main text; Material's on-surface-variant was too close to it */
+  --muted: color-mix(in srgb, var(--md-on-surface) 68%, var(--md-surface));
   --link: var(--md-primary);
   --link-hover: var(--md-primary);
   --button-bg: #00BCFA; --button-bg-hover: #4DD2FF; --button-text: #0F1014;
@@ -282,7 +283,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 .card h3 { font-size: 1.1875rem; }
 .card p { margin: 8px 0 0; color: var(--muted); }
 .card .req { color: var(--text); }
-.card-icon { width: 28px; height: 28px; color: var(--link); margin-bottom: 14px; display: block; }
+.card-icon { width: 28px; height: 28px; color: var(--muted); margin-bottom: 14px; display: block; }
 
 .get { display: grid; gap: 32px; }
 @media (min-width: 960px) { .get { grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; } }
@@ -297,7 +298,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
   transition: background-color var(--dur-s) var(--ease-std);
 }
 .manual-teaser a:hover { background: var(--md-surface-container-high); color: var(--text); }
-.manual-teaser strong { display: block; color: var(--link); font-family: var(--font-brand); font-weight: 550; font-size: 1.125rem; }
+.manual-teaser strong { display: block; color: var(--text); font-family: var(--font-brand); font-weight: 550; font-size: 1.125rem; }
 .manual-teaser span { display: block; color: var(--muted); font-size: .9375rem; margin-top: 4px; }
 
 /* ---------- Landing stage: always dark, built like the app's own screens ---------- */
@@ -344,7 +345,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 /* The wordmark doesn't wrap: it is 7.7em wide, so on a phone it takes the width it has, even with large text. */
 .hero-copy h1 { font-size: min(clamp(3rem, 7vw, 5.25rem), calc((100vw - 2 * var(--stage-gutter)) / 7.9)); letter-spacing: -0.025em; line-height: 1; }
 .hero-copy .tagline { font-family: var(--font-brand); font-weight: 450; font-size: clamp(1.25rem, 2.6vw, 1.75rem); line-height: 1.25; margin: 14px 0 0; }
-.hero-copy .intro { color: #C3C5CD; margin: 12px 0 24px; line-height: 1.7; }
+.hero-copy .intro { color: var(--muted); margin: 12px 0 24px; line-height: 1.7; }
 .hero-copy .fine { color: var(--muted); font-size: .875rem; margin: 14px 0 0; }
 
 .motion-toggle {
@@ -464,9 +465,9 @@ kbd {
 .scene input:nth-of-type(2):checked ~ .scene-media .v1,
 .scene input:nth-of-type(3):checked ~ .scene-media .v2,
 .scene input:nth-of-type(4):checked ~ .scene-media .v3 { opacity: 1; }
-.scene-kicker { margin: 0 0 10px; color: var(--link); font: 500 .9375rem/1.3 var(--font-body); letter-spacing: .01em; }
+.scene-kicker { margin: 0 0 10px; color: var(--muted); font: 500 .9375rem/1.3 var(--font-body); letter-spacing: .01em; }
 .scene-head h3 { font-size: clamp(2rem, 3.6vw, 3.25rem); letter-spacing: -0.025em; line-height: 1.05; }
-.scene-text { margin: 16px 0 0; color: #C3C5CD; max-width: 30em; line-height: 1.65; }
+.scene-text { margin: 16px 0 0; color: var(--muted); max-width: 30em; line-height: 1.65; }
 /* Filter chips, as in the app's Guide */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 /* One line per shot, all in one cell: the tallest sets the height, so switching chips doesn't move the page */
@@ -746,7 +747,7 @@ kbd {
   display: flex; align-items: center; gap: 20px; padding: 22px 8px; text-decoration: none; color: var(--text);
 }
 .help-list .hl-text { flex: 1; min-width: 0; }
-.help-list strong { display: block; font-family: var(--font-brand); font-weight: 550; font-size: clamp(1.25rem, 2.6vw, 1.5rem); line-height: 1.25; color: var(--link); }
+.help-list strong { display: block; font-family: var(--font-brand); font-weight: 550; font-size: clamp(1.25rem, 2.6vw, 1.5rem); line-height: 1.25; color: var(--text); }
 .help-list .hl-text > span { display: block; color: var(--muted); margin-top: 4px; }
 .help-list .chevron { width: 22px; height: 22px; flex: none; color: var(--muted); transition: transform .15s; }
 .help-list a:hover { background: var(--surface); }
@@ -1020,7 +1021,6 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .companion-wrap { display: grid; gap: clamp(32px, 5vw, 64px); align-items: center; }
 @media (min-width: 1000px) { .companion-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
 /* Levels: the heading, then the actions; the name, the text and the features step back */
-.companion { --muted: color-mix(in srgb, var(--text) 66%, var(--surface)); }
 .companion-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font: 500 .9375rem/1.2 var(--font-body); color: var(--muted); }
 .companion-eyebrow img { width: 24px; height: 24px; }
 .companion-tag { font: 500 .75rem/1 var(--font-body); letter-spacing: .04em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
