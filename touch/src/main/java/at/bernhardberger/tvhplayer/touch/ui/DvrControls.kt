@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvhplayer.core.BrowseContextAction
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingListItem
 import at.bernhardberger.tvhplayer.core.isRuleRecording
 import at.bernhardberger.tvhplayer.core.linkedRecordingForEvent
 import at.bernhardberger.tvhplayer.core.programmeRecordingTarget
@@ -159,7 +161,7 @@ internal fun SessionObservation.recordingRemoveControl(entry: DvrEntry): Recordi
     return recordingRemoveControl(recordingContextActions(entry, recordingPlaybackAdmission(entry), canWriteDvr))
 }
 
-private val SessionObservation.canWriteDvr: Boolean
+internal val SessionObservation.canWriteDvr: Boolean
     get() = currentSession != null && dvrState is DvrRepositoryState.Current &&
         (sessionState as? SessionState.Ready)?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
 
@@ -172,20 +174,19 @@ internal fun SessionObservation.scheduledEntryAction(entry: DvrEntry): BrowseCon
 
 /** The exact offer confirmed by the viewer, not just the wire mutation it maps to. */
 internal sealed interface DvrConfirmationTarget {
-    val recordingId: DvrEntryId
-
     data class Programme(
-        override val recordingId: DvrEntryId,
+        val recordingId: DvrEntryId,
         val eventId: EventId,
         val control: ProgramRecordControl,
     ) : DvrConfirmationTarget
 
     data class Recording(
-        override val recordingId: DvrEntryId,
+        val recordingId: DvrEntryId,
         val control: RecordingRemoveControl,
     ) : DvrConfirmationTarget
 
-    data class Scheduled(override val recordingId: DvrEntryId) : DvrConfirmationTarget
+    data class Scheduled(val recordingId: DvrEntryId) : DvrConfirmationTarget
+    data class Rule(val item: AutomaticRecordingListItem, val scheduledCount: Int) : DvrConfirmationTarget
 }
 
 internal class PendingDvrChange(
@@ -213,6 +214,15 @@ internal class DvrControls(
 ) : ViewModel() {
     private val mutations = DvrMutationActions(session.dvrRepository)
     private val inFlight = mutableStateOf<DvrMutationAction?>(null)
+    private val ruleToggles = mutableStateMapOf<String, Unit>()
+    val pendingRules: Set<String> get() {
+        val deletion = when (val mutation = inFlight.value) {
+            is DvrMutationAction.DeleteAutorec -> "autorec:${mutation.target.id.value}"
+            is DvrMutationAction.DeleteTimerec -> "timerec:${mutation.target.id.value}"
+            else -> null
+        }
+        return ruleToggles.keys.toSet() + listOfNotNull(deletion)
+    }
     val commandInFlight: Boolean get() = inFlight.value != null
     var pending by mutableStateOf<PendingDvrChange?>(null)
         private set
@@ -281,7 +291,7 @@ internal class DvrControls(
         }
         if (stillOffered(current)) {
             when (action) {
-                BrowseContextAction.CANCEL -> askCancellation(current, DvrConfirmationTarget.Scheduled(id))
+                BrowseContextAction.CANCEL -> askCancellation(current, id, DvrConfirmationTarget.Scheduled(id))
                 BrowseContextAction.SKIP, BrowseContextAction.UNSKIP -> launch(
                     DvrMutationAction.SetEntryEnabled(openingSession, entry, action == BrowseContextAction.UNSKIP),
                     current, stillOffered,
@@ -296,6 +306,36 @@ internal class DvrControls(
         val event = programId.toLongOrNull()?.let { current.event(EventId(it)) } ?: return
         askProgrammeStop(event, current)
     }
+
+    fun toggleRule(opening: CurrentSessionObservation, item: AutomaticRecordingListItem, enabled: Boolean) {
+        if (!observation.offersRule(opening, item) || item.enabled == enabled || ruleBusy(item)) return
+        ruleToggles[item.touchRuleKey] = Unit
+        viewModelScope.launch {
+            try {
+                val latest = observation
+                if (latest.offersRule(opening, item)) {
+                    mutations.setRuleEnabled(item, enabled, opening, latest, notices, notices.context())
+                }
+            } finally {
+                ruleToggles.remove(item.touchRuleKey)
+            }
+        }
+    }
+
+    fun deleteRule(opening: CurrentSessionObservation, item: AutomaticRecordingListItem) {
+        val current = observation
+        val canConfirm = !commandInFlight && pending == null
+        if (!canConfirm || ruleBusy(item) || !current.offersRule(opening, item)) return
+        ask(
+            item.deleteMutation(opening), current, DvrConfirmationTarget.Rule(item, item.scheduledCount(current)),
+            ruleDeleteTitle(item.kind), SharedR.string.autorec_editor_delete_finished,
+            SharedR.string.keep, SharedR.string.context_delete,
+        )
+    }
+
+    private fun ruleBusy(item: AutomaticRecordingListItem): Boolean =
+        item.touchRuleKey in pendingRules ||
+            (pending?.target as? DvrConfirmationTarget.Rule)?.item?.touchRuleKey == item.touchRuleKey
 
     private fun askProgrammeStop(event: EpgEvent, current: SessionObservation) {
         val entry = current.dvrEntryForEvent(event) ?: return
@@ -338,13 +378,15 @@ internal class DvrControls(
 
     private fun askCancel(event: EpgEvent, current: SessionObservation) {
         val recording = current.dvrEntryForEvent(event) ?: return
-        askCancellation(current, DvrConfirmationTarget.Programme(recording.id, event.id, ProgramRecordControl.Cancel))
+        askCancellation(
+            current, recording.id, DvrConfirmationTarget.Programme(recording.id, event.id, ProgramRecordControl.Cancel),
+        )
     }
 
-    private fun askCancellation(current: SessionObservation, target: DvrConfirmationTarget) {
+    private fun askCancellation(current: SessionObservation, id: DvrEntryId, target: DvrConfirmationTarget) {
         val capability = current.currentSession ?: return
         ask(
-            DvrMutationAction.Cancel(capability, target.recordingId), current, target,
+            DvrMutationAction.Cancel(capability, id), current, target,
             SharedR.string.cancel_recording_confirm_title, SharedR.string.cancel_recording_confirm_body,
             SharedR.string.keep_recording, SharedR.string.cancel_recording,
         )
@@ -382,6 +424,8 @@ internal class DvrControls(
                 current.dvrEntry(asked.recordingId)?.let(current::recordingRemoveControl) == asked.control
             is DvrConfirmationTarget.Scheduled ->
                 current.dvrEntry(asked.recordingId)?.let(current::scheduledEntryAction) == BrowseContextAction.CANCEL
+            is DvrConfirmationTarget.Rule ->
+                current.canWriteDvr && asked.item.scheduledCount(current) == asked.scheduledCount
             is DvrConfirmationTarget.Programme -> current.event(asked.eventId)?.let { event ->
                 current.dvrEntryForEvent(event)?.id == asked.recordingId &&
                     programRecordControl(programmeRecordKeyAction(event, current, nowSec())) == asked.control
@@ -412,6 +456,7 @@ internal fun ConfirmDvrChange(controls: DvrControls, hideSystemBars: Boolean? = 
         stopTimes = change.stopTimes,
         confirmEnabled = !controls.commandInFlight,
         hideSystemBars = hideSystemBars,
+        rule = change.target as? DvrConfirmationTarget.Rule,
     )
 }
 
@@ -427,6 +472,7 @@ internal fun DvrChangeDialog(
     stopTimes: StopConfirmationTimes? = null,
     confirmEnabled: Boolean = true,
     hideSystemBars: Boolean? = null,
+    rule: DvrConfirmationTarget.Rule? = null,
 ) {
     val iconRes = when (confirm) {
         SharedR.string.context_delete, SharedR.string.remove_entry -> R.drawable.connect_delete_outline
@@ -442,7 +488,9 @@ internal fun DvrChangeDialog(
             Text(stringResource(title))
         },
         text = {
-            if (stopTimes == null) {
+            if (rule != null) {
+                Text(ruleDeleteBody(rule, LocalResources.current))
+            } else if (stopTimes == null) {
                 Text(stringResource(body))
             } else {
                 val resources = LocalResources.current

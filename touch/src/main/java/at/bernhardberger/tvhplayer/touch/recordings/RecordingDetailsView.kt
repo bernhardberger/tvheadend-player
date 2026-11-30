@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -47,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -88,7 +91,7 @@ import at.bernhardberger.tvhplayer.presentation.R as SharedR
 internal fun RecordingPane(item: RecordingItem, clock: RecordingClock, actions: RecordingsActions) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= WIDE_PANE_WIDTH) 2 else 1
-        val pictureBesideHeading = item.schedule == null || maxWidth >= SCHEDULE_WIDE_HEADING
+        val pictureBesideHeading = item.schedule == null || maxWidth >= MinScheduleHeadingAlongsideArt
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
             if (pictureBesideHeading) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -124,8 +127,14 @@ private fun PaneChannel(item: RecordingItem, whenLine: String) {
         val gap = if (item.hasLogo) 12.dp else 0.dp
         val style = MaterialTheme.typography.bodyMedium
         val whenFitsBesideLogo = if (item.schedule != null && item.hasLogo) {
-            val line = rememberTextMeasurer().measure(whenLine, style, maxLines = 1)
-            with(LocalDensity.current) { line.size.width.toDp() <= maxWidth - tileWidth - gap }
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val available = maxWidth - tileWidth - gap
+            // The stock text cannot move from alongside the logo to below it as one line.
+            remember(whenLine, style, available, measurer, density) {
+                val line = measurer.measure(whenLine, style, maxLines = 1)
+                with(density) { line.size.width.toDp() <= available }
+            }
         } else true
         val dateAndTime: @Composable () -> Unit = {
             Text(
@@ -247,35 +256,50 @@ private fun UprightPage(item: RecordingItem, clock: RecordingClock, actions: Rec
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhonePage(item: RecordingItem, clock: RecordingClock, actions: RecordingsActions, onBack: () -> Unit) {
+    RecordingsDetailPage(
+        onBack,
+        title = {
+            PageChannel(
+                item, clock, Modifier.size(56.dp, 32.dp), MaterialTheme.typography.titleMedium, withDate = false,
+            )
+        },
+        actions = { if (item.schedule == null) ItemIcons(item, actions) },
+    ) {
+        val picture = rememberStandalonePicture(item.picture, item.pictureModel)
+        picture?.let { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) }
+        RecordingDetailsBody(
+            item, whenText(item, clock),
+            whenModifier = Modifier.padding(top = if (picture != null) 16.dp else 8.dp),
+            beforeSynopsis = {
+                if (item.schedule != null) {
+                    ScheduledControls(item.schedule, actions)
+                } else {
+                    Progress(item.state, clock, Modifier.padding(top = 16.dp))
+                    Row(Modifier.padding(top = 16.dp)) { PlayButtons(item, actions, compact = true) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun RecordingsDetailPage(
+    onBack: () -> Unit,
+    title: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             navigationIcon = { DetailsBackButton(stringResource(R.string.recordings_back), onBack) },
-            title = {
-                PageChannel(
-                    item, clock, Modifier.size(56.dp, 32.dp), MaterialTheme.typography.titleMedium, withDate = false,
-                )
-            },
-            actions = { if (item.schedule == null) ItemIcons(item, actions) },
+            title = title,
+            actions = actions,
         )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp),
-        ) {
-            val picture = rememberStandalonePicture(item.picture, item.pictureModel)
-            picture?.let { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) }
-            RecordingDetailsBody(
-                item, whenText(item, clock),
-                whenModifier = Modifier.padding(top = if (picture != null) 16.dp else 8.dp),
-                beforeSynopsis = {
-                    if (item.schedule != null) {
-                        ScheduledControls(item.schedule, actions)
-                    } else {
-                        Progress(item.state, clock, Modifier.padding(top = 16.dp))
-                        Row(Modifier.padding(top = 16.dp)) { PlayButtons(item, actions, compact = true) }
-                    }
-                },
-            )
-        }
+            content = content,
+        )
     }
 }
 
@@ -546,6 +570,7 @@ private fun Facts(
 private const val PICTURE_RATIO = 16f / 9f
 private val TEXT_WIDTH = 576.dp
 private val WIDE_PANE_WIDTH = 560.dp
-private val SCHEDULE_WIDE_HEADING = 440.dp
+// The 240dp artwork leaves 200dp for the heading and the space between them.
+private val MinScheduleHeadingAlongsideArt = 440.dp
 private const val TITLE_OVER_PICTURE = 0.75f
 private val BAR_HEIGHT = 64.dp

@@ -31,7 +31,7 @@ private sealed interface RecordingsPageKey {
 
 @Composable
 internal fun RecordingsPages(
-    pageItem: RecordingItem?,
+    pageItem: RecordingsDetail?,
     clock: RecordingClock,
     layout: RecordingsLayout,
     actions: RecordingsActions,
@@ -39,12 +39,12 @@ internal fun RecordingsPages(
     onClose: () -> Unit,
     browse: @Composable (active: Boolean, modifier: Modifier) -> Unit,
 ) {
-    val backStack = listOfNotNull(RecordingsPageKey.Browse, pageItem?.let { RecordingsPageKey.Details(it.id) })
+    val backStack = listOfNotNull(RecordingsPageKey.Browse, pageItem?.let { RecordingsPageKey.Details(it.key) })
     val canHandleBack = LocalDestinationBackEnabled.current
     if (canHandleBack && pageItem != null) {
         OnDestinationReselected(Destination.Recordings) { onClose() }
     }
-    val render by rememberUpdatedState<@Composable (RecordingsPageKey, RecordingItem?) -> Unit> { key, initial ->
+    val render by rememberUpdatedState<@Composable (RecordingsPageKey, RecordingsDetail?) -> Unit> { key, initial ->
         val isTop = key == backStack.last()
         val active = isTop && canHandleBack
         ReportFrameBarsWhen(isTop) {
@@ -61,7 +61,11 @@ internal fun RecordingsPages(
                         initialDestination = Destination.Recordings, destinations = destinations,
                         showTopBar = { false }, showNavigation = { !layout.compact },
                     ) {
-                        RecordingPage(details, clock, layout, actions) { if (active) onClose() }
+                        val back = { if (active) onClose() }
+                        when (details) {
+                            is RecordingsDetail.Recording -> RecordingPage(details.item, clock, layout, actions, back)
+                            is RecordingsDetail.Rule -> RulePage(details.item, details.rules, clock, actions, back)
+                        }
                     }
                 }
             }

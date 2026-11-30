@@ -119,4 +119,7 @@
     <!-- The offline line above the saved list, as channels_offline / channels_saved say it for channels. -->
     <string name="recordings_offline">Can’t reach the server • Showing saved recordings</string>
     <string name="recordings_saved">Showing saved recordings</string>
+    <string name="recordings_rule_pick">Pick a rule</string>
+    <string name="recordings_rule_delete">Delete rule</string>
+    <string name="recordings_rule_when">When: %1$s</string>
 </resources>

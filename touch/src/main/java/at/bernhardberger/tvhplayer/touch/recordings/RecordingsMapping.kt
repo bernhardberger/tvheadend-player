@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.touch.recordings
 
 import at.bernhardberger.tvhplayer.touch.ui.recordingRemoveControl
+import at.bernhardberger.tvhplayer.touch.ui.canWriteDvr
 import at.bernhardberger.tvhplayer.touch.ui.ruleSchedule
 import at.bernhardberger.tvhplayer.touch.ui.scheduledEntryAction
 import at.bernhardberger.tvhplayer.core.recordingStill
@@ -24,6 +25,7 @@ import at.bernhardberger.tvhplayer.core.DvrScheduleSectionKind
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.RecordingWatchState
 import at.bernhardberger.tvhplayer.core.allRecordings
+import at.bernhardberger.tvhplayer.core.automaticRecordingList
 import at.bernhardberger.tvhplayer.core.browseAppError
 import at.bernhardberger.tvhplayer.core.buildDvrArchive
 import at.bernhardberger.tvhplayer.core.deleteRemovesEntryOnly
@@ -93,11 +95,11 @@ internal fun recordingsState(
     }
     val snapshot = observation.dvrSnapshotForDisplay
     val entries = snapshot?.entries
-    val ruleCount = snapshot?.let { it.autorecRules.size + it.timerecRules.size }
+    val rules = automaticRecordingList(observation)
     val availability = recordingsAvailability(connection, entries != null, degraded)
     val shown = availability == RecordingsAvailability.Current || availability == RecordingsAvailability.Offline
     if (entries == null || !shown) {
-        return RecordingsState(view, empty, clock, space, availability, ruleCount = ruleCount)
+        return RecordingsState(view, empty, clock, space, availability, rules = RecordingRules(rules))
     }
     val nowSec = clock.now.epochSecond
     val catalog = observation.channelCatalogForDisplay?.channels.orEmpty()
@@ -127,7 +129,16 @@ internal fun recordingsState(
     val root = rows.folder(folder, sections = datesLabelled(view)).let {
         if (recordingNow == null) it else it.copy(folders = listOf(recordingNow) + it.folders)
     }
-    return RecordingsState(view, root, clock, space, availability, rows.schedule(library.schedule), ruleCount)
+    val scheduled = rows.schedule(library.schedule)
+    val scheduledRows = scheduled.recordings.associateBy { it.schedule?.id }
+    val upcoming = rules.items.flatMap { it.upcomingEntries.take(RULE_UPCOMING_SHOWN) }
+        .distinctBy { it.id }.associate { entry ->
+            entry.id to (scheduledRows[entry.id] ?: rows.scheduledItem(entry))
+        }
+    val rulePresentation = RecordingRules(
+        rules, catalog, upcoming, availability == RecordingsAvailability.Current && observation.canWriteDvr,
+    )
+    return RecordingsState(view, root, clock, space, availability, scheduled, rulePresentation)
 }
 
 private fun recordingsAvailability(
@@ -161,26 +172,32 @@ private class RowMapper(
     private val canOfferPlayback = availability == RecordingsAvailability.Current && observation.currentSession != null
 
     fun schedule(entries: List<DvrEntry>): RecordingFolder {
-        val scheduled = entries.filter { it.state == DvrEntryState.SCHEDULED }.distinctBy { it.id }
-        val items = groupDvrSchedule(scheduled, clock.now.epochSecond, clock.zone).flatMap { group ->
+        val now = clock.now.epochSecond
+        val scheduled = entries.filter {
+            val hasNotEnded = it.stop?.epochSeconds?.let { stop -> stop > now } ?: true
+            it.state == DvrEntryState.SCHEDULED && hasNotEnded
+        }.distinctBy { it.id }
+        val items = groupDvrSchedule(scheduled, now, clock.zone).flatMap { group ->
             val label = scheduleSection(group, texts)
             group.entries.mapIndexed { index, entry ->
-                val art = artwork(entry)
-                recordingItem(entry, null, naming.channelName(entry), texts, clock.now.epochSecond).copy(
-                    channelLogoModel = art.logo,
-                    pictureModel = art.picture,
-                    section = label.takeIf { index == 0 },
-                    schedule = ScheduledRecording(
-                        entry.id, entry.stop?.let { Instant.ofEpochSecond(it.epochSeconds) },
-                        if (entry.enabled == false) RuleSchedule.Skipped else ruleSchedule(entry),
-                        observation.recordingRuleKind(entry),
-                        observation.scheduledEntryAction(entry)
-                            .takeIf { availability == RecordingsAvailability.Current },
-                    ),
-                )
+                scheduledItem(entry).copy(section = label.takeIf { index == 0 })
             }
         }
         return RecordingFolder(ROOT_ID, "", recordings = items)
+    }
+
+    fun scheduledItem(entry: DvrEntry): RecordingItem {
+        val art = artwork(entry)
+        return recordingItem(entry, null, naming.channelName(entry), texts, clock.now.epochSecond).copy(
+            channelLogoModel = art.logo,
+            pictureModel = art.picture,
+            schedule = ScheduledRecording(
+                entry.id, entry.stop?.let { Instant.ofEpochSecond(it.epochSeconds) },
+                if (entry.enabled == false) RuleSchedule.Skipped else ruleSchedule(entry),
+                observation.recordingRuleKind(entry),
+                observation.scheduledEntryAction(entry).takeIf { availability == RecordingsAvailability.Current },
+            ),
+        )
     }
 
     fun folder(folder: DvrArchiveFolder, sections: Boolean): RecordingFolder {

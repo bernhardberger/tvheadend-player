@@ -55,6 +55,7 @@ import at.bernhardberger.tvhplayer.touch.ui.LocalBrowseMargin
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationReselections
 import at.bernhardberger.tvhplayer.touch.ui.SettingsActionButton
 import at.bernhardberger.tvhplayer.touch.ui.TouchFrame
+import at.bernhardberger.tvhplayer.touch.ui.touchRuleKey
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.roundToInt
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
@@ -74,24 +75,17 @@ internal fun RecordingsScreen(
     initialPath: List<String> = emptyList(),
     initiallyPicked: String? = null,
     destinations: List<Destination> = Destination.entries,
-    requestedView: RecordingsView? = null,
-    onViewRequestHandled: () -> Unit = {},
+    request: RecordingsRequest? = null,
+    onRequestHandled: () -> Unit = {},
 ) {
     val layout = recordingsLayout()
-    var view by rememberSaveable { mutableStateOf(requestedView ?: RecordingsView.Library) }
+    var view by rememberSaveable { mutableStateOf(request?.view ?: RecordingsView.Library) }
     val views = rememberSaveableStateHolder()
     var scheduledPick by rememberSaveable { mutableStateOf<String?>(null) }
+    var rulePick by rememberSaveable { mutableStateOf<String?>(null) }
     var path by rememberSaveable(state.view.grouping) { mutableStateOf<List<String>>(ArrayList(initialPath)) }
     var picked by rememberSaveable(state.view.grouping) { mutableStateOf(initiallyPicked) }
     var sheet by remember { mutableStateOf<SheetPage?>(null) }
-    LaunchedEffect(requestedView) {
-        if (requestedView != null) {
-            view = requestedView
-            sheet = null
-            onViewRequestHandled()
-        }
-    }
-
     val libraryLevels = state.root.levels(path)
     val libraryItem = picked?.let(state.root::find)
     val scheduledItem = state.scheduled?.recordings?.find { it.id == scheduledPick }
@@ -102,11 +96,24 @@ internal fun RecordingsScreen(
         scheduledPick = scheduledItem?.id
     }
     val pickedItem = pickedFor(view, libraryItem, scheduledItem)
-    val onPick: (String?) -> Unit = { id ->
-        if (view == RecordingsView.Scheduled) scheduledPick = id else picked = id
+    val rule = state.rules?.list?.items?.firstOrNull { it.touchRuleKey == rulePick }
+    LaunchedEffect(state.availability, rule) {
+        if (state.availability == RecordingsAvailability.Current) rulePick = rule?.touchRuleKey
     }
-
-    val pageItem = pickedItem?.takeIf { layout != RecordingsLayout.Wide && state.listed }
+    val onPick: (String?) -> Unit = { id -> when (view) {
+        RecordingsView.Library -> picked = id
+        RecordingsView.Scheduled -> scheduledPick = id
+        RecordingsView.Rules -> rulePick = id
+    } }
+    ApplyRecordingsRequest(
+        request, state, { view = it; sheet = null }, { path = ArrayList(it) }, onPick, onRequestHandled,
+    )
+    val detail = if (rule != null && view == RecordingsView.Rules) {
+        RecordingsDetail.Rule(rule, checkNotNull(state.rules))
+    } else {
+        pickedItem?.let(RecordingsDetail::Recording)
+    }
+    val pageItem = detail?.takeIf { layout != RecordingsLayout.Wide && state.listed }
     Box(modifier.fillMaxSize()) {
         RecordingsPages(
             pageItem, state.clock, layout, actions, destinations, onClose = { onPick(null) },
@@ -117,24 +124,16 @@ internal fun RecordingsScreen(
                 onSelect = { view = it },
                 onOpenOptions = { sheet = SheetPage.Main },
             ) {
-                val up = { path = ArrayList(path.take(libraryLevels.size - 2)) }
-                if (!state.listed) {
-                    RecordingsStandIn(state.availability, layout, actions)
-                } else views.SaveableStateProvider(view.name) {
+                views.SaveableStateProvider(view.name) {
                     ActiveBrowse(
-                        state, view, libraryLevels, layout, pickedItem, actions, active,
+                        state, view, libraryLevels, layout, detail, actions, active,
                         onOpen = { path = ArrayList(libraryLevels.drop(1).map { it.id } + it) },
-                        onUp = up, onPick = onPick,
+                        onUp = { path = ArrayList(path.take(libraryLevels.size - 2)) }, onPick = onPick,
                     )
                 }
             }
         }
-        sheet?.let { current ->
-            ViewOptionsSheet(
-                page = current, view = state.view, side = !layout.compact,
-                onPage = { sheet = it }, onView = actions.onView, onClose = { sheet = null },
-            )
-        }
+        ViewOptionsSheetIfOpen(sheet, state.view, layout, { sheet = it }, actions.onView)
     }
 }
 
@@ -157,7 +156,7 @@ private fun RecordingsBrowseFrame(
         lastActionIsIconOnly = true,
         actions = { destination ->
             if (destination == Destination.Recordings) {
-                state.space?.let { FreeSpace(it, layout.compact) }
+                if (state.listed) state.space?.let { FreeSpace(it, layout.compact) }
                 if (state.listed && view == RecordingsView.Library) {
                     TitleActions(state.view, layout, sheetOpen, onOpenOptions)
                 }
@@ -170,7 +169,11 @@ private fun RecordingsBrowseFrame(
                 RecordingsLoadingLine(state.availability)
             }
         },
-    ) { if (it == Destination.Recordings) content() }
+    ) {
+        if (it == Destination.Recordings) {
+            if (state.listed) content() else RecordingsStandIn(state.availability, layout, actions)
+        }
+    }
 }
 
 @Composable
@@ -179,7 +182,7 @@ private fun ActiveBrowse(
     view: RecordingsView,
     levels: List<RecordingFolder>,
     layout: RecordingsLayout,
-    picked: RecordingItem?,
+    picked: RecordingsDetail?,
     actions: RecordingsActions,
     active: Boolean,
     onOpen: (String) -> Unit,
@@ -285,7 +288,7 @@ private fun Browse(
     view: RecordingsView,
     levels: List<RecordingFolder>,
     layout: RecordingsLayout,
-    picked: RecordingItem?,
+    picked: RecordingsDetail?,
     actions: RecordingsActions,
     onOpen: (String) -> Unit,
     onUp: () -> Unit,
@@ -298,11 +301,14 @@ private fun Browse(
         Modifier.padding(horizontal = keyline)
     }
     val content: @Composable () -> Unit = {
+        val recording = (picked as? RecordingsDetail.Recording)?.item
         when (view) {
-            RecordingsView.Library -> BrowseLevel(state, levels, layout, margin, picked, actions, onOpen, onUp, onPick)
-            RecordingsView.Scheduled -> ScheduledBrowse(state, layout, margin, picked, actions, onPick)
-            RecordingsView.Rules ->
-                RecordingsMessage(R.drawable.dvr_schedule_rule, R.string.recordings_tab_rules)
+            RecordingsView.Library ->
+                BrowseLevel(state, levels, layout, margin, recording, actions, onOpen, onUp, onPick)
+            RecordingsView.Scheduled -> ScheduledBrowse(state, layout, margin, recording, actions, onPick)
+            RecordingsView.Rules -> RulesBrowse(
+                state.rules, state.clock, layout, margin, (picked as? RecordingsDetail.Rule)?.item, actions, onPick,
+            )
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -442,5 +448,5 @@ internal fun Placeholder(level: RecordingFolder) {
 private const val PERCENT = 100
 
 /** The list shows while it is current or saved; otherwise a stand-in takes its place. */
-private val RecordingsState.listed: Boolean
+internal val RecordingsState.listed: Boolean
     get() = availability == RecordingsAvailability.Current || availability == RecordingsAvailability.Offline

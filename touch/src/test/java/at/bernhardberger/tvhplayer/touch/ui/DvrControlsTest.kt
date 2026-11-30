@@ -11,12 +11,16 @@ import at.bernhardberger.tvhplayer.core.BrowseContextAction.SKIP
 import at.bernhardberger.tvhplayer.core.BrowseContextAction.STOP
 import at.bernhardberger.tvhplayer.core.BrowseContextAction.UNSKIP
 import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
+import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
+import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
+import at.bernhardberger.tvheadend.sdk.core.SessionObservation
+import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvheadend.sdk.core.TimerecRuleId
 import at.bernhardberger.tvhplayer.touch.testutil.ServerGuide
 import kotlin.time.Instant
@@ -74,11 +78,18 @@ class DvrControlsTest {
             val entries = listOf(entry)
             val current = guide.connected(entries)
             assertEquals(action, current.scheduledEntryAction(entry))
-            val stale = at.bernhardberger.tvheadend.sdk.core.SessionObservation.create(
+            val stale = SessionObservation.create(
                 sessionState = current.sessionState,
                 dvrState = DvrRepositoryState.Stale(DvrSnapshot.create(entries)),
             )
             assertEquals(null, stale.scheduledEntryAction(entry))
+            val denied = SessionObservation.create(
+                sessionState = SessionState.Ready(
+                    ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.DENIED),
+                ),
+                dvrState = current.dvrState,
+            )
+            assertEquals(null, denied.scheduledEntryAction(entry))
         }
     }
 

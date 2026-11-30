@@ -4,10 +4,13 @@ import at.bernhardberger.tvhplayer.touch.ui.RecordingRemoveControl
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvhplayer.core.AppError
 import at.bernhardberger.tvhplayer.core.AutomaticRecordingKind
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingList
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingListItem
 import at.bernhardberger.tvhplayer.core.BrowseContextAction
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
@@ -16,6 +19,7 @@ import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.DvrDateSection
 import at.bernhardberger.tvhplayer.touch.R
 import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
+import at.bernhardberger.tvhplayer.touch.ui.touchRuleKey
 import java.time.Duration
 import java.time.Instant
 
@@ -31,8 +35,19 @@ internal data class RecordingsState(
     val space: RecordingSpace? = null,
     val availability: RecordingsAvailability = RecordingsAvailability.Current,
     val scheduled: RecordingFolder? = null,
-    val ruleCount: Int? = null,
+    val rules: RecordingRules? = null,
+) {
+    val ruleCount: Int? get() = rules?.list?.takeIf { it.available }?.items?.size
+}
+
+internal data class RecordingRules(
+    val list: AutomaticRecordingList,
+    val channels: List<Channel> = emptyList(),
+    val upcomingRows: Map<DvrEntryId, RecordingItem> = emptyMap(),
+    val canWrite: Boolean = false,
 )
+
+internal const val RULE_UPCOMING_SHOWN = 4
 
 /** Whether [RecordingsState.root] is the server's current list, a saved one, or stands in for nothing. */
 internal sealed interface RecordingsAvailability {
@@ -126,6 +141,23 @@ internal fun RecordingFolder.levels(path: List<String>): List<RecordingFolder> {
 internal fun RecordingFolder.find(id: String): RecordingItem? =
     recordings.find { it.id == id } ?: folders.firstNotNullOfOrNull { it.find(id) }
 
+/** The folder path below this one that contains [entry], or null if filtered out or gone. */
+internal fun RecordingFolder.pathTo(entry: String): List<String>? =
+    if (recordings.any { it.id == entry }) emptyList()
+    else folders.firstNotNullOfOrNull { child -> child.pathTo(entry)?.let { listOf(child.id) + it } }
+
+internal sealed interface RecordingsDetail {
+    val key: String
+
+    data class Recording(val item: RecordingItem) : RecordingsDetail {
+        override val key get() = "recording:${item.id}"
+    }
+
+    data class Rule(val item: AutomaticRecordingListItem, val rules: RecordingRules) : RecordingsDetail {
+        override val key get() = item.touchRuleKey
+    }
+}
+
 internal fun pickedFor(view: RecordingsView, library: RecordingItem?, scheduled: RecordingItem?): RecordingItem? =
     when (view) {
         RecordingsView.Library -> library
@@ -210,6 +242,9 @@ internal class RecordingsActions(
     val onStop: ((String) -> Unit)? = null,
     val onScheduleAction: ((DvrEntryId, BrowseContextAction) -> Unit)? = null,
     val scheduleActionInFlight: Boolean = false,
+    val onToggleRule: ((AutomaticRecordingListItem, Boolean) -> Unit)? = null,
+    val onDeleteRule: ((AutomaticRecordingListItem) -> Unit)? = null,
+    val pendingRules: Set<String> = emptySet(),
 )
 
 /**
@@ -226,5 +261,5 @@ internal class RecordingsTexts(
     val section: (DvrDateSection) -> String,
     val size: (Long) -> String,
     val facts: (DvrEntry, nowSec: Long) -> List<Pair<String, String>>,
-    val tomorrow: String = "Tomorrow",
+    val tomorrow: String,
 )

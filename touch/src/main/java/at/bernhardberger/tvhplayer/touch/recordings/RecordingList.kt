@@ -136,7 +136,7 @@ private fun sections(recordings: List<RecordingItem>): List<Section> {
     return sections
 }
 
-private fun <T> LazyListScope.group(
+internal fun <T> LazyListScope.group(
     entries: List<T>,
     key: (T) -> Any,
     row: @Composable (T, Int, Int) -> Unit,
@@ -370,6 +370,24 @@ private fun RecordingLineText(line: List<RecordingLinePart>) {
                 if (episode != null) Text(episode.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** Read-only next recording in a rule's details; same artwork and metadata as the Scheduled list. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RuleUpcomingRow(item: RecordingItem, clock: RecordingClock, index: Int, count: Int) {
+    val line = item.start?.let { listOf(RecordingLinePart.Day(recordingDay(it, clock))) }.orEmpty() +
+        recordingLine(item, RowContext(RowDates.None), clock)
+    ListItem(
+        leadingContent = { Thumbnail(item) },
+        trailingContent = item.schedule?.let { { ScheduleMark(it) } },
+        supportingContent = { RecordingLineText(line) },
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = rowColors(),
+        contentPadding = RowPadding,
+    ) {
+        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

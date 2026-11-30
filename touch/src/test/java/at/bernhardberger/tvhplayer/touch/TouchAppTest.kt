@@ -41,6 +41,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -53,9 +54,13 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ArtworkId
 import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
+import at.bernhardberger.tvheadend.sdk.core.AutorecRule
+import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrMutationResult
+import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrSchedule
+import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EventId
@@ -1283,6 +1288,59 @@ class TouchAppTest {
         inDialog(SharedR.string.cancel_recording).performClick()
         compose.waitForIdle()
         assertEquals(1, connection.session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
+    }
+
+    @Test
+    fun rulesToggleInTheListAndDeleteOnlyTheConfirmedSchedule() {
+        val guide = savedConnectionWithGuide()
+        val ruleId = AutorecRuleId("glass-harbor")
+        val ruleName = "Glass Harbor"
+        val upcoming = guide.scheduling(21, event = 2, rule = ruleId)
+        val skipped = guide.scheduling(22, event = 2, rule = ruleId, enabled = false)
+        val current = guide.connected()
+        fun publishRule(enabled: Boolean, entries: List<DvrEntry> = listOf(upcoming, skipped)) {
+            connection.session.publish(
+                SessionObservation.create(
+                    sessionState = current.sessionState, channelState = current.channelState, epgState = current.epgState,
+                    dvrState = DvrRepositoryState.Current(DvrSnapshot.create(
+                        entries = entries,
+                        autorecRules = listOf(AutorecRule.create(
+                            ruleId, title = "^$ruleName$", enabled = enabled, seriesLinkUri = "glass",
+                        )),
+                    )),
+                ),
+            )
+        }
+        publishRule(enabled = true)
+        openRecordings()
+        compose.onNodeWithText("${label(R.string.recordings_tab_rules)} (1)").performClick()
+        val enabledSwitch = compose.onNode(hasContentDescription(ruleName, substring = true), useUnmergedTree = true)
+        connection.session.dvrRepository.scriptUpdateAutorecRule(DvrMutationResult.Confirmed(Unit))
+        enabledSwitch.performClick()
+        val delete = compose.onNodeWithText(label(R.string.recordings_rule_delete))
+        delete.assertDoesNotExist()
+        assertEquals(1, connection.session.calls.count { it == FakeSessionCall.DVR_UPDATE_AUTOREC_RULE })
+        publishRule(enabled = false)
+        enabledSwitch.assertIsOff()
+
+        compose.onNode(hasClickAction() and hasText(ruleName)).performClick()
+        delete.performClick()
+        val affected = compose.activity.resources.getQuantityString(SharedR.plurals.autorec_editor_delete_episodes, 2, 2)
+        compose.onNodeWithText(affected, substring = true).assertIsDisplayed()
+        val staleConfirm = inDialog(SharedR.string.context_delete)
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnIdle {
+            publishRule(enabled = false, entries = listOf(upcoming))
+            staleConfirm()
+        }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertTrue(FakeSessionCall.DVR_DELETE_AUTOREC_RULE !in connection.session.calls)
+
+        connection.session.dvrRepository.scriptDeleteAutorecRule(DvrMutationResult.Confirmed(Unit))
+        delete.performClick()
+        inDialog(SharedR.string.context_delete).performClick()
+        compose.waitForIdle()
+        assertEquals(1, connection.session.calls.count { it == FakeSessionCall.DVR_DELETE_AUTOREC_RULE })
     }
 
     @Test

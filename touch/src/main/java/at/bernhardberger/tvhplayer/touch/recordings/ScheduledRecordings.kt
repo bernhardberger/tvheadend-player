@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -38,18 +39,30 @@ internal fun ScheduledBrowse(
     when {
         level == null || level.recordings.isEmpty() ->
             RecordingsMessage(R.drawable.channels_schedule, SharedR.string.schedule_automatic_nothing)
-        layout == RecordingsLayout.Wide -> Row(margin.fillMaxSize()) {
+        layout == RecordingsLayout.Wide -> RecordingsListAndPane(margin, list = {
             ScheduledList(level, state.clock, picked?.id, onPick, Modifier.weight(1f))
-            Spacer(Modifier.width(24.dp))
-            Surface(
-                Modifier.weight(1f).padding(top = 16.dp, bottom = 8.dp).testTag("recordings-pane"),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                if (picked == null) Placeholder(level) else RecordingPane(picked, state.clock, actions)
-            }
+        }) {
+            if (picked == null) Placeholder(level) else RecordingPane(picked, state.clock, actions)
         }
         else -> ScheduledList(level, state.clock, null, onPick, margin)
+    }
+}
+
+@Composable
+internal fun RecordingsListAndPane(
+    margin: Modifier,
+    list: @Composable RowScope.() -> Unit,
+    pane: @Composable () -> Unit,
+) {
+    Row(margin.fillMaxSize()) {
+        list()
+        Spacer(Modifier.width(24.dp))
+        Surface(
+            Modifier.weight(1f).padding(top = 16.dp, bottom = 8.dp).testTag("recordings-pane"),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            content = pane,
+        )
     }
 }
 

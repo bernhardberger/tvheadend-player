@@ -32,6 +32,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -63,10 +64,14 @@ import at.bernhardberger.tvhplayer.touch.R
 import at.bernhardberger.tvhplayer.touch.testutil.captureTouch
 import at.bernhardberger.tvhplayer.touch.testutil.captureTouchWindows
 import at.bernhardberger.tvhplayer.touch.ui.DvrChangeDialog
+import at.bernhardberger.tvhplayer.touch.ui.DvrConfirmationTarget
 import at.bernhardberger.tvhplayer.touch.ui.Destination
 import at.bernhardberger.tvhplayer.touch.ui.DestinationFrame
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationReselections
 import at.bernhardberger.tvhplayer.touch.ui.RecordingRemoveControl
+import at.bernhardberger.tvhplayer.touch.ui.ruleDeleteTitle
+import at.bernhardberger.tvhplayer.settings.ClockFormat
+import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -75,6 +80,8 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +92,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import at.bernhardberger.tvhplayer.core.DvrArchiveShow
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -99,16 +107,39 @@ class RecordingsScreenTest {
     private val played = mutableListOf<Pair<String, Boolean>>()
     private var asking by mutableStateOf(false)
     private var askingToCancel by mutableStateOf(false)
+    private var askingToDeleteRule by mutableStateOf<DvrConfirmationTarget.Rule?>(null)
+    private lateinit var previousClockFormat: ClockFormat
+
+    @Before
+    fun setFixtureClockFormat() {
+        previousClockFormat = AppClock.format
+        AppClock.format = ClockFormat.TWELVE_HOUR
+    }
+
+    @After
+    fun restoreClockFormat() {
+        AppClock.format = previousClockFormat
+    }
 
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun scheduledDoesNotShowLibraryViewOptions() {
-        state.value = noRecordingsFixture().copy(scheduled = RecordingFolder("root", ""), ruleCount = 0)
+        state.value = noRecordingsFixture().copy(scheduled = RecordingFolder("root", ""), rules = EmptyRules)
         show(fontScale = 1f)
         compose.onNodeWithText("Scheduled", substring = true).performClick()
         compose.onNodeWithContentDescription("View options").assertDoesNotExist()
         compose.onNodeWithText("Nothing scheduled").assertIsDisplayed()
         capture("phone-scheduled-empty", TouchCanvas.PHONE)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun emptyRulesUseTheSharedEmptyState() {
+        state.value = noRecordingsFixture().copy(rules = EmptyRules)
+        show(fontScale = 1f)
+        compose.onNodeWithText("Rules", substring = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(SharedR.string.schedule_automatic_empty)).assertIsDisplayed()
+        capture("phone-rules-empty", TouchCanvas.PHONE)
     }
 
     @Test
@@ -136,21 +167,124 @@ class RecordingsScreenTest {
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun phoneScheduleBackReturnsFromDetailsToItsList() {
-        show(fontScale = 1f)
+        show(fontScale = 2f)
+        compose.onNodeWithText("Library").assertIsDisplayed()
+        compose.onNodeWithText("Rules (2)").assertIsDisplayed()
         val scheduled = compose.onNodeWithText("Scheduled (3)")
+        scheduled.assertIsDisplayed()
         scheduled.performSemanticsAction(SemanticsActions.OnClick)
-        capture("phone-scheduled-list", TouchCanvas.PHONE)
 
         compose.onNodeWithText(ManualScheduleTitle).performSemanticsAction(SemanticsActions.OnClick)
         val cancel = compose.onNodeWithText(compose.activity.getString(SharedR.string.cancel_recording))
         cancel.assertIsDisplayed()
-        capture("phone-scheduled-page", TouchCanvas.PHONE)
-        cancel.performSemanticsAction(SemanticsActions.OnClick)
-        compose.captureTouchWindows(GROUP, "phone-scheduled-cancel-confirm", TouchCanvas.PHONE)
-        compose.onNodeWithText(compose.activity.getString(SharedR.string.keep_recording)).performClick()
         back()
         scheduled.assertIsSelected()
         cancel.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun capturePhoneSchedule() {
+        show(fontScale = 1f)
+        compose.onNodeWithText("Scheduled (3)").performClick()
+        capture("phone-scheduled-list", TouchCanvas.PHONE)
+        compose.onNodeWithText(ManualScheduleTitle).performClick()
+        capture("phone-scheduled-page", TouchCanvas.PHONE)
+        compose.runOnIdle { askingToCancel = true }
+        compose.captureTouchWindows(GROUP, "phone-scheduled-cancel-confirm", TouchCanvas.PHONE)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun tabletRulesKeepTheirPickAndShowReadOnlySwitchesOffline() {
+        show(fontScale = 1f)
+        val tab = compose.onNodeWithText("Rules (2)")
+        tab.performClick()
+        val pane = hasAnyAncestor(androidx.compose.ui.test.hasTestTag("recordings-pane"))
+        val next = pane and hasText(compose.activity.getString(SharedR.string.timer_editor_next_recordings))
+        pickRule(RuleScheduleTitle)
+        compose.onNode(next).assertIsDisplayed()
+        capture("tablet-rules-autorec-picked", TouchCanvas.TABLET)
+
+        pickRule(FixtureTimerName)
+        val twelveHourWindow = hasText("10:00\u00a0PM–12:00\u00a0AM", substring = true)
+        compose.onNode(hasClickAction() and hasText(FixtureTimerName) and twelveHourWindow).assertIsDisplayed()
+        compose.onNode(pane and twelveHourWindow).assertIsDisplayed()
+        capture("tablet-rules-timerec-picked", TouchCanvas.TABLET)
+        compose.runOnIdle { AppClock.format = ClockFormat.TWENTY_FOUR_HOUR }
+        val twentyFourHourWindow = hasText("22:00–00:00", substring = true)
+        compose.onNode(hasClickAction() and hasText(FixtureTimerName) and twentyFourHourWindow).assertIsDisplayed()
+        compose.onNode(pane and twentyFourHourWindow).assertIsDisplayed()
+        compose.runOnIdle { AppClock.format = ClockFormat.TWELVE_HOUR }
+        compose.onNodeWithText("Library").performClick()
+        tab.performClick()
+        compose.onNode(pane and hasText(FixtureTimerName)).assertIsDisplayed()
+
+        state.value = state.value.copy(rules = fixtureRules(timerEnabled = false))
+        capture("tablet-rules-switched-off", TouchCanvas.TABLET)
+        state.value = state.value.copy(
+            availability = RecordingsAvailability.Offline,
+            rules = state.value.rules?.copy(canWrite = false),
+        )
+        compose.onNode(pane and hasContentDescription(FixtureTimerName, substring = true)).assertIsNotEnabled()
+        compose.onNodeWithText(compose.activity.getString(R.string.recordings_rule_delete)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun capturePhoneRules() {
+        show(fontScale = 1f)
+        compose.onNodeWithText("Rules (2)").performClick()
+        capture("phone-rules-list", TouchCanvas.PHONE)
+        pickRule(RuleScheduleTitle)
+        capture("phone-rules-page", TouchCanvas.PHONE)
+        compose.runOnIdle {
+            askingToDeleteRule = seriesDeleteFixture(checkNotNull(state.value.rules))
+        }
+        compose.captureTouchWindows(GROUP, "phone-rules-delete-confirm", TouchCanvas.PHONE)
+    }
+
+    private fun pickRule(name: String) {
+        compose.onNode(hasClickAction() and hasText(name)).performClick()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun scheduledEntryRequestWaitsForTheListAndPicksTheEntry() {
+        val available = flatFixture()
+        state.value = available.copy(availability = RecordingsAvailability.Loading, scheduled = null)
+        var handled = 0
+        show(request = RecordingsRequest(RecordingsView.Scheduled, DvrEntryId(21)), onHandled = { handled++ })
+        compose.runOnIdle {
+            assertEquals(0, handled)
+            state.value = available
+        }
+        compose.onNode(hasClickAction() and hasText(ManualScheduleTitle)).assertIsSelected()
+        compose.onNodeWithText(compose.activity.getString(SharedR.string.cancel_recording)).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, handled) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun libraryEntryRequestBackReturnsToItsContainingFolder() {
+        state.value = foldersFixture(DvrEntryId(42))
+        show(request = RecordingsRequest(RecordingsView.Library, DvrEntryId(42)))
+        resumeButton().assertIsDisplayed()
+        back()
+        compose.onNodeWithText("Week 46").assertIsDisplayed()
+        resumeButton().assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
+    fun missingLibraryEntryRequestStartsAtTheRoot() {
+        state.value = foldersFixture()
+        var handled = 0
+        show(initialPath = listOf("sport"), request = RecordingsRequest(RecordingsView.Library, DvrEntryId(42)),
+            onHandled = { handled++ })
+        compose.onNodeWithText(compose.activity.getString(R.string.recordings_grouping_folders)).assertIsDisplayed()
+        compose.onNodeWithText("Football").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, handled) }
     }
 
     @Test
@@ -326,7 +460,7 @@ class RecordingsScreenTest {
     @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
     fun tabletFirstLoad() {
         state.value = flatFixture().copy(
-            availability = RecordingsAvailability.Loading, scheduled = null, ruleCount = null,
+            availability = RecordingsAvailability.Loading, scheduled = null, rules = null,
         )
         show()
         compose.onNodeWithText("Loading recordings…").assertIsDisplayed()
@@ -563,7 +697,7 @@ class RecordingsScreenTest {
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun phoneFirstLoad() {
         state.value = flatFixture().copy(
-            availability = RecordingsAvailability.Loading, scheduled = null, ruleCount = null,
+            availability = RecordingsAvailability.Loading, scheduled = null, rules = null,
         )
         show()
         compose.onNodeWithText("Loading recordings…").assertIsDisplayed()
@@ -620,6 +754,8 @@ class RecordingsScreenTest {
         initialPath: List<String> = emptyList(),
         fontScale: Float? = null,
         taps: MutableSharedFlow<Destination>? = null,
+        request: RecordingsRequest? = null,
+        onHandled: () -> Unit = {},
     ): @Composable () -> Unit {
         val actions = RecordingsActions(
             onView = { view ->
@@ -630,7 +766,9 @@ class RecordingsScreenTest {
             onDelete = { deleted += it },
             onMore = {},
             onStop = { stopped += it },
-            onScheduleAction = { _, _ -> askingToCancel = true },
+            onScheduleAction = { _, _ -> },
+            onToggleRule = { _, _ -> },
+            onDeleteRule = {},
         )
         val content: @Composable () -> Unit = {
             MaterialTheme(colorScheme = TouchDarkColors) {
@@ -641,7 +779,10 @@ class RecordingsScreenTest {
                             CompositionLocalProvider(
                                 LocalDestinationReselections provides (taps ?: LocalDestinationReselections.current),
                             ) {
-                                RecordingsScreen(state.value, actions, initialPath = initialPath)
+                                RecordingsScreen(
+                                    state.value, actions, initialPath = initialPath,
+                                    request = request, onRequestHandled = onHandled,
+                                )
                             }
                         }
                     }
@@ -657,6 +798,13 @@ class RecordingsScreenTest {
                     DvrChangeDialog(
                         SharedR.string.cancel_recording_confirm_title, SharedR.string.cancel_recording_confirm_body,
                         SharedR.string.keep_recording, SharedR.string.cancel_recording, {}, { askingToCancel = false },
+                    )
+                }
+                askingToDeleteRule?.let { rule ->
+                    DvrChangeDialog(
+                        ruleDeleteTitle(rule.item.kind), SharedR.string.autorec_editor_delete_finished,
+                        SharedR.string.keep, SharedR.string.context_delete, {}, { askingToDeleteRule = null },
+                        rule = rule,
                     )
                 }
             }

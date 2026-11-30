@@ -5,12 +5,29 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import at.bernhardberger.tvhplayer.touch.testutil.TouchFixtureArt
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
+import at.bernhardberger.tvheadend.sdk.core.AutorecRule
+import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
+import at.bernhardberger.tvheadend.sdk.core.Channel as SdkChannel
+import at.bernhardberger.tvheadend.sdk.core.ChannelId
+import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
+import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
+import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
+import at.bernhardberger.tvheadend.sdk.core.SessionObservation
+import at.bernhardberger.tvheadend.sdk.core.TimerecRule
+import at.bernhardberger.tvheadend.sdk.core.TimerecRuleId
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingList
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingListItem
 import at.bernhardberger.tvhplayer.core.AutomaticRecordingKind
 import at.bernhardberger.tvhplayer.core.BrowseContextAction
 import at.bernhardberger.tvhplayer.touch.ui.RuleSchedule
+import at.bernhardberger.tvhplayer.touch.ui.DvrConfirmationTarget
+import at.bernhardberger.tvhplayer.touch.ui.scheduledCount
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -28,7 +45,64 @@ internal const val PickedId = "kickoff-nov-11"
 internal const val ManualScheduleTitle = "Harbor Lights Live"
 internal const val RuleScheduleTitle = "Glass Harbor"
 
-private const val FixtureRuleCount = 2
+internal const val FixtureTimerName = "Harbor Lights weekend timer"
+internal val EmptyRules = RecordingRules(AutomaticRecordingList(emptyList(), available = true))
+
+internal fun fixtureRules(timerEnabled: Boolean = true): RecordingRules {
+    val scheduled = scheduledEntries().recordings
+    val timed = scheduled[0].copy(
+        start = at(21, 22, 0),
+        schedule = ScheduledRecording(
+            DvrEntryId(24), at(22, 0, 0), RuleSchedule.Scheduled, AutomaticRecordingKind.TIMER, BrowseContextAction.SKIP,
+        ),
+    )
+    val rows = listOf(scheduled[1], timed)
+    val amber = ChannelId(7)
+    val harbor = ChannelId(8)
+    val seriesId = AutorecRuleId("glass-harbor")
+    val timerId = TimerecRuleId("weekend")
+    val entries = rows.map { row ->
+        DvrEntry.create(
+            checkNotNull(row.schedule).id, state = DvrEntryState.SCHEDULED, title = row.title,
+            start = row.start?.let { kotlin.time.Instant.fromEpochSeconds(it.epochSecond) },
+            autorecRuleId = seriesId.takeIf { row === rows.first() },
+            timerecRuleId = timerId.takeIf { row === timed },
+        )
+    }
+    val items = listOf(
+        AutomaticRecordingListItem.Automatic(
+            AutorecRule.create(seriesId, title = "^$RuleScheduleTitle$", channelId = amber, seriesLinkUri = "glass"),
+            entries.take(1),
+        ),
+        AutomaticRecordingListItem.Timer(
+            TimerecRule.create(
+                timerId, name = FixtureTimerName, enabled = timerEnabled, channelId = harbor,
+                startMinutesSinceMidnight = LocalTime.of(22, 0), stopMinutesSinceMidnight = LocalTime.MIDNIGHT,
+                daysOfWeekMask = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
+            ),
+            entries.drop(1).takeIf { timerEnabled }.orEmpty(),
+        ),
+    )
+    return RecordingRules(
+        AutomaticRecordingList(items, available = true),
+        listOf(SdkChannel.create(amber, name = "Amber Stage"), SdkChannel.create(harbor, name = "Harbor Lights")),
+        rows.associateBy { checkNotNull(it.schedule).id }, canWrite = true,
+    )
+}
+
+internal fun seriesDeleteFixture(rules: RecordingRules): DvrConfirmationTarget.Rule {
+    val series = rules.list.items.filterIsInstance<AutomaticRecordingListItem.Automatic>().single()
+    // A future Glass Harbor episode was skipped; it is hidden from Next recordings but still linked.
+    val skipped = DvrEntry.create(
+        DvrEntryId(25), state = DvrEntryState.SCHEDULED, title = RuleScheduleTitle, enabled = false,
+        start = kotlin.time.Instant.parse("2026-11-24T21:00:00Z"),
+        stop = kotlin.time.Instant.parse("2026-11-24T22:27:00Z"),
+        autorecRuleId = series.rule.id,
+    )
+    val snapshot = DvrSnapshot.create(entries = series.upcomingEntries + skipped, autorecRules = listOf(series.rule))
+    val observation = SessionObservation.create(dvrState = DvrRepositoryState.Current(snapshot))
+    return DvrConfirmationTarget.Rule(series, series.scheduledCount(observation))
+}
 
 private fun scheduledEntries() = RecordingFolder(
     ROOT_ID, "", recordings = listOf(
@@ -69,7 +143,7 @@ internal fun flatFixture(
         clock = FixtureClock,
         space = FixtureSpace,
         scheduled = scheduledEntries(),
-        ruleCount = FixtureRuleCount,
+        rules = fixtureRules(),
         root = RecordingFolder(
             id = "root", name = "Recordings", recordingCount = 116,
             recordings = listOfNotNull(
@@ -95,12 +169,12 @@ internal fun flatFixture(
 internal const val FieldDeskEpisode = "E91 • The Last Ferry from Northport: A Winter Crossing Beyond the Breakwater"
 
 /** Grouped by folders, from the root down to Sport › Football › Harbor Sport › Week 46. */
-internal fun foldersFixture() = RecordingsState(
+internal fun foldersFixture(entryId: DvrEntryId? = null) = RecordingsState(
     view = DvrArchiveView(grouping = DvrArchiveGrouping.FOLDERS),
     clock = FixtureClock,
     space = FixtureSpace,
     scheduled = scheduledEntries(),
-    ruleCount = FixtureRuleCount,
+    rules = fixtureRules(),
     root = RecordingFolder(
         id = "root", name = "Recordings", recordingCount = 116,
         folders = listOf(
@@ -123,7 +197,7 @@ internal fun foldersFixture() = RecordingsState(
                             RecordingFolder(
                                 "harbor-sport", "Harbor Sport", recordingCount = 12, size = "54 GB",
                                 folders = listOf(
-                                    RecordingFolder("week-46", "Week 46", recordings = weekRows(), size = "27 GB"),
+                                    RecordingFolder("week-46", "Week 46", recordings = weekRows(entryId), size = "27 GB"),
                                     filled("week-45", "Week 45", folders = 0, recordings = 6, size = "27 GB"),
                                 ),
                             ),
@@ -148,7 +222,7 @@ internal fun unwatchedEmptyFixture() = RecordingsState(
     space = FixtureSpace,
     root = RecordingFolder("root", "Recordings"),
     scheduled = scheduledEntries(),
-    ruleCount = FixtureRuleCount,
+    rules = fixtureRules(),
 )
 
 /** Nothing in the Library; the server still has upcoming recordings. */
@@ -158,14 +232,14 @@ internal fun noRecordingsFixture() = RecordingsState(
     space = RecordingSpace("4.0 TB", "4.0 TB", usedFraction = 0f),
     root = RecordingFolder("root", "Recordings"),
     scheduled = scheduledEntries(),
-    ruleCount = FixtureRuleCount,
+    rules = fixtureRules(),
 )
 
-private fun weekRows() = listOf(
+private fun weekRows(entryId: DvrEntryId?) = listOf(
     kickoffLive().copy(id = "week-kickoff-live"),
     kickoffSaturday().copy(id = "week-kickoff-14"),
     extraTime("week-extra-14", at(14, 22, 15), RecordingProgress.Unwatched),
-    kickoffPicked(),
+    kickoffPicked().copy(id = entryId?.value?.toString() ?: PickedId),
     extraTime("week-extra-11", at(11, 22, 15), RecordingProgress.Watched),
     recording("week-preview", "Harbor Kickoff", "harbor-kickoff", HarborSport, at(9, 19, 0), 30)
         .copy(episode = "Cup preview", state = RecordingProgress.Watched),
@@ -209,7 +283,7 @@ internal val FixtureClock = RecordingClock(
 )
 
 internal val FixtureRecordingsTexts = RecordingsTexts(
-    noChannel = "No channel", noGenre = "No genre", recordingNow = "Recording now",
+    noChannel = "No channel", noGenre = "No genre", recordingNow = "Recording now", tomorrow = "Tomorrow",
     genre = { null }, episode = { null }, section = { it.toString() }, size = { "$it B" },
     facts = { _, _ -> emptyList() },
 )

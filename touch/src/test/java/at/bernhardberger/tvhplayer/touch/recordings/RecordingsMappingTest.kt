@@ -11,6 +11,7 @@ import at.bernhardberger.tvheadend.sdk.core.AutorecRule
 import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.DvrRecordingFile
 import at.bernhardberger.tvheadend.sdk.core.DvrRecordingStream
@@ -70,6 +71,9 @@ class RecordingsMappingTest {
         val all = DvrRepositoryState.Current(guide.dvr)
         val seriesId = AutorecRuleId("series")
         val skipped = guide.scheduling(50, event = 3, rule = seriesId, enabled = false)
+        val ended = DvrEntry.create(
+            DvrEntryId(51), state = DvrEntryState.SCHEDULED, start = guide.now - 60.minutes, stop = guide.now,
+        )
         val schedule = DvrSnapshot.create(
             entries = guide.dvr.entries + skipped,
             autorecRules = listOf(AutorecRule.create(seriesId, seriesLinkUri = "series-link")),
@@ -111,6 +115,9 @@ class RecordingsMappingTest {
                     it.scheduled.recordings.none { row -> row.schedule?.action in
                         listOf(BrowseContextAction.CANCEL, BrowseContextAction.SKIP, BrowseContextAction.UNSKIP) }
             },
+            Case("stale SCHEDULED whose stop reached now is no longer upcoming", unreachable,
+                DvrRepositoryState.Stale(DvrSnapshot.create(entries = listOf(ended, guide.scheduled))), degraded = true,
+            ) { it.scheduled?.recordings?.map { row -> row.schedule?.id } == listOf(guide.scheduled.id) },
             Case("newest first, dated, without the scheduled one", ConnectionUiState.Ready, all) {
                 it.titles() == FLAT_NEWEST && it.root.recordings.all { row -> row.section != null }
             },
@@ -132,6 +139,12 @@ class RecordingsMappingTest {
             )
             val state = recordingsState(observation, case.view, case.connection, case.degraded, clock, texts)
             assertEquals(case.name, true, case.expected(state))
+        }
+        val writable = guide.connected()
+        for (degraded in listOf(false, true)) {
+            val state = recordingsState(writable, DvrArchiveView(), ConnectionUiState.Ready, degraded, clock, texts)
+            val action = state.scheduled?.recordings?.single()?.schedule?.action
+            assertEquals(if (degraded) null else BrowseContextAction.CANCEL, action)
         }
     }
 

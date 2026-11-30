@@ -49,8 +49,8 @@ internal fun RecordingsDestination(
     onSignIn: () -> Unit,
     onPlay: ((String, Boolean) -> Unit)?,
     playingRecordingId: DvrEntryId?,
-    requestedView: RecordingsView? = null,
-    onViewRequestHandled: () -> Unit = {},
+    request: RecordingsRequest? = null,
+    onRequestHandled: () -> Unit = {},
 ) {
     ArtworkScreenShown("Recordings")
     val presentation by connection.uiState.collectAsStateWithLifecycle()
@@ -105,10 +105,11 @@ internal fun RecordingsDestination(
                 { id, action -> dvr.changeScheduledEntry(opening, id, action) }
             },
             scheduleActionInFlight = dvr.commandInFlight,
+            onToggleRule = current?.let { opening -> { item, enabled -> dvr.toggleRule(opening, item, enabled) } },
+            onDeleteRule = current?.let { opening -> { item -> dvr.deleteRule(opening, item) } },
+            pendingRules = dvr.pendingRules,
         ),
-        destinations = destinations,
-        requestedView = requestedView,
-        onViewRequestHandled = onViewRequestHandled,
+        destinations = destinations, request = request, onRequestHandled = onRequestHandled,
     )
 }
 
