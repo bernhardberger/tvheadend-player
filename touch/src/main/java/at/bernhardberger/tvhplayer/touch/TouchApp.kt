@@ -21,6 +21,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -81,11 +82,15 @@ import at.bernhardberger.tvhplayer.touch.ui.DestinationFrame
 import at.bernhardberger.tvhplayer.touch.ui.LocalDestinationBackEnabled
 import at.bernhardberger.tvhplayer.touch.guide.GuideDestination
 import at.bernhardberger.tvhplayer.touch.home.HomeDestination
+import at.bernhardberger.tvhplayer.touch.home.HomeShowAll
 import at.bernhardberger.tvhplayer.touch.home.HomeViewModel
 import at.bernhardberger.tvhplayer.touch.home.homeLanding
 import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsDestination
+import at.bernhardberger.tvhplayer.touch.recordings.RecordingsRequest
+import at.bernhardberger.tvhplayer.touch.recordings.RecordingsView
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
+import at.bernhardberger.tvhplayer.touch.ui.LocalSelectDestination
 import at.bernhardberger.tvhplayer.touch.ui.epgChangeCounts
 import at.bernhardberger.tvhplayer.touch.ui.artworkMappingStart
 import at.bernhardberger.tvhplayer.touch.ui.pageMove
@@ -482,6 +487,7 @@ private fun AppDestinations(
     var start by rememberSaveable { mutableStateOf<Destination?>(null) }
     val landing = start ?: homeModel?.let(::homeLanding) ?: return
     if (start == null) SideEffect { start = landing }
+    var pendingRecording by remember { mutableStateOf<RecordingsRequest?>(null) }
     CompositionLocalProvider(LocalArtworkModels provides channelsCache.artwork) {
         DestinationFrame(
             initialDestination = landing,
@@ -489,13 +495,28 @@ private fun AppDestinations(
             connectionHealth = connectionHealth,
         ) { destination ->
             when (destination) {
-                Destination.Home -> HomeDestination(
-                    homeModel, connection, onWatch, onPlayRecording, onOpenSettings, onOpenConnections, onSignIn,
-                )
+                Destination.Home -> {
+                    val select = LocalSelectDestination.current
+                    val onOpenRecording: (HomeShowAll, String?) -> Unit = remember(select) {
+                        { view, entryId ->
+                            val recordingsView = when (view) {
+                                HomeShowAll.Scheduled -> RecordingsView.Scheduled
+                                HomeShowAll.Recordings -> RecordingsView.Library
+                            }
+                            val entry = entryId?.toLongOrNull()?.let(::DvrEntryId)
+                            pendingRecording = RecordingsRequest(recordingsView, entry)
+                            select?.invoke(Destination.Recordings)
+                        }
+                    }
+                    HomeDestination(
+                        homeModel, connection, onWatch, onPlayRecording, onOpenSettings, onOpenConnections, onSignIn,
+                        onOpenRecording = onOpenRecording,
+                    )
+                }
                 Destination.Recordings ->
                     RecordingsDestination(
                         recordings, connection, AppDestinationList, dvr, onOpenConnections, onSignIn, onPlayRecording,
-                        playingRecordingId,
+                        playingRecordingId, request = pendingRecording, onRequestHandled = { pendingRecording = null },
                     )
                 Destination.Guide ->
                     GuideDestination(

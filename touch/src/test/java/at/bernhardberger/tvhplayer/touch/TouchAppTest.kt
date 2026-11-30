@@ -272,6 +272,31 @@ class TouchAppTest {
     }
 
     @Test
+    fun homeOpensTheScheduleAndItsEntryWithoutReplayingTheRequest() {
+        val guide = savedConnectionWithGuide()
+        val homeTab = compose.onNode(hasClickAction() and hasText(label(R.string.nav_home)))
+        val libraryTab = compose.onNodeWithText(label(R.string.recordings_tab_library))
+        val cancelRecording = compose.onNode(hasClickAction() and hasText(label(SharedR.string.cancel_recording)))
+
+        homeTab.performClick()
+        compose.onNodeWithText(label(SharedR.string.home_all_scheduled)).performClick()
+        compose.onNode(hasClickAction() and hasText(label(SharedR.string.recording_state_scheduled), substring = true))
+            .assertIsSelected()
+
+        libraryTab.performClick()
+        homeTab.performClick()
+        compose.onNodeWithText(checkNotNull(guide.scheduled.title)).performClick()
+        cancelRecording.assertIsDisplayed()
+
+        back()
+        libraryTab.performClick()
+        homeTab.performClick()
+        openRecordings()
+        libraryTab.assertIsSelected()
+        cancelRecording.assertDoesNotExist()
+    }
+
+    @Test
     fun refusedSignInMarksTheAccountFields() {
         signInToFoundServer()
         connection.session.publish(

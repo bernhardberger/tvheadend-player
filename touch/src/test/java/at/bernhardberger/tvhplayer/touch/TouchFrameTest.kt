@@ -447,7 +447,7 @@ class TouchFrameTest {
                         // Without a model, as while a new session's scope is on its way: the page keeps its bar.
                         Destination.Home -> HomeDestination(
                             null, presentation, null, null, onOpenSettings = {},
-                            onOpenConnections = {}, onSignIn = null,
+                            onOpenConnections = {}, onSignIn = null, onOpenRecording = { _, _ -> },
                         )
                         Destination.Channels -> ChannelsScreen(channels, channelsActions)
                         Destination.Guide -> GuideScreen(guide, guideActions)

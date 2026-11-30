@@ -15,9 +15,7 @@ import at.bernhardberger.tvhplayer.core.browseAppError
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingClock
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsTexts
 import at.bernhardberger.tvhplayer.touch.recordings.recordingsTexts
-import at.bernhardberger.tvhplayer.touch.ui.Destination
 import at.bernhardberger.tvhplayer.touch.ui.LocalArtworkModels
-import at.bernhardberger.tvhplayer.touch.ui.LocalSelectDestination
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
 import java.time.Instant
@@ -26,7 +24,7 @@ import java.util.Locale
 
 /**
  * Home inside the shared frame: [model]'s sections as rows of cards. A card plays through the same
- * callbacks the other destinations use; the "All …" links switch to Recordings.
+ * callbacks the other destinations use; browse links and cards open their view or entry in Recordings.
  */
 @Composable
 internal fun HomeDestination(
@@ -37,12 +35,12 @@ internal fun HomeDestination(
     onOpenSettings: () -> Unit,
     onOpenConnections: () -> Unit,
     onSignIn: (() -> Unit)?,
+    onOpenRecording: (HomeShowAll, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val artwork = LocalArtworkModels.current
     val presentation by connection.uiState.collectAsStateWithLifecycle()
-    val select = LocalSelectDestination.current
     val phone = !currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     // Without a model (a new session's scope is still on its way) the page stays, without cards.
@@ -54,12 +52,7 @@ internal fun HomeDestination(
         homeRows(model, HomeCardContext(clock, homeTexts(context, locale, model.observation), artwork), phone)
     }
     // Kept across recompositions, so the minute's new rows don't hand the page new actions.
-    val actions = remember(onWatch, onPlayRecording, onOpenSettings, onOpenConnections, onSignIn, select) {
-        // Home's one way into Recordings: the links without an entry, Upcoming and New recordings with theirs.
-        // Recordings can't open on a view or an entry on this base yet, so it opens as it is.
-        val onOpenRecording: (view: HomeShowAll, entryId: String?) -> Unit = { _, _ ->
-            select?.invoke(Destination.Recordings)
-        }
+    val actions = remember(onWatch, onPlayRecording, onOpenSettings, onOpenConnections, onSignIn, onOpenRecording) {
         HomeActions(
             onTap = { tap ->
                 when (tap) {
