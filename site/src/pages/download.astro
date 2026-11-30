@@ -12,6 +12,8 @@ const companion = release.files[getCompanion as keyof typeof release.files];
 const released = new Date(release.published).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 const host = 'tvhplayer.bernhardberger.at';
+// The app maker's page explains Downloader and links its Amazon Appstore and Google Play listings.
+const downloaderApp = 'https://www.aftvnews.com/downloader/';
 ---
 <Base title="Download" description="Get Tvheadend Player and its appliance companion for Android TV, Google TV and Fire TV.">
   <div class="wrap dl">
@@ -49,7 +51,7 @@ const host = 'tvhplayer.bernhardberger.at';
           </li>
           <li class="card">
             <h3>Downloader</h3>
-            <p>On Fire TV, and on any TV that has the free Downloader app from the Amazon Appstore or Google Play, enter this code:</p>
+            <p>On Fire TV, and on any TV that has the free <a href={downloaderApp} target="_blank" rel="noopener">Downloader app</a> from the Amazon Appstore or Google Play, enter this code:</p>
             <p class="dl-code" aria-label={`Code ${downloaderCodes.player.split('').join(' ')}`}>{downloaderCodes.player}</p>
             <p class="fine">Or type <code class="dl-addr"><span>{host}</span><wbr /><span>{getPlayer}</span></code>. The first time, the TV asks you to let Downloader install apps.</p>
           </li>
@@ -81,7 +83,7 @@ const host = 'tvhplayer.bernhardberger.at';
         <ul class="dl-ways dl-ways--two">
           <li class="card">
             <h3>Downloader</h3>
-            <p>In the Downloader app, enter this code:</p>
+            <p>In the <a href={downloaderApp} target="_blank" rel="noopener">Downloader app</a>, enter this code:</p>
             <p class="dl-code" aria-label={`Code ${downloaderCodes.companion.split('').join(' ')}`}>{downloaderCodes.companion}</p>
             <p class="fine">Or type <code class="dl-addr"><span>{host}</span><wbr /><span>{getCompanion}</span></code>.</p>
           </li>
