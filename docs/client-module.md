@@ -48,6 +48,9 @@ directly. `:client` mirrors the app build types (`debug`, `release`, `profile`,
 - `images/LogoInk`: darkens or lightens the logo parts that would vanish on a
   known solid ground, and determines whether a logo needs a light ground
   (`logoNeedsLightGround`), on plain ARGB pixels without Android graphics.
+- `images/ProgrammeArtworkPolicy`: crop, fill and logo placement analysis on
+  plain ARGB pixels.
+- `core/HomeSectionsPolicy`: Home shelf selection, ordering and focus keys.
 - `core/ChannelAccentPolicy`: picks and normalizes a channel color from
   sampled RGB candidates (`selectAccentRgb`, `normalizeAccentRgb`,
   `NEUTRAL_ACCENT_RGB`, `rgbToHsv`, `hsvToRgb`).
@@ -88,6 +91,8 @@ its localized seconds formatter). Shared channel scope state:
 and what else to clear with the remote pictures.
 `images/LogoInkTransformation` adjusts logo ink for its ground and optionally
 trims transparent margins before fitting the logo to its slot.
+`images/ProgrammeArtworkTransformation` applies programme picture treatments
+and scores logo corners during Coil decode.
 DVR actions and the formatters behind recordings and programme details:
 `ui/screens/DvrMutationActions` (record, stop, delete, series rules and folder
 actions, with `currentDvrMutation` and `currentDvrConfigurations`; the caller

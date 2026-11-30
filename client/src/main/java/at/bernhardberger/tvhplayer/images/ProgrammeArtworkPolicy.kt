@@ -8,8 +8,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import java.util.Random
 
-internal data class ArtworkWindow(val x: Int, val y: Int, val width: Int, val height: Int)
-internal data class ArtworkCrop(val x: Double, val y: Double, val width: Double, val height: Double)
+data class ArtworkWindow(val x: Int, val y: Int, val width: Int, val height: Int)
+data class ArtworkCrop(val x: Double, val y: Double, val width: Double, val height: Double)
 // title_first.py: tuned on 65 covers. Keep these thresholds and candidate/merge rules unchanged.
 private const val EDGE_T = 34
 private const val GROW = .42
@@ -28,7 +28,7 @@ private const val BAND_MARGIN = .0
 private const val TOP_MARGIN = .06
 private const val FACE_TOP = .10
 private const val SCENE_TOP = .08
-internal const val CARD_EDGE_FADE = .12
+const val CARD_EDGE_FADE = .12
 private const val BACKDROP_MARGIN = .03
 private const val BACKDROP_MIN_SHARE = .22
 private const val FLAT_STEP = 4
@@ -37,7 +37,7 @@ private const val SKIN_Y_MIN = 60
 private const val SKIN_ROW_SHARE = .10
 private const val SKIN_MIN_ROWS = 4
 
-internal fun interface ArtworkRowReader {
+fun interface ArtworkRowReader {
     operator fun invoke(y: Int, row: IntArray)
 }
 
@@ -83,7 +83,7 @@ private fun sampleArtworkRow(row: IntArray, start: Int, weights: DoubleArray, fr
 }
 
 /** Pillow BILINEAR widens its triangle for reduction; point-sampled Android filtering aliases text/texture. */
-internal fun artworkAnalysis(width: Int, height: Int, outputWidth: Int, outputHeight: Int,
+fun artworkAnalysis(width: Int, height: Int, outputWidth: Int, outputHeight: Int,
     readRow: ArtworkRowReader): IntArray {
     val starts = IntArray(outputWidth)
     val offsets = IntArray(outputWidth + 1)
@@ -217,7 +217,7 @@ private fun faceRows(pixels: IntArray, width: Int, height: Int): FaceBand? {
 }
 
 /** The caller has decided treatment from source dimensions, before rounding the analysis copy. */
-internal fun titleCardWindow(pixels: IntArray, width: Int, height: Int, ratio: Double): ArtworkCrop {
+fun titleCardWindow(pixels: IntArray, width: Int, height: Int, ratio: Double): ArtworkCrop {
     val cropHeight = width / ratio
     val title = findTitle(pixels, width, height)
     val face = if (title == null) faceRows(pixels, width, height) else null
@@ -229,7 +229,7 @@ internal fun titleCardWindow(pixels: IntArray, width: Int, height: Int, ratio: D
     return ArtworkCrop(0.0, minOf(maxOf(0.0, top), height - .45 * cropHeight), width.toDouble(), cropHeight)
 }
 
-internal fun titleBackdropWindow(pixels: IntArray, width: Int, height: Int, ratio: Double): ArtworkCrop {
+fun titleBackdropWindow(pixels: IntArray, width: Int, height: Int, ratio: Double): ArtworkCrop {
     val full = width / ratio
     val title = findTitle(pixels, width, height)
     val face = faceRows(pixels, width, height)
@@ -252,7 +252,7 @@ internal fun titleBackdropWindow(pixels: IntArray, width: Int, height: Int, rati
 }
 
 /** Receives the selected crop, resized to 96px wide, just like flat_share in the reference. */
-internal fun backdropHasScene(pixels: IntArray, width: Int, height: Int): Boolean {
+fun backdropHasScene(pixels: IntArray, width: Int, height: Int): Boolean {
     var flat = 0
     for (y in 0 until height - 1) for (x in 0 until width - 1) {
         val p = pixels[y * width + x]
@@ -262,7 +262,7 @@ internal fun backdropHasScene(pixels: IntArray, width: Int, height: Int): Boolea
     return flat.toDouble() / ((width - 1) * (height - 1)) <= BACKDROP_FLAT_MAX
 }
 
-internal fun bottomArtworkFill(pixels: IntArray, width: Int, height: Int, fallback: Int): Int {
+fun bottomArtworkFill(pixels: IntArray, width: Int, height: Int, fallback: Int): Int {
     val pw = maxOf(1, (width * .15).toInt()); val ph = maxOf(1, (height * .10).toInt())
     val colors = IntArray(2) { side ->
         var r = 0.0; var g = 0.0; var b = 0.0
@@ -278,15 +278,15 @@ internal fun bottomArtworkFill(pixels: IntArray, width: Int, height: Int, fallba
         (((colors[0] and 255) + (colors[1] and 255)) / 2)
 }
 internal const val COVER_BOX_MAX_ASPECT = 1.25
-internal fun artworkAnalysisSize(width: Int, height: Int): Pair<Int, Int> {
+fun artworkAnalysisSize(width: Int, height: Int): Pair<Int, Int> {
     return 96 to (height * 96.0 / width).roundToInt().coerceIn(1, 256)
 }
-internal fun needsArtworkTreatment(width: Int, height: Int, ratio: Double): Boolean {
+fun needsArtworkTreatment(width: Int, height: Int, ratio: Double): Boolean {
     val aspect = width.toDouble() / height
     return aspect < ratio * .98 && abs(aspect / (16.0 / 9) - 1) > .02
 }
-internal fun usesCoverBox(width: Int, height: Int): Boolean = width.toDouble() / height <= COVER_BOX_MAX_ASPECT
-internal fun coverWindow(width: Int, height: Int, outputWidth: Int, outputHeight: Int,
+fun usesCoverBox(width: Int, height: Int): Boolean = width.toDouble() / height <= COVER_BOX_MAX_ASPECT
+fun coverWindow(width: Int, height: Int, outputWidth: Int, outputHeight: Int,
     startClearance: Int = 0, plateAtEnd: Boolean = false): ArtworkWindow {
     var coverWidth = (outputHeight * width.toDouble() / height).roundToInt().coerceIn(1, outputWidth)
     coverWidth += (outputWidth - coverWidth) % 2
@@ -302,7 +302,7 @@ internal fun coverWindow(width: Int, height: Int, outputWidth: Int, outputHeight
  */
 // Direct reference candidate scoring, including horizontal/RTL cases.
 @Suppress("CyclomaticComplexMethod")
-internal fun attentionWindow(pixels: IntArray, width: Int, height: Int, ratio: Double, plate: Boolean,
+fun attentionWindow(pixels: IntArray, width: Int, height: Int, ratio: Double, plate: Boolean,
     plateAtEnd: Boolean = false): ArtworkWindow {
     val cropWidth = minOf(width, (height * ratio).roundToInt().coerceAtLeast(1))
     val cropHeight = minOf(height, (width / ratio).roundToInt().coerceAtLeast(1))
@@ -352,7 +352,7 @@ internal fun attentionWindow(pixels: IntArray, width: Int, height: Int, ratio: D
 }
 
 /** A line of lettering in the pixels of the analysed copy; [right] and [bottom] are past it. */
-internal class ArtworkLettering(val left: Int, val top: Int, val right: Int, val bottom: Int)
+class ArtworkLettering(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 // Neighbouring pixels this close on every colour channel belong to one flat region.
 private const val LETTER_FLAT_STEP = 16
@@ -562,12 +562,12 @@ private fun chainLettersIntoLines(letters: List<Letter>, width: Int, height: Int
 }
 
 /** Where a channel's logo stands on a programme picture. */
-internal enum class ArtworkLogoCorner { BOTTOM_START, BOTTOM_END, TOP_START, TOP_END }
+enum class ArtworkLogoCorner { BOTTOM_START, BOTTOM_END, TOP_START, TOP_END }
 
 /** A corner shade, or the picture itself where the corner is calm and clearly light or dark. */
-internal enum class ArtworkLogoGround { SHADE, LIGHT_PICTURE, DARK_PICTURE }
+enum class ArtworkLogoGround { SHADE, LIGHT_PICTURE, DARK_PICTURE }
 
-internal data class ArtworkLogoPlace(val corner: ArtworkLogoCorner, val ground: ArtworkLogoGround)
+data class ArtworkLogoPlace(val corner: ArtworkLogoCorner, val ground: ArtworkLogoGround)
 
 // A step between neighbouring pixels counts from the low value and fully at the high one, on the
 // strongest colour channel: lettering in a colour of the picture's own brightness still counts.
@@ -589,7 +589,7 @@ private const val LOGO_CALM = .04
 private const val LOGO_LIGHT_GROUND = .4
 private const val LOGO_DARK_GROUND = .03
 /** The widest copy [artworkLogoPlaces] is scored on: about a card's own pixels, so lettering stays sharp. */
-internal const val LOGO_CORNER_ANALYSIS_WIDTH = 512
+const val LOGO_CORNER_ANALYSIS_WIDTH = 512
 
 /**
  * The logo's places on the picture as shown, best first: a card takes the first one nothing else
@@ -601,7 +601,7 @@ internal const val LOGO_CORNER_ANALYSIS_WIDTH = 512
  * corners go to the bottom start, then top start, bottom end, top end. [pixels] is a copy of exactly what the card
  * shows, at most [LOGO_CORNER_ANALYSIS_WIDTH] wide.
  */
-internal fun artworkLogoPlaces(
+fun artworkLogoPlaces(
     pixels: IntArray, width: Int, height: Int, logoShare: Double, startAtRight: Boolean = false,
     lettering: List<ArtworkLettering> = artworkLettering(pixels, width, height),
 ): List<ArtworkLogoPlace> {
@@ -739,7 +739,7 @@ internal fun fillCorners(pixels: IntArray, width: Int, height: Int, fallback: In
     }
 }
 
-internal fun artworkFill(pixels: IntArray, width: Int, height: Int, outputWidth: Int, outputHeight: Int,
+fun artworkFill(pixels: IntArray, width: Int, height: Int, outputWidth: Int, outputHeight: Int,
     fallback: Int): IntArray {
     val corners = fillCorners(pixels, width, height, fallback)
     if (corners.all { it == fallback }) return IntArray(outputWidth * outputHeight) { fallback }

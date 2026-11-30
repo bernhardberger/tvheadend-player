@@ -12,12 +12,12 @@ import coil3.size.pxOrElse
 import coil3.transform.Transformation
 import kotlin.math.roundToInt
 
-internal enum class ProgrammeArtworkMode { CROP, BOX, TITLE_CARD, BACKDROP }
+enum class ProgrammeArtworkMode { CROP, BOX, TITLE_CARD, BACKDROP }
 private const val WIDE_ASPECT = 16.0 / 9
 private const val RGB_MASK = 0xffffff
 
 /** Shape is learned after decode; the destination and all its overlays keep their geometry. */
-internal class ProgrammeArtworkTransformation(
+class ProgrammeArtworkTransformation(
     private val mode: ProgrammeArtworkMode = ProgrammeArtworkMode.CROP,
     private val ratio: Double = WIDE_ASPECT,
     private val avoidPlate: Boolean = false,
@@ -115,7 +115,7 @@ internal class ProgrammeArtworkTransformation(
 }
 
 /** [artworkLogoPlaces] of [bitmap] as a view of [ratio] shows it, centre-cropped. */
-internal fun artworkLogoPlaces(
+fun artworkLogoPlaces(
     bitmap: Bitmap, ratio: Double, logoShare: Double, startAtRight: Boolean,
 ): List<ArtworkLogoPlace> {
     val source = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
@@ -147,7 +147,7 @@ internal fun artworkLogoPlaces(
  * Leaves the picture as it is and notes its [artworkLogoPlaces] with the decode, off the main
  * thread, so the logo can stand in its corner in the frame the picture arrives.
  */
-internal class ArtworkLogoCornerTransformation(
+class ArtworkLogoCornerTransformation(
     private val ratio: Double,
     private val logoShare: Double,
     private val startAtRight: Boolean,
@@ -167,4 +167,4 @@ internal class ArtworkLogoCornerTransformation(
     }
 }
 
-internal class NoProgrammeBackdropException : IllegalStateException("Programme cover has no backdrop scene")
+class NoProgrammeBackdropException : IllegalStateException("Programme cover has no backdrop scene")

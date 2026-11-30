@@ -125,7 +125,7 @@ data class HomeInput(
     val recentRecordingIds: List<DvrEntryId> = emptyList(),
 )
 
-private const val RECENT_CHANNEL_LIMIT = 8
+private const val HOME_RECENT_CHANNEL_LIMIT = 8
 private const val RECORDING_SHELF_LIMIT = 10
 private const val GENRE_WINDOW_SECONDS = 24L * 60 * 60
 private const val RECENTLY_RECORDED_WINDOW_SECONDS = 7L * 24 * 60 * 60
@@ -140,7 +140,7 @@ fun homeSections(input: HomeInput, observation: SessionObservation): List<HomeSe
         homeRecordingSections(input))
 }
 
-internal fun homeSections(
+fun homeSections(
     input: HomeInput,
     linkedLiveRecordingId: DvrEntryId?,
     genres: HomeSection.Genres?,
@@ -153,7 +153,7 @@ internal fun homeSections(
     addAll(recordings)
 }.filterNot { it.kind in input.hiddenSections }
 
-internal fun homeRecordingSections(
+fun homeRecordingSections(
     input: HomeInput,
 ): List<HomeSection> {
     val resumeOffered = input.dvrEntries
@@ -222,7 +222,7 @@ private fun currentActivitySection(input: HomeInput, linkedLiveRecordingId: DvrE
     return HomeSection.CurrentActivity(items)
 }
 
-/** Up to [RECENT_CHANNEL_LIMIT] recently played channels, in store order, still in the shared scope. */
+/** Up to [HOME_RECENT_CHANNEL_LIMIT] recently played channels, in store order, still in the shared scope. */
 private fun recentChannelsSection(input: HomeInput): HomeSection.RecentChannels? {
     val channelsById = input.channels.associateBy { it.id }
     val playingChannelId = (input.playing as? HomePlaying.LiveChannel)?.channelId
@@ -230,7 +230,7 @@ private fun recentChannelsSection(input: HomeInput): HomeSection.RecentChannels?
         .asSequence()
         .filter { it != playingChannelId }
         .mapNotNull(channelsById::get)
-        .take(RECENT_CHANNEL_LIMIT)
+        .take(HOME_RECENT_CHANNEL_LIMIT)
         .map { channel ->
             RecentChannelItem(channel, input.currentEvents[channel.id]?.takeIf { isRunningAt(it, input.nowSec) })
         }
@@ -260,7 +260,7 @@ private fun onNowSection(input: HomeInput): HomeSection.OnNow? {
  * The Guide's genre families in its fixed order, each kept while at least one genre-coded programme is on
  * in the shared scope or starts within the next 24 hours. No genre codes mean no row.
  */
-internal fun genresSection(input: HomeInput): HomeSection.Genres? {
+fun genresSection(input: HomeInput): HomeSection.Genres? {
     val channelIds = input.channels.map { it.id }.toSet()
     val categories = buildSet {
         input.currentEvents.forEach { (channelId, event) ->
@@ -356,7 +356,7 @@ private fun upcomingSection(input: HomeInput): HomeSection.Upcoming? {
 private fun isRunningAt(event: EpgEventEntry, nowSec: Long): Boolean =
     event.start.epochSeconds <= nowSec && nowSec < event.stop.epochSeconds
 
-internal fun HomeSection.itemKeys(): List<String> = when (this) {
+fun HomeSection.itemKeys(): List<String> = when (this) {
     is HomeSection.CurrentActivity -> items.map { it.itemKey() }
     is HomeSection.RecentChannels -> items.map { "channel:${it.channel.id.value}" }
     is HomeSection.OnNow -> items.map { "onnow:${it.channel.id.value}" }

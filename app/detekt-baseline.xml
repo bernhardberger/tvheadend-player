@@ -293,7 +293,6 @@
     <ID>MagicNumber:DetailsBackdropContrast.kt:90</ID>
     <ID>MagicNumber:DetailsBackdropContrast.kt:90f</ID>
     <ID>MagicNumber:DetailsTint.kt:.075f</ID>
-    <ID>MagicNumber:HomeSectionsPolicy.kt:10</ID>
     <ID>MagicNumber:JourneyProfileActivity.kt:JourneyProfileActivity$5_000</ID>
     <ID>MagicNumber:JourneyProfileActivity.kt:JourneyProfileActivity$9982</ID>
     <ID>MagicNumber:LogoGlowPolicy.kt:0xff</ID>
@@ -947,7 +946,6 @@
     <ID>ReturnCount:GuideHeadline.kt:internal fun guideHeadlineProgramme: GuideHeadlineProgramme?</ID>
     <ID>ReturnCount:GuideViewport.kt:internal fun guideFocusWindowStart: Long</ID>
     <ID>ReturnCount:HomeActivityCard.kt:@Composable private fun activityTimesLine: String</ID>
-    <ID>ReturnCount:HomeSectionsPolicy.kt:fun homeInitialFocus: HomeFocusKey?</ID>
     <ID>ReturnCount:LivePlayerLayerState.kt:LivePlayerLayerState$fun handleScheduleKey: Boolean?</ID>
     <ID>ReturnCount:LivePlayerServerWait.kt:LivePlayerServerWaitState$fun consumesKey: Boolean</ID>
     <ID>ReturnCount:MainActivity.kt:MainStartupActivityKeyDispatcher$fun dispatch: Boolean</ID>
@@ -992,7 +990,6 @@
     <ID>TooManyFunctions:ConnectionSetupSteps.kt:at.bernhardberger.tvhplayer.ui.screens.onboarding.ConnectionSetupSteps.kt</ID>
     <ID>TooManyFunctions:EpgGridContent.kt:at.bernhardberger.tvhplayer.ui.screens.guide.EpgGridContent.kt</ID>
     <ID>TooManyFunctions:HomeContent.kt:at.bernhardberger.tvhplayer.ui.screens.home.HomeContent.kt</ID>
-    <ID>TooManyFunctions:HomeSectionsPolicy.kt:at.bernhardberger.tvhplayer.core.HomeSectionsPolicy.kt</ID>
     <ID>TooManyFunctions:LivePlayerLayerState.kt:LivePlayerLayerState</ID>
     <ID>TooManyFunctions:PlaybackKeyPolicy.kt:at.bernhardberger.tvhplayer.core.PlaybackKeyPolicy.kt</ID>
     <ID>TooManyFunctions:PlaybackOptionsSheet.kt:at.bernhardberger.tvhplayer.ui.player.PlaybackOptionsSheet.kt</ID>

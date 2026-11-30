@@ -125,6 +125,7 @@
     <ID>MagicNumber:ConnectionNoticeSource.kt:ConnectionNoticeSource$3_000</ID>
     <ID>MagicNumber:DvrChangeNoticeSource.kt:DvrChangeNoticeSource$2_000</ID>
     <ID>MagicNumber:DvrLibraryPolicy.kt:5</ID>
+    <ID>MagicNumber:HomeSectionsPolicy.kt:10</ID>
     <ID>MagicNumber:LogoInk.kt:.05</ID>
     <ID>MagicNumber:LogoInk.kt:0.04045f</ID>
     <ID>MagicNumber:LogoInk.kt:0.055f</ID>
@@ -320,6 +321,7 @@
     <ID>ReturnCount:DvrLibraryPolicy.kt:DvrArchiveFolder$fun folderAt: DvrArchiveFolder?</ID>
     <ID>ReturnCount:ForegroundPlaybackLifecycle.kt:ForegroundPlaybackLifecycle$fun onBackgrounded: ForegroundPlaybackAction</ID>
     <ID>ReturnCount:GuideCoverageRequestOwner.kt:GuideCoverageRequestOwner$fun request: GuideCoverageRequestToken</ID>
+    <ID>ReturnCount:HomeSectionsPolicy.kt:fun homeInitialFocus: HomeFocusKey?</ID>
     <ID>ReturnCount:LivePauseController.kt:LivePauseController$suspend fun resolvePendingLivePauseLocked: Boolean</ID>
     <ID>ReturnCount:LiveRecoveryAttempts.kt:internal fun currentLiveRecoveryFence: LiveRecoveryFence?</ID>
     <ID>ReturnCount:LogoInk.kt:fun inkFadingLogoParts: IntArray?</ID>
@@ -370,6 +372,7 @@
     <ID>TooManyFunctions:AppPlaybackRuntime.kt:AppPlaybackRuntime</ID>
     <ID>TooManyFunctions:AppProfileOwner.kt:AppProfileOwner : ConnectionProfileEditor</ID>
     <ID>TooManyFunctions:DvrLibraryPolicy.kt:at.bernhardberger.tvhplayer.core.DvrLibraryPolicy.kt</ID>
+    <ID>TooManyFunctions:HomeSectionsPolicy.kt:at.bernhardberger.tvhplayer.core.HomeSectionsPolicy.kt</ID>
     <ID>TooManyFunctions:LivePauseController.kt:LivePauseController</ID>
     <ID>TooManyFunctions:LiveRecoveryController.kt:LiveRecoveryController</ID>
     <ID>TooManyFunctions:PlaybackAudioTracks.kt:PlaybackAudioTracks</ID>
