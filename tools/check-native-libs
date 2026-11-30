@@ -327,7 +327,9 @@ def validate_video_module(directory: Path, errors: list[str]) -> None:
     if provenance.get("decoders") != ["h264", "mpeg2video"]:
         errors.append("video decoder provenance must list only h264 and mpeg2video")
     hashes = provenance.get("libraries")
-    if not isinstance(hashes, dict) or set(hashes) != set(EXPECTED_ABIS):
+    sizes = provenance.get("librarySizes")
+    if (not isinstance(hashes, dict) or set(hashes) != set(EXPECTED_ABIS)
+            or not isinstance(sizes, dict) or set(sizes) != set(EXPECTED_ABIS)):
         errors.append("video decoder provenance ABI inventory differs from the four approved ABIs")
         return
 
@@ -340,7 +342,11 @@ def validate_video_module(directory: Path, errors: list[str]) -> None:
         path = native_root / abi / "libffmpegvideo.so"
         label = f"video decoder {abi}"
         require_hash(path, hashes[abi], label, errors)
-        if abi not in ALIGNMENT_ABIS or not path.is_file() or path.is_symlink():
+        if not path.is_file() or path.is_symlink():
+            continue
+        if path.stat().st_size != sizes[abi]:
+            errors.append(f"{label}: file size does not match provenance")
+        if abi not in ALIGNMENT_ABIS:
             continue
         try:
             data = path.read_bytes()
