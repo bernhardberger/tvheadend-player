@@ -1,7 +1,13 @@
 ---
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
-import { joinBeta, onPlay, playBadge, playStore, releases } from '../site';
+import { amazonBadge, amazonStore, joinBeta, onPlay, playBadge, playStore, releases } from '../site';
+
+interface Props {
+  /** Also show the Amazon Appstore badge, once the app is listed there. */
+  amazon?: boolean;
+}
+const { amazon = false } = Astro.props;
 
 ---
 <div class="stores">
@@ -11,6 +17,9 @@ import { joinBeta, onPlay, playBadge, playStore, releases } from '../site';
     <a class="store store--badge" href={playStore} target="_blank" rel="noopener"><img src={playBadge} alt="Get it on Google Play" height="56" /></a>
   ) : (
     <a class="store store--play" href={playStore} target="_blank" rel="noopener"><Mark class="store-mark" /><span><small>Get it on</small>Google Play</span></a>
+  )}
+  {amazon && amazonStore && (
+    <a class="store store--badge" href={amazonStore} target="_blank" rel="noopener"><img src={amazonBadge} alt="Available at Amazon Appstore" width="191" height="56" /></a>
   )}
   <a class="store store--github" href={releases} target="_blank" rel="noopener">
     <Icon name="github" />

@@ -26,6 +26,15 @@ export const playBadge = existsSync(resolve('public/badges/google-play.svg'))
 export const onPlay = true;
 export const joinBeta = '/help/get-started/#join-the-beta';
 
+/**
+ * The app's page in Amazon's US Appstore, set once the listing is live. Amazon allows its badge
+ * only while the app is for sale there, unaltered, and linked to that store's page; the badge in
+ * public/badges is the US English one, so the link must go to amazon.com. Until then the Fire TV
+ * tab leads with the Downloader code and the Get it band shows no Amazon badge.
+ */
+export const amazonStore: string | undefined = undefined;
+export const amazonBadge = '/badges/amazon-appstore.png';
+
 /** Stable download addresses; scripts/downloads.mjs points them at the newest release. */
 export const getPlayer = '/get/android-tv/player';
 export const getCompanion = '/get/android-tv/companion';

@@ -929,6 +929,7 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
   font-family: var(--font-brand); font-weight: 550; font-size: clamp(2.75rem, 6vw, 3.75rem); line-height: 1;
   letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text);
 }
+.dl-code-inline { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--text); }
 .dl-way .dl-code { font-size: clamp(1.75rem, 3vw, 2.25rem); min-height: 56px; display: flex; align-items: center; }
 .dl-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 14px; font-size: 1.125rem; }
 .dl-steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: center; }

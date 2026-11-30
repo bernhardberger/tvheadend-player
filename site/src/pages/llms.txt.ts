@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { sitePages } from '../lib/pages';
 import { appName, siteUrl, summary } from '../seo';
-import { github, onPlay, playStore, releases } from '../site';
+import { amazonStore, github, onPlay, playStore, releases } from '../site';
 
 // The llms.txt format (llmstxt.org): a short Markdown index for language models.
 export const GET: APIRoute = async () => {
@@ -21,7 +21,7 @@ ${manual.map(link).join('\n')}
 
 ## Get the app
 
-${onPlay ? `- [Google Play](${playStore}): ${appName} on Google Play\n` : ''}- [GitHub releases](${releases}): APK downloads and release notes
+${onPlay ? `- [Google Play](${playStore}): ${appName} on Google Play\n` : ''}${amazonStore ? `- [Amazon Appstore](${amazonStore}): ${appName} for Fire TV\n` : ''}- [GitHub releases](${releases}): APK downloads and release notes
 - [Source code](${github}): the GitHub repository, issues and bug reports
 
 ## Optional

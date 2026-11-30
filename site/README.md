@@ -101,3 +101,9 @@ Done once, before the first deploy:
   clear space of a quarter of its height, and show it only while the app is on
   Google Play. With the file present, the footer adds Google's trademark line;
   without it, the store button falls back to a drawn plate.
+- Amazon Appstore badge: `public/badges/amazon-appstore.png` is Amazon's unmodified
+  US English badge (black) from its Trademark Guidelines page
+  (developer.amazon.com/support/legal/tuabg). Amazon allows it only on this site,
+  only while the app is for sale in the Appstore, unaltered, with space around it,
+  and linked to the app's page in the matching (US) store. It shows once
+  `amazonStore` in `src/site.ts` is set.

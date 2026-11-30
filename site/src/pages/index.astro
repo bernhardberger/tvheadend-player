@@ -5,7 +5,7 @@ import Mark from '../components/Mark.astro';
 import Icon from '../components/Icon.astro';
 import StoreButtons from '../components/StoreButtons.astro';
 import Companion from '../components/Companion.astro';
-import { onPlay } from '../site';
+import { amazonStore, onPlay } from '../site';
 import { landingGraph } from '../seo';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
@@ -257,8 +257,8 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
       <div class="wrap get">
         <div>
           <h2 id="get-h">Get it</h2>
-          <p class="lede">{onPlay ? 'Install it from Google Play on the TV, or download the APK from the GitHub releases.' : 'Join the beta on Google Play, or download the APK from the GitHub releases.'}</p>
-          <StoreButtons />
+          <p class="lede">{`${onPlay ? 'Install it from Google Play on the TV' : 'Join the beta on Google Play'}${amazonStore ? ', get it from the Amazon Appstore on Fire TV' : ''}, or download the APK from the GitHub releases.`}</p>
+          <StoreButtons amazon />
           <p class="fine">For Fire TV, the Downloader codes and the optional appliance companion, see <a href="/download/">all downloads</a>.</p>
         </div>
         <div>
