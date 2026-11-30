@@ -1,7 +1,7 @@
 ---
 // Cloudflare Pages serves this for any address without a page. It reads like the player when you
 // type a channel number nobody has: the entry plate says "No channel", over the start-up glow.
-// Number keys tune to the pages below, as digits do on the remote.
+// Number keys tune to the pages below, in their order, as digits do on the remote; nothing says so.
 import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
 
@@ -24,11 +24,11 @@ const channels = [
       </p>
       <div class="nochan-copy">
         <h1>Nothing on this channel</h1>
-        <p>There's no page at this address. It may have moved, or the link has a typo. Tune to one of these instead, with a click or a number key:</p>
+        <p>There's no page at this address. It may have moved, or the link has a typo. Try one of these instead:</p>
       </div>
       <ol class="nochan-row">
         {channels.map((c) => (
-          <li><a href={c.href} data-no={c.no}><span class="nochan-no">{c.no}</span><span class="nochan-name">{c.name}</span></a></li>
+          <li><a class="nav-btn" href={c.href} data-no={c.no}><span class="nochan-name">{c.name}</span></a></li>
         ))}
       </ol>
     </div>

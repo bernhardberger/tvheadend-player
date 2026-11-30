@@ -998,16 +998,10 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .nochan-copy { margin-top: clamp(36px, 7vh, 72px); max-width: 40rem; }
 .nochan-copy h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -.02em; line-height: 1.05; }
 .nochan-copy p { color: var(--muted); font-size: 1.125rem; margin: 16px 0 0; }
-.nochan-row { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); max-width: 60rem; }
-.nochan-row a {
-  display: flex; align-items: baseline; gap: 14px; padding: 18px 20px; border-radius: var(--shape-m);
-  background: rgb(36 39 46 / .78); color: var(--text); text-decoration: none; outline: 3px solid transparent; outline-offset: 3px;
-  transition: background-color .15s, outline-color .15s, transform .15s;
-}
-.nochan-row a:hover { background: rgb(47 50 58 / .9); }
-.nochan-row a:focus-visible, .nochan-row a.is-tuning { outline-color: #FFFFFF; transform: scale(1.03); }
-.nochan-no { font-family: var(--font-brand); font-weight: 550; font-size: 1.5rem; color: rgb(227 227 232 / .6); font-variant-numeric: tabular-nums; }
-.nochan-name { font-family: var(--font-brand); font-weight: 550; font-size: 1.25rem; }
+/* The way out: the header's pill buttons, a size up */
+.nochan-row { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.nochan-row .nav-btn { min-height: 48px; padding: 0 22px; font-size: 1rem; }
+.nochan-row .nav-btn.is-tuning { background: var(--text); color: var(--bg); }
 @media (max-width: 599px) {
   .tune { gap: 14px; padding: 12px 16px; }
   .tune-chip { width: 56px; height: 28px; }
