@@ -196,7 +196,7 @@ h1, h2, h3 { font-family: var(--font-brand); font-weight: 550; line-height: 1.2;
 @media (max-width: 479px) {
   /* Icons only; the labels stay for screen readers */
   .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .nav-btn { padding: 0; width: 40px; justify-content: center; }
+  .site-nav .nav-btn { padding: 0; width: 40px; justify-content: center; }
   /* Brand and three buttons stay on one line, also with the phone's large text */
   .site-header .wrap { gap: 8px 12px; }
   .site-nav ul { gap: 4px; }
@@ -928,7 +928,7 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
   font-family: var(--font-brand); font-weight: 550; font-size: clamp(2.75rem, 6vw, 3.75rem); line-height: 1;
   letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text);
 }
-.dl-way .dl-code { font-size: clamp(2.25rem, 4vw, 3rem); min-height: 56px; display: flex; align-items: center; }
+.dl-way .dl-code { font-size: clamp(1.75rem, 3vw, 2.25rem); min-height: 56px; display: flex; align-items: center; }
 .dl-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 14px; font-size: 1.125rem; }
 .dl-steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: center; }
 .dl-steps li::before {
@@ -983,8 +983,8 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .tune-chip { display: grid; place-items: center; }
 .tune-logo { width: 26px; height: 26px; opacity: 0; transition: opacity .2s; }
 .tune.is-match .tune-logo { opacity: 1; }
-.tune-digits { font-family: var(--font-brand); font-weight: 550; font-size: 2rem; font-variant-numeric: tabular-nums; color: rgb(227 227 232 / .78); display: inline-flex; }
-.tune-name { font-family: var(--font-brand); font-weight: 500; font-size: 1.5rem; color: rgb(227 227 232 / .5); }
+.tune-digits { font-family: var(--font-brand); font-weight: 550; font-size: 2rem; font-variant-numeric: tabular-nums; color: rgb(227 227 232 / .55); display: inline-flex; }
+.tune-name { font-family: var(--font-brand); font-weight: 500; font-size: 1.5rem; color: rgb(227 227 232 / .4); }
 .tune.is-match .tune-name { color: var(--text); }
 .tune-digits span { animation: tune-digit .2s cubic-bezier(.05, .7, .1, 1) both; }
 .tune-digits span:nth-child(2) { animation-delay: .35s; }
@@ -997,11 +997,15 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 @keyframes tune-name { from { opacity: 0; } }
 .nochan-copy { margin-top: clamp(36px, 7vh, 72px); max-width: 40rem; }
 .nochan-copy h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -.02em; line-height: 1.05; }
-.nochan-copy p { color: var(--muted); font-size: 1.125rem; margin: 16px 0 0; }
+.nochan-copy p { color: var(--muted); font-size: 1.0625rem; margin: 16px 0 0; }
 /* The way out: the header's pill buttons, a size up */
 .nochan-row { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
 .nochan-row .nav-btn { min-height: 48px; padding: 0 22px; font-size: 1rem; }
-.nochan-row .nav-btn.is-tuning { background: var(--text); color: var(--bg); }
+/* Home leads; the rest stay quiet until pointed at */
+.nochan-row li:first-child .nav-btn { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.nochan-row li + li .nav-btn { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--muted); }
+.nochan-row li + li .nav-btn:hover { color: var(--text); }
+.nochan-row .nav-btn:focus-visible, .nochan-row .nav-btn.is-tuning { background: var(--text); color: var(--bg); }
 @media (max-width: 599px) {
   .tune { gap: 14px; padding: 12px 16px; }
   .tune-chip { width: 56px; height: 28px; }
@@ -1015,14 +1019,16 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 /* ---------- Landing: the appliance companion ---------- */
 .companion-wrap { display: grid; gap: clamp(32px, 5vw, 64px); align-items: center; }
 @media (min-width: 1000px) { .companion-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
-.companion-eyebrow { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font: 550 1.125rem/1.2 var(--font-brand); }
-.companion-eyebrow img { width: 32px; height: 32px; }
+/* Levels: the heading, then the actions; the name, the text and the features step back */
+.companion { --muted: color-mix(in srgb, var(--text) 66%, var(--surface)); }
+.companion-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font: 500 .9375rem/1.2 var(--font-body); color: var(--muted); }
+.companion-eyebrow img { width: 24px; height: 24px; }
 .companion-tag { font: 500 .75rem/1 var(--font-body); letter-spacing: .04em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .companion-features { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 18px 28px; }
 @media (min-width: 600px) { .companion-features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .companion-features li { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: start; }
-.companion-features svg { width: 24px; height: 24px; color: var(--link); margin-top: 1px; }
-.companion-features strong { display: block; font: 550 1.0625rem/1.3 var(--font-brand); }
+.companion-features svg { width: 22px; height: 22px; color: var(--muted); margin-top: 1px; }
+.companion-features strong { display: block; font: 500 1rem/1.3 var(--font-body); color: color-mix(in srgb, var(--text) 88%, var(--surface)); }
 .companion-features span { display: block; color: var(--muted); font-size: .9375rem; margin-top: 4px; }
 .companion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 32px; font-weight: 500; }
 .companion-shots { position: relative; padding-bottom: 18%; }
