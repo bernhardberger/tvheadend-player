@@ -43,7 +43,9 @@ upload to land in the slot before starting the next; overlapping uploads get los
 
 Android XR shows as an active form factor that can't be removed. That's
 harmless: the manifest requires `android.software.leanback`, so XR headsets
-never get the app.
+never get the app. Since 2026-11-30 Android XR also has its own
+release track (**Advanced settings → Form factors → Manage Android XR**, set by
+the owner), which stays empty, so a production release can't reach headsets.
 
 The sections below are the earlier candidates and plan, kept as history.
 

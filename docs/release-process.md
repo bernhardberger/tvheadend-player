@@ -346,9 +346,10 @@ old one.
 Every build goes to the beta track (`alpha`) first. Not every build goes on to
 production: the owner names the build that does.
 
-The first production release is set up in Play Console, because production
-needs its countries chosen first (**Production → Countries/regions**). After
-that, while the named build is still the newest one on the beta track:
+The first production release, 0.5.8 (190), was set up in Play Console on
+2026-11-30: all 178 countries and regions (**Production → Countries/regions**),
+the bundle from the library, full rollout. For later ones, while the named build
+is still the newest one on the beta track:
 
 ```bash
 ./gradlew :app:promotePlayReleaseArtifact --from-track alpha --promote-track production
