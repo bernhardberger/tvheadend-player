@@ -53,11 +53,14 @@ jobs:
 
       - name: Consent tests
         run: npm test
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Build
         run: npm run build:cloudflare
         env:
           PUBLIC_ANALYTICS_TOKEN: ${{ vars.CLOUDFLARE_ANALYTICS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Apply consent database migrations
         run: npx wrangler d1 migrations apply tvhplayer-consent --remote

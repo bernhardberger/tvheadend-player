@@ -17,6 +17,18 @@ npm test                  # Playwright: consent, accessibility (axe) on every pa
 
 Astro needs Node.js 22.23.4 or newer.
 
+## Download addresses
+
+`/get/android-tv/player` and `/get/android-tv/companion` redirect (302) to the
+APKs of the newest GitHub release. Downloader short codes point at them, and
+those can never be changed, so the paths are permanent. Before each build,
+`npm run downloads` (`scripts/downloads.mjs`) asks GitHub for the latest
+release, checks that both APKs exist and are listed in `SHA256SUMS`, and writes
+`public/_redirects` and `src/generated/release.json`. If anything is missing
+the build fails, so no address points at a file that isn't there. In CI it uses
+the workflow's `GITHUB_TOKEN`; locally it works without one. Reserved for later
+builds: `/get/android/player`, `/get/linux-x64/player`, `/get/linux-arm64/player`.
+
 ## Analytics consent
 
 Cloudflare Web Analytics runs only after a visitor accepts it, and each

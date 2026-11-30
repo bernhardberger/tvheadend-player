@@ -7,7 +7,7 @@
     "predev": "npm run images",
     "dev": "astro dev",
     "labels": "node scripts/labels.mjs",
-    "prebuild": "npm run labels && npm run images",
+    "prebuild": "npm run labels && npm run downloads && npm run images",
     "build": "astro build && pagefind --site dist",
     "preview": "astro preview",
     "build:cloudflare": "PUBLIC_HOSTING=cloudflare npm run build",
@@ -15,7 +15,8 @@
     "db:migrate:local": "wrangler d1 migrations apply tvhplayer-consent --local",
     "check": "tsc -p tsconfig.consent.json",
     "test": "playwright test",
-    "help-shots": "node scripts/help-shots.mjs"
+    "help-shots": "node scripts/help-shots.mjs",
+    "downloads": "node scripts/downloads.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "0.4.10",

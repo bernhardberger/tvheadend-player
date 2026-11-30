@@ -8,3 +8,5 @@ test-results/
 playwright-report/
 public/og.png
 public/apple-touch-icon.png
+public/_redirects
+src/generated/
