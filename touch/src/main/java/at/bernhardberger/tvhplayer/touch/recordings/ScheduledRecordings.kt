@@ -109,7 +109,12 @@ internal fun ScheduledControls(schedule: ScheduledRecording, actions: Recordings
             enabled = !actions.scheduleActionInFlight,
             modifier = Modifier.padding(top = 8.dp),
         ) {
-            val icon = if (action == BrowseContextAction.CANCEL) R.drawable.dvr_stop else R.drawable.guide_event_busy
+            val icon = when (action) {
+                BrowseContextAction.CANCEL -> R.drawable.dvr_stop
+                BrowseContextAction.SKIP -> R.drawable.guide_event_busy
+                BrowseContextAction.UNSKIP -> R.drawable.channels_record
+                else -> error("Not a schedule action")
+            }
             Icon(painterResource(icon), null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
             Text(stringResource(scheduleActionLabel(action, schedule.rule)))
