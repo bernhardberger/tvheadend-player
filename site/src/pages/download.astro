@@ -9,7 +9,7 @@ import Icon from '../components/Icon.astro';
 import Mark from '../components/Mark.astro';
 import Companion from '../components/Companion.astro';
 import release from '../generated/release.json';
-import { downloaderCodes, getCompanion, getPlayer, github, joinBeta, onPlay, playBadge, playStore } from '../site';
+import { amazonBadge, amazonStore, downloaderCodes, getCompanion, getPlayer, github, joinBeta, onPlay, playBadge, playStore } from '../site';
 
 const player = release.files[getPlayer as keyof typeof release.files];
 const companion = release.files[getCompanion as keyof typeof release.files];
@@ -21,7 +21,7 @@ const downloaderApp = 'https://www.aftvnews.com/downloader/';
 const spell = (code: string) => code.split('').join(' ');
 const tabs = [
   { id: 'google-tv', title: 'Android TV and Google TV', sub: 'From Google Play', icon: 'tv' },
-  { id: 'fire-tv', title: 'Fire TV', sub: 'With a Downloader code', icon: 'dialpad' },
+  { id: 'fire-tv', title: 'Fire TV', sub: amazonStore ? 'From the Amazon Appstore' : 'With a Downloader code', icon: 'dialpad' },
   { id: 'apk', title: 'APK', sub: 'Install it yourself', icon: 'apk' },
 ] as const;
 ---
@@ -58,22 +58,40 @@ const tabs = [
           </div>
 
           <div class="dl-panel" id="panel-fire-tv">
-            <div class="dl-text">
-              <ol class="dl-steps">
-                <li><span>Install <a href={downloaderApp} target="_blank" rel="noopener">Downloader</a> from the Amazon Appstore.</span></li>
-                <li><span>Open it and enter the code.</span></li>
-                <li><span>Select <em>Install</em>.</span></li>
-              </ol>
-              <details class="dl-more">
-                <summary>More</summary>
-                <p>The first time, the TV asks you to let Downloader install apps. Instead of the code, you can type <code class="dl-addr"><span>{host}</span><wbr /><span>{getPlayer}</span></code>.</p>
-                <p>It needs Fire OS 7 or newer. Fire TV sticks with Vega OS can't run Android apps: the Fire TV Stick 4K Select and the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
-              </details>
-            </div>
-            <div class="dl-action">
-              <span class="dl-action-label">Downloader code</span>
-              <span class="dl-code" aria-label={`Code ${spell(downloaderCodes.player)}`}>{downloaderCodes.player}</span>
-            </div>
+            {amazonStore ? (
+              <>
+                <div class="dl-text">
+                  <p class="dl-say">The Amazon Appstore installs it on your Fire TV and keeps it up to date.</p>
+                  <details class="dl-more">
+                    <summary>More</summary>
+                    <p>Or use <a href={downloaderApp} target="_blank" rel="noopener">Downloader</a>: open it, enter the code <span class="dl-code-inline" aria-label={`Code ${spell(downloaderCodes.player)}`}>{downloaderCodes.player}</span> and select <em>Install</em>. The first time, the TV asks you to let Downloader install apps. Instead of the code, you can type <code class="dl-addr"><span>{host}</span><wbr /><span>{getPlayer}</span></code>.</p>
+                    <p>It needs Fire OS 7 or newer. Fire TV sticks with Vega OS can't run Android apps: the Fire TV Stick 4K Select and the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
+                  </details>
+                </div>
+                <div class="dl-action">
+                  <a class="store store--badge" href={amazonStore} target="_blank" rel="noopener"><img src={amazonBadge} alt="Available at Amazon Appstore" width="191" height="56" /></a>
+                </div>
+              </>
+            ) : (
+              <>
+                <div class="dl-text">
+                  <ol class="dl-steps">
+                    <li><span>Install <a href={downloaderApp} target="_blank" rel="noopener">Downloader</a> from the Amazon Appstore.</span></li>
+                    <li><span>Open it and enter the code.</span></li>
+                    <li><span>Select <em>Install</em>.</span></li>
+                  </ol>
+                  <details class="dl-more">
+                    <summary>More</summary>
+                    <p>The first time, the TV asks you to let Downloader install apps. Instead of the code, you can type <code class="dl-addr"><span>{host}</span><wbr /><span>{getPlayer}</span></code>.</p>
+                    <p>It needs Fire OS 7 or newer. Fire TV sticks with Vega OS can't run Android apps: the Fire TV Stick 4K Select and the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
+                  </details>
+                </div>
+                <div class="dl-action">
+                  <span class="dl-action-label">Downloader code</span>
+                  <span class="dl-code" aria-label={`Code ${spell(downloaderCodes.player)}`}>{downloaderCodes.player}</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div class="dl-panel" id="panel-apk">
