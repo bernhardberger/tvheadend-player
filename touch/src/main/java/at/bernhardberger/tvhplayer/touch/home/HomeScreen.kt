@@ -22,6 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -113,6 +118,17 @@ private fun HomeSections(rows: List<HomeRow>, actions: HomeActions) {
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val margin = LocalBrowseMargin.current
     val list = rememberLazyListState()
+    val firstSection = rows.first().kind
+    var previousFirstSection by remember { mutableStateOf(firstSection) }
+    SideEffect {
+        // Override key anchoring for a new first section only if the list was still at the top.
+        if (previousFirstSection != firstSection && list.firstVisibleItemIndex == 0 &&
+            list.firstVisibleItemScrollOffset == 0
+        ) {
+            list.requestScrollToItem(0)
+        }
+        previousFirstSection = firstSection
+    }
     list.ScrollToStartOnReselect(Destination.Home)
     LazyColumn(
         Modifier.fillMaxSize(),

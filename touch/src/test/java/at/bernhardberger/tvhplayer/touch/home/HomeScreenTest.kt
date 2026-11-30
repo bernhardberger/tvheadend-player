@@ -5,9 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvheadend.sdk.core.ArtworkId
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
@@ -107,6 +109,22 @@ class HomeScreenTest {
     fun phone() {
         show(mutableStateOf(HomeState(scene(phone = true))))
         capture("phone-home", TouchCanvas.PHONE)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w1280dp-h800dp-land-xhdpi")
+    fun keepsTheTopWhenServerSectionsArriveAboveRecentChannels() {
+        val rows = scene()
+        val state = mutableStateOf(HomeState(rows.filter { it.kind == HomeSectionKind.RECENT_CHANNELS }))
+        show(state)
+        val top = compose.onNodeWithText(label(SharedR.string.home_recent_channels))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle { state.value = HomeState(rows) }
+
+        val first = compose.onNodeWithText(label(SharedR.string.home_now_playing))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertEquals(top, first, 0f)
     }
 
     private fun show(state: androidx.compose.runtime.State<HomeState>) {
