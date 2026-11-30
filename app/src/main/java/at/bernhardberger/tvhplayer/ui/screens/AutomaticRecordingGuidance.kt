@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -159,7 +160,7 @@ private fun AutomaticRecordingKeepGuidance(state: AutomaticRecordingEditorState)
     val focused = listOf(null, DvrRemoval.Days(7), DvrRemoval.Days(30), DvrRemoval.Days(90),
         DvrRemoval.Days(180), DvrRemoval.Days(365), DvrRemoval.UntilSpaceNeeded, DvrRemoval.Forever)
         .firstOrNull { "keep-$it" == state.navigation.focusedRow }
-    RecordingEditorSecondary(automaticRecordingKeepLabel(focused ?: state.draft.removal.takeIf {
+    RecordingEditorSecondary(automaticRecordingKeepLabel(LocalContext.current, focused ?: state.draft.removal.takeIf {
         "keep-$it" == state.navigation.focusedRow
     }))
 }

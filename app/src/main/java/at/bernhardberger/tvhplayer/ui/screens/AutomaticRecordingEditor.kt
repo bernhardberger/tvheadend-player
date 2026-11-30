@@ -105,7 +105,8 @@ private fun AutomaticRecordingFirstLevel(state: AutomaticRecordingEditorState, c
     )
     GuidedStepAction(
         title = stringResource(R.string.autorec_editor_channel_time),
-        subtitleMaxLines = 2, subtitle = automaticRecordingChannelTimeLabel(state.draft, channels),
+        subtitleMaxLines = 2,
+        subtitle = automaticRecordingChannelTimeLabel(LocalContext.current, state.draft, channels),
         onClick = { state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL_TIME, "channel") },
         modifier = editorRowModifier(state.navigation, "channel-time"),
         trailingIcon = AppR.drawable.ic_keyboard_arrow_right,
@@ -115,7 +116,7 @@ private fun AutomaticRecordingFirstLevel(state: AutomaticRecordingEditorState, c
     )
     GuidedStepAction(
         title = stringResource(R.string.recording_keep_until_heading),
-        subtitleMaxLines = 2, subtitle = automaticRecordingKeepLabel(state.draft.removal),
+        subtitleMaxLines = 2, subtitle = automaticRecordingKeepLabel(LocalContext.current, state.draft.removal),
         onClick = { state.navigation.open(AutomaticRecordingEditorLevel.KEEP, "keep-${state.draft.removal}") },
         modifier = editorRowModifier(state.navigation, "keep"), trailingIcon = AppR.drawable.ic_keyboard_arrow_right,
         trailingContent = { AutomaticRecordingChanged(state, setOf(RecordingDraftField.KEEP_UNTIL)) },

@@ -1,6 +1,5 @@
 package at.bernhardberger.tvhplayer.ui.screens
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -11,9 +10,6 @@ import at.bernhardberger.tvhplayer.core.RecordingSubmitUnavailable
 import at.bernhardberger.tvhplayer.ui.common.formatClock
 import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 import java.time.LocalDate
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
 import at.bernhardberger.tvhplayer.core.TimerDraft
 import kotlin.time.Instant
 
@@ -66,16 +62,6 @@ internal fun timerDateAndClockLabel(state: TimerRecordingEditorState, start: Ins
 internal fun timerRepeatLabel(state: TimerRecordingEditorState): String =
     if (!state.editing && state.draft.days.isEmpty()) stringResource(R.string.timer_editor_never)
     else formatTimerRecordingDays(LocalContext.current, state.draft.days)
-
-internal fun formatTimerRecordingDays(context: Context, days: Set<DayOfWeek>): String = when {
-    days.isEmpty() -> context.getString(R.string.autorec_editor_no_day)
-    days.size == DayOfWeek.entries.size -> context.getString(R.string.timer_editor_every_day)
-    days == DayOfWeek.entries.take(5).toSet() -> context.getString(R.string.timer_editor_weekdays)
-    days == setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> context.getString(R.string.timer_editor_weekends)
-    else -> days.sortedBy { it.value }.joinToString(", ") {
-        it.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-    }
-}
 
 @Composable
 internal fun timerSpanLabel(state: TimerRecordingEditorState): String =

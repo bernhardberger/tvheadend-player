@@ -11,22 +11,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.DayOfWeek
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en")
 class AutomaticRecordingLabelsTest {
-    @Test fun timerDaySummariesNameCommonSets() {
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        assertEquals("Every day", formatTimerRecordingDays(context, DayOfWeek.entries.toSet()))
-        assertEquals("Weekdays", formatTimerRecordingDays(context, DayOfWeek.entries.take(5).toSet()))
-        assertEquals("Weekends",
-            formatTimerRecordingDays(context, setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)))
-        assertEquals("Mon, Wed, Sun", formatTimerRecordingDays(context,
-            setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)))
-        assertEquals("No day", formatTimerRecordingDays(context, emptySet()))
-    }
-
     @Test fun automaticRecordingSummariesUseKindPluralsAllAndEmpty() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val all = automaticRecordingMatches

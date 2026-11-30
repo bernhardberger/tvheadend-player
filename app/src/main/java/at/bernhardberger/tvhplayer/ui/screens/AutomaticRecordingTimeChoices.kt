@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,14 +48,14 @@ private fun AutomaticRecordingChannelTime(state: AutomaticRecordingEditorState, 
         stringResource(R.string.autorec_editor_channel),
         { state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL, channelRowId(state.draft.channel)) },
         editorRowModifier(state.navigation, "channel"),
-        subtitleMaxLines = 2, subtitle = automaticRecordingChannelLabel(state.draft, channels),
+        subtitleMaxLines = 2, subtitle = automaticRecordingChannelLabel(LocalContext.current, state.draft, channels),
         trailingIcon = AppR.drawable.ic_keyboard_arrow_right,
     )
     GuidedStepAction(
         stringResource(R.string.autorec_editor_days),
         { state.navigation.open(AutomaticRecordingEditorLevel.DAYS, "done") },
         editorRowModifier(state.navigation, "days"),
-        subtitleMaxLines = 2, subtitle = automaticRecordingDaysLabel(state.draft.days),
+        subtitleMaxLines = 2, subtitle = automaticRecordingDaysLabel(LocalContext.current, state.draft.days),
         trailingIcon = AppR.drawable.ic_keyboard_arrow_right,
     )
     GuidedStepAction(
@@ -63,7 +64,7 @@ private fun AutomaticRecordingChannelTime(state: AutomaticRecordingEditorState, 
             state.navigation.open(AutomaticRecordingEditorLevel.START_WINDOW, startWindowRowId(state.draft.startWindow))
         },
         editorRowModifier(state.navigation, "start-window"),
-        subtitleMaxLines = 2, subtitle = automaticRecordingWindowLabel(state.draft.startWindow),
+        subtitleMaxLines = 2, subtitle = automaticRecordingWindowLabel(LocalContext.current, state.draft.startWindow),
         trailingIcon = AppR.drawable.ic_keyboard_arrow_right,
     )
 }
@@ -121,7 +122,8 @@ private fun startWindowRowId(window: RecordingStartWindow): String = when (windo
 private fun AutomaticRecordingStartWindow(state: AutomaticRecordingEditorState) {
     val current = state.draft.startWindow
     if (current is RecordingStartWindow.Stored) RecordingEditorRadio(
-        state.navigation, "current-window", automaticRecordingWindowLabel(current), true, state::back,
+        state.navigation, "current-window", automaticRecordingWindowLabel(LocalContext.current, current),
+        true, state::back,
     )
     RecordingEditorRadio(state.navigation, "any-time", stringResource(R.string.autorec_editor_any_time),
         current == RecordingStartWindow.AnyTime,
