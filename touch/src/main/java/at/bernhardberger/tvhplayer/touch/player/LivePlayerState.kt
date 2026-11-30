@@ -9,6 +9,7 @@ import at.bernhardberger.tvhplayer.core.AppErrorCondition
 import at.bernhardberger.tvhplayer.core.HumanTrackLabel
 import at.bernhardberger.tvhplayer.core.RecordingMark
 import at.bernhardberger.tvhplayer.settings.AdBreakMode
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.touch.channels.ChannelList
 import at.bernhardberger.tvhplayer.touch.channels.ChannelRow
 import at.bernhardberger.tvhplayer.touch.channels.ChannelsState
@@ -132,7 +133,12 @@ internal data class PlaybackOptions(
     val defaultProfile: Int? = 0,
     val profilePick: Int? = null,
     val stats: StatsLevel? = StatsLevel.Off,
-)
+    val scalingDefault: VideoScalingPreset = VideoScalingPreset.DEVICE,
+    val scalingPick: VideoScalingPreset? = null,
+    val splitCompare: Boolean = false,
+) {
+    val effectiveScaling: VideoScalingPreset get() = scalingPick ?: scalingDefault
+}
 
 /** A choice made in one of the player's menus or sheets. */
 internal sealed interface PlayerChoice {
@@ -140,6 +146,8 @@ internal sealed interface PlayerChoice {
     data class Subtitles(val pick: TrackPick) : PlayerChoice
     data class Profile(val index: Int?) : PlayerChoice
     data class Display(val mode: DisplayMode) : PlayerChoice
+    data class Scaling(val preset: VideoScalingPreset?) : PlayerChoice
+    data class SplitCompare(val enabled: Boolean) : PlayerChoice
     data class Stats(val level: StatsLevel) : PlayerChoice
     data class ChannelTag(val id: String?) : PlayerChoice
     data class Day(val index: Int) : PlayerChoice
@@ -156,14 +164,14 @@ internal sealed interface PlayerChoice {
 /** What the player shows over its face: a menu at a button, or a sheet and the page it is on. */
 internal enum class PlayerPanel(val menu: Boolean) {
     Audio(true), Subtitles(true), Channels(false), Info(false), InfoDetails(false), Schedule(false),
-    Options(false), DisplayMode(false), Profile(false), Stats(false), Markers(false), AdBreaks(false),
+    Options(false), DisplayMode(false), Scaling(false), Profile(false), Stats(false), Markers(false), AdBreaks(false),
     ;
 
     /** The button that opened this panel: Info's details page still belongs to Info. */
     val button: PlayerPanel get() = if (this == InfoDetails) Info else this
 
-    val optionsPage: Boolean get() = this == Options || this == DisplayMode || this == Profile || this == Stats ||
-        this == AdBreaks
+    val optionsPage: Boolean get() = this == Options || this == DisplayMode || this == Scaling ||
+        this == Profile || this == Stats || this == AdBreaks
 }
 
 /**

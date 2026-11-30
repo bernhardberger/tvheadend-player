@@ -25,10 +25,14 @@ import androidx.compose.ui.unit.dp
 import at.bernhardberger.tvheadend.sdk.core.StreamProfile
 import at.bernhardberger.tvheadend.sdk.core.StreamProfileId
 import at.bernhardberger.tvhplayer.settings.AudioFormatPreference
+import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.STARTUP_BUFFER_AUTOMATIC
 import at.bernhardberger.tvhplayer.settings.STARTUP_BUFFER_FIXED_MILLIS
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.touch.R
+import at.bernhardberger.tvhplayer.touch.ui.labelRes
+import at.bernhardberger.tvhplayer.touch.ui.summaryRes
 import at.bernhardberger.tvhplayer.touch.ui.touchSegmentedItemColors
 import java.util.Locale
 
@@ -46,8 +50,35 @@ internal fun SettingsPlaybackSection(
                 onSelect = actions.onSelectStreamProfile,
             )
         }
+        SettingsSectionLabel(stringResource(R.string.settings_scaling_section))
+        VideoScalingList(selected = state.player.videoScaling, onSelect = actions.onVideoScaling)
         SettingsSectionLabel(stringResource(R.string.settings_playback_section))
         PlaybackOptionsGroup(state.player, actions)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun VideoScalingList(
+    selected: VideoScalingPreset,
+    onSelect: (VideoScalingPreset) -> Unit,
+) {
+    val entries = VideoScalingPreset.entries
+    val colors = touchSegmentedItemColors()
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        entries.forEachIndexed { index, preset ->
+            val picked = preset == selected
+            SegmentedListItem(
+                selected = picked,
+                onClick = { onSelect(preset) },
+                shapes = ListItemDefaults.segmentedShapes(index, entries.size),
+                colors = colors,
+                leadingContent = { RadioButton(selected = picked, onClick = null) },
+                supportingContent = { Text(stringResource(preset.summaryRes)) },
+            ) {
+                Text(stringResource(preset.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -82,11 +113,12 @@ private fun StreamProfileList(
 @Composable
 private fun PlaybackOptionsGroup(player: PlayerSettings, actions: SettingsActions) {
     val colors = touchSegmentedItemColors()
+    val deinterlaceEnabled = player.deinterlacing == DeinterlaceMode.AUTOMATIC
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         SegmentedListItem(
             selected = false,
             onClick = { actions.onTimeshift(!player.timeshiftEnabled) },
-            shapes = ListItemDefaults.segmentedShapes(0, 2),
+            shapes = ListItemDefaults.segmentedShapes(0, 3),
             colors = colors,
             supportingContent = { Text(stringResource(R.string.settings_timeshift_summary)) },
             trailingContent = {
@@ -95,9 +127,30 @@ private fun PlaybackOptionsGroup(player: PlayerSettings, actions: SettingsAction
         ) {
             Text(stringResource(R.string.settings_timeshift_title))
         }
+        SegmentedListItem(
+            selected = false,
+            onClick = {
+                actions.onDeinterlacing(
+                    if (deinterlaceEnabled) DeinterlaceMode.OFF else DeinterlaceMode.AUTOMATIC,
+                )
+            },
+            shapes = ListItemDefaults.segmentedShapes(1, 3),
+            colors = colors,
+            supportingContent = { Text(stringResource(R.string.settings_deinterlacing_summary)) },
+            trailingContent = {
+                Switch(
+                    checked = deinterlaceEnabled,
+                    onCheckedChange = {
+                        actions.onDeinterlacing(if (it) DeinterlaceMode.AUTOMATIC else DeinterlaceMode.OFF)
+                    },
+                )
+            },
+        ) {
+            Text(stringResource(R.string.settings_deinterlacing_title))
+        }
         Surface(
             Modifier.fillMaxWidth(),
-            shape = ListItemDefaults.segmentedShapes(1, 2).shape,
+            shape = ListItemDefaults.segmentedShapes(2, 3).shape,
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -355,9 +355,12 @@ class PlayerActivity : ComponentActivity() {
                 }
             },
             onInfoShown = binding.info.onShown,
-            video = remember(runtime.player, video.visible, options.aspect) {
+            video = remember(runtime.player, video.visible, options.aspect, options.scaling, options.splitCompare) {
                 @Composable { mod ->
-                    TouchVideoSurface(runtime.player, video.visible, mod, pictureWindow::attach, options.aspect)
+                    TouchVideoSurface(
+                        runtime.player, video.visible, mod, pictureWindow::attach, options.aspect,
+                        scaling = options.scaling, splitCompare = options.splitCompare,
+                    )
                 }
             },
             onControlsShown = remember(controlsShown) { { controlsShown.value = it } },

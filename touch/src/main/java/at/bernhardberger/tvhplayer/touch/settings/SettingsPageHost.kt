@@ -29,6 +29,7 @@ import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.presentation.R as SharedR
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.serverProfileAddress
@@ -144,6 +145,8 @@ internal fun SettingsPageHost(
         onSwitchServer = { connect.switchActive(it) },
         onAddServer = { if (!connect.removing) adding = true },
         onSelectStreamProfile = { id -> coroutineScope.launch { owner.selectStreamProfile(id) } },
+        onVideoScaling = { preset -> coroutineScope.launch { playerSettings?.setVideoScaling(preset) } },
+        onDeinterlacing = { mode -> coroutineScope.launch { playerSettings?.setDeinterlacing(mode) } },
         onTimeshift = { enabled -> coroutineScope.launch { playerSettings?.setTimeshiftEnabled(enabled) } },
         onStartupBuffer = { ms -> coroutineScope.launch { playerSettings?.setStartupBufferMillis(ms) } },
         onAudioLanguages = { langs -> coroutineScope.launch { playerSettings?.setAudioLanguages(langs) } },

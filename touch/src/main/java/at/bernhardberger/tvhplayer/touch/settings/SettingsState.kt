@@ -6,8 +6,10 @@ import at.bernhardberger.tvheadend.sdk.core.StreamProfile
 import at.bernhardberger.tvheadend.sdk.core.StreamProfileId
 import at.bernhardberger.tvhplayer.settings.AdBreakMode
 import at.bernhardberger.tvhplayer.settings.AudioFormatPreference
+import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.SkipLanding
+import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.touch.connect.ActiveConnectionUiState
 
 internal enum class SettingsCategory {
@@ -70,6 +72,8 @@ internal data class SettingsActions(
     val onSwitchServer: (ServerProfileId) -> Unit = {},
     val onAddServer: (() -> Unit)? = null,
     val onSelectStreamProfile: (StreamProfileId?) -> Unit = {},
+    val onVideoScaling: (VideoScalingPreset) -> Unit = {},
+    val onDeinterlacing: (DeinterlaceMode) -> Unit = {},
     val onTimeshift: (Boolean) -> Unit = {},
     val onStartupBuffer: (Int) -> Unit = {},
     val onAudioLanguages: (List<String>) -> Unit = {},
