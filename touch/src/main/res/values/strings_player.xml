@@ -89,7 +89,9 @@
     <!-- TV: stats_stream_path_debug -->
     <string name="player_stats_debug">Stream path + debug details</string>
     <string name="player_video_scaling">Picture upscaling</string>
+    <string name="player_scaling_default">Default</string>
+    <string name="player_scaling_default_summary">Default · %1$s</string>
     <string name="player_scaling_compare">Compare (split screen)</string>
-    <string name="player_scaling_compare_summary">Device scaling on the left, preset on the right</string>
-    <string name="player_scaling_compare_disabled">Pick an upscaling preset above to compare</string>
+    <string name="player_scaling_compare_summary">Off on the left, chosen preset on the right</string>
+    <string name="player_scaling_compare_disabled">Choose a preset to compare</string>
 </resources>

@@ -595,7 +595,7 @@ private fun OptionRows(state: PlayerFaceState, onPanel: (PlayerPanel?) -> Unit) 
     val options = state.options
     val profile = options.profilePick?.let { options.profiles.getOrNull(it) }
     val scalingSummary = options.scalingPick?.let { stringResource(it.labelRes) }
-        ?: stringResource(R.string.player_option_default, stringResource(options.scalingDefault.labelRes))
+        ?: stringResource(R.string.player_scaling_default_summary, stringResource(options.scalingDefault.labelRes))
     val rows = listOfNotNull(
         Triple(R.string.player_display_mode, stringResource(options.displayMode.label), PlayerPanel.DisplayMode),
         Triple(R.string.player_video_scaling, scalingSummary, PlayerPanel.Scaling),
@@ -639,17 +639,14 @@ private fun ScalingSheetBody(options: PlaybackOptions, onChoice: (PlayerChoice) 
     Rows {
         entries.forEachIndexed { index, preset ->
             val selected = preset == options.scalingPick
-            val label = preset?.let { stringResource(it.labelRes) } ?: stringResource(
-                R.string.player_option_default,
-                stringResource(options.scalingDefault.labelRes),
-            )
-            val detail = preset?.let { stringResource(it.summaryRes) }
+            val label = stringResource(preset?.labelRes ?: R.string.player_scaling_default)
+            val detail = stringResource(preset?.summaryRes ?: options.scalingDefault.labelRes)
             Segment(index, entries.size) {
                 ListItem(
                     selected = selected,
                     onClick = { onChoice(PlayerChoice.Scaling(preset)) },
                     leadingContent = { RadioButton(selected = selected, onClick = null) },
-                    supportingContent = detail?.let { { Text(it) } },
+                    supportingContent = { Text(detail) },
                     shapes = ListItemDefaults.segmentedShapes(index, entries.size),
                     colors = colors,
                 ) { Text(label) }

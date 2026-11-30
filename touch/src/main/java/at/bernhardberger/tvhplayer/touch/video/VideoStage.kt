@@ -38,6 +38,11 @@ internal class VideoStage private constructor(
 
     class Output(val surface: Surface)
 
+    private data class WindowConfig(
+        val surface: Surface?, val width: Int, val height: Int, val ready: Boolean,
+        val preset: VideoScalingPreset, val split: Boolean,
+    )
+
     private class Slot(val texture: Int, val framebuffer: Int) {
         var frame: Frame? = null
     }
@@ -66,10 +71,8 @@ internal class VideoStage private constructor(
     private lateinit var planarImport: GlProgram
     private lateinit var draw: GlProgram
     private val scaler = PictureScaler(assets)
-    private var scaling = VideoScalingPreset.DEVICE
-    private var splitCompare = false
-    private var requestedScaling = VideoScalingPreset.DEVICE
-    private var requestedSplitCompare = false
+    @Volatile private var requestedWindow: WindowConfig? = null
+    private var configuredWindow: WindowConfig? = null
     @Volatile private var refusedSourceSize: Pair<Int, Int>? = null
 
     private var codecSource: CodecSource? = null
@@ -78,6 +81,10 @@ internal class VideoStage private constructor(
         private set
     private var output: Output? = null
     private var window: EGLSurface? = null
+    private var windowWidth = 0
+    private var windowHeight = 0
+    private var windowMatchedSize = false
+    private var warnedWindowSize = false
     private var windowFailures = 0
     private var terminalFailure = false
     private var reportedEpoch: Long? = null
@@ -173,32 +180,36 @@ internal class VideoStage private constructor(
 
     private fun tryWindow() {
         if (ensureWindow() == null) return
-        // A surface swap while paused does not cause the decoder to run again.
-        val shown = lastPresented?.takeIf { it.slot.frame === it }
+        // A holder resize while paused does not cause the decoder to run again.
+        val shown = lastPresented?.takeIf { it.slot.frame === it && it.epoch == playbackEpoch.get() }
         val picture = shown ?: last
-        if (picture != null) guarded { present(picture, shown != null && lastField, System.nanoTime()) }
-    }
-
-    fun setScaling(preset: VideoScalingPreset, split: Boolean) {
-        if (requestedScaling == preset && requestedSplitCompare == split) return
-        requestedScaling = preset
-        requestedSplitCompare = split
-        gl.post {
-            if (closed) return@post
-            scaling = preset
-            splitCompare = split
-            scaler.retainFor(preset)
-            guarded(::redrawLast)
+        if (picture != null) guarded {
+            present(picture, shown != null && lastField, System.nanoTime(), redraw = shown != null)
         }
     }
 
-    fun redraw() {
-        gl.post { if (!closed) guarded(::redrawLast) }
+    fun setWindow(
+        surface: Surface?, width: Int, height: Int, ready: Boolean, preset: VideoScalingPreset, split: Boolean,
+    ) {
+        val next = WindowConfig(surface, width, height, ready, preset, split)
+        if (requestedWindow == next) return
+        requestedWindow = next
+        gl.post {
+            if (closed || requestedWindow !== next) return@post
+            guarded {
+                scaler.retainFor(preset)
+                configuredWindow = next
+                tryWindow()
+            }
+        }
     }
 
-    private fun redrawLast() {
-        val frame = lastPresented?.takeIf { it.slot.frame === it } ?: return
-        present(frame, lastField, System.nanoTime(), redraw = true)
+    private fun windowConfig(target: Output): WindowConfig? {
+        val config = configuredWindow ?: return null
+        return config.takeIf {
+            it === requestedWindow && target === requestedOutput && it.surface === target.surface &&
+                it.ready && it.width > 0 && it.height > 0
+        }
     }
 
     fun setCodecSource(source: CodecSource?) {
@@ -290,11 +301,21 @@ internal class VideoStage private constructor(
             reportWindowFailure()
             return null
         }
-        window?.let { return it }
         val target = output?.takeIf { it === requestedOutput && it.surface.isValid } ?: return null
+        val config = windowConfig(target) ?: return null
         if (windowFailures >= MAX_WINDOW_FAILURES) return null
+        window?.let {
+            if (windowWidth == config.width && windowHeight == config.height) return it
+            // Disconnect the old EGL producer so its already dequeued buffer cannot be redrawn.
+            destroyWindow()
+        }
         try {
-            return GlUtil.createEglSurface(display, target.surface, C.COLOR_TRANSFER_SDR, false).also { window = it }
+            return GlUtil.createEglSurface(display, target.surface, C.COLOR_TRANSFER_SDR, false).also {
+                window = it
+                windowWidth = config.width
+                windowHeight = config.height
+                windowMatchedSize = false
+            }
         } catch (_: GlUtil.GlException) {
             retryWindow(target)
             return null
@@ -435,8 +456,8 @@ internal class VideoStage private constructor(
         // The first paused picture may arrive before the holder's surface is ready. Keep
         // its texture offscreen so attaching a window doesn't require another decoded frame.
         if (output != null && (output !== requestedOutput || windowFailures >= MAX_WINDOW_FAILURES)) return
-        ensureWindow()
-        if (window == null && last?.epoch == epoch) return
+        val hasWindow = ensureWindow() != null
+        if (!hasWindow && last?.epoch == epoch) return
         configure(w, h)
         val delta = last?.let { pictureIntervalNs(it.ptsUs, ptsUs, speed) }
         if (last != null && delta == null) clearHistory()
@@ -452,7 +473,7 @@ internal class VideoStage private constructor(
         picture.previous = last?.slot
         last?.following = slot
         last = picture
-        if (window == null) return
+        if (!hasWindow) return
 
         // Allow the following picture to arrive before drawing the missing lines. At a paused
         // first frame or stream tail, the current picture substitutes for the absent neighbour.
@@ -481,24 +502,46 @@ internal class VideoStage private constructor(
     private fun present(frame: Frame, second: Boolean, atNs: Long, redraw: Boolean = false) {
         val target = output ?: return
         if (terminalFailure || !isCurrent(target, frame.epoch)) return
-        val surface = window ?: return
-        check(EGL14.eglMakeCurrent(display, surface, surface, context))
-        // Query actual dimensions in case the holder is still applying a source-size change.
-        EGL14.eglQuerySurface(display, surface, EGL14.EGL_WIDTH, windowSize, 0)
-        EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, windowSize, 1)
+        val config = windowConfig(target) ?: return
+        var surface = window ?: return
+        while (true) {
+            check(EGL14.eglMakeCurrent(display, surface, surface, context))
+            if (!EGL14.eglQuerySurface(display, surface, EGL14.EGL_WIDTH, windowSize, 0) ||
+                !EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, windowSize, 1)
+            ) {
+                destroyWindow()
+                retryWindow(target)
+                return
+            }
+            if (windowSize[0] == config.width && windowSize[1] == config.height) {
+                windowMatchedSize = true
+                break
+            }
+            if (!windowMatchedSize) {
+                // A fresh window can legitimately disagree with the holder. Keep drawing.
+                if (!warnedWindowSize) {
+                    warnedWindowSize = true
+                    Log.w(TAG, "EGL window size differs from the holder size; using the EGL size")
+                }
+                break
+            }
+            destroyWindow()
+            if (requestedWindow !== config) return
+            surface = ensureWindow() ?: return
+        }
         val outW = windowSize[0]
         val outH = windowSize[1]
-        val scaled = scalingApplies(scaling, width, height, outW, outH)
+        val scaled = scalingApplies(config.preset, width, height, outW, outH)
         val source = when {
             frame.mode == Mode.WEAVE -> frame.slot.texture
             scaled && canScaleSource(width, height) -> renderSource(frame, second)
             else -> null
         }
-        if (!scaled || source == null || !scaler.draw(scaling, source, width, height, outW, outH, splitCompare)) {
+        if (!scaled || source == null || !scaler.draw(config.preset, source, width, height, outW, outH, config.split)) {
             GlUtil.focusFramebufferUsingCurrentContext(0, outW, outH)
             drawPicture(frame, second, source)
         }
-        if (!isCurrent(target, frame.epoch)) return
+        if (!isCurrent(target, frame.epoch) || requestedWindow !== config) return
         EGLExt.eglPresentationTimeANDROID(display, surface, atNs)
         if (!EGL14.eglSwapBuffers(display, surface)) {
             destroyWindow()

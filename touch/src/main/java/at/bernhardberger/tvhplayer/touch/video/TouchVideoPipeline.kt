@@ -108,7 +108,7 @@ internal class TouchVideoPipeline {
         }
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            stage?.takeIf { view?.holder === holder && it.requestedOutput != null }?.redraw()
+            if (view?.holder === holder) apply()
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -538,24 +538,30 @@ internal class TouchVideoPipeline {
                 player.setVideoSurface(stage.inputSurface)
                 appliedOutput = stage.inputSurface
             }
-            if (scaled) {
-                if (fixedWidth > 0) holder.setSizeFromLayout()
-                fixedWidth = 0
-                fixedHeight = 0
-            } else if (width > 0 && height > 0 && (width != fixedWidth || height != fixedHeight)) {
-                holder.setFixedSize(width, height)
-                fixedWidth = width
-                fixedHeight = height
-            }
-            stage.setScaling(if (scaled) scaling else VideoScalingPreset.DEVICE, scaled && splitCompare)
+            val fixed = !scaled && width > 0 && height > 0
+            val outWidth = if (fixed) width else view.width
+            val outHeight = if (fixed) height else view.height
+            val frame = holder.surfaceFrame
+            // Stop submitting to the old geometry before asking SurfaceView to resize.
+            stage.setWindow(
+                surface, outWidth, outHeight, frame.width() == outWidth && frame.height() == outHeight,
+                if (scaled) scaling else VideoScalingPreset.DEVICE, scaled && splitCompare,
+            )
             stage.setOutput(surface)
+            val newFixedWidth = if (fixed) width else 0
+            val newFixedHeight = if (fixed) height else 0
+            if (fixedWidth != newFixedWidth || fixedHeight != newFixedHeight) {
+                fixedWidth = newFixedWidth
+                fixedHeight = newFixedHeight
+                if (fixed) holder.setFixedSize(width, height) else holder.setSizeFromLayout()
+            }
             if (surface != null && (!softwareActive || softwareBwdif != null)) {
                 vote(surface, if (deinterlacing) streamRate * 2 else streamRate)
             }
         } else {
             stage?.setCodecSource(null)
             stage?.setOutput(null)
-            stage?.setScaling(VideoScalingPreset.DEVICE, false)
+            stage?.setWindow(null, 0, 0, false, VideoScalingPreset.DEVICE, false)
             clearVote()
             if (fixedWidth > 0) {
                 holder.setSizeFromLayout()
