@@ -3,14 +3,18 @@
 This module supplies H.264 and MPEG-2 software decoding for the touch app only.
 It is not a dependency of the Android TV app and does not replace the TV
 playback path or the separate FFmpeg audio extension. The decoder passes the
-interlacing and field order of each picture to the caller alongside its YUV
-planes and presentation timestamp.
+interlacing, field order, colour range and matrix of each picture to the caller
+alongside its YUV planes and presentation timestamp. An intact picture in an
+unsupported pixel format reports a playback error; damaged pictures are skipped.
+At end of stream (including decoder reinitialization on format change), it
+returns delayed pictures before signaling EOS. A seek flushes the codec and
+cancels any pending drain.
 
 ## Provenance and licenses
 
 `provenance.json` records the shared source archive, toolchain, configure flags,
-and shipped hashes for all four ABIs. The unchanged FFmpeg 6.0.2 source and its
-license files are in `../decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz`.
+and shipped hashes and sizes for all four ABIs. The unchanged FFmpeg 6.0.2
+source and its license files are in `../decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz`.
 The rebuild uses only static avcodec and avutil, enables only H.264 and MPEG-2
 decoders, and does not enable GPL or nonfree FFmpeg components. FFmpeg's
 LGPL-2.1-or-later terms apply; the combined Player distribution remains GPLv3.
@@ -40,7 +44,7 @@ earlier build or updates pins. Gradle builds consume the pinned
 ## Gates and release boundary
 
 `tools/check-native-libs` checks the shared source hash, video decoder inventory,
-all four video library hashes, and 16 KiB ELF load alignment on the two 64-bit
-ABIs even in `--staged-sdk` mode. This does not verify touch APK packaging or
+all four video library hashes and sizes, and 16 KiB ELF load alignment on the
+two 64-bit ABIs even in `--staged-sdk` mode. This does not verify touch APK packaging or
 physical playback. Distribution remains behind the signed-release provenance
 gate, including the corresponding source and license obligations.

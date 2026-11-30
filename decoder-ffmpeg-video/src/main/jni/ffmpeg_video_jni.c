@@ -2,26 +2,31 @@
 #include <jni.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "libavcodec/avcodec.h"
 #include "libavutil/log.h"
 #include "libavutil/mem.h"
+#include "libavutil/pixdesc.h"
 
 #define JNI_METHOD(result, name) \
     JNIEXPORT result JNICALL Java_at_bernhardberger_tvhplayer_video_ffmpeg_FfmpegVideoDecoder_##name
-#define INFO_LENGTH 7
+#define INFO_LENGTH 9
+#define MAX_CONSECUTIVE_DRAIN_SKIPS 64
 
 typedef struct Decoder {
     AVCodecContext *codec;
     AVPacket *packet;
     AVFrame *frame;
     unsigned warnings;
+    unsigned consecutive_drain_skips;
+    int draining;
     jlong id;
     struct Decoder *next;
 } Decoder;
 
-// Java's decoder thread owns decode/flush/copy; release joins it before close.
+// Java's decoder thread owns decode/drain/flush/copy and the final close.
 // Use opaque IDs so zero, bogus, and closed handles cannot dereference pointers.
 static pthread_mutex_t registry_lock = PTHREAD_MUTEX_INITIALIZER;
 static Decoder *decoders;
@@ -104,6 +109,8 @@ JNI_METHOD(void, nativeFlush)(JNIEnv *env, jclass clazz, jlong id) {
     if (!decoder) return;
     avcodec_flush_buffers(decoder->codec);
     av_frame_unref(decoder->frame);
+    decoder->draining = 0;
+    decoder->consecutive_drain_skips = 0;
 }
 
 JNI_METHOD(void, nativeClose)(JNIEnv *env, jclass clazz, jlong id) {
@@ -133,57 +140,135 @@ static int plane_stride(const AVFrame *frame, int plane) {
     return stride == INT_MIN ? 0 : FFABS(stride);
 }
 
-JNI_METHOD(jboolean, nativeDecode)(JNIEnv *env, jclass clazz, jlong id, jobject input,
-                                   jint offset, jint size, jlong time_us, jlongArray info) {
+// Keep these results in sync with FfmpegVideoDecoder. A normal decode can
+// discard an input packet while also returning a picture from an earlier one.
+enum { ERROR = -1, NO_PICTURE = 0, PICTURE = 1, SKIPPED = 2, DRAIN_END = 4, INPUT_SKIPPED = 8 };
+
+// Java reads these as Media3's C.COLOR_* constants or Format.NO_VALUE.
+enum { COLOR_UNKNOWN = -1, RANGE_FULL = 1, RANGE_LIMITED, SPACE_BT709 = 1, SPACE_BT601, SPACE_BT2020 = 6 };
+
+static int fatal_decode_error(int result) {
+    return result == AVERROR(ENOMEM) || result == AVERROR_BUG || result == AVERROR_BUG2;
+}
+
+static int describe_picture(JNIEnv *env, Decoder *decoder, jlongArray info, jclass exception_class) {
+    AVFrame *frame = decoder->frame;
+    if ((frame->flags & AV_FRAME_FLAG_CORRUPT) || frame->decode_error_flags) goto damaged;
+    if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P) {
+        const char *format_name = av_get_pix_fmt_name(frame->format);
+        char message[128];
+        snprintf(message, sizeof(message), "Unsupported FFmpeg video pixel format: %s (%d)",
+                 format_name ? format_name : "unknown", frame->format);
+        av_frame_unref(frame);
+        (*env)->ThrowNew(env, exception_class, message);
+        return ERROR;
+    }
+    int y_stride = plane_stride(frame, 0);
+    int uv_stride = plane_stride(frame, 1);
+    int chroma_width = half_rounded_up(frame->width);
+    int64_t pts = frame->pts != AV_NOPTS_VALUE ? frame->pts : frame->best_effort_timestamp;
+    if (frame->width <= 0 || frame->height <= 0 || pts == AV_NOPTS_VALUE
+            || !frame->data[0] || !frame->data[1] || !frame->data[2]
+            || y_stride < frame->width || uv_stride < chroma_width
+            || plane_stride(frame, 2) < chroma_width) goto damaged;
+    int range = COLOR_UNKNOWN;
+    if (frame->color_range == AVCOL_RANGE_JPEG || frame->format == AV_PIX_FMT_YUVJ420P) {
+        range = RANGE_FULL;
+    } else if (frame->color_range == AVCOL_RANGE_MPEG) {
+        range = RANGE_LIMITED;
+    }
+    int space = COLOR_UNKNOWN;
+    if (frame->colorspace == AVCOL_SPC_BT709) {
+        space = SPACE_BT709;
+    } else if (frame->colorspace == AVCOL_SPC_BT470BG || frame->colorspace == AVCOL_SPC_SMPTE170M) {
+        space = SPACE_BT601;
+    } else if (frame->colorspace == AVCOL_SPC_BT2020_NCL || frame->colorspace == AVCOL_SPC_BT2020_CL) {
+        space = SPACE_BT2020;
+    }
+    jlong values[INFO_LENGTH] = {frame->width, frame->height, y_stride, uv_stride, pts,
+                                 frame->interlaced_frame, frame->top_field_first, range, space};
+    (*env)->SetLongArrayRegion(env, info, 0, INFO_LENGTH, values);
+    if ((*env)->ExceptionCheck(env)) {
+        av_frame_unref(frame);
+        return ERROR;
+    }
+    return PICTURE;
+
+damaged:
+    warn(decoder, "Skipping damaged video picture");
+    av_frame_unref(frame);
+    return SKIPPED;
+}
+
+JNI_METHOD(jint, nativeDecode)(JNIEnv *env, jclass clazz, jlong id, jobject input,
+                               jint offset, jint size, jlong time_us, jlongArray info,
+                               jclass exception_class) {
     Decoder *decoder = find_decoder(id);
-    if (!decoder) return JNI_FALSE;
+    if (!decoder || !info || (*env)->GetArrayLength(env, info) < INFO_LENGTH) return ERROR;
     AVFrame *frame = decoder->frame;
     av_frame_unref(frame);
-    if (!input || offset < 0 || size <= 0 || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE
-            || !info || (*env)->GetArrayLength(env, info) < INFO_LENGTH) return JNI_FALSE;
+    if (!input || size == 0) return SKIPPED;
+    if (offset < 0 || size < 0 || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) return ERROR;
     const uint8_t *data = (*env)->GetDirectBufferAddress(env, input);
-    if (!data || (*env)->GetDirectBufferCapacity(env, input) < (jlong)offset + size) return JNI_FALSE;
+    if (!data || (*env)->GetDirectBufferCapacity(env, input) < (jlong)offset + size) return ERROR;
 
     // FFmpeg requires zeroed padding beyond the packet and can retain a ref on send.
     AVPacket *packet = decoder->packet;
     if (av_new_packet(packet, size) < 0) {
         warn(decoder, "Could not allocate video packet");
-        return JNI_FALSE;
+        return ERROR;
     }
     memcpy(packet->data, data + offset, size);
     packet->pts = time_us;
-    int result = avcodec_send_packet(decoder->codec, packet);
-    int got_picture = 0;
-    if (result == AVERROR(EAGAIN)) {
-        got_picture = receive(decoder) == 0;
-        result = avcodec_send_packet(decoder->codec, packet);
+    int sent = avcodec_send_packet(decoder->codec, packet);
+    int received = AVERROR(EAGAIN);
+    if (sent == AVERROR(EAGAIN)) {
+        received = receive(decoder);
+        if (!fatal_decode_error(received)) sent = avcodec_send_packet(decoder->codec, packet);
     }
     av_packet_unref(packet);
-    if (result < 0) warn(decoder, "Skipping unaccepted video packet");
-    if (!got_picture && receive(decoder) != 0) return JNI_FALSE;
+    if (fatal_decode_error(sent) || fatal_decode_error(received) || sent == AVERROR_EOF) return ERROR;
+    if (sent < 0) warn(decoder, "Skipping unaccepted video packet");
+    if (sent >= 0 && received == AVERROR(EAGAIN)) received = receive(decoder);
+    if (fatal_decode_error(received) || received == AVERROR_EOF) return ERROR;
+    int picture = received == 0 ? describe_picture(env, decoder, info, exception_class)
+                : received == AVERROR(EAGAIN) ? NO_PICTURE : SKIPPED;
+    if (picture != ERROR && sent < 0) return picture | INPUT_SKIPPED;
+    return picture;
+}
 
-    int y_stride = plane_stride(frame, 0);
-    int uv_stride = plane_stride(frame, 1);
-    int chroma_width = half_rounded_up(frame->width);
-    int64_t pts = frame->pts != AV_NOPTS_VALUE ? frame->pts : frame->best_effort_timestamp;
-    if ((frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P)
-            || (frame->flags & AV_FRAME_FLAG_CORRUPT) || frame->decode_error_flags
-            || frame->width <= 0 || frame->height <= 0 || pts == AV_NOPTS_VALUE
-            || !frame->data[0] || !frame->data[1] || !frame->data[2]
-            || y_stride < frame->width || uv_stride < chroma_width
-            || plane_stride(frame, 2) < chroma_width) {
-        warn(decoder, "Skipping unsupported or damaged video picture");
-        av_frame_unref(frame);
-        return JNI_FALSE;
+JNI_METHOD(jint, nativeDrain)(JNIEnv *env, jclass clazz, jlong id, jlongArray info,
+                              jclass exception_class) {
+    Decoder *decoder = find_decoder(id);
+    if (!decoder || !info || (*env)->GetArrayLength(env, info) < INFO_LENGTH) return ERROR;
+    int result = receive(decoder);
+    if (!decoder->draining && result == AVERROR(EAGAIN)) {
+        // Consume pending packet output first: FFmpeg 6's bitstream filter stops
+        // returning packets still queued in it once the NULL packet signals EOF.
+        decoder->draining = 1;
+        result = avcodec_send_packet(decoder->codec, NULL);
+        if (result < 0 && result != AVERROR_EOF) {
+            warn(decoder, "Could not start draining video decoder");
+            return ERROR;
+        }
+        result = receive(decoder);
     }
-    jlong values[INFO_LENGTH] = {frame->width, frame->height, y_stride, uv_stride, pts,
-                                 frame->interlaced_frame, frame->top_field_first};
-    (*env)->SetLongArrayRegion(env, info, 0, INFO_LENGTH, values);
-    if ((*env)->ExceptionCheck(env)) {
-        av_frame_unref(frame);
-        return JNI_FALSE;
+    if (result == AVERROR_EOF) return DRAIN_END;
+    if (result == AVERROR(EAGAIN)) {
+        warn(decoder, "Video decoder requested input while draining");
+        return ERROR;
     }
-    return JNI_TRUE;
+    if (fatal_decode_error(result)) return ERROR;
+    int picture = result < 0 ? SKIPPED : describe_picture(env, decoder, info, exception_class);
+    if (picture == SKIPPED) {
+        if (++decoder->consecutive_drain_skips > MAX_CONSECUTIVE_DRAIN_SKIPS) {
+            warn(decoder, "Too many consecutive damaged video pictures while draining");
+            return ERROR;
+        }
+    } else if (picture == PICTURE) {
+        decoder->consecutive_drain_skips = 0;
+    }
+    return picture;
 }
 
 JNI_METHOD(jboolean, nativeCopy)(JNIEnv *env, jclass clazz, jlong id,
