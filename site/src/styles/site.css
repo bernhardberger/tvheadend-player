@@ -880,57 +880,85 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 @media (max-width: 479px) { .site-header .site-nav .nav-btn[href^="http"]::after { display: none; } }
 @media print { a[href^="http"]::after { display: none; } }
 
-/* ---------- Download ---------- */
-.dl { padding-block: clamp(24px, 4vw, 48px) 72px; }
-.dl .doc { max-width: 68rem; }
-.dl-header { display: flex; gap: 20px; align-items: center; }
-.dl-mark { width: clamp(56px, 7vw, 80px); height: auto; flex: none; }
-.dl-header .description a { white-space: nowrap; margin-left: .35em; }
-.dl code { font-family: var(--font-mono); font-size: .9em; }
-.dl-addr span { white-space: nowrap; }
-.dl .fine { font-size: .875rem; color: var(--muted); margin: 14px 0 0; }
-.dl-step-title { font-size: clamp(1.25rem, 2.4vw, 1.5rem); margin: 0 0 16px; }
-/* The two ways in, one per kind of TV: the page's main choice. */
-.dl-paths { display: grid; gap: 16px; }
-@media (min-width: 900px) { .dl-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.dl-path { background: var(--md-surface-container); border-radius: var(--shape-l); padding: clamp(22px, 3vw, 32px); display: flex; flex-direction: column; align-items: flex-start; }
-.dl-path h3 { display: flex; align-items: center; gap: 12px; font-size: clamp(1.375rem, 2.6vw, 1.75rem); }
-.dl-path h3 .icon { width: 28px; height: 28px; color: var(--link); flex: none; }
-.dl-path > p:not(.fine) { margin: 14px 0 0; color: var(--muted); }
-.dl-path .stores { margin-top: 22px; }
-.dl-path .fine { margin-top: auto; padding-top: 22px; }
-.dl-steps { list-style: none; counter-reset: step; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
-.dl-steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: start; color: var(--muted); }
-.dl-steps li > div { padding-top: 4px; }
+/* ---------- Download: a dark stage like the landing's, one tile per kind of TV ---------- */
+.dl-stage {
+  position: relative; isolation: isolate; overflow: hidden; overflow: clip; background: #0F1014; color: var(--text);
+  padding: calc(var(--header-h) + clamp(32px, 9vh, 112px)) 0 clamp(48px, 9vh, 112px);
+}
+/* The app's start-up plate, faint and still, fading into the page */
+.dl-glow {
+  position: absolute; inset: 0; z-index: -1; opacity: .28;
+  background: url('/art/startup-plate.webp') center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent);
+}
+.dl-stage h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -0.025em; line-height: 1; }
+.dl-version { color: var(--muted); margin: 14px 0 0; }
+.dl-version a { margin-left: .35em; white-space: nowrap; }
+.dl-pick { margin-top: clamp(32px, 6vh, 56px); max-width: 64rem; }
+.dl-tabs { display: grid; gap: 12px; }
+@media (min-width: 760px) { .dl-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dl-tab {
+  position: relative; display: grid; grid-template-columns: 28px 1fr; align-items: center; gap: 2px 14px; cursor: pointer;
+  padding: 18px 44px 18px 20px; border-radius: var(--shape-l); background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .08);
+  transition: background-color var(--dur-s) var(--ease-std), border-color var(--dur-s) var(--ease-std);
+}
+.dl-tab .icon { grid-row: span 2; width: 28px; height: 28px; color: var(--link); }
+.dl-tab strong { font: 550 1.125rem/1.25 var(--font-brand); }
+.dl-tab span { color: var(--muted); font-size: .875rem; }
+.dl-tab:hover { background: rgb(255 255 255 / .1); }
+.dl-tabs input:checked + .dl-tab { background: var(--md-secondary-container); border-color: var(--link); }
+.dl-tabs input:checked + .dl-tab span { color: var(--md-on-secondary-container); }
+.dl-tabs input:checked + .dl-tab::after {
+  content: ""; position: absolute; top: 14px; right: 14px; width: 20px; height: 20px; background: var(--link);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dl-tabs input:focus-visible + .dl-tab { outline: 3px solid var(--focus); outline-offset: 3px; }
+/* The picked tile's panel: a line or three, then the one thing to do */
+.dl-panel {
+  display: none; margin-top: 12px; padding: clamp(24px, 3.5vw, 40px); border-radius: var(--shape-l);
+  background: rgb(15 16 20 / .72); border: 1px solid rgb(255 255 255 / .08);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  gap: 28px 56px; align-items: center;
+}
+@media (min-width: 860px) { .dl-panel { grid-template-columns: minmax(0, 1fr) auto; } }
+.dl-pick:has(#tab-google-tv:checked) #panel-google-tv,
+.dl-pick:has(#tab-fire-tv:checked) #panel-fire-tv,
+.dl-pick:has(#tab-apk:checked) #panel-apk { display: grid; }
+.dl-say { margin: 0; font-size: 1.125rem; line-height: 1.6; max-width: 34rem; }
+.dl-action, .dl-way { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.dl-action-label { font: 500 .75rem/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dl-file { color: var(--muted); font-size: .875rem; }
+.dl-code {
+  font-family: var(--font-brand); font-weight: 550; font-size: clamp(2.75rem, 6vw, 3.75rem); line-height: 1;
+  letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.dl-way .dl-code { font-size: clamp(2.25rem, 4vw, 3rem); min-height: 56px; display: flex; align-items: center; }
+.dl-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 14px; font-size: 1.125rem; }
+.dl-steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: center; }
 .dl-steps li::before {
   content: counter(step); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 600 .9375rem/1 var(--font-brand);
 }
-.dl-steps em { font-style: normal; color: var(--text); font-weight: 500; }
-.dl-code {
-  display: block; margin-top: 6px; font-family: var(--font-brand); font-weight: 550; font-size: clamp(2.25rem, 5vw, 3rem); line-height: 1.05;
-  letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text);
-}
+.dl-steps em { font-style: normal; font-weight: 500; }
 .store--apk .icon { width: 30px; height: 30px; color: #fff; }
-/* By hand: secondary, one slim band. */
-.dl-apk {
-  margin-top: 16px; padding: clamp(22px, 3vw, 32px); border-radius: var(--shape-l); border: 1px solid var(--md-outline-variant);
-  display: grid; gap: 20px 40px; align-items: start;
+/* The rest, for whoever wants it */
+.dl-more { margin-top: 18px; color: var(--muted); font-size: .9375rem; max-width: 40rem; }
+.dl-more summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; color: var(--link); font-weight: 500; border-radius: 4px; }
+.dl-more summary::-webkit-details-marker { display: none; }
+.dl-more summary::after {
+  content: ""; width: 20px; height: 20px; background: currentColor; transition: transform var(--dur-s) var(--ease-std);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-@media (min-width: 900px) { .dl-apk { grid-template-columns: minmax(0, 1fr) auto; } }
-.dl-apk h2, .dl-companion h2 { font-size: clamp(1.25rem, 2.4vw, 1.5rem); }
-.dl-apk-text p { color: var(--muted); margin: 10px 0 0; max-width: 44rem; }
-.dl-apk-get .fine:first-of-type { margin-top: 10px; }
-.dl summary { cursor: pointer; color: var(--link); }
-.dl details .dl-hash { display: block; margin-top: 6px; overflow-wrap: anywhere; color: var(--text); max-width: 22rem; }
-/* The companion: a separate, optional app, set apart on its own tone. */
-.dl-companion { margin-top: clamp(48px, 7vw, 80px); padding: clamp(22px, 3vw, 32px); border-radius: var(--shape-l); background: var(--surface); }
-.dl-companion-lede { color: var(--muted); margin: 10px 0 0; max-width: 46rem; }
-.dl-companion-ways { display: grid; gap: 24px 56px; margin-top: 24px; }
-@media (min-width: 720px) { .dl-companion-ways { grid-template-columns: repeat(2, max-content); } }
-.dl-label { margin: 0 0 8px; font-weight: 500; }
-.dl-companion-ways .dl-code { margin-top: 0; min-height: 56px; display: flex; align-items: center; }
-.dl-all { margin-top: 40px; color: var(--muted); max-width: 46rem; font-size: .9375rem; }
+.dl-more[open] summary::after { transform: rotate(180deg); }
+.dl-more p { margin: 10px 0 0; }
+.dl code { font-family: var(--font-mono); font-size: .9em; }
+.dl-addr span { white-space: nowrap; }
+.dl-hash { overflow-wrap: anywhere; }
+.companion-actions .dl-more { flex-basis: 100%; margin-top: 0; }
+.companion-actions .dl-way { margin-right: 12px; }
+.dl .companion-actions { align-items: flex-end; }
 
 /* ---------- 404: a channel number nobody has ---------- */
 .nochan {

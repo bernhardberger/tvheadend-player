@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
 import Icon from '../components/Icon.astro';
 import StoreButtons from '../components/StoreButtons.astro';
+import Companion from '../components/Companion.astro';
 import { onPlay } from '../site';
 import { landingGraph } from '../seo';
 
@@ -100,13 +101,6 @@ const tourOrder = ['player', 'home', 'channels', 'guide', 'recordings'];
 const tour = tourOrder.map((id) => tourUnordered.find((t) => t.id === id)!);
 const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
 
-// The companion's features, with its own icons (appliance/src/main/res/drawable), as /help/appliance/ describes them.
-const companionFeatures = [
-  { title: 'Starts with the TV', text: 'Opens Tvheadend Player when the TV turns on or wakes from standby, once you switch that on.', icon: 'M13,3h-2v10h2L13,3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z' },
-  { title: 'The TV\'s own buttons', text: 'TV opens live TV, Guide the Guide and Recordings your recordings. Or press any other button to use it instead.', icon: 'M9,3h6c1.1,0 2,0.9 2,2v14c0,1.1 -0.9,2 -2,2H9c-1.1,0 -2,-0.9 -2,-2V5c0,-1.1 0.9,-2 2,-2zM9,5v14h6V5H9zM12,7.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5S12.83,7.5 12,7.5z' },
-  { title: 'Home screen', text: 'It can be the TV\'s home app, so HOME goes to Tvheadend Player, where the TV allows it.', icon: 'M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z' },
-  { title: 'Updates in standby', text: 'Installs new releases from GitHub, and only while the TV is in standby.', icon: 'M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4z' },
-];
 ---
 <Base
   title="Tvheadend Player: a Tvheadend client for Android TV"
@@ -227,31 +221,10 @@ const companionFeatures = [
       </div>
     </section>
 
-    <section class="section section--tonal companion" id="companion" aria-labelledby="companion-h">
-      <div class="wrap companion-wrap">
-        <div class="companion-copy">
-          <p class="companion-eyebrow"><img src="/art/appliance-symbol.svg" alt="" width="32" height="32" />Tvheadend Player Appliance<span class="companion-tag">Optional</span></p>
-          <h2 id="companion-h">A TV that starts in Tvheadend</h2>
-          <p class="lede">A companion app for TVs you watch through Tvheadend instead of their own tuners. It makes Tvheadend Player behave like the TV's own tuner app.</p>
-          <ul class="companion-features">
-            {companionFeatures.map((f) => (
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d={f.icon} /></svg>
-                <div><strong>{f.title}</strong><span>{f.text}</span></div>
-              </li>
-            ))}
-          </ul>
-          <div class="companion-actions">
-            <a class="store store--beta store--apk" href="/download/#companion"><Icon name="download" /><span><small>Get the companion</small>Download</span></a>
-            <a href="/help/appliance/">How to set it up</a>
-          </div>
-        </div>
-        <div class="companion-shots">
-          <img class="companion-shot companion-shot--main" src="/screenshots/companion-all-set.webp" alt="The companion saying All set, with Tvheadend Player, the accessibility service and the home app ready" width="1280" height="720" loading="lazy" decoding="async" />
-          <img class="companion-shot companion-shot--over" src="/screenshots/companion-capture-waiting.webp" alt="The companion waiting for a button to open live TV, with a countdown bar" width="1280" height="720" loading="lazy" decoding="async" />
-        </div>
-      </div>
-    </section>
+    <Companion>
+      <a class="store store--beta store--apk" href="/download/#companion"><Icon name="download" /><span><small>Get the companion</small>Download</span></a>
+      <a href="/help/appliance/">How to set it up</a>
+    </Companion>
 
     <section class="section" aria-labelledby="need-h">
       <div class="wrap">
