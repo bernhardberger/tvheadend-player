@@ -882,35 +882,55 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 
 /* ---------- Download ---------- */
 .dl { padding-block: clamp(24px, 4vw, 48px) 72px; }
-.dl .doc { max-width: 72rem; }
-.dl-app { margin-top: clamp(36px, 5vw, 56px); }
-.dl-head { display: flex; gap: 20px; align-items: flex-start; max-width: 46rem; }
-.dl-head h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
-.dl-head p { color: var(--muted); margin: 8px 0 0; }
-.dl-mark { width: 56px; height: 56px; flex: none; margin-top: 2px; }
-.dl-mark--quiet { opacity: .55; }
-.dl-ways { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 16px; }
-@media (min-width: 900px) { .dl-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dl-ways--two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc((100% - 32px) * 2 / 3 + 16px); } }
-.dl-ways .card { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
-.dl-ways .card > p:first-of-type { flex: 1 0 auto; }
-.dl-ways .stores, .dl-ways .store--apk { margin-top: 18px; }
-.store--apk .icon { width: 30px; height: 30px; color: #fff; }
-.dl-ways .fine { font-size: .875rem; margin-top: 10px; overflow-wrap: anywhere; }
-.dl-code {
-  margin: 14px 0 0 !important; font-family: var(--font-brand); font-weight: 550; font-size: 2.5rem; line-height: 1;
-  letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text) !important;
-}
+.dl .doc { max-width: 68rem; }
+.dl-header { display: flex; gap: 20px; align-items: center; }
+.dl-mark { width: clamp(56px, 7vw, 80px); height: auto; flex: none; }
+.dl-header .description a { white-space: nowrap; margin-left: .35em; }
 .dl code { font-family: var(--font-mono); font-size: .9em; }
 .dl-addr span { white-space: nowrap; }
-.dl-notes { max-width: 46rem; margin-top: 20px; color: var(--muted); }
-.dl-notes p { margin: 0 0 10px; }
-.dl-notes summary { cursor: pointer; color: var(--link); }
-.dl-notes details p { margin-top: 8px; }
-.dl-notes .dl-foot { margin: 14px 0 0; font-size: .8125rem; }
-.dl-hash { overflow-wrap: anywhere; font-size: .875rem; color: var(--text); }
-.dl-all { max-width: 46rem; }
-.dl-all h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
-.dl-all p { color: var(--muted); }
+.dl .fine { font-size: .875rem; color: var(--muted); margin: 14px 0 0; }
+.dl-step-title { font-size: clamp(1.25rem, 2.4vw, 1.5rem); margin: 0 0 16px; }
+/* The two ways in, one per kind of TV: the page's main choice. */
+.dl-paths { display: grid; gap: 16px; }
+@media (min-width: 900px) { .dl-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dl-path { background: var(--md-surface-container); border-radius: var(--shape-l); padding: clamp(22px, 3vw, 32px); display: flex; flex-direction: column; align-items: flex-start; }
+.dl-path h3 { display: flex; align-items: center; gap: 12px; font-size: clamp(1.375rem, 2.6vw, 1.75rem); }
+.dl-path h3 .icon { width: 28px; height: 28px; color: var(--link); flex: none; }
+.dl-path > p:not(.fine) { margin: 14px 0 0; color: var(--muted); }
+.dl-path .stores { margin-top: 22px; }
+.dl-path .fine { margin-top: auto; padding-top: 22px; }
+.dl-steps { list-style: none; counter-reset: step; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
+.dl-steps li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: start; color: var(--muted); }
+.dl-steps li > div { padding-top: 4px; }
+.dl-steps li::before {
+  content: counter(step); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 600 .9375rem/1 var(--font-brand);
+}
+.dl-steps em { font-style: normal; color: var(--text); font-weight: 500; }
+.dl-code {
+  display: block; margin-top: 6px; font-family: var(--font-brand); font-weight: 550; font-size: clamp(2.25rem, 5vw, 3rem); line-height: 1.05;
+  letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.store--apk .icon { width: 30px; height: 30px; color: #fff; }
+/* By hand: secondary, one slim band. */
+.dl-apk {
+  margin-top: 16px; padding: clamp(22px, 3vw, 32px); border-radius: var(--shape-l); border: 1px solid var(--md-outline-variant);
+  display: grid; gap: 20px 40px; align-items: start;
+}
+@media (min-width: 900px) { .dl-apk { grid-template-columns: minmax(0, 1fr) auto; } }
+.dl-apk h2, .dl-companion h2 { font-size: clamp(1.25rem, 2.4vw, 1.5rem); }
+.dl-apk-text p { color: var(--muted); margin: 10px 0 0; max-width: 44rem; }
+.dl-apk-get .fine:first-of-type { margin-top: 10px; }
+.dl summary { cursor: pointer; color: var(--link); }
+.dl details .dl-hash { display: block; margin-top: 6px; overflow-wrap: anywhere; color: var(--text); max-width: 22rem; }
+/* The companion: a separate, optional app, set apart on its own tone. */
+.dl-companion { margin-top: clamp(48px, 7vw, 80px); padding: clamp(22px, 3vw, 32px); border-radius: var(--shape-l); background: var(--surface); }
+.dl-companion-lede { color: var(--muted); margin: 10px 0 0; max-width: 46rem; }
+.dl-companion-ways { display: grid; gap: 24px 56px; margin-top: 24px; }
+@media (min-width: 720px) { .dl-companion-ways { grid-template-columns: repeat(2, max-content); } }
+.dl-label { margin: 0 0 8px; font-weight: 500; }
+.dl-companion-ways .dl-code { margin-top: 0; min-height: 56px; display: flex; align-items: center; }
+.dl-all { margin-top: 40px; color: var(--muted); max-width: 46rem; font-size: .9375rem; }
 
 /* ---------- 404: a channel number nobody has ---------- */
 .nochan {
@@ -972,11 +992,23 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 }
 
 /* ---------- Landing: the appliance companion ---------- */
-.companion-wrap { display: grid; gap: clamp(24px, 4vw, 56px); align-items: center; }
-@media (min-width: 960px) { .companion-wrap { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
-.companion-shot { margin: 0; }
-.companion-shot img { display: block; width: 100%; height: auto; border-radius: var(--shape-l); box-shadow: 0 24px 60px -24px rgb(0 0 0 / .55); }
-.companion-copy .links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 24px 0 0; font-weight: 500; }
+.companion-wrap { display: grid; gap: clamp(32px, 5vw, 64px); align-items: center; }
+@media (min-width: 1000px) { .companion-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
+.companion-eyebrow { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font: 550 1.125rem/1.2 var(--font-brand); }
+.companion-eyebrow img { width: 32px; height: 32px; }
+.companion-tag { font: 500 .75rem/1 var(--font-body); letter-spacing: .04em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.companion-features { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 18px 28px; }
+@media (min-width: 600px) { .companion-features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.companion-features li { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: start; }
+.companion-features svg { width: 24px; height: 24px; color: var(--link); margin-top: 1px; }
+.companion-features strong { display: block; font: 550 1.0625rem/1.3 var(--font-brand); }
+.companion-features span { display: block; color: var(--muted); font-size: .9375rem; margin-top: 4px; }
+.companion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 32px; font-weight: 500; }
+.companion-shots { position: relative; padding-bottom: 18%; }
+.companion-shot { display: block; width: 100%; height: auto; border-radius: var(--shape-l); box-shadow: 0 24px 60px -20px rgb(0 0 0 / .6); }
+.companion-shot--main { width: 88%; }
+.companion-shot--over { position: absolute; right: 0; bottom: 0; width: 62%; outline: 1px solid rgb(255 255 255 / .08); }
+
 /* Side by side, the cards share rows (title, text, action, small print), so the plates line up. */
 @media (min-width: 900px) {
   .dl-ways { grid-template-rows: repeat(4, auto); }

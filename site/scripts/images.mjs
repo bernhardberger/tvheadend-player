@@ -68,5 +68,6 @@ jobs.push(copyFile(
   path(new URL('../../app/src/main/res/drawable-nodpi/startup_background_plate.webp', import.meta.url)),
   path(new URL('startup-plate.webp', artOut)),
 ));
+jobs.push(copyFile(path(new URL('tvheadend-player-appliance-symbol.svg', artwork)), path(new URL('appliance-symbol.svg', artOut))));
 await Promise.all(jobs);
 console.log(`images: ${jobs.length} files in public/screenshots/ and public/art/`);
