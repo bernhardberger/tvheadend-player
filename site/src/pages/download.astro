@@ -28,7 +28,6 @@ const tabs = [
 <Base title="Download" description="Get Tvheadend Player and its appliance companion for Android TV, Google TV and Fire TV." overlay>
   <main id="main" class="dl">
     <section class="dl-stage" data-theme="dark" aria-labelledby="dl-h">
-      <div class="dl-glow" aria-hidden="true"></div>
       <div class="wrap">
         <h1 id="dl-h">Get Tvheadend Player</h1>
         <p class="dl-version">Version {release.version}, released {released}. <a href={`${github}/releases`} target="_blank" rel="noopener">All releases</a></p>
@@ -96,7 +95,7 @@ const tabs = [
       </div>
     </section>
 
-    <Companion>
+    <Companion compact>
       <div class="dl-way">
         <span class="dl-action-label">Downloader code</span>
         <span class="dl-code" aria-label={`Code ${spell(downloaderCodes.companion)}`}>{downloaderCodes.companion}</span>

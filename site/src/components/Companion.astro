@@ -1,7 +1,9 @@
 ---
 // The appliance companion: what it is and what it does, on the landing page and the download page.
+// compact (the download page) leaves out the feature list and the second screenshot.
 // The slot holds the actions, which differ: a link to the downloads, or the downloads themselves.
 // The companion's features, with its own icons (appliance/src/main/res/drawable), as /help/appliance/ describes them.
+const { compact = false } = Astro.props as { compact?: boolean };
 const companionFeatures = [
   { title: 'Starts with the TV', text: 'Opens Tvheadend Player when the TV turns on or wakes from standby, once you switch that on.', icon: 'M13,3h-2v10h2L13,3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z' },
   { title: 'The TV\'s own buttons', text: 'TV opens live TV, Guide the Guide and Recordings your recordings. Or press any other button to use it instead.', icon: 'M9,3h6c1.1,0 2,0.9 2,2v14c0,1.1 -0.9,2 -2,2H9c-1.1,0 -2,-0.9 -2,-2V5c0,-1.1 0.9,-2 2,-2zM9,5v14h6V5H9zM12,7.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5S12.83,7.5 12,7.5z' },
@@ -10,25 +12,25 @@ const companionFeatures = [
 ];
 
 ---
-<section class="section section--tonal companion" id="companion" aria-labelledby="companion-h">
+<section class:list={['section section--tonal companion', { 'companion--compact': compact }]} id="companion" aria-labelledby="companion-h">
   <div class="wrap companion-wrap">
     <div class="companion-copy">
       <p class="companion-eyebrow"><img src="/art/appliance-symbol.svg" alt="" width="32" height="32" />Tvheadend Player Appliance<span class="companion-tag">Optional</span></p>
       <h2 id="companion-h">A TV that starts in Tvheadend</h2>
       <p class="lede">A companion app for TVs you watch through Tvheadend instead of their own tuners. It makes Tvheadend Player behave like the TV's own tuner app.</p>
-      <ul class="companion-features">
+      {!compact && <ul class="companion-features">
         {companionFeatures.map((f) => (
           <li>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d={f.icon} /></svg>
             <div><strong>{f.title}</strong><span>{f.text}</span></div>
           </li>
         ))}
-      </ul>
+      </ul>}
       <div class="companion-actions"><slot /></div>
     </div>
     <div class="companion-shots">
       <img class="companion-shot companion-shot--main" src="/screenshots/companion-all-set.webp" alt="The companion saying All set, with Tvheadend Player, the accessibility service and the home app ready" width="1280" height="720" loading="lazy" decoding="async" />
-      <img class="companion-shot companion-shot--over" src="/screenshots/companion-capture-waiting.webp" alt="The companion waiting for a button to open live TV, with a countdown bar" width="1280" height="720" loading="lazy" decoding="async" />
+      {!compact && <img class="companion-shot companion-shot--over" src="/screenshots/companion-capture-waiting.webp" alt="The companion waiting for a button to open live TV, with a countdown bar" width="1280" height="720" loading="lazy" decoding="async" />}
     </div>
   </div>
 </section>

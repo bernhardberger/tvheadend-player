@@ -885,12 +885,6 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
   position: relative; isolation: isolate; overflow: hidden; overflow: clip; background: #0F1014; color: var(--text);
   padding: calc(var(--header-h) + clamp(32px, 9vh, 112px)) 0 clamp(48px, 9vh, 112px);
 }
-/* The app's start-up plate, faint and still, fading into the page */
-.dl-glow {
-  position: absolute; inset: 0; z-index: -1; opacity: .28;
-  background: url('/art/startup-plate.webp') center / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent);
-}
 .dl-stage h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); letter-spacing: -0.025em; line-height: 1; }
 .dl-version { color: var(--muted); margin: 14px 0 0; }
 .dl-version a { margin-left: .35em; white-space: nowrap; }
@@ -902,14 +896,15 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
   padding: 18px 44px 18px 20px; border-radius: var(--shape-l); background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .08);
   transition: background-color var(--dur-s) var(--ease-std), border-color var(--dur-s) var(--ease-std);
 }
-.dl-tab .icon { grid-row: span 2; width: 28px; height: 28px; color: var(--link); }
+.dl-tab .icon { grid-row: span 2; width: 26px; height: 26px; color: var(--muted); }
 .dl-tab strong { font: 550 1.125rem/1.25 var(--font-brand); }
 .dl-tab span { color: var(--muted); font-size: .875rem; }
 .dl-tab:hover { background: rgb(255 255 255 / .1); }
-.dl-tabs input:checked + .dl-tab { background: var(--md-secondary-container); border-color: var(--link); }
+.dl-tabs input:checked + .dl-tab { background: var(--md-secondary-container); border-color: rgb(255 255 255 / .28); }
+.dl-tabs input:checked + .dl-tab .icon { color: var(--md-on-secondary-container); }
 .dl-tabs input:checked + .dl-tab span { color: var(--md-on-secondary-container); }
 .dl-tabs input:checked + .dl-tab::after {
-  content: ""; position: absolute; top: 14px; right: 14px; width: 20px; height: 20px; background: var(--link);
+  content: ""; position: absolute; top: 14px; right: 14px; width: 20px; height: 20px; background: var(--md-on-secondary-container);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
@@ -959,6 +954,10 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .companion-actions .dl-more { flex-basis: 100%; margin-top: 0; }
 .companion-actions .dl-way { margin-right: 12px; }
 .dl .companion-actions { align-items: flex-end; }
+/* On the download page the companion is a footnote: no feature list, one screenshot */
+.companion--compact .companion-shots { padding-bottom: 0; }
+.companion--compact .companion-shot--main { width: 100%; }
+@media (min-width: 1000px) { .companion--compact .companion-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); } }
 
 /* ---------- 404: a channel number nobody has ---------- */
 .nochan {
