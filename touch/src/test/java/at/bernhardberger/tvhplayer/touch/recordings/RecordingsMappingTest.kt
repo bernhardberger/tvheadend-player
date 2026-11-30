@@ -73,7 +73,9 @@ class RecordingsMappingTest {
         val skipped = guide.scheduling(50, event = 3, rule = seriesId, enabled = false)
         val ended = DvrEntry.create(
             DvrEntryId(51), state = DvrEntryState.SCHEDULED, start = guide.now - 60.minutes, stop = guide.now,
+            autorecRuleId = seriesId,
         )
+        val upcoming = guide.scheduling(52, event = 3, rule = seriesId)
         val schedule = DvrSnapshot.create(
             entries = guide.dvr.entries + skipped,
             autorecRules = listOf(AutorecRule.create(seriesId, seriesLinkUri = "series-link")),
@@ -116,8 +118,16 @@ class RecordingsMappingTest {
                         listOf(BrowseContextAction.CANCEL, BrowseContextAction.SKIP, BrowseContextAction.UNSKIP) }
             },
             Case("stale SCHEDULED whose stop reached now is no longer upcoming", unreachable,
-                DvrRepositoryState.Stale(DvrSnapshot.create(entries = listOf(ended, guide.scheduled))), degraded = true,
-            ) { it.scheduled?.recordings?.map { row -> row.schedule?.id } == listOf(guide.scheduled.id) },
+                DvrRepositoryState.Stale(DvrSnapshot.create(
+                    entries = listOf(ended, upcoming),
+                    autorecRules = schedule.autorecRules,
+                )), degraded = true,
+            ) {
+                val rules = checkNotNull(it.rules)
+                it.scheduled?.recordings?.map { row -> row.schedule?.id } == listOf(upcoming.id) &&
+                    rules.list.items.single().upcomingEntries.map { entry -> entry.id } == listOf(upcoming.id) &&
+                    rules.upcomingRows.keys == setOf(upcoming.id)
+            },
             Case("newest first, dated, without the scheduled one", ConnectionUiState.Ready, all) {
                 it.titles() == FLAT_NEWEST && it.root.recordings.all { row -> row.section != null }
             },

@@ -10,6 +10,8 @@ import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileStore
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileWriteResult
 import at.bernhardberger.tvheadend.sdk.core.CurrentSessionObservation
+import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
+import at.bernhardberger.tvheadend.sdk.core.AutorecRuleUpdate
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrRepository
 import at.bernhardberger.tvheadend.sdk.core.DvrScheduleRequest
@@ -52,6 +54,7 @@ internal class FakeConnection(
     val session = FakeTvheadendSession()
     val dvrRepliesHeld = MutableStateFlow(false)
     val scheduleRequests = mutableListOf<DvrScheduleRequest>()
+    val autorecUpdates = mutableListOf<Pair<AutorecRuleId, AutorecRuleUpdate>>()
     private val sdkDvr = session.dvrRepository
     val browseSession = object : TvheadendSession by session {
         override val dvrRepository = object : DvrRepository by sdkDvr {
@@ -63,6 +66,13 @@ internal class FakeConnection(
 
             override suspend fun deleteEntry(currentSession: CurrentSessionObservation, id: DvrEntryId) =
                 sdkDvr.deleteEntry(currentSession, id).also { dvrRepliesHeld.first { !it } }
+
+            override suspend fun updateAutorecRule(
+                currentSession: CurrentSessionObservation, id: AutorecRuleId, update: AutorecRuleUpdate,
+            ) = sdkDvr.updateAutorecRule(currentSession, id, update).also {
+                autorecUpdates += id to update
+                dvrRepliesHeld.first { !it }
+            }
         }
     }
     val store = FakeServerProfileStore()

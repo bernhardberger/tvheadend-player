@@ -14,6 +14,7 @@ import at.bernhardberger.tvheadend.sdk.core.RecordingPlaybackAdmission
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvhplayer.core.BrowseContextAction
+import at.bernhardberger.tvhplayer.core.AutomaticRecordingListItem
 import at.bernhardberger.tvhplayer.core.DvrArchiveFolder
 import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
 import at.bernhardberger.tvhplayer.core.DvrArchiveNaming
@@ -95,13 +96,15 @@ internal fun recordingsState(
     }
     val snapshot = observation.dvrSnapshotForDisplay
     val entries = snapshot?.entries
-    val rules = automaticRecordingList(observation)
+    val nowSec = clock.now.epochSecond
+    val rules = automaticRecordingList(observation).let { list ->
+        list.copy(items = list.items.map { it.withUpcomingAt(nowSec) })
+    }
     val availability = recordingsAvailability(connection, entries != null, degraded)
     val shown = availability == RecordingsAvailability.Current || availability == RecordingsAvailability.Offline
     if (entries == null || !shown) {
         return RecordingsState(view, empty, clock, space, availability, rules = RecordingRules(rules))
     }
-    val nowSec = clock.now.epochSecond
     val catalog = observation.channelCatalogForDisplay?.channels.orEmpty()
     val channelNames = catalog.associate { it.id to it.name }
     val icons = catalog.associate { it.id to it.icon }
@@ -141,6 +144,16 @@ internal fun recordingsState(
     return RecordingsState(view, root, clock, space, availability, scheduled, rulePresentation)
 }
 
+private fun AutomaticRecordingListItem.withUpcomingAt(nowSec: Long): AutomaticRecordingListItem {
+    val upcoming = upcomingEntries.filter { it.hasNotEnded(nowSec) }
+    return when (this) {
+        is AutomaticRecordingListItem.Automatic -> copy(upcomingEntries = upcoming)
+        is AutomaticRecordingListItem.Timer -> copy(upcomingEntries = upcoming)
+    }
+}
+
+private fun DvrEntry.hasNotEnded(nowSec: Long): Boolean = stop?.epochSeconds?.let { it > nowSec } ?: true
+
 private fun recordingsAvailability(
     connection: ConnectionUiState,
     hasSnapshot: Boolean,
@@ -174,8 +187,7 @@ private class RowMapper(
     fun schedule(entries: List<DvrEntry>): RecordingFolder {
         val now = clock.now.epochSecond
         val scheduled = entries.filter {
-            val hasNotEnded = it.stop?.epochSeconds?.let { stop -> stop > now } ?: true
-            it.state == DvrEntryState.SCHEDULED && hasNotEnded
+            it.state == DvrEntryState.SCHEDULED && it.hasNotEnded(now)
         }.distinctBy { it.id }
         val items = groupDvrSchedule(scheduled, now, clock.zone).flatMap { group ->
             val label = scheduleSection(group, texts)

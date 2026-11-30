@@ -55,6 +55,8 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ArtworkId
 import at.bernhardberger.tvheadend.sdk.core.AutorecRuleId
 import at.bernhardberger.tvheadend.sdk.core.AutorecRule
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.DvrMutationResult
@@ -1298,14 +1300,16 @@ class TouchAppTest {
         val upcoming = guide.scheduling(21, event = 2, rule = ruleId)
         val skipped = guide.scheduling(22, event = 2, rule = ruleId, enabled = false)
         val current = guide.connected()
-        fun publishRule(enabled: Boolean, entries: List<DvrEntry> = listOf(upcoming, skipped)) {
+        fun publishRule(
+            enabled: Boolean, entries: List<DvrEntry> = listOf(upcoming, skipped), title: String = ruleName,
+        ) {
             connection.session.publish(
                 SessionObservation.create(
                     sessionState = current.sessionState, channelState = current.channelState, epgState = current.epgState,
                     dvrState = DvrRepositoryState.Current(DvrSnapshot.create(
                         entries = entries,
                         autorecRules = listOf(AutorecRule.create(
-                            ruleId, title = "^$ruleName$", enabled = enabled, seriesLinkUri = "glass",
+                            ruleId, title = "^$title$", enabled = enabled, seriesLinkUri = "glass",
                         )),
                     )),
                 ),
@@ -1316,10 +1320,16 @@ class TouchAppTest {
         compose.onNodeWithText("${label(R.string.recordings_tab_rules)} (1)").performClick()
         val enabledSwitch = compose.onNode(hasContentDescription(ruleName, substring = true), useUnmergedTree = true)
         connection.session.dvrRepository.scriptUpdateAutorecRule(DvrMutationResult.Confirmed(Unit))
-        enabledSwitch.performClick()
+        connection.dvrRepliesHeld.value = true
+        enabledSwitch.performTouchInput { click() }
+        enabledSwitch.assertIsNotEnabled()
+        enabledSwitch.performTouchInput { click() }
         val delete = compose.onNodeWithText(label(R.string.recordings_rule_delete))
-        delete.assertDoesNotExist()
         assertEquals(1, connection.session.calls.count { it == FakeSessionCall.DVR_UPDATE_AUTOREC_RULE })
+        val (updatedId, update) = connection.autorecUpdates.single()
+        assertEquals(ruleId, updatedId)
+        assertEquals(false, update.enabled)
+        connection.dvrRepliesHeld.value = false
         publishRule(enabled = false)
         enabledSwitch.assertIsOff()
 
@@ -1332,6 +1342,22 @@ class TouchAppTest {
         compose.runOnIdle {
             publishRule(enabled = false, entries = listOf(upcoming))
             staleConfirm()
+        }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertTrue(FakeSessionCall.DVR_DELETE_AUTOREC_RULE !in connection.session.calls)
+
+        delete.performClick()
+        inDialog(SharedR.string.context_delete).assertIsDisplayed()
+        publishRule(enabled = false, entries = listOf(upcoming), title = "$ruleName evenings")
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertTrue(FakeSessionCall.DVR_DELETE_AUTOREC_RULE !in connection.session.calls)
+
+        delete.performClick()
+        val staleEditConfirm = inDialog(SharedR.string.context_delete)
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnIdle {
+            publishRule(enabled = false, entries = listOf(upcoming), title = ruleName)
+            staleEditConfirm()
         }
         compose.onNode(isDialog()).assertDoesNotExist()
         assertTrue(FakeSessionCall.DVR_DELETE_AUTOREC_RULE !in connection.session.calls)
