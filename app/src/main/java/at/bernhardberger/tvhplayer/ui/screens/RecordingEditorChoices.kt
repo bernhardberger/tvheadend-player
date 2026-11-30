@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -110,10 +111,12 @@ internal fun RecordingEditorKeep(
         DvrRemoval.Days(365), DvrRemoval.UntilSpaceNeeded, DvrRemoval.Forever)
     if (current != null && current !in values) RecordingEditorRadio(
         navigation, "keep-$current",
-        stringResource(R.string.autorec_editor_current, automaticRecordingKeepLabel(current)), true, onCurrent,
+        stringResource(R.string.autorec_editor_current, automaticRecordingKeepLabel(LocalContext.current, current)),
+        true, onCurrent,
     )
     for (value in values) RecordingEditorRadio(
-        navigation, "keep-$value", automaticRecordingKeepChoiceLabel(value), current == value, { onChoice(value) },
+        navigation, "keep-$value", automaticRecordingKeepChoiceLabel(LocalContext.current, value),
+        current == value, { onChoice(value) },
     )
 }
 

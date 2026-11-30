@@ -103,7 +103,7 @@ private fun TimerRecordingFirstLevel(state: TimerRecordingEditorState, channels:
         state.navigation.open(AutomaticRecordingEditorLevel.NAME, "name-input")
     }
     TimerRecordingField(state, "keep", stringResource(R.string.recording_keep_until_heading),
-        automaticRecordingKeepLabel(state.draft.removal), setOf(RecordingDraftField.KEEP_UNTIL)) {
+        automaticRecordingKeepLabel(LocalContext.current, state.draft.removal), setOf(RecordingDraftField.KEEP_UNTIL)) {
         state.navigation.open(AutomaticRecordingEditorLevel.KEEP, "keep-${state.draft.removal}")
     }
     TimerRecordingField(state, "more", stringResource(R.string.autorec_editor_more),

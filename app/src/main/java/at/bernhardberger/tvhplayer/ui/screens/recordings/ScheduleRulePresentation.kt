@@ -97,7 +97,7 @@ internal fun AutomaticRecordingListItem.kindLabel(): String = stringResource(whe
 @Composable
 internal fun AutomaticRecordingListItem.subject(channels: List<Channel>): ConfirmationSubject.Rule {
     val channel = if (this is AutomaticRecordingListItem.Automatic && channelId == null) {
-        automaticRecordingChannelLabel(rule.toDraft(), channels)
+        automaticRecordingChannelLabel(LocalContext.current, rule.toDraft(), channels)
     } else {
         channels.firstOrNull { it.id == channelId }?.name
     }
@@ -150,20 +150,21 @@ internal fun ScheduleRuleRow(
 internal fun ScheduleRulePane(item: AutomaticRecordingListItem, channels: List<Channel>, modifier: Modifier) {
     val subject = item.subject(channels)
     val channel = channels.firstOrNull { it.id == item.channelId }
+    val context = LocalContext.current
     val whenLabel: String
     val keepLabel: String
     when (item) {
         is AutomaticRecordingListItem.Automatic -> {
             val draft = item.rule.toDraft()
-            whenLabel = automaticRecordingDaysLabel(draft.days) +
-                " • ${automaticRecordingWindowLabel(draft.startWindow)}"
-            keepLabel = automaticRecordingKeepLabel(draft.removal)
+            whenLabel = automaticRecordingDaysLabel(context, draft.days) +
+                " • ${automaticRecordingWindowLabel(context, draft.startWindow)}"
+            keepLabel = automaticRecordingKeepLabel(context, draft.removal)
         }
         is AutomaticRecordingListItem.Timer -> {
             val draft = item.rule.toDraft(LocalDate.MIN)
-            whenLabel = formatTimerRecordingDays(LocalContext.current, draft.days) +
+            whenLabel = formatTimerRecordingDays(context, draft.days) +
                 " • ${formatClock(draft.start)}–${formatClock(draft.end)}"
-            keepLabel = automaticRecordingKeepLabel(draft.removal)
+            keepLabel = automaticRecordingKeepLabel(context, draft.removal)
         }
     }
     Column(modifier.padding(top = DepthListTopReserve).testTag("automatic-recording-pane")) {

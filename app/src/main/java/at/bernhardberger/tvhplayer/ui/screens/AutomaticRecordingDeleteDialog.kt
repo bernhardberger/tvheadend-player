@@ -23,7 +23,7 @@ internal fun AutomaticRecordingDeleteDialog(
                 AutomaticRecordingKind.SERIES -> R.string.automatic_recording_kind_series
                 AutomaticRecordingKind.TITLE -> R.string.automatic_recording_kind_title
                 else -> R.string.automatic_recording_kind_keyword
-            }), automaticRecordingChannelLabel(state.baseline, channels)).joinToString(" • ")),
+            }), automaticRecordingChannelLabel(LocalContext.current, state.baseline, channels)).joinToString(" • ")),
         scheduledCount = scheduledCount, changed = state.changed,
         onDismiss = state::back, onConfirm = state::confirmDestructiveAction,
     )
