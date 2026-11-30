@@ -94,7 +94,9 @@ programs → App content → Privacy Policy → Start declaration**
 - Tags: up to five ("Your app or game can have a maximum of five tags.", same
   page). Pick from Console's list what matches live TV, TV guide and recording.
 - Contact details: the contact email from 1.1; website
-  `https://github.com/bernhardberger/tvheadend-player`.
+  `https://tvhplayer.bernhardberger.at` (since 2026-11-30). Saving contact
+  details asks twice: **Save and publish**, then the same button again on
+  "Publish change on Google Play?".
 
 ## 1.5 Main store listing
 

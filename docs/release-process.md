@@ -300,6 +300,12 @@ repository can resolve to the upstream project on some machines.
 3. Download one APK from the release page and compare its SHA-256 with
    `SHA256SUMS`.
 
+Once the app is on Play's production track, add `--prerelease` to
+`gh release create`: a build that is only on the beta track is a GitHub
+pre-release until it is [promoted](#promote-to-production). The README, the
+website and the companion updater follow `/releases/latest`, which skips
+pre-releases, so they keep showing the public version.
+
 Do not publish before the owner approves; a published release and its assets can
 be cached or mirrored even if they are later deleted.
 
@@ -329,11 +335,45 @@ there if it's still waiting.
 
 The service account key is
 `~/.config/tvheadend-player/play-publisher.json` on the build host, owner-only and
-outside the repository. The account can release only to testing tracks and edit
-the store listing through Manage store presence on this app. Moving to production
-stays in Play Console. A lost key needs no recovery:
+outside the repository. On this app the account can release to testing tracks
+and, since 2026-11-30, to production, and edit the store listing through Manage
+store presence. A lost key needs no recovery:
 create a new one for the service account in Google Cloud Console and delete the
 old one.
+
+### Promote to production
+
+Every build goes to the beta track (`alpha`) first. Not every build goes on to
+production: the owner names the build that does.
+
+The first production release is set up in Play Console, because production
+needs its countries chosen first (**Production → Countries/regions**). After
+that, while the named build is still the newest one on the beta track:
+
+```bash
+./gradlew :app:promotePlayReleaseArtifact --from-track alpha --promote-track production
+```
+
+This promotes whatever release the beta track holds now. If a newer build has
+been uploaded since, promote the named one in Console instead (**Production →
+Create new release → Add from library**). Promotion goes through Play's review
+again. Check **Publishing overview** afterwards, as after an upload, and read
+the release notes shown there.
+
+When the build is live on production, make its GitHub release the public one:
+
+```bash
+gh release edit "v<version>" -R bernhardberger/tvheadend-player --prerelease=false --latest
+```
+
+A fix to a public build rolls forward: a new, higher version goes to the beta
+track and is promoted.
+
+Posts about a release that is only on the beta track end with this footnote
+(owner, 2026-11-30):
+
+> Not every update goes to the Play Store version right away. To get new things
+> first, join the beta: tvhplayer.bernhardberger.at/help/get-started/#join-the-beta
 
 ## Test deployment
 

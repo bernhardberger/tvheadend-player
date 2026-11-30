@@ -2,9 +2,9 @@
 
 ## 4.1 Privacy policy
 
-- **Answer:** `https://github.com/bernhardberger/tvheadend-player/blob/main/privacy-policy.md`
-  (public, HTTPS, no login, rendered as a web page; it answered 200 on
-  2026-10-28).
+- **Answer:** `https://tvhplayer.bernhardberger.at/privacy/` since 2026-11-30
+  (public, HTTPS, no login; the page is built from `privacy-policy.md`'s text
+  and answered 200 that day). Before: the file on GitHub.
 - **Rules:** a policy is required even without personal data; it must be "on a
   standard, non-editable webpage (not a PDF or downloadable file)", public,
   worldwide, over valid TLS, specific to the app, and name the developer or app,

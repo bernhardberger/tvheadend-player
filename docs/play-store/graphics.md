@@ -24,7 +24,7 @@ owner-approved replacement is uploaded.
 |---|---|
 | App icon | `icon/01.png`, fully opaque RGBA from `app/src/main/ic_launcher-playstore.png` |
 | Feature graphic | `feature-graphic/01.png`: mark and name, "Built around the remote.", the Channels screen in a slim frame |
-| Android TV screenshots, in order | `tv-screenshots/01.png` through `07.png`: Home, Channels, Guide (Dense rows), Player, Recordings, details, schedule |
+| Android TV screenshots, in order | `tv-screenshots/01.png` through `08.png`: Home, Channels, Guide (Dense rows), Player, Recordings, a recording with ad-break marks, Automatic recordings, details (seen in Console 2026-11-30) |
 | TV banner | `tv-banner/01.png`, byte copy of `artwork/tvheadend-player-banner@4x.png` |
 | Phone screenshots | none |
 | 10-inch tablet screenshots | `large-tablet-screenshots/01.png` (Channels), `02.png` (Guide). A full save needs two phone or tablet screenshots, and the Android TV opt-in needs a fully saved listing, so these break the loop. After the opt-in (2026-10-29) Console still refuses to save without them ("Upload at least 2 phone or tablet screenshots"). Try again once TV is approved. Android XR has no opt-out in Console; the leanback requirement keeps phones and headsets from installing |
