@@ -1,13 +1,15 @@
 name: Site
 
-# The website and manual deploy from release tags, so they describe what has
-# shipped. A manual run deploys the chosen branch or tag, for fixes in between.
+# The website and manual deploy from public releases (a release published as
+# latest, or a beta-only pre-release promoted to one), so they describe the
+# public version and /get/ points at its APKs. Beta-only pre-releases don't
+# deploy. A manual run deploys the chosen branch or tag, for fixes in between.
 # Cloudflare Pages hosts the site; the consent database (D1) and its cleanup
 # worker deploy in the same run. Setup and secrets: site/README.md.
 on:
-  push:
-    tags:
-      - v*
+  release:
+    types:
+      - released
   workflow_dispatch:
 
 permissions:

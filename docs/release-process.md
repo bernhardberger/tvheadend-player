@@ -366,6 +366,9 @@ When the build is live on production, make its GitHub release the public one:
 gh release edit "v<version>" -R bernhardberger/tvheadend-player --prerelease=false --latest
 ```
 
+This also deploys the website from that tag (`site.yml` runs on `released`),
+so the manual and the `/get/` download addresses move to the public build.
+
 A fix to a public build rolls forward: a new, higher version goes to the beta
 track and is promoted.
 

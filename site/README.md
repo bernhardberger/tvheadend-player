@@ -2,8 +2,9 @@
 
 The site at https://tvhplayer.bernhardberger.at: the landing page, the manual
 under `/help/`, the privacy policy and the imprint. It is built with Astro and
-deployed to Cloudflare Pages by `.github/workflows/site.yml` from release tags,
-so the manual never describes features that haven't shipped.
+deployed to Cloudflare Pages by `.github/workflows/site.yml` when a release
+becomes the public one (published as latest, or a beta pre-release promoted),
+so the manual never describes features that haven't shipped publicly.
 
 ```sh
 npm ci
