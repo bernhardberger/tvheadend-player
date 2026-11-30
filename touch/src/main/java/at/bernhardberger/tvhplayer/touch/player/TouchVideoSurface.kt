@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.touch.player
 
+import android.view.SurfaceView
 import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -26,7 +27,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import at.bernhardberger.tvhplayer.settings.AspectRatioMode
+import at.bernhardberger.tvhplayer.touch.video.TouchVideoPipeline
 import at.bernhardberger.tvhplayer.ui.player.surfaceFrameAspect
+import org.koin.compose.koinInject
 
 /**
  * The runtime's player in the face's picture box: no controller, the picture at its display
@@ -42,6 +45,7 @@ internal fun TouchVideoSurface(
     onView: (PlayerView?) -> Unit = {},
     mode: AspectRatioMode = AspectRatioMode.FIT,
 ) {
+    val videoPipeline = koinInject<TouchVideoPipeline>()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var keepScreenOn by remember { mutableStateOf(false) }
     // The last presented picture's aspect stays while a new channel starts.
@@ -94,10 +98,14 @@ internal fun TouchVideoSurface(
                 }.also(onView)
             },
             update = { view ->
-                view.player = player
+                if (view.player !== player) {
+                    view.player = player
+                    (view.videoSurfaceView as? SurfaceView)?.let(videoPipeline::attach)
+                }
                 view.keepScreenOn = keepScreenOn
             },
             onRelease = { view ->
+                (view.videoSurfaceView as? SurfaceView)?.let(videoPipeline::detach)
                 view.keepScreenOn = false
                 view.player = null
                 onView(null)

@@ -61,6 +61,7 @@ import at.bernhardberger.tvhplayer.touch.guide.GuideViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewModel
 import at.bernhardberger.tvhplayer.touch.recordings.RecordingsViewStore
 import at.bernhardberger.tvhplayer.touch.ui.withArtworkTrace
+import at.bernhardberger.tvhplayer.touch.video.TouchVideoPipeline
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
@@ -89,6 +90,7 @@ val touchModule = module {
         }
     }
     single(qualifier = Application) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    single { TouchVideoPipeline() }
 
     // Eager, so the saved connection connects at app start as on TV.
     single(createdAtStart = true) {
@@ -109,8 +111,9 @@ val touchModule = module {
         val audioOutput = TvheadendAudioOutputProvider(context)
         val liveStartBuffer = TvheadendLiveStartBuffer(500.milliseconds)
         val loadControl = createTvheadendLoadControl(liveStartBuffer)
+        val videoPipeline = get<TouchVideoPipeline>()
         val player = loadControl.configure(ExoPlayer.Builder(context))
-            .setRenderersFactory(createTvheadendRenderersFactory(context, audioOutput))
+            .setRenderersFactory(videoPipeline.renderers(createTvheadendRenderersFactory(context, audioOutput)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -119,6 +122,7 @@ val touchModule = module {
             )
             .setHandleAudioBecomingNoisy(false)
             .build()
+        videoPipeline.install(player)
         val startupBuffer = StartupBufferController(
             liveStartBuffer = liveStartBuffer,
             settings = playerSettings,
@@ -146,6 +150,7 @@ val touchModule = module {
             startupBuffer = startupBuffer,
             noticeCenter = get(),
         )
+        applicationScope.launch { videoPipeline.observe(playerSettings, playbackRuntime.frameRate.declared) }
         applicationScope.launch {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {

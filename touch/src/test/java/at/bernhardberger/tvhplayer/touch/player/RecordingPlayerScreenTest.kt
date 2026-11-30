@@ -323,6 +323,7 @@ class RecordingPlayerScreenTest {
                 single { connection.browseSession }
                 single { ChannelAccents(ChannelAccentStore(), connection.session.artwork::cacheKey) }
                 single(Application) { scope }
+                single { at.bernhardberger.tvhplayer.touch.video.TouchVideoPipeline() }
                 single { connection.channels() }
                 viewModel { connection.presentation() }
                 viewModel { connection.recordings() }

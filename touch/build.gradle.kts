@@ -53,6 +53,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":brand"))
     implementation(project(":client"))
+    implementation(project(":decoder-ffmpeg-video"))
     implementation(project(":presentation"))
     implementation(libs.tvheadend.sdk.android) {
         version { strictly(libs.versions.tvheadend.sdk.get()) }

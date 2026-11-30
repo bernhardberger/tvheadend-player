@@ -71,6 +71,13 @@ Exact source revisions, build inputs and native hashes are recorded in
 `decoder-ffmpeg/provenance.json`; rebuild instructions are in
 `decoder-ffmpeg/README.md`.
 
+The touch app links FFmpeg 6.0.2's `libavcodec` and `libavutil` statically into
+`libffmpegvideo.so`, under LGPL-2.1-or-later. Its bwdif shader is a GLSL port of
+FFmpeg's `libavfilter/vf_bwdif.c` and retains that licence. Corresponding FFmpeg
+source: `decoder-ffmpeg/ffmpeg-media3-1.11.1-sources.tar.xz`. Video library rebuild:
+`decoder-ffmpeg-video/README.md`. The LGPL text is bundled in the touch APK at
+`assets/licenses/FFmpeg-LGPL-2.1.txt`.
+
 Unused inherited AV1, IAMF, and MPEG-H decoder AARs were removed. Every binary
 release must ship that byte-pinned native corresponding-source archive beside
 the APK and normal application and released SDK source classifiers.
