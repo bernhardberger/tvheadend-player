@@ -893,7 +893,8 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 @media (min-width: 900px) { .dl-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dl-ways--two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc((100% - 32px) * 2 / 3 + 16px); } }
 .dl-ways .card { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
 .dl-ways .card > p:first-of-type { flex: 1 0 auto; }
-.dl-ways .stores, .dl-ways .button { margin-top: 18px; }
+.dl-ways .stores, .dl-ways .store--apk { margin-top: 18px; }
+.store--apk .icon { width: 30px; height: 30px; color: #fff; }
 .dl-ways .fine { font-size: .875rem; margin-top: 10px; overflow-wrap: anywhere; }
 .dl-code {
   margin: 14px 0 0 !important; font-family: var(--font-brand); font-weight: 550; font-size: 2.5rem; line-height: 1;
@@ -905,6 +906,7 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .dl-notes p { margin: 0 0 10px; }
 .dl-notes summary { cursor: pointer; color: var(--link); }
 .dl-notes details p { margin-top: 8px; }
+.dl-notes .dl-foot { margin: 14px 0 0; font-size: .8125rem; }
 .dl-hash { overflow-wrap: anywhere; font-size: .875rem; color: var(--text); }
 .dl-all { max-width: 46rem; }
 .dl-all h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
@@ -975,3 +977,9 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .companion-shot { margin: 0; }
 .companion-shot img { display: block; width: 100%; height: auto; border-radius: var(--shape-l); box-shadow: 0 24px 60px -24px rgb(0 0 0 / .55); }
 .companion-copy .links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 24px 0 0; font-weight: 500; }
+/* Side by side, the cards share rows (title, text, action, small print), so the plates line up. */
+@media (min-width: 900px) {
+  .dl-ways { grid-template-rows: repeat(4, auto); }
+  .dl-ways .card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-items: start; justify-items: start; }
+  .dl-ways .card > p:first-of-type { flex: none; }
+}

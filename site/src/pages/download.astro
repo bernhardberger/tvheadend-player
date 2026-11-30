@@ -58,17 +58,17 @@ const downloaderApp = 'https://www.aftvnews.com/downloader/';
           <li class="card">
             <h3>APK</h3>
             <p>To install by hand, or with <code>adb install</code> from a computer. Allow installs from unknown sources for the app you open it with.</p>
-            <a class="button button--primary" href={getPlayer} download><Icon name="download" />Download the APK</a>
+            <a class="store store--beta store--apk" href={getPlayer} download><Icon name="download" /><span><small>Download the</small>APK</span></a>
             <p class="fine">{player.name}, {mb(player.size)}</p>
           </li>
         </ul>
         <div class="dl-notes">
           <p>An APK install doesn't update itself: install the next release over it. The APK and Google Play are signed with the same key, so either one installs over the other.</p>
-          <p>Fire TV sticks with Vega OS can't run Android apps, so the app doesn't work on the Fire TV Stick 4K Select or on the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
           <details>
             <summary>SHA-256 checksum</summary>
             <p><code class="dl-hash">{player.sha256}</code></p>
           </details>
+          <p class="dl-foot">Fire TV sticks with Vega OS can't run Android apps: the Fire TV Stick 4K Select and the 2026 Fire TV Stick HD and Fire TV Stick 4K.</p>
         </div>
       </section>
 
@@ -90,7 +90,7 @@ const downloaderApp = 'https://www.aftvnews.com/downloader/';
           <li class="card">
             <h3>APK</h3>
             <p>Install Tvheadend Player first. After that, the companion updates itself from the GitHub releases.</p>
-            <a class="button button--primary" href={getCompanion} download><Icon name="download" />Download the APK</a>
+            <a class="store store--beta store--apk" href={getCompanion} download><Icon name="download" /><span><small>Download the</small>APK</span></a>
             <p class="fine">{companion.name}, {mb(companion.size)}</p>
           </li>
         </ul>
