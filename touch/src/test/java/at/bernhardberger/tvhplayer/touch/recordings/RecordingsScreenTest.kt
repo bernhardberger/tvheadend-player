@@ -183,6 +183,47 @@ class RecordingsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w360dp-h780dp-port-xhdpi")
+    fun narrowPhoneSwitcherFitsThreeDigitCountsOnOneLine() {
+        showPhoneWithLargeSwitcherCounts()
+        val labels = listOf("Scheduled (165)", "Library", "Rules (129)")
+        val heights = labels.map { label ->
+            val text = compose.onNodeWithText(label, useUnmergedTree = true)
+            text.assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$label must fit on one line", 1, layout.lineCount)
+            assertEquals("$label must include the complete count", label.length, layout.getLineEnd(0, visibleEnd = true))
+            assertTrue(
+                "$label must fit without clipping",
+                layout.getLineLeft(0) >= 0f && layout.getLineRight(0) <= layout.size.width && !layout.didOverflowHeight,
+            )
+            compose.onNode(hasClickAction() and hasText(label)).fetchSemanticsNode().boundsInRoot.height
+        }
+        assertEquals("Switcher buttons must have equal heights", 1, heights.distinct().size)
+        capture("phone-recordings-library-360dp", TouchCanvas.PHONE_360)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w384dp-h832dp-port-xhdpi")
+    fun capturePhoneLibraryAt384dp() {
+        showPhoneWithLargeSwitcherCounts()
+        capture("phone-recordings-library-384dp", TouchCanvas.PHONE_384)
+    }
+
+    private fun showPhoneWithLargeSwitcherCounts() {
+        val initial = state.value
+        val scheduled = checkNotNull(initial.scheduled)
+        val rules = checkNotNull(initial.rules)
+        state.value = initial.copy(
+            scheduled = scheduled.copy(recordingCount = 165),
+            rules = rules.copy(list = rules.list.copy(items = List(129) { rules.list.items.first() })),
+        )
+        show(fontScale = 1f)
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS-w412dp-h892dp-port-xhdpi")
     fun capturePhoneSchedule() {
         show(fontScale = 1f)

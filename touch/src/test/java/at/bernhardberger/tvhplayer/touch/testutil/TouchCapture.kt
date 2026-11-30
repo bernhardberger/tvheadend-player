@@ -39,6 +39,8 @@ enum class TouchCanvas(val qualifiers: String, val width: Int, val height: Int, 
     TABLET_UPRIGHT("en-rUS-w800dp-h1280dp-port-xhdpi", 1600, 2560, 32),
     TABLET_CHANNEL_PANE("en-rUS-w740dp-h800dp-port-xhdpi", 1480, 1600, 32),
     PHONE("en-rUS-w412dp-h892dp-port-xhdpi", 824, 1784, 40),
+    PHONE_384("en-rUS-w384dp-h832dp-port-xhdpi", 768, 1664, 40),
+    PHONE_360("en-rUS-w360dp-h780dp-port-xhdpi", 720, 1560, 40),
     PHONE_LANDSCAPE("en-rUS-w892dp-h412dp-land-xhdpi", 1784, 824, 0),
     PHONE_LANDSCAPE_MEDIUM("en-rUS-w780dp-h360dp-land-xhdpi", 1560, 720, 0),
 }
