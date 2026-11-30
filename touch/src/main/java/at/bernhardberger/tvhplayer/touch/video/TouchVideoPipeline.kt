@@ -7,6 +7,7 @@ import android.content.res.AssetManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -40,6 +41,7 @@ import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import at.bernhardberger.tvheadend.sdk.media3.videoScanType
 import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
+import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 import at.bernhardberger.tvhplayer.video.ffmpeg.FfmpegVideoDecoder
@@ -55,6 +57,10 @@ import kotlinx.coroutines.launch
 
 /** Keeps the one touch player's decoder output and the attached PlayerView in sync. */
 internal class TouchVideoPipeline {
+    private data class SelectionInfo(val delegate: Any?, val stageReady: Boolean, val tunneled: Boolean)
+    private data class VideoSelection(val mode: DeinterlaceMode, val stageReady: Boolean)
+
+    private val defaultMode = PlayerSettings().deinterlacing
     @Volatile private var requestedMode: DeinterlaceMode? = null
     private val initialMode = CountDownLatch(1)
     @Volatile private var declaredRate = 0f
@@ -64,8 +70,10 @@ internal class TouchVideoPipeline {
     private val stageUnavailable: Boolean get() = stageFailed || stageProbe.isDone && stage == null
 
     // Track selection and renderer stream changes are serialized by Media3's playback looper.
-    private var selectingMode: DeinterlaceMode? = null
-    private val selectedModes = LinkedHashMap<Long, DeinterlaceMode>()
+    private var selectingVideo: VideoSelection? = null
+    private val selectedVideo = LinkedHashMap<Long, VideoSelection>()
+    private var warnedInitialMode = false
+    private var notifiedSoftwareMode: Triple<Long, Surface, Boolean>? = null
 
     // The remaining state and all ExoPlayer/SurfaceHolder calls belong to the application looper.
     private val main = Handler(Looper.getMainLooper())
@@ -75,9 +83,10 @@ internal class TouchVideoPipeline {
     private var ownedStage: VideoStage? = null
     private var rendererEvents: VideoRendererEventListener? = null
     private var softwareActive = false
-    @Volatile private var softwareBwdif: Boolean? = null
-    @Volatile private var softwareOutput: Surface? = null
-    private var activeMode = DeinterlaceMode.AUTOMATIC
+    private var softwareBwdif: Boolean? = null
+    @Volatile private var windowSurface: Surface? = null
+    @Volatile private var activeSelection: SelectionInfo? = null
+    private var activeMode = defaultMode
     private var format: Format? = null
     private var size = VideoSize.UNKNOWN
     private var scaling = VideoScalingPreset.DEVICE
@@ -105,7 +114,7 @@ internal class TouchVideoPipeline {
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             if (view?.holder === holder) {
                 // EGL must stop using the native window before this callback returns.
-                softwareOutput = null
+                windowSurface = null
                 stage?.setOutput(null)
                 forgetVote()
             }
@@ -180,7 +189,13 @@ internal class TouchVideoPipeline {
         override fun isSetParametersSupported() = delegate.isSetParametersSupported
         override fun getRendererCapabilitiesListener() = delegate.rendererCapabilitiesListener
         override fun onParametersActivated(parameters: TrackSelectionParameters?) = delegate.onParametersActivated(parameters)
-        override fun onSelectionActivated(info: Any?) = delegate.onSelectionActivated(info)
+        override fun onSelectionActivated(info: Any?) {
+            val selection = info as? SelectionInfo
+            delegate.onSelectionActivated(if (selection != null) selection.delegate else info)
+            activeSelection = selection
+            // Let ExoPlayer finish publishing the selection before sending a new output.
+            main.post { apply() }
+        }
         override fun setAudioAttributes(audioAttributes: AudioAttributes) =
             delegate.setAudioAttributes(audioAttributes)
 
@@ -193,17 +208,40 @@ internal class TouchVideoPipeline {
             if ((0 until trackGroups.length).none { trackGroups[it].type == C.TRACK_TYPE_VIDEO }) {
                 return delegate.selectTracks(rendererCapabilities, trackGroups, period, timeline)
             }
-            selectingMode = selectedModes.getOrPut(period.windowSequenceNumber) {
+            val sequence = period.windowSequenceNumber
+            val mode = selectedVideo[sequence]?.mode ?: run {
                 // The touch player installs one item at a time; retain the adjacent sequences too
                 // while Media3 retires a playing period and enables one it selected ahead of time.
-                if (selectedModes.size >= 8) selectedModes.remove(selectedModes.keys.first())
+                if (selectedVideo.size >= 8) selectedVideo.remove(selectedVideo.keys.first())
                 if (requestedMode == null) initialMode.await(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                checkNotNull(requestedMode) { "Could not read the initial video settings" }
+                requestedMode ?: defaultMode.also {
+                    if (!warnedInitialMode) {
+                        warnedInitialMode = true
+                        Log.w(TAG, "Initial video settings unavailable; using the default")
+                    }
+                }
             }
+            // Keep the timeout local to this selection, not to the shared GL probe.
+            val ready = !stageFailed && try {
+                stageProbe.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS) != null
+            } catch (_: TimeoutException) {
+                false
+            }
+            val video = VideoSelection(mode, ready)
+            selectingVideo = video
             try {
-                return delegate.selectTracks(rendererCapabilities, trackGroups, period, timeline)
+                val result = delegate.selectTracks(rendererCapabilities, trackGroups, period, timeline)
+                selectedVideo[sequence] = video
+                val tunneled = rendererCapabilities.indices.any {
+                    rendererCapabilities[it].trackType == C.TRACK_TYPE_VIDEO &&
+                        result.rendererConfigurations[it]?.tunneling == true
+                }
+                return TrackSelectorResult(
+                    result.rendererConfigurations, result.selections, result.tracks,
+                    SelectionInfo(result.info, ready, tunneled),
+                )
             } finally {
-                selectingMode = null
+                selectingVideo = null
             }
         }
 
@@ -227,7 +265,6 @@ internal class TouchVideoPipeline {
             },
             onReady = { ready ->
                 if (!stageProbe.complete(ready)) ready?.close()
-                else if (ready != null) main.post { apply() }
             },
         )
         player.addListener(object : Player.Listener {
@@ -251,9 +288,11 @@ internal class TouchVideoPipeline {
     }
 
     private fun windowFailed(output: VideoStage.Output) {
-        if (stage?.requestedOutput !== output || stageUnavailable) return
+        val failedStage = stage?.takeIf { it.requestedOutput === output && !stageFailed } ?: return
         stageFailed = true
         apply()
+        failedStage.close()
+        ownedStage = null
         if (softwareActive) (player?.trackSelector as? VideoTrackSelector)?.routingChanged()
     }
 
@@ -272,7 +311,7 @@ internal class TouchVideoPipeline {
     fun detach(surfaceView: SurfaceView) {
         if (view !== surfaceView) return
         view = null
-        softwareOutput = null
+        windowSurface = null
         surfaceView.holder.removeCallback(holderCallback)
         surfaceView.removeOnLayoutChangeListener(layoutListener)
         stage?.setOutput(null)
@@ -286,36 +325,34 @@ internal class TouchVideoPipeline {
 
     fun updateScaling(preset: VideoScalingPreset, split: Boolean) {
         if (scaling == preset && splitCompare == split) return
-        if (preset == VideoScalingPreset.DEVICE) progressiveScalingRetained = false
+        if (scaling != preset) progressiveScalingRetained = false
         scaling = preset
         splitCompare = split
         apply()
     }
 
     fun modeFor(period: MediaPeriodId): DeinterlaceMode =
-        checkNotNull(selectedModes[period.windowSequenceNumber])
+        checkNotNull(selectedVideo[period.windowSequenceNumber]).mode
+
+    fun stageReadyFor(period: MediaPeriodId): Boolean =
+        checkNotNull(selectedVideo[period.windowSequenceNumber]).stageReady
 
     fun wantsSoftware(format: Format): Boolean {
-        // Only MappingTrackSelector's playback-thread query may wait. The GL probe never
-        // needs the application looper, even to publish success or failure.
-        if (Looper.myLooper() === main.looper) return false
-        val mode = selectingMode ?: return false
-        if (!stageProbe.isDone) {
-            try {
-                stageProbe.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            } catch (_: TimeoutException) {
-                stageProbe.complete(null)
-            }
-        }
+        val selection = selectingVideo ?: return false
         val mime = format.sampleMimeType
         if (mime != MimeTypes.VIDEO_MPEG2 && mime != MimeTypes.VIDEO_H264) return false
-        val hasDeviceDecoder = (stageUnavailable || mode == DeinterlaceMode.OFF) && hasDeviceDecoder(mime)
-        return if (stageUnavailable) !hasDeviceDecoder
-            else usesSoftwareVideoDecoder(mode, mime, format.videoScanType(), hasDeviceDecoder)
+        if (!canStageHardware(format.colorInfo)) return false
+        if (!selection.stageReady || stageUnavailable) return !hasDeviceDecoder(mime)
+        val hasDeviceDecoder = selection.mode == DeinterlaceMode.OFF && hasDeviceDecoder(mime)
+        return usesSoftwareVideoDecoder(selection.mode, mime, format.videoScanType(), hasDeviceDecoder, format.colorInfo)
     }
 
-    fun cannotPresent(format: Format): Boolean =
-        stageUnavailable && format.sampleMimeType?.let { !hasDeviceDecoder(it) } == true
+    fun cannotPresent(format: Format, stageReady: Boolean): Boolean =
+        !canStageHardware(format.colorInfo) ||
+            (stageUnavailable || !stageReady) && format.sampleMimeType?.let { !hasDeviceDecoder(it) } == true
+
+    fun cannotPresentDuringSelection(format: Format): Boolean =
+        cannotPresent(format, selectingVideo?.stageReady == true)
 
     private fun hasDeviceDecoder(mime: String): Boolean = try {
         MediaCodecUtil.getDecoderInfos(mime, false, false).isNotEmpty()
@@ -336,7 +373,6 @@ internal class TouchVideoPipeline {
     fun setSoftwareActive(active: Boolean) {
         softwareActive = active
         if (!active) {
-            softwareOutput = null
             setHardwareInactive()
         } else apply()
     }
@@ -363,32 +399,32 @@ internal class TouchVideoPipeline {
             picture.interlaced)
         val pictureMode = if (bwdif) VideoStage.Mode.BWDIF else VideoStage.Mode.WEAVE
         val stage = stage
-        if (stage == null || stageUnavailable) {
+        val surface = windowSurface?.takeIf { it.isValid }
+        if (stage == null || stageUnavailable || !canStageHardware(format.colorInfo) ||
+            rendererOutput !== stage.inputSurface && rendererOutput !== surface
+        ) {
             picture.release()
             return
         }
         val epoch = stage.currentEpoch()
-        fun submit() = stage.submitPlanes(picture, releaseTimeNs, playbackSpeed, epoch, pictureMode,
+        // Every picture goes to the same GL queue from the playback looper, in decode order.
+        stage.submitPlanes(picture, releaseTimeNs, playbackSpeed, epoch, pictureMode,
             streamRate(format) * playbackSpeed, format.colorInfo?.colorRange)
-        if (softwareOutput === rendererOutput && softwareBwdif == bwdif) {
-            submit()
+        if (surface == null) {
+            notifiedSoftwareMode = null
             return
         }
-        // Media3's enable/format events precede this frame on the application looper. This
-        // includes its initial buffer against PlayerView's surface, before we install the stage.
-        if (!main.post {
-                if (!softwareActive || stageUnavailable || epoch != stage.currentEpoch() ||
-                    rendererOutput !== stage.inputSurface && rendererOutput !== view?.holder?.surface
-                ) {
-                    picture.release()
-                    return@post
-                }
-                if (softwareBwdif != bwdif) {
-                    softwareBwdif = bwdif
-                    apply()
-                }
-                submit()
-            }) picture.release()
+        val notified = notifiedSoftwareMode
+        if (notified?.first == epoch && notified.second === surface && notified.third == bwdif) return
+        notifiedSoftwareMode = Triple(epoch, surface, bwdif)
+        main.post {
+            if (softwareActive && !stageUnavailable && epoch == stage.currentEpoch() &&
+                windowSurface === surface && surface.isValid && softwareBwdif != bwdif
+            ) {
+                softwareBwdif = bwdif
+                apply()
+            }
+        }
     }
 
     /**
@@ -398,6 +434,8 @@ internal class TouchVideoPipeline {
     private inner class HardwareRenderer(delegate: Renderer) : ForwardingRenderer(delegate) {
         private var codecStage: VideoStage? = null
         private var playbackSpeed = 1f
+        private var metadataListenerInstalled = false
+        private var tunneled = false
 
         override fun handleMessage(messageType: Int, message: Any?) {
             if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT) {
@@ -408,10 +446,11 @@ internal class TouchVideoPipeline {
                 }
             }
             val payload = if (messageType == Renderer.MSG_SET_VIDEO_FRAME_METADATA_LISTENER) {
+                metadataListenerInstalled = true
                 val listener = message as VideoFrameMetadataListener?
                 VideoFrameMetadataListener { ptsUs, releaseTimeNs, format, mediaFormat ->
                     // The app-looper format event may not have switched the output yet.
-                    codecStage?.takeIf { canStageHardware(format.colorInfo) }
+                    codecStage?.takeIf { !stageFailed && canStageHardware(format.colorInfo, tunneled) }
                         ?.expectCodecPicture(releaseTimeNs, ptsUs, playbackSpeed)
                     listener?.onVideoFrameAboutToBeRendered(ptsUs, releaseTimeNs, format, mediaFormat)
                 }
@@ -423,6 +462,8 @@ internal class TouchVideoPipeline {
             configuration: RendererConfiguration, formats: Array<Format>, stream: SampleStream, positionUs: Long,
             joining: Boolean, mayRenderStartOfStream: Boolean, startPositionUs: Long, offsetUs: Long, period: MediaPeriodId,
         ) {
+            tunneled = configuration.tunneling
+            if (!metadataListenerInstalled) handleMessage(Renderer.MSG_SET_VIDEO_FRAME_METADATA_LISTENER, null)
             newStream(period)
             super.enable(configuration, formats, stream, positionUs, joining, mayRenderStartOfStream,
                 startPositionUs, offsetUs, period)
@@ -468,21 +509,26 @@ internal class TouchVideoPipeline {
         val width = size.width.takeIf { it > 0 } ?: input?.width ?: 0
         val height = size.height.takeIf { it > 0 } ?: input?.height ?: 0
         val streamRate = streamRate(input)
-        val hardwareCanStage = input != null && canStageHardware(input.colorInfo)
+        val selection = activeSelection
+        val selectionCanStage = selection?.stageReady == true
+        val hardwareCanStage = selectionCanStage && input != null &&
+            canStageHardware(input.colorInfo, selection?.tunneled == true)
+        val softwareCanStage = selectionCanStage && softwareActive && canStageHardware(input?.colorInfo)
         val hardwareBwdif = !softwareActive && hardwareCanStage && input != null &&
             deinterlacesVideoPicture(activeMode, input.sampleMimeType, input.videoScanType(),
                 input.height.takeIf { it > 0 } ?: height)
         val holder = view.holder
         val surface = holder.surface.takeIf { it.isValid }
+        windowSurface = surface
         val stage = stage
         val deinterlacing = hardwareBwdif || softwareActive && softwareBwdif == true
-        val scaled = (softwareActive || hardwareCanStage) &&
+        val scaled = (softwareCanStage || hardwareCanStage) &&
             (!deinterlacing || stage?.canScaleSource(width, height) != false) &&
             scalingApplies(scaling, width, height, view.width, view.height)
         val progressiveStaged = !softwareActive && hardwareCanStage && !hardwareBwdif &&
             stagesProgressiveHardware(scaling, scaled, progressiveScalingRetained)
         progressiveScalingRetained = !stageUnavailable && stage != null && progressiveStaged
-        if (!stageUnavailable && stage != null && (softwareActive || hardwareBwdif || progressiveStaged)) {
+        if (!stageUnavailable && stage != null && (softwareCanStage || hardwareBwdif || progressiveStaged)) {
             stage.setCodecSource(if (softwareActive) null else VideoStage.CodecSource(
                 width, height, streamRate, if (hardwareBwdif) VideoStage.Mode.BWDIF else VideoStage.Mode.WEAVE,
             ))
@@ -503,12 +549,10 @@ internal class TouchVideoPipeline {
             }
             stage.setScaling(if (scaled) scaling else VideoScalingPreset.DEVICE, scaled && splitCompare)
             stage.setOutput(surface)
-            softwareOutput = stage.inputSurface.takeIf { softwareActive && surface != null }
             if (surface != null && (!softwareActive || softwareBwdif != null)) {
                 vote(surface, if (deinterlacing) streamRate * 2 else streamRate)
             }
         } else {
-            softwareOutput = null
             stage?.setCodecSource(null)
             stage?.setOutput(null)
             stage?.setScaling(VideoScalingPreset.DEVICE, false)
@@ -558,6 +602,7 @@ internal class TouchVideoPipeline {
         format?.frameRate?.takeIf { it.isFinite() && it > 0f } ?: declaredRate
 
     private companion object {
+        const val TAG = "TouchVideoPipeline"
         const val PROBE_TIMEOUT_SECONDS = 2L
     }
 }

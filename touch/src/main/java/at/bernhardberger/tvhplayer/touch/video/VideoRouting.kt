@@ -11,12 +11,14 @@ import at.bernhardberger.tvheadend.sdk.media3.VideoScanType
 import at.bernhardberger.tvhplayer.settings.DeinterlaceMode
 import at.bernhardberger.tvhplayer.settings.VideoScalingPreset
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal fun usesSoftwareVideoDecoder(
     mode: DeinterlaceMode,
     mimeType: String?,
     scan: VideoScanType,
     hasDeviceDecoder: Boolean,
-): Boolean = when (mode) {
+    color: ColorInfo? = null,
+): Boolean = canStageHardware(color) && when (mode) {
     DeinterlaceMode.AUTOMATIC -> mimeType == MimeTypes.VIDEO_MPEG2 ||
         mimeType == MimeTypes.VIDEO_H264 && scan == VideoScanType.INTERLACED
     DeinterlaceMode.OFF -> !hasDeviceDecoder &&
@@ -40,8 +42,9 @@ internal fun scalingApplies(
     windowWidth > 0 && windowHeight > 0 && (windowWidth > width || windowHeight > height)
 
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun canStageHardware(color: ColorInfo?): Boolean =
-    !ColorInfo.isTransferHdr(color) && (color == null || color.lumaBitdepth <= 8 && color.chromaBitdepth <= 8)
+internal fun canStageHardware(color: ColorInfo?, tunneled: Boolean = false): Boolean =
+    !tunneled && !ColorInfo.isTransferHdr(color) &&
+        (color == null || color.lumaBitdepth <= 8 && color.chromaBitdepth <= 8)
 
 internal fun stagesProgressiveHardware(
     preset: VideoScalingPreset, scaled: Boolean, alreadyStaged: Boolean,

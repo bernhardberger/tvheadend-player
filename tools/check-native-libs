@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tomllib
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 
@@ -355,6 +356,28 @@ def validate_video_module(directory: Path, errors: list[str]) -> None:
                 errors.append(f"{label}: expected ELF64 with load alignment at least {EXPECTED_MINIMUM_ALIGNMENT}")
         except (OSError, ValueError, struct.error) as error:
             errors.append(f"{label}: {error}")
+
+    apks = sorted((ROOT / "touch/build/outputs/apk/debug").glob("*.apk"))
+    if not apks:
+        print("Note: no touch debug APK; skipping packaged video decoder verification")
+    for apk in apks:
+        label = f"touch debug APK {apk.name}"
+        if not regular_file(apk, label, errors):
+            continue
+        error_count = len(errors)
+        try:
+            with zipfile.ZipFile(apk) as archive:
+                entries = archive.namelist()
+                for abi in EXPECTED_ABIS:
+                    entry = f"lib/{abi}/libffmpegvideo.so"
+                    if entries.count(entry) != 1:
+                        errors.append(f"{label}: expected exactly one {entry}")
+                    elif hashlib.sha256(archive.read(entry)).hexdigest() != hashes[abi]:
+                        errors.append(f"{label}: {entry} SHA-256 does not match video decoder provenance")
+        except (OSError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+            errors.append(f"{label} is unreadable: {error}")
+        if len(errors) == error_count:
+            print(f"{label}: all four video decoder hashes match")
 
 
 def sdk_pin_errors(catalog_version: str, pinned_version: str, release: bool) -> list[str]:

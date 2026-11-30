@@ -373,7 +373,15 @@ internal class VideoStage private constructor(
         if (closed || !gl.post {
                 try {
                     if (!closed && epoch == playbackEpoch.get()) {
-                        guarded { importPlanarPicture(picture, timeNs, speed, epoch, mode, rate, formatRange) }
+                        guarded {
+                            // The decoder switch can reach GL before the app's setCodecSource(null).
+                            // Drop codec history before the first planar picture, not after it.
+                            if (codecSource != null) {
+                                codecSource = null
+                                clearHistory()
+                            }
+                            importPlanarPicture(picture, timeNs, speed, epoch, mode, rate, formatRange)
+                        }
                     }
                 } finally {
                     picture.release()
@@ -428,6 +436,7 @@ internal class VideoStage private constructor(
         // its texture offscreen so attaching a window doesn't require another decoded frame.
         if (output != null && (output !== requestedOutput || windowFailures >= MAX_WINDOW_FAILURES)) return
         ensureWindow()
+        if (window == null && last?.epoch == epoch) return
         configure(w, h)
         val delta = last?.let { pictureIntervalNs(it.ptsUs, ptsUs, speed) }
         if (last != null && delta == null) clearHistory()
@@ -443,6 +452,7 @@ internal class VideoStage private constructor(
         picture.previous = last?.slot
         last?.following = slot
         last = picture
+        if (window == null) return
 
         // Allow the following picture to arrive before drawing the missing lines. At a paused
         // first frame or stream tail, the current picture substitutes for the absent neighbour.

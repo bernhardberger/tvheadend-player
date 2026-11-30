@@ -29,6 +29,7 @@ import at.bernhardberger.tvhplayer.video.ffmpeg.FfmpegVideoDecoder;
 final class SoftwareVideoRenderer extends DecoderVideoRenderer {
     private final TouchVideoPipeline pipeline;
     private DeinterlaceMode mode = DeinterlaceMode.AUTOMATIC;
+    private boolean stageReady;
     private long earlyUs = C.TIME_UNSET;
     private long releaseTimeNs;
     private float playbackSpeed = 1f;
@@ -51,7 +52,7 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE);
         }
         if (!pipeline.wantsSoftware(format)
-                || (!FfmpegVideoDecoder.isAvailable() && !pipeline.cannotPresent(format))) {
+                || (!FfmpegVideoDecoder.isAvailable() && !pipeline.cannotPresentDuringSelection(format))) {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE);
         }
         if (format.drmInitData != null) {
@@ -75,6 +76,7 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
             Format[] formats, long startPositionUs, long offsetUs, MediaSource.MediaPeriodId mediaPeriodId)
             throws ExoPlaybackException {
         mode = pipeline.modeFor(mediaPeriodId);
+        stageReady = pipeline.stageReadyFor(mediaPeriodId);
         streamFormat = formats[0];
         pipeline.resetSoftwarePictures();
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId);
@@ -99,7 +101,7 @@ final class SoftwareVideoRenderer extends DecoderVideoRenderer {
     @Override
     public void render(long positionUs, long elapsedRealtimeUs) throws ExoPlaybackException {
         Format format = pictureFormat != null ? pictureFormat : streamFormat;
-        if (format != null && pipeline.cannotPresent(format)) {
+        if (format != null && pipeline.cannotPresent(format, stageReady)) {
             throw createRendererException(
                     new IllegalStateException("Video output is unavailable for software decoding"),
                     format, PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED);

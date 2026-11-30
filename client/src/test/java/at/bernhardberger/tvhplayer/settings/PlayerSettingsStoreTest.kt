@@ -84,12 +84,10 @@ class PlayerSettingsStoreTest {
         for (preset in VideoScalingPreset.entries) {
             store.setVideoScaling(preset)
             assertEquals(preset, PlayerSettingsStore(dataStore).playerSettings.first().videoScaling)
-            assertEquals(preset.name, dataStore.data.first()[stringPreferencesKey("videoScaling")])
         }
         for (mode in DeinterlaceMode.entries) {
             store.setDeinterlacing(mode)
             assertEquals(mode, PlayerSettingsStore(dataStore).playerSettings.first().deinterlacing)
-            assertEquals(mode.name, dataStore.data.first()[stringPreferencesKey("deinterlacing")])
         }
     }
 

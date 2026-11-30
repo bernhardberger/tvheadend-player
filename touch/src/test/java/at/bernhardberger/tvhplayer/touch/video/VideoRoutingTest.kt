@@ -32,6 +32,11 @@ class VideoRoutingTest {
         assertFalse(usesSoftwareVideoDecoder(AUTOMATIC, MimeTypes.VIDEO_H264, PROGRESSIVE, true))
         assertFalse(usesSoftwareVideoDecoder(AUTOMATIC, MimeTypes.VIDEO_H264, UNKNOWN, true))
         assertFalse(usesSoftwareVideoDecoder(AUTOMATIC, MimeTypes.VIDEO_H265, INTERLACED, true))
+        val deepColor = ColorInfo.Builder().setLumaBitdepth(10).build()
+        val hdr = ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).build()
+        assertFalse(usesSoftwareVideoDecoder(AUTOMATIC, MimeTypes.VIDEO_H264, INTERLACED, true, deepColor))
+        assertFalse(usesSoftwareVideoDecoder(AUTOMATIC, MimeTypes.VIDEO_H264, INTERLACED, true, hdr))
+        assertFalse(usesSoftwareVideoDecoder(OFF, MimeTypes.VIDEO_H264, INTERLACED, false, deepColor))
     }
 
     @Test
@@ -81,6 +86,11 @@ class VideoRoutingTest {
         assertTrue(canStageHardware(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_SDR)
             .setLumaBitdepth(8).setChromaBitdepth(8).build()))
         assertTrue(canStageHardware(null))
+    }
+
+    @Test
+    fun tunneledHardwareStaysOutOfTheStageEvenForSdr() {
+        assertFalse(canStageHardware(null, tunneled = true))
     }
 
     @Test
