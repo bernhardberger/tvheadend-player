@@ -353,22 +353,21 @@ class SettingsVisualEvidenceTest {
         }
         compose.pressKey(Key.DirectionCenter)
         capture("en-font1.0-playback")
-        repeat(7) { compose.pressKey(Key.DirectionDown) } // Past the Recording marks group to Profile.
+        pressDownUntilFocused("Stream profile")
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Direct streaming")).assertIsSelected()
         capture("en-font1.0-stream-profile")
         compose.pressKey(Key.Back)
-        compose.pressKey(Key.DirectionDown)
+        pressDownUntilFocused("Start-up buffer")
         capture("en-font1.0-playback-middle-focus")
-        repeat(2) { compose.pressKey(Key.DirectionDown) }
-        compose.onNode(isFocused() and hasText("Match content frame rate")).assertExists()
+        pressDownUntilFocused("Match content frame rate")
         capture("en-font1.0-playback-frame-rate-summary")
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Follow system")).assertIsSelected()
         capture("en-font1.0-frame-rate")
         compose.pressKey(Key.Back)
         compose.pressKey(Key.Back)
-        compose.pressKey(Key.DirectionDown)
+        pressDownUntilFocused("Audio & subtitles")
         compose.pressKey(Key.DirectionCenter)
         compose.onNodeWithText("Audio language").assertIsFocused()
         capture("en-font1.0-audio-subtitles")
@@ -398,7 +397,7 @@ class SettingsVisualEvidenceTest {
             }
         }
         compose.pressKey(Key.DirectionCenter)
-        repeat(4) { compose.pressKey(Key.DirectionDown) }
+        pressDownUntilFocused("Ad breaks")
         val focused = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
         val top = compose.onNodeWithTag("depth-heading").fetchSemanticsNode().boundsInRoot.bottom
         val height = compose.onNodeWithTag("depth-active").fetchSemanticsNode().boundsInRoot.bottom - top
@@ -410,6 +409,18 @@ class SettingsVisualEvidenceTest {
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Ask")).assertIsSelected()
         capture("en-font1.0-ad-breaks")
+    }
+
+    private fun pressDownUntilFocused(label: String) {
+        val maxPresses = 20
+        val target = isFocused() and hasText(label)
+        repeat(maxPresses) {
+            if (compose.onAllNodes(target).fetchSemanticsNodes().isNotEmpty()) return
+            compose.pressKey(Key.DirectionDown)
+        }
+        compose.onNode(isFocused()).assert(hasText(label)) {
+            "Could not focus \"$label\" after $maxPresses D-pad Down presses"
+        }
     }
 
     /** README scene: Playback settings over the warm Ridge Light picture, 1920×1080. */
