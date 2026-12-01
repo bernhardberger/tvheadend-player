@@ -64,8 +64,9 @@ data class TvRecoveryAction(val label: String, val onClick: () -> Unit)
  * and [hint], not [status]. [footnote] is a faint line under them for a bug report, such as the
  * player's own error, also outside the live region. [actionFocus], when given, is the first
  * action's requester for a caller that moves focus there itself, as a browse screen does after
- * its navigation rail; the overlay then takes no focus on its own. [leadingExit] is where Left from
- * the first action goes and [upExit] where Up from any action goes; both stay inside by default.
+ * its navigation rail; the overlay then takes no focus on its own. [leadingExit] is where moving
+ * toward start (in reading order) from the first action goes; [upExit] handles Up from any action.
+ * Both stay inside by default.
  * An [icon] identifies an actionable error; its icon and title use the theme error colour. Busy
  * and waiting alerts keep neutral text and rings. Browse alerts leave the shell's backing visible.
  */
@@ -254,8 +255,8 @@ fun TvRecoveryOverlay(
                             val buttonModifier = Modifier
                                 .focusRequester(buttonFocus[index])
                                 .focusProperties {
-                                    left = if (index > 0) buttonFocus[index - 1] else leadingExit
-                                    right = if (index < buttons.lastIndex) buttonFocus[index + 1] else FocusRequester.Cancel
+                                    start = if (index > 0) buttonFocus[index - 1] else leadingExit
+                                    end = if (index < buttons.lastIndex) buttonFocus[index + 1] else FocusRequester.Cancel
                                     up = upExit
                                     down = FocusRequester.Cancel
                                 }

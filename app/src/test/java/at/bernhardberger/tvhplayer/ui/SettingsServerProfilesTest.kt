@@ -24,6 +24,7 @@ import at.bernhardberger.tvhplayer.ui.components.SideRail
 import org.junit.experimental.categories.Category
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.Locale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -94,7 +95,7 @@ class SettingsServerProfilesTest {
     private val session = FakeTvheadendSession()
     private var ids = 0
     private val store = FakeServerProfileStore(idSource = {
-        ServerProfileId.from("00000000-0000-4000-8000-%012d".format(++ids))
+        id(++ids)
     })
     private lateinit var owner: AppProfileOwner
     private lateinit var notices: NoticeCenter
@@ -109,7 +110,7 @@ class SettingsServerProfilesTest {
         scheduler.runCurrent()
     }
 
-    private fun id(index: Int) = ServerProfileId.from("00000000-0000-4000-8000-%012d".format(index))
+    private fun id(index: Int) = ServerProfileId.from("00000000-0000-4000-8000-%012d".format(Locale.ROOT, index))
     private fun row(index: Int) = "settings-row-${serverProfileRowId(id(index))}"
 
     /** Living room (anna, in use unless [active] says otherwise), kids, and an anonymous box. */
@@ -199,7 +200,7 @@ class SettingsServerProfilesTest {
             press(Key.DirectionDown)
             press(Key.DirectionUp)
         }
-        compose.onNodeWithText("Connection").assertIsFocused()
+        compose.onNodeWithTag("settings-row-${SettingsSection.CONNECTION.name}").assertIsFocused()
         if (enter) press(Key.DirectionCenter)
     }
 
@@ -297,15 +298,27 @@ class SettingsServerProfilesTest {
         assertEquals(serverProfileRowId(id(number)), navigation.stack.active.levelId)
     }
 
-    @Test fun anAttemptRunsOnAPageThatBlocksSettingsAndCancelKeepsThePreviousConnection() {
-        stored(); settings()
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
+    fun anAttemptRunsOnAPageThatBlocksSettingsAndCancelKeepsThePreviousConnection() =
+        assertConnectingPageContainsFocusAndCancelKeepsPreviousConnection()
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlAttemptRunsOnAPageThatBlocksSettingsAndCancelKeepsThePreviousConnection() =
+        assertConnectingPageContainsFocusAndCancelKeepsPreviousConnection()
+
+    private fun assertConnectingPageContainsFocusAndCancelKeepsPreviousConnection() {
+        stored(); settings(rail = true)
         startSwitchToNext()
         assertTrue(trialStarted)
-        compose.onNodeWithTag(SWITCH_CANCEL).assertIsFocused()
-        compose.onNodeWithText("Connecting to", substring = true).assertExists()
-        // Nothing behind the dialog takes focus, and the attempt carries on.
-        listOf(Key.DirectionDown, Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight).forEach { press(it) }
-        compose.onNodeWithTag(SWITCH_CANCEL).assertIsFocused()
+        val cancel = compose.onNodeWithTag(SWITCH_CANCEL)
+        val depth = navigation.stack
+        cancel.assertIsFocused()
+        // Nothing behind the page takes focus, and the attempt carries on.
+        listOf(Key.DirectionDown, Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight).forEach {
+            press(it)
+            cancel.assertIsFocused()
+            assertEquals(depth, navigation.stack)
+        }
         assertTrue(owner.connectionChanges.isLocked)
         press(Key.DirectionCenter)
         settle()
@@ -407,11 +420,32 @@ class SettingsServerProfilesTest {
         assertInUse(row(2))
     }
 
-    @Test fun backToSettingsOnTheSuccessPageDoesTheSameAsBack() {
-        stored(); settings()
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
+    fun backToSettingsOnTheSuccessPageDoesTheSameAsBack() =
+        backToSettingsOnTheSuccessPageDoesTheSameAsBack(Key.DirectionLeft, Key.DirectionRight)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlBackToSettingsOnTheSuccessPageDoesTheSameAsBack() =
+        backToSettingsOnTheSuccessPageDoesTheSameAsBack(Key.DirectionRight, Key.DirectionLeft)
+
+    private fun backToSettingsOnTheSuccessPageDoesTheSameAsBack(start: Key, end: Key) {
+        stored(); settings(rail = true)
         startSwitchToNext(gated = false)
-        press(Key.DirectionRight)
-        compose.onNodeWithTag(SWITCH_BACK).assertIsFocused()
+        val home = compose.onNodeWithTag(SWITCH_HOME)
+        val back = compose.onNodeWithTag(SWITCH_BACK)
+        val depth = navigation.stack
+        home.assertIsFocused()
+        press(start)
+        home.assertIsFocused()
+        assertEquals(depth, navigation.stack)
+        press(end)
+        back.assertIsFocused()
+        press(end)
+        back.assertIsFocused()
+        assertEquals(depth, navigation.stack)
+        press(start)
+        home.assertIsFocused()
+        press(end)
         press(Key.DirectionCenter)
         compose.onNodeWithTag(SWITCH_HOME).assertDoesNotExist()
         assertEquals(0, wentHome)
@@ -419,8 +453,16 @@ class SettingsServerProfilesTest {
     }
 
     /** The buttons arrive with the end of the success animation, and focus lands on them then, not before. */
-    @Test fun theSuccessButtonsAndTheirFocusWaitForTheRevealToFinish() {
-        stored(); settings()
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
+    fun theSuccessButtonsAndTheirFocusWaitForTheRevealToFinish() =
+        assertSuccessButtonsAndFocusWaitForReveal()
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlSuccessButtonsAndTheirFocusWaitForTheRevealToFinish() =
+        assertSuccessButtonsAndFocusWaitForReveal()
+
+    private fun assertSuccessButtonsAndFocusWaitForReveal() {
+        stored(); settings(rail = true)
         press(Key.DirectionDown); press(Key.DirectionCenter)
         compose.mainClock.autoAdvance = false
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -436,9 +478,14 @@ class SettingsServerProfilesTest {
         compose.onNodeWithTag(SWITCH_CANCEL).assertDoesNotExist()
         compose.mainClock.advanceTimeBy(350)
         compose.onNodeWithTag(SWITCH_HOME).assertDoesNotExist()
-        compose.onNodeWithTag("server-switch-reveal").assertIsFocused()
-        compose.pressKey(Key.DirectionRight)
-        compose.onNodeWithTag("server-switch-reveal").assertIsFocused()
+        val reveal = compose.onNodeWithTag("server-switch-reveal")
+        val depth = navigation.stack
+        reveal.assertIsFocused()
+        listOf(Key.DirectionRight, Key.DirectionLeft).forEach {
+            compose.pressKey(it)
+            reveal.assertIsFocused()
+            assertEquals(depth, navigation.stack)
+        }
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithTag(SWITCH_HOME).assertIsFocused()
     }

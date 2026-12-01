@@ -275,7 +275,7 @@ internal class ServerSettingsState(
         )
         return {
             // Like every full-screen step: the frame hands the Back key to the dispatcher, so the page decides it.
-            SettingsSetupFrame { SwitchPage(progress, inUse, actions, backEnabled = backEnabled) }
+            SettingsSetupFrame(containLeft = false) { SwitchPage(progress, inUse, actions, backEnabled = backEnabled) }
         }
     }
 

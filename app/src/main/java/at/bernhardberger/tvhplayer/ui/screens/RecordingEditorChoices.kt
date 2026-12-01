@@ -2,9 +2,12 @@ package at.bernhardberger.tvhplayer.ui.screens
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -73,6 +76,29 @@ internal fun RecordingEditorChannels(
     onCurrent: () -> Unit,
     onAll: (() -> Unit)? = null,
 ) {
+    val orderedChannels = remember(channels) { orderBrowseChannels(channels) }
+    val rowIds = remember(orderedChannels, current, onAll != null) {
+        buildList {
+            if (onAll != null) add("channel-all")
+            orderedChannels.forEach { add("channel-${it.id.value}") }
+            if (current != null && orderedChannels.none { it.id == current }) add("channel-${current.value}")
+            if (isEmpty()) add("done")
+        }
+    }
+    val latestRowIds by rememberUpdatedState(rowIds)
+    LaunchedEffect(rowIds.first(), navigation.focusedRow in rowIds) {
+        val liveRows = latestRowIds
+        if (navigation.page.level == AutomaticRecordingEditorLevel.CHANNEL && navigation.focusedRow !in liveRows) {
+            navigation.restoreFocus(liveRows.first())
+        }
+    }
+    if (rowIds.first() == "done") {
+        GuidedStepAction(
+            stringResource(R.string.autorec_editor_done), onCurrent, editorRowModifier(navigation, "done"),
+            subtitle = stringResource(R.string.error_108_title),
+        )
+        return
+    }
     if (onAll != null) RecordingEditorRadio(
         navigation, "channel-all", stringResource(R.string.all_channels), current == null, onAll,
     )
@@ -81,8 +107,8 @@ internal fun RecordingEditorChannels(
         stringResource(R.string.autorec_editor_current, stringResource(R.string.autorec_editor_channel_unavailable)),
         true, onCurrent,
     )
-    for (channel in orderBrowseChannels(channels)) {
-        var focused by remember(channel.id) { mutableStateOf(false) }
+    for (channel in orderedChannels) key(channel.id) {
+        var focused by remember { mutableStateOf(false) }
         RecordingEditorRadio(
             navigation, "channel-${channel.id.value}", channel.name.orEmpty(), current == channel.id,
             { onChoice(channel.id) },

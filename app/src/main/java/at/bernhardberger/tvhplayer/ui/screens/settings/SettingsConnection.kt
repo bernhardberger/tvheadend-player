@@ -67,10 +67,10 @@ internal fun SettingsConnection(
 /**
  * A full-screen step over Settings. The depth host pops on an editor's unhandled Back key, so the
  * key goes to the back dispatcher here, where the step and an edited field take it first. Left
- * remains local to the step rather than popping a Settings level.
+ * remains local to the connection wizard. Other steps can define their own directional bounds.
  */
 @Composable
-internal fun SettingsSetupFrame(content: @Composable () -> Unit) {
+internal fun SettingsSetupFrame(containLeft: Boolean = true, content: @Composable () -> Unit) {
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val backCycle = rememberBackKeyCycle(dispatcher != null)
     Box(
@@ -87,7 +87,7 @@ internal fun SettingsSetupFrame(content: @Composable () -> Unit) {
                         backCycle.handle(native.action == KeyEvent.ACTION_DOWN, native.repeatCount, native.isCanceled) {
                             dispatcher.onBackPressed()
                         }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    KeyEvent.KEYCODE_DPAD_LEFT -> containLeft
                     else -> false
                 }
             },

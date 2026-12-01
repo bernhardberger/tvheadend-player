@@ -5,12 +5,18 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -42,8 +48,14 @@ import at.bernhardberger.tvhplayer.data.ConnectionFailureKind
 import at.bernhardberger.tvhplayer.data.ConnectionState
 import at.bernhardberger.tvhplayer.playback.AppPlaybackFailureReason
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
+import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.ui.PseudoLocaleEvidence
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.common.hintRes
+import at.bernhardberger.tvhplayer.ui.components.TvRecoveryAction
+import at.bernhardberger.tvhplayer.ui.components.TvRecoveryOverlay
+import androidx.tv.material3.Button
+import androidx.tv.material3.Text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -131,7 +143,7 @@ class PlayerErrorSurfacesTest {
             .assert(hasText("$detail\n$reason\n${string(R.string.stats_error_code)}: ERROR_CODE_UNSPECIFIED"))
     }
 
-    @Test
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
     fun connectionAlertShowsTheCatalogButtonsInOrderWithTheFirstFocused() {
         var closed = 0
         val retries = mutableListOf<PlaybackRetryCommand>()
@@ -154,8 +166,8 @@ class PlayerErrorSurfacesTest {
         compose.onNode(hasText(string(R.string.error_101_reason), substring = true)).assertExists()
         compose.onNode(hasText(string(R.string.error_hint_check_server), substring = true)).assertExists()
         // An alert has at most two buttons: the first fix and Close.
-        compose.onNodeWithTag("tv-recovery-primary").assert(hasText("Retry")).assertIsFocused()
-        compose.onNodeWithTag("tv-recovery-secondary").assert(hasText("Close"))
+        compose.onNodeWithTag("tv-recovery-primary").assert(hasText(string(R.string.action_retry))).assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assert(hasText(string(R.string.action_close)))
         compose.onNodeWithTag("tv-recovery-tertiary").assertDoesNotExist()
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -168,6 +180,34 @@ class PlayerErrorSurfacesTest {
         assertEquals(1, closed)
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+    }
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlRecoveryActionsFollowReadingDirection() {
+        show {
+            val leadingExit = remember { FocusRequester() }
+            Column {
+                Button(onClick = {}, modifier = Modifier.focusRequester(leadingExit).testTag("recovery-exit")) {
+                    Text("Exit")
+                }
+                TvRecoveryOverlay(
+                    visible = true, message = "Connection unavailable",
+                    actions = listOf(TvRecoveryAction("Retry") {}, TvRecoveryAction("Close") {}),
+                    leadingExit = leadingExit,
+                )
+            }
+        }
+        val primary = compose.onNodeWithTag("tv-recovery-primary")
+        val secondary = compose.onNodeWithTag("tv-recovery-secondary")
+        primary.assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        secondary.assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        secondary.assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        primary.assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("recovery-exit").assertIsFocused()
     }
 
     @Test

@@ -1209,6 +1209,7 @@ fun EpgGridScreen(
         initialPositionDone,
         connectionUiState,
         indexCurrent,
+        windowFocusRequest,
     ) {
         if (!indexCurrent) return@LaunchedEffect
         val target = selectedTarget

@@ -27,8 +27,10 @@ private const val DATE_CHOICES_COUNT = 14
 @Composable
 internal fun TimerRecordingChannelTime(state: TimerRecordingEditorState, channels: List<Channel>) {
     GuidedStepAction(stringResource(R.string.autorec_editor_channel),
-        { state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL,
-            "channel-${state.draft.channelId?.value ?: channels.firstOrNull()?.id?.value}") },
+        {
+            val channel = state.draft.channelId ?: channels.firstOrNull()?.id
+            state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL, channel?.let { "channel-${it.value}" } ?: "done")
+        },
         editorRowModifier(state.navigation, "channel"),
         subtitleMaxLines = 2, subtitle = timerChannelLabel(state.draft, channels),
         trailingIcon = AppR.drawable.ic_keyboard_arrow_right)

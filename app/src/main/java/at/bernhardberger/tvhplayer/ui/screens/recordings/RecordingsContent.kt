@@ -72,6 +72,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.tv.material3.Icon
@@ -672,6 +674,7 @@ internal fun RecordingProblems(
         return
     }
     val counts = remember(entries) { dvrProblemCounts(entries) }
+    val endKey = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionLeft else Key.DirectionRight
     val countsLine = listOfNotNull(
         counts.failed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.problems_count_failed, it, it) },
         counts.canceled.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.problems_count_canceled, it, it) },
@@ -746,8 +749,8 @@ internal fun RecordingProblems(
                         .onPreviewKeyEvent { event ->
                             if (owner?.isCurrent == false) return@onPreviewKeyEvent true
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            // As in the Archive, nothing to the right of a row takes focus: the pane is passive.
-                            if (event.key == Key.DirectionRight) return@onPreviewKeyEvent true
+                            // As in the Archive, the detail pane at the row's end is passive.
+                            if (event.key == endKey) return@onPreviewKeyEvent true
                             pageFocusJob?.cancel()
                             pageTargetKey = null
                             val direction = ChannelNavigation.pageDirectionForKeyCode(

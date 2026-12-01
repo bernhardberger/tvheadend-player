@@ -338,7 +338,7 @@ class NavigationShellEvidenceTest {
     }
 
     @Test
-    @Config(qualifiers = "en-w960dp-h540dp-land-mdpi")
+    @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
     fun controlRowTraversesInvokesActionsAndStopRestoresChannels() {
         settingsShell(1f)
         playLive()
@@ -350,10 +350,13 @@ class NavigationShellEvidenceTest {
         compose.pressKey(Key.DirectionRight)
         control("pause").assertIsFocused()
         compose.pressKey(Key.DirectionCenter)
-        compose.onAllNodesWithContentDescription("Play").assertCountEquals(1)
+        val resources = RuntimeEnvironment.getApplication().resources
+        compose.onAllNodesWithContentDescription(resources.getString(at.bernhardberger.tvhplayer.presentation.R.string.play))
+            .assertCountEquals(1)
         assertEquals(1, toggled)
         compose.pressKey(Key.DirectionCenter)
-        compose.onAllNodesWithContentDescription("Pause").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription(resources.getString(at.bernhardberger.tvhplayer.presentation.R.string.pause))
+            .assertCountEquals(1)
         assertEquals(2, toggled)
         compose.pressKey(Key.DirectionRight)
         control("stop").assertIsFocused()
@@ -380,6 +383,27 @@ class NavigationShellEvidenceTest {
         assertEquals(80f, drawerWidth(), .5f)
         compose.onNodeWithTag("global-drawer-now-playing-controls").assertDoesNotExist()
         openDrawer()
+        compose.onNodeWithTag("nav-settings").assertIsFocused()
+    }
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlNowPlayingControlsFollowReadingDirection() {
+        settingsShell(1f)
+        playLive()
+        openDrawer()
+        focusControl("fullscreen")
+        compose.pressKey(Key.DirectionRight)
+        control("fullscreen").assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        control("pause").assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        control("stop").assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        control("pause").assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        compose.pressKey(Key.DirectionLeft)
+        compose.onNodeWithTag("global-drawer-now-playing-controls").assertDoesNotExist()
+        compose.pressKey(Key.DirectionRight)
         compose.onNodeWithTag("nav-settings").assertIsFocused()
     }
 

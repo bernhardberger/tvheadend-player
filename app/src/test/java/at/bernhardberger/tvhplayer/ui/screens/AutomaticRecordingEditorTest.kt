@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsOff
@@ -515,6 +516,56 @@ class AutomaticRecordingEditorTest {
         compose.onNodeWithTag("automatic-recording-main").assertDoesNotExist()
         compose.runOnIdle { session.publish(ready) }
         compose.onNodeWithTag("automatic-recording-main").assertDoesNotExist()
+    }
+
+    @Test fun timerWithNoChannelsOffersAFocusedWayBackFromThePicker() {
+        var channels by mutableStateOf(automaticRecordingChannels.take(0))
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val state = remember {
+                AutomaticRecordingEditorFixture(scope).timer(newTimerDraft(automaticRecordingNow, automaticRecordingZone))
+            }
+            TVHeadendPlayerTheme { TimerRecordingEditor(state, channels = channels) }
+        }
+        compose.onNodeWithTag("timer-recording-channel-time").assertIsFocused()
+        repeat(2) { compose.pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.error_108_title))
+            .assertExists()
+        val done = compose.onNodeWithTag("timer-recording-done")
+        done.assertIsFocused()
+        val (firstChannel, secondChannel) = automaticRecordingChannels
+        val firstRow = compose.onNodeWithTag("timer-recording-channel-${firstChannel.id.value}")
+        val secondRow = compose.onNodeWithTag("timer-recording-channel-${secondChannel.id.value}")
+        compose.runOnIdle { channels = automaticRecordingChannels.take(2) }
+        firstRow.assertIsFocused()
+        compose.pressKey(Key.DirectionDown)
+        secondRow.assertIsFocused()
+        compose.runOnIdle { channels = listOf(secondChannel) }
+        secondRow.assertIsFocused()
+        compose.runOnIdle { channels = listOf(firstChannel) }
+        firstRow.assertIsFocused()
+        compose.runOnIdle { channels = emptyList() }
+        done.assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        val channelField = compose.onNodeWithTag("timer-recording-channel")
+        channelField.assertIsFocused()
+
+        compose.runOnIdle { channels = listOf(firstChannel, secondChannel) }
+        compose.pressKey(Key.DirectionCenter)
+        firstRow.assertIsFocused()
+        compose.pressKey(Key.DirectionCenter) // Configure this channel, then reopen its picker.
+        channelField.assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        firstRow.assertIsFocused()
+        compose.runOnIdle { channels = listOf(secondChannel) }
+        firstRow.assertIsFocused().assertIsSelected().assertTextContains(
+            RuntimeEnvironment.getApplication().getString(R.string.autorec_editor_channel_unavailable),
+            substring = true,
+        )
+        compose.runOnIdle { channels = listOf(firstChannel, secondChannel) }
+        firstRow.assertIsFocused().assertIsSelected().assertTextContains(firstChannel.name.orEmpty())
+        compose.pressKey(Key.Back)
+        channelField.assertIsFocused()
     }
 
     @Test fun timerRepeatKeepsExistingTypeAndHidesDate() {

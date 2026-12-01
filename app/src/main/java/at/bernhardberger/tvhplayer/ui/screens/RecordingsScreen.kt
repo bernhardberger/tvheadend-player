@@ -112,6 +112,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
@@ -380,6 +381,7 @@ internal fun RecordingsScreenContent(
     onViewChange: (DvrArchiveView) -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val startKey = if (layoutDirection == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
     val startPadding = contentPadding.calculateStartPadding(layoutDirection)
     val endPadding = contentPadding.calculateEndPadding(layoutDirection)
     val currentSession = observation.currentSession
@@ -805,8 +807,8 @@ internal fun RecordingsScreenContent(
                     return@onPreviewKeyEvent true
                 }
                 val problemsListOwnsFocus = mode == DvrLibraryMode.PROBLEMS && contentHasFocus && drawerFocus != null
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft && problemsListOwnsFocus) {
-                    // Like Archive's root Left: target the current rail item before natural search
+                if (event.type == KeyEventType.KeyDown && event.key == startKey && problemsListOwnsFocus) {
+                    // Like Archive's root start: target the current rail item before natural search
                     // can enter the drawer at Home and its later restoration effect corrects it.
                     if (drawerFocus?.requestFocus() == true) {
                         contentFocusOwned = false

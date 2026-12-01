@@ -1464,7 +1464,13 @@ class GuideNavigationTest : GuideScreenFixture() {
         }
     }
 
-    @Test fun backToNowFocusesTheProgrammeOnAirWhenItArrivesAfterTheJump() {
+    @Test fun backToNowFocusesTheProgrammeOnAirWhenItArrivesAfterTheJump() =
+        backToNowAfterCoverage(windowStaysEmpty = false)
+
+    @Test fun backToNowFocusesTheDateWhenItsWindowStaysEmpty() =
+        backToNowAfterCoverage(windowStaysEmpty = true)
+
+    private fun backToNowAfterCoverage(windowStaysEmpty: Boolean) {
         // 19:30-20:30, 20:30-21:30 ...: at 20:45 the hour's first programme is not the one on air.
         assertTrue(SystemClock.setCurrentTimeMillis((hour + 45 * 60) * 1000))
         val armed = AtomicBoolean(false)
@@ -1488,15 +1494,23 @@ class GuideNavigationTest : GuideScreenFixture() {
             focused(title(2, 4))
             assertNotEquals(nowWindow, checkNotNull(position.position.value).windowStartSec)
             val full = checkNotNull(session.observation.value.epgSnapshotForDisplay)
-            publishEvents(full.events.filterNot { it.id == EventId(211) }, full, covered = false)
+            val laterEvents = if (windowStaysEmpty) full.events.filter { it.start.epochSeconds >= hour + 3 * 3600 }
+                else full.events.filterNot { it.id == EventId(211) }
+            publishEvents(laterEvents, full, covered = false)
+            focused(title(2, 4))
             armed.set(true)
             key(Key.Back)
             runAcquisition()
             assertTrue("Back-to-now acquisition reached the held fake", entered.isCompleted)
-            publishEvents(full.events, full, covered = true)
+            publishEvents(if (windowStaysEmpty) laterEvents else full.events, full, covered = true)
             release.complete(Unit)
-            focused(title(2, 1))
-            assertEquals(nowWindow, checkNotNull(position.position.value).windowStartSec)
+            if (windowStaysEmpty) {
+                dateFocused()
+                assertDateButtonNow()
+            } else {
+                focused(title(2, 1))
+                assertEquals(nowWindow, checkNotNull(position.position.value).windowStartSec)
+            }
         } finally {
             armed.set(false)
             release.complete(Unit)

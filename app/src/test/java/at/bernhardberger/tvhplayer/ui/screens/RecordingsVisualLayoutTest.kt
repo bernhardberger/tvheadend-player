@@ -82,6 +82,7 @@ import at.bernhardberger.tvhplayer.ui.screens.recordings.SCHEDULE_NEW_TIMER
 import at.bernhardberger.tvhplayer.ui.screens.recordings.SCHEDULE_AUTOMATIC_ROW
 import at.bernhardberger.tvhplayer.ui.screens.recordings.SCHEDULE_UPCOMING_SHOWN
 import at.bernhardberger.tvhplayer.ui.AppDestination
+import at.bernhardberger.tvhplayer.ui.PseudoLocaleEvidence
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.components.depth.DepthListTopReserve
@@ -2636,6 +2637,24 @@ class RecordingsVisualLayoutTest {
         compose.onNodeWithTag("recording-list-state-31", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("recording-list-state-cancelled", useUnmergedTree = true).assertDoesNotExist()
         capture("problems-missed", 1f)
+    }
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun rtlProblemsRowsLeaveTowardRailOnlyAtStart() =
+        problemsRowsLeaveTowardRailOnlyAtStart(Key.DirectionRight, Key.DirectionLeft)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
+    fun ltrProblemsRowsLeaveTowardRailOnlyAtStart() =
+        problemsRowsLeaveTowardRailOnlyAtStart(Key.DirectionLeft, Key.DirectionRight)
+
+    private fun problemsRowsLeaveTowardRailOnlyAtStart(start: Key, end: Key) {
+        screenState.open(DvrLibraryMode.PROBLEMS)
+        show(entries = listOf(recording(30, "Missed match", null, DvrEntryState.MISSED)))
+        focused("recording-list-entry-30")
+        key(end)
+        focused("recording-list-entry-30")
+        key(start)
+        focused("nav-recordings")
     }
 
     @Test fun problemDayHeadingsFollowTheClockAcrossMidnight() {

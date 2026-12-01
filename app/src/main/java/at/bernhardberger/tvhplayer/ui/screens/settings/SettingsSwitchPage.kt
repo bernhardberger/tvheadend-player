@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -202,7 +204,8 @@ private fun SwitchPill(
     GuidedStepPill(
         text = stringResource(label),
         onClick = onClick,
-        modifier = (if (first) arrivalFocus() else Modifier).testTag(tag),
+        modifier = (if (first) arrivalFocus().focusProperties { start = FocusRequester.Cancel } else Modifier)
+            .testTag(tag),
         primary = primary,
     )
 }

@@ -909,8 +909,8 @@ private fun DrawerNowPlayingControls(
                             canFocus = enabled
                             up = FocusRequester.Cancel
                             down = channelsFocus ?: FocusRequester.Default
-                            left = requesters.getOrNull(index - 1) ?: FocusRequester.Cancel
-                            right = requesters.getOrNull(index + 1) ?: FocusRequester.Default
+                            start = requesters.getOrNull(index - 1) ?: FocusRequester.Cancel
+                            end = requesters.getOrNull(index + 1) ?: FocusRequester.Default
                         }
                         .onFocusChanged { onControlFocused(control, it.isFocused) }
                         .testTag("global-drawer-now-playing-$control")
