@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.ui.screens
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.ui.PseudoLocaleEvidence
 import android.app.Application
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.settings.ChannelsLayout
@@ -747,6 +748,54 @@ class ChannelsListLayoutTest {
         }
     }
 
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB)
+    fun pseudoArXbProgrammeTextFits() = programmeTextFits(PseudoLocaleEvidence.AR_XB)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA)
+    fun pseudoEnXaProgrammeTextFits() = programmeTextFits(PseudoLocaleEvidence.EN_XA)
+
+    private fun programmeTextFits(locale: String) {
+        channelsShell(1f, longProgrammeSubtitle = "A winter expedition across the Arctic through remote valleys, " +
+            "snow-covered mountains and the frozen sea under the northern lights")
+        enterAndFocus(LONG_TEXT)
+        PseudoLocaleEvidence.assertGenerated(locale, view)
+        if (CaptureOutput.enabled) capture("$locale-font1.0-programme-text")
+        val eyebrowName = compose.onNode(
+            hasText(title(LONG_TEXT)) and hasAnyAncestor(hasTestTag("channels-headline-channel")),
+            useUnmergedTree = true,
+        )
+        val textFields = listOf(
+            "eyebrow channel name" to eyebrowName,
+            "focused row channel title" to inRow(LONG_TEXT, "channel-title"),
+            "channels-immersive-subtitle" to detail("channels-immersive-subtitle"),
+            "channels-immersive-synopsis" to detail("channels-immersive-synopsis"),
+        )
+        val clipping = mutableListOf<String>()
+        for ((label, text) in textFields) {
+            val layout = text.textLayout()
+            val visible = text.bounds()
+            val x = text.getUnclippedBoundsInRoot().left.value // The matched fixtures use mdpi.
+            assertTrue("$label exercises end ellipsis", layout.isLineEllipsized(layout.lineCount - 1))
+            for (line in 0 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                val end = layout.getLineEnd(line, visibleEnd = true)
+                for (offset in start until end) {
+                    val glyph = layout.getBoundingBox(offset)
+                    if (x + glyph.left < visible.left - .5f || x + glyph.right > visible.right + .5f) {
+                        clipping += "$label line $line cuts offset $offset: $glyph + x=$x vs $visible"
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue(clipping.joinToString("\n"), clipping.isEmpty())
+        val shortTitle = inRow(1, "channel-title").textLayout()
+        val startGap = shortTitle.getLineLeft(0)
+        val endGap = shortTitle.size.width - shortTitle.getLineRight(0)
+        assertTrue("The short label aligns to the layout start, not its paragraph start",
+            if (locale == PseudoLocaleEvidence.AR_XB) endGap < startGap else startGap < endGap)
+    }
+
     private fun assertDescriptionFits() {
         val description = detail("channels-immersive-synopsis")
         val subtitle = detail("channels-immersive-subtitle").bounds()
@@ -836,8 +885,8 @@ class ChannelsListLayoutTest {
     private val fixtureNow: Long = System.currentTimeMillis() / 1000L
     private var activeTag by mutableStateOf<ChannelTagId?>(null)
 
-    private fun channelsShell(fontScale: Float, playerReturn: PlayerReturnFocus? = null) {
-        val observation = observation()
+    private fun channelsShell(fontScale: Float, playerReturn: PlayerReturnFocus? = null, longProgrammeSubtitle: String? = null) {
+        val observation = observation(longProgrammeSubtitle)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 if (leanback.isEnabled) {
@@ -890,7 +939,7 @@ class ChannelsListLayoutTest {
         compose.waitForIdle()
     }
 
-    private fun observation(): SessionObservation {
+    private fun observation(longProgrammeSubtitle: String?): SessionObservation {
         val channels = (1..CHANNEL_COUNT).map { n ->
             Channel.create(
                 id = ChannelId(n.toLong()),
@@ -920,7 +969,7 @@ class ChannelsListLayoutTest {
                         stop = Instant.fromEpochSeconds(stop),
                         title = programmeTitle(n),
                         subtitle = if (n == LONG_TEXT) {
-                            if (isGerman) "Eine Winterexpedition durch die Arktis" else "A winter expedition across the Arctic"
+                            longProgrammeSubtitle ?: if (isGerman) "Eine Winterexpedition durch die Arktis" else "A winter expedition across the Arctic"
                         } else "Worlds of discovery",
                         image = if (n == 1 || n == LONG_TEXT) ArtworkId(10) else null,
                         summary = ("Follow a small team of naturalists through remote landscapes as they " +

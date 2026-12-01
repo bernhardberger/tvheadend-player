@@ -202,6 +202,7 @@ internal fun ProgrammeDetailsPage(
     val factsFocus = remember { FocusRequester() }
     val creditsFocus = remember { FocusRequester() }
     val ids = remember(related) { related.map { it.id } }
+    val startKey = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
     val cardFocus = remember(ids) { ids.associateWith { FocusRequester() } }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ids.indexOf(returnToCard).coerceAtLeast(0))
     val pageScroll = rememberScrollState()
@@ -389,7 +390,7 @@ internal fun ProgrammeDetailsPage(
                           }
                       }
                        factPanel && (key.key == Key.DirectionLeft || key.key == Key.DirectionRight) -> true
-                    key.key == Key.DirectionLeft && (section == DetailsSection.ABOUT ||
+                    key.key == startKey && (section == DetailsSection.ABOUT ||
                         section == DetailsSection.ACTIONS && lastAction in row.firstOrNull()?.actions.orEmpty() ||
                         section == DetailsSection.AIRINGS && lastCard == ids.firstOrNull()) -> true
                     else -> false
@@ -924,8 +925,8 @@ private fun DetailsAirings(
                             .onSizeChanged { pictureHeight.intValue = it.height; onTextHeight(textHeight()) }
                             .onFocusChanged { if (it.isFocused) onFocused(item.id) }
                             .focusProperties {
-                                if (index == 0) left = FocusRequester.Cancel
-                                if (index == airings.lastIndex) right = FocusRequester.Cancel
+                                if (index == 0) start = FocusRequester.Cancel
+                                if (index == airings.lastIndex) end = FocusRequester.Cancel
                             }.testTag("details-card-${item.id.value}"),
                         onOpenContextMenu = onOpenContextMenu?.let { open -> { open(item) } }) { onClick(item) }
                 }
@@ -1391,13 +1392,13 @@ internal fun ProgrammeEyebrow(
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         picon?.let { InlineLogo(it, piconModifier) }
         if (pinned == null) {
-            Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,
-                color = TvTextColors.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ChannelTitle(number = null, name = text, modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelMedium.copy(color = TvTextColors.tertiary))
         } else Row(Modifier.weight(1f, fill = false).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
             if (text.isNotEmpty()) {
-                Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,
-                    color = TvTextColors.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChannelTitle(number = null, name = text, modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelMedium.copy(color = TvTextColors.tertiary))
             }
             Text(if (text.isEmpty()) pinned else " • $pinned", style = MaterialTheme.typography.labelMedium,
                 color = TvTextColors.tertiary, maxLines = 1, softWrap = false)
@@ -1483,8 +1484,8 @@ private fun DetailsActions(
                 val modifier = Modifier.height(40.dp).focusRequester(requester(button))
                     .onFocusChanged { if (it.isFocused) onFocused(button) }
                     .focusProperties {
-                        left = row.getOrNull(index - 1)?.let(requester) ?: FocusRequester.Cancel
-                        right = row.getOrNull(index + 1)?.let(requester) ?: FocusRequester.Cancel
+                        start = row.getOrNull(index - 1)?.let(requester) ?: FocusRequester.Cancel
+                        end = row.getOrNull(index + 1)?.let(requester) ?: FocusRequester.Cancel
                     }.testTag(when (button) {
                         is DetailsRowButton.Direct -> "details-${button.action.name.lowercase()}"
                         is DetailsRowButton.RecordChoice -> "details-record-choice"

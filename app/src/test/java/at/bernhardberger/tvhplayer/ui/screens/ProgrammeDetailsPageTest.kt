@@ -45,6 +45,7 @@ import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
 import at.bernhardberger.tvhplayer.testutil.setContentWithArtworkSampling
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.ui.PseudoLocaleEvidence
 import at.bernhardberger.tvhplayer.testutil.changeState
 import at.bernhardberger.tvhplayer.ui.AppDestination
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
@@ -358,15 +359,29 @@ class ProgrammeDetailsPageTest {
         Assert.assertEquals(0f, page.left.value, 1f)
         Assert.assertEquals(960f, page.right.value, 1f)
     }
-    @Test fun leftAtEverySectionEdgeStaysInDetailsAndBackStillCloses() {
+    @Test fun leftAtEverySectionEdgeStaysInDetailsAndBackStillCloses() =
+        sectionEdgesStayInDetailsAndBackStillCloses(Key.DirectionLeft)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun pseudoArXbStartAtEverySectionEdgeStaysInDetailsAndBackStillCloses() =
+        sectionEdgesStayInDetailsAndBackStillCloses(Key.DirectionRight)
+
+    private fun sectionEdgesStayInDetailsAndBackStillCloses(towardStart: Key) {
         var closed = 0
-        show(onClose = { closed++ }, rail = true, longText = true)
-        compose.onNodeWithTag("details-watch").performKeyInput { pressKey(Key.DirectionLeft) }.assertIsFocused()
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        compose.onNodeWithTag("details-about-description").performKeyInput { pressKey(Key.DirectionLeft) }.assertIsFocused()
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        compose.onNodeWithTag("details-card-2").performKeyInput { pressKey(Key.DirectionLeft) }.assertIsFocused()
+        var hostEvents = 0
+        show(onClose = { closed++ }, railKey = towardStart, longText = true, onRailKey = { hostEvents++ })
+        fun assertStartStaysOn(tag: String) {
+            compose.pressKey(towardStart)
+            compose.runOnIdle { Assert.assertEquals("Start at $tag must not reach the host", 0, hostEvents) }
+            compose.onNodeWithTag("rail").assertIsNotFocused()
+            compose.onNodeWithTag(tag).assertIsFocused()
+        }
+        compose.pressKey(Key.DirectionUp)
+        assertStartStaysOn("details-about-description")
+        compose.pressKey(Key.DirectionDown)
+        assertStartStaysOn("details-watch")
+        compose.pressKey(Key.DirectionDown)
+        assertStartStaysOn("details-card-2")
         compose.runOnIdle { back.onBackPressed() }
         compose.onNodeWithTag("details-watch").assertIsFocused()
         compose.runOnIdle { back.onBackPressed() }
@@ -814,6 +829,43 @@ class ProgrammeDetailsPageTest {
         pressDuringTheMove(Key.DirectionDown, Key.DirectionUp)
         compose.onNodeWithTag("details-card-2").assertIsFocused()
         Assert.assertEquals(160f, airingsHeadingTop(), .5f)
+    }
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB_XHDPI)
+    fun pseudoArXbActionsAndAiringsReachBothEnds() = actionsAndAiringsReachBothEnds(Key.DirectionLeft, Key.DirectionRight)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA_XHDPI)
+    fun pseudoEnXaActionsAndAiringsReachBothEnds() = actionsAndAiringsReachBothEnds(Key.DirectionRight, Key.DirectionLeft)
+
+    private fun actionsAndAiringsReachBothEnds(towardEnd: Key, towardStart: Key) {
+        var hostEvents = 0
+        show(realRail = true, railKey = towardStart, onRailKey = { hostEvents++ })
+        val actions = listOf("details-watch", "details-record-choice", "details-show_guide")
+        for (tag in actions.drop(1)) {
+            compose.pressKey(towardEnd)
+            compose.onNodeWithTag(tag).assertIsFocused()
+        }
+        for (tag in actions.dropLast(1).asReversed()) {
+            compose.pressKey(towardStart)
+            compose.onNodeWithTag(tag).assertIsFocused()
+        }
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("details-card-${airings.first().id.value}").assertIsFocused()
+        val beforeEdge = compose.runOnIdle { hostEvents }
+        compose.pressKey(towardStart)
+        compose.runOnIdle { Assert.assertEquals("Start at the first airing must not reach the host", beforeEdge, hostEvents) }
+        compose.onNodeWithTag("details-card-${airings.first().id.value}").assertIsFocused()
+        compose.onNodeWithTag("nav-channels").assertDoesNotExist()
+        for (airing in airings.drop(1)) {
+            compose.pressKey(towardEnd)
+            compose.onNodeWithTag("details-card-${airing.id.value}").assertIsFocused()
+        }
+        compose.pressKey(towardEnd)
+        compose.onNodeWithTag("details-card-${airings.last().id.value}").assertIsFocused()
+        for (airing in airings.dropLast(1).asReversed()) {
+            compose.pressKey(towardStart)
+            compose.onNodeWithTag("details-card-${airing.id.value}").assertIsFocused()
+        }
     }
 
     @Test fun firstAiringFocusDescriptionsAndRowScrollRestoreAfterBack() {
@@ -1521,14 +1573,14 @@ class ProgrammeDetailsPageTest {
 
     @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
     private fun show(recording: Boolean = false, future: Boolean = false, bright: Boolean = false, longText: Boolean = false,
-        fontScale: Float = 1f, onClose: () -> Unit = {}, onRelated: (EpgEvent) -> Unit = {}, rail: Boolean = false,
+        fontScale: Float = 1f, onClose: () -> Unit = {}, onRelated: (EpgEvent) -> Unit = {}, railKey: Key? = null,
         noAirings: Boolean = false, realRail: Boolean = false, richFacts: Boolean = false, returnToCard: EventId? = null, summaryOnly: Boolean = false,
         factsOnly: Boolean = false, longTitle: Boolean = false, noDescription: Boolean = false, heroVariant: Int? = null,
         withRating: Boolean = false, longSynopsis: Boolean = false, todayCard: Boolean = false, longFacts: Boolean = false, runningCard: Boolean = false,
         warm: Boolean = false, longMeta: Boolean = false, longSubtitle: Boolean = false, pastYear: Boolean = false,
         recordingFacts: Boolean = false, cast: Boolean = false, stoppedEarly: Boolean = false, aboutLines: Int? = null,
         creditsPresent: androidx.compose.runtime.State<Boolean>? = null, factsPresent: androidx.compose.runtime.State<Boolean>? = null,
-        onUnhandledActivation: () -> Unit = {},
+        onUnhandledActivation: () -> Unit = {}, onRailKey: () -> Unit = {},
         summaryAndDescription: Boolean = false, creditsOnly: Boolean = false, actorCount: Int? = null, fullCast: Boolean = false,
         aboutSource: androidx.compose.runtime.State<String>? = null,
         aboutHeaderTall: androidx.compose.runtime.State<Boolean>? = null,
@@ -1619,12 +1671,13 @@ class ProgrammeDetailsPageTest {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onKeyEvent {
                         if (it.type == KeyEventType.KeyDown && it.key in listOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter))
                             onUnhandledActivation()
-                        if (rail && it.key == Key.DirectionLeft) {
-                            if (it.type == KeyEventType.KeyDown) railFocus.requestFocus()
-                            true
+                        if (it.key == railKey) {
+                            onRailKey()
+                            if (!realRail && it.type == KeyEventType.KeyDown) railFocus.requestFocus()
+                            !realRail
                         } else false
                     }) {
-                        if (rail) androidx.tv.material3.Button({}, Modifier.focusRequester(railFocus).testTag("rail")) {
+                        if (railKey != null && !realRail) androidx.tv.material3.Button({}, Modifier.focusRequester(railFocus).testTag("rail")) {
                             androidx.tv.material3.Text("Rail")
                         }
                         val details: @androidx.compose.runtime.Composable () -> Unit = {

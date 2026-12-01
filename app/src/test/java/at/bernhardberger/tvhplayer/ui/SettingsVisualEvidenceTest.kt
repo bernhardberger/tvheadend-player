@@ -1,12 +1,14 @@
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.LeanbackFeature
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.view.View
+import android.view.KeyEvent as NativeKey
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,6 +18,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import at.bernhardberger.tvheadend.sdk.core.CacheStatistics
+import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvhplayer.settings.AppLanguage
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.ui.components.ListBottomFadeHeight
@@ -55,6 +60,69 @@ class SettingsVisualEvidenceTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val leanback = LeanbackFeature()
     private lateinit var view: View
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB)
+    fun pseudoArXbSettingsDepthStaysVisible() = settingsDepthStaysVisible(PseudoLocaleEvidence.AR_XB)
+
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA)
+    fun pseudoEnXaSettingsDepthStaysVisible() = settingsDepthStaysVisible(PseudoLocaleEvidence.EN_XA)
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun settingsDepthStaysVisible(locale: String) {
+        compose.setContent {
+            TVHeadendPlayerTheme {
+                view = LocalView.current
+                val navigation = rememberDepthNavigationState(SETTINGS_ROOT, SettingsSection.GENERAL.name)
+                SideRail(currentRoute = AppDestination.SETTINGS, onRootBack = {}, onNavigate = {}) { padding, drawerActive ->
+                    SettingsScreenNavigation(navigation, listOf(settingsRootLevel()) +
+                        settingsGeneralLevels(UiSettings(), AppLanguage.SYSTEM, CacheStatistics.EMPTY, CacheClearState.IDLE, {}, {}) +
+                        settingsAboutLevels(SessionState.Disconnected), initialFocusEnabled = !drawerActive, contentPadding = padding)
+                }
+            }
+        }
+        PseudoLocaleEvidence.assertGenerated(locale, view)
+        val column = compose.onNodeWithTag("depth-active")
+        val root = column.fetchSemanticsNode().boundsInRoot
+        assertTrue(root.width > 0f)
+        fun assertPage(row: String, page: String) {
+            val bounds = column.fetchSemanticsNode().boundsInRoot
+            assertEquals("$page fills the same visible column as the root", root.width, bounds.width, .5f)
+            assertEquals("$page rests on the root's keyline", root.left, bounds.left, .5f)
+            compose.onNodeWithTag("settings-row-$row").assertIsFocused().assertIsDisplayed()
+            if (CaptureOutput.enabled) capture("$locale-font1.0-depth-$page")
+        }
+        val towardStart = if (locale == PseudoLocaleEvidence.AR_XB) Key.DirectionRight else Key.DirectionLeft
+        val towardEnd = if (locale == PseudoLocaleEvidence.AR_XB) Key.DirectionLeft else Key.DirectionRight
+        fun send(key: Key, action: Int, repeat: Int = 0) {
+            compose.onRoot().performKeyPress(KeyEvent(NativeKey(0, 0, action, key.nativeKeyCode, repeat)))
+            compose.waitForIdle()
+        }
+        val rail = compose.onNodeWithTag("nav-settings")
+        val general = compose.onNodeWithTag("settings-row-${SettingsSection.GENERAL.name}")
+        send(towardEnd, NativeKey.ACTION_DOWN)
+        rail.assertIsNotFocused()
+        send(towardEnd, NativeKey.ACTION_DOWN, repeat = 1)
+        send(towardEnd, NativeKey.ACTION_UP)
+        rail.assertIsNotFocused()
+        assertPage(LANGUAGE_LEVEL, "general")
+        compose.pressKey(towardEnd)
+        assertPage("system", "language")
+        compose.pressKey(towardStart)
+        compose.onNodeWithTag("settings-row-$LANGUAGE_LEVEL").assertIsFocused().assertIsDisplayed()
+        compose.pressKey(towardStart)
+        general.assertIsFocused().assertIsDisplayed()
+        repeat(6) { compose.pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("settings-row-$ABOUT_LEVEL").assertIsFocused()
+        compose.pressKey(towardEnd)
+        assertPage("version", "about")
+        compose.pressKey(towardStart)
+        val about = compose.onNodeWithTag("settings-row-$ABOUT_LEVEL")
+        send(towardStart, NativeKey.ACTION_DOWN)
+        about.assertIsFocused()
+        rail.assertIsNotFocused()
+        send(towardStart, NativeKey.ACTION_UP)
+        rail.assertIsFocused()
+    }
 
     @Test @Config(qualifiers = "en-w960dp-h540dp-land-mdpi") fun warmPlaybackChoice() {
         var mode by mutableStateOf(at.bernhardberger.tvhplayer.settings.WarmPlaybackMode.ON)

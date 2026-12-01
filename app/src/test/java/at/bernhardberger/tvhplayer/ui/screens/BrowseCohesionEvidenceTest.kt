@@ -37,6 +37,8 @@ import at.bernhardberger.tvhplayer.ui.player.PlayerMotion
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -50,6 +52,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
@@ -257,29 +260,44 @@ class BrowseCohesionEvidenceTest {
         Locale.setDefault(originalLocale)
     }
 
-    @Category(VisualCapture::class) @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB)
-    fun pseudoArXbRecordings() = pseudoRecordings(rtl = true)
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_AR_XB)
+    fun pseudoArXbRecordings() = pseudoRecordings()
 
-    private fun pseudoRecordings(rtl: Boolean = false) {
-        showRecordings(1f)
-        capture("recordings-root", 1f, "Archive root; Documentaries folder", hasTestTag("recordings-folder-Documentaries"))
+    @Category(VisualCapture::class) @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA)
+    fun pseudoEnXaRecordings() = pseudoRecordings()
+
+    private fun pseudoRecordings() = browseRecordingsFolder(
+        "Ein außergewöhnlich langer Sendername für Dokumentationen und Naturfilme aus dem hohen Norden",
+    )
+
+    private fun browseRecordingsFolder(channelName: String? = null) {
+        showRecordings(1f, firstChannelName = channelName)
+        val captureJourney = channelName == null || CaptureOutput.enabled
+        val folder = hasTestTag("recordings-folder-Documentaries")
+        if (captureJourney)
+            capture("recordings-root", 1f, "Archive root; Documentaries folder", folder)
+        else awaitFocus(folder)
         compose.pressKey(Key.DirectionCenter)
-        compose.mainClock.advanceTimeBy(2_000); compose.waitForIdle()
-        val entered = compose.onAllNodes(hasTestTag("recording-list-entry-1") and isFocused()).fetchSemanticsNodes().firstOrNull()
-        if (rtl && entered != null && entered.boundsInRoot.let { it.width == 0f && it.height == 0f }) {
-            // Production finding, kept as evidence: the opened folder's depth level is laid out at 0x0
-            // (focus is on a node with empty bounds) when the layout direction is right-to-left.
-            val directory = File("../artifacts/translations/round-030/captures/browse")
-            val shot = draw(false)
-            CaptureOutput.writePng(File(directory, "ar-XB-font1.0-recordings-folder-RTL-FINDING.png"), shot)
-            CaptureOutput.writeText(File(directory, "ar-XB-font1.0-recordings-folder-RTL-FINDING.txt")) {
-                "Archive > Documentaries (Center) under ar-XB: depth-active, recording-list-entry-1 (focused), recording-metadata-pane have bounds 0,0,0,0 after the transition has run.\n" +
-                    "Reproduce: ./gradlew :app:testPlayDebugUnitTest --tests '*BrowseCohesionEvidenceTest.pseudoArXbRecordings'; en-XA lays the same folder out normally.\n"
-            }
-            org.junit.Assume.assumeTrue(
-                "Known production defect (RTL depth level laid out 0x0, DepthNavigation.kt); finding saved: ar-XB-font1.0-recordings-folder-RTL-FINDING", false)
+        compose.onNodeWithTag("recording-list-entry-1").assertIsFocused().assertIsDisplayed()
+        compose.onNodeWithTag("recording-metadata-pane", useUnmergedTree = true).assertIsDisplayed()
+        if (captureJourney)
+            capture("recordings-folder", 1f, "Archive inside Documentaries; first recording", hasTestTag("recording-list-entry-1"))
+        if (channelName != null) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val name = compose.onNode(
+                hasText(channelName) and hasAnyAncestor(hasTestTag("recording-metadata-eyebrow")),
+                useUnmergedTree = true,
+            )
+            name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertTrue("The channel name ellipsizes to leave room for its date", layout.isLineEllipsized(0))
+            val unclipped = name.getUnclippedBoundsInRoot() // The matched fixtures use mdpi.
+            val first = layout.getBoundingBox(0).translate(unclipped.left.value, unclipped.top.value)
+            val visible = name.fetchSemanticsNode().boundsInRoot
+            assertTrue("The pinned eyebrow clips the first glyph: $first vs $visible",
+                first.width > 0f && first.left >= visible.left - .5f && first.right <= visible.right + .5f &&
+                    first.top >= visible.top - .5f && first.bottom <= visible.bottom + .5f)
         }
-        capture("recordings-folder", 1f, "Archive inside Documentaries; first recording", hasTestTag("recording-list-entry-1"))
     }
 
     @Test
@@ -378,13 +396,7 @@ class BrowseCohesionEvidenceTest {
     }
 
     @Test
-    fun recordingsRootAndFolderBrowsingDoNotPlayOrMutate() {
-        showRecordings(1f)
-        capture("recordings-root", 1f, "Archive root; Documentaries folder", hasTestTag("recordings-folder-Documentaries"))
-        compose.pressKey(Key.DirectionCenter)
-        capture("recordings-folder", 1f, "Archive inside Documentaries; first recording", hasTestTag("recording-list-entry-1"))
-        compose.onNodeWithTag("recording-metadata-pane", useUnmergedTree = true).assertIsDisplayed()
-    }
+    fun recordingsRootAndFolderBrowsingDoNotPlayOrMutate() = browseRecordingsFolder()
 
     @Test
     fun recordingsLargeTextDetailsOfferResumeWithoutDispatch() {
@@ -493,8 +505,8 @@ class BrowseCohesionEvidenceTest {
         compose.runOnIdle { initialSdkCalls = session.calls.size }
     }
 
-    private fun showRecordings(scale: Float, empty: Boolean = false) {
-        val observation = observation(emptyRecordings = empty)
+    private fun showRecordings(scale: Float, empty: Boolean = false, firstChannelName: String? = null) {
+        val observation = observation(emptyRecordings = empty, firstChannelName = firstChannelName)
         session = FakeTvheadendSession(observation)
         val actions = DvrMutationActions(session.dvrRepository)
         val notices = NoticeCenter(android.os.SystemClock::elapsedRealtime) {
@@ -542,7 +554,7 @@ class BrowseCohesionEvidenceTest {
         compose.waitForIdle()
     }
 
-    private fun observation(emptyRecordings: Boolean = false): SessionObservation {
+    private fun observation(emptyRecordings: Boolean = false, firstChannelName: String? = null): SessionObservation {
         val names = listOf(
             "Ridge Earth HD", "Harbor Sport International from Around the World HD", "Northline News",
             "Kite Kids", "Lantern Hour", "River Court", "Little Orbit", "Harbor Lights",
@@ -595,12 +607,12 @@ class BrowseCohesionEvidenceTest {
                     },
                 ),
             ),
-            dvrState = DvrRepositoryState.Current(DvrSnapshot.create(if (emptyRecordings) emptyList() else recordings(now))),
+            dvrState = DvrRepositoryState.Current(DvrSnapshot.create(if (emptyRecordings) emptyList() else recordings(now, firstChannelName))),
             recordingProgressCapability = RecordingProgressCapability.SUPPORTED,
         )
     }
 
-    private fun recordings(now: Long): List<DvrEntry> = listOf(
+    private fun recordings(now: Long, firstChannelName: String?): List<DvrEntry> = listOf(
         "Documentaries/storm-coast.ts" to "Tide Watch: The Remarkable Journey Along the Storm Coast in Deep Winter",
         "Documentaries/blue-planet.ts" to CURRENT_TITLE,
         "Documentaries/mountain-paths.ts" to "Mountain Paths: The Last Alpine Villages",
@@ -617,7 +629,7 @@ class BrowseCohesionEvidenceTest {
             folder = path.split('/').filter(String::isNotEmpty).dropLast(1),
             files = listOf(DvrRecordingFile.create(fileId = null, start = null, stop = null, sizeBytes = 2_400_000_000L)),
             playPosition = if (index == 0) 3723.seconds else null,
-            channelName = when (index) { 0 -> "Tide Watch"; 1, 2 -> "Ridge Earth HD"; 5 -> "Harbor Sport"; else -> "Northline News" },
+            channelName = when (index) { 0 -> firstChannelName ?: "Tide Watch"; 1, 2 -> "Ridge Earth HD"; 5 -> "Harbor Sport"; else -> "Northline News" },
             image = when (index) { 0 -> ArtworkId(103); 1 -> ArtworkId(101); 5 -> ArtworkId(102); else -> null },
             subtitle = if (index == 0) "Six weeks with the coastguard as the winter storms arrive" else null,
             description = DESCRIPTION,

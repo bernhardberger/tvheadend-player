@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import at.bernhardberger.tvhplayer.ui.components.backKeyCycleFocus
@@ -235,7 +236,11 @@ fun DepthNavigation(
     // The columns are inset inside the moving area, not outside it, so a column that
     // slides out of the active slot disappears at the edge of the host's own area
     // instead of crossing whatever the host placed beside it.
-    val columnInset = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
+    val layoutDirection = LocalLayoutDirection.current
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val startKey = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+    val endKey = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+    val columnInset = contentPadding.calculateStartPadding(layoutDirection)
     val listStates = remember { mutableMapOf<List<String>, LazyListState>() }
     fun listState(path: List<String>, frame: DepthFrame) =
         listStates.getOrPut(path) {
@@ -332,20 +337,20 @@ fun DepthNavigation(
                 if (state.stack.canPop) pop() else onRootBack?.invoke()
             }
         }
-        val back = code == KeyEvent.KEYCODE_DPAD_LEFT
-        val right = code == KeyEvent.KEYCODE_DPAD_RIGHT
+        val back = code == startKey
+        val enter = code == endKey
         val up = code == KeyEvent.KEYCODE_DPAD_UP
-        if (!back && !right && !up) return@onPreviewKeyEvent false
+        if (!back && !enter && !up) return@onPreviewKeyEvent false
         val exit = when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> onRootLeft
+            startKey -> onRootLeft
             KeyEvent.KEYCODE_DPAD_UP -> onFirstRowUp.takeIf {
                 state.stack.active.focusedItemId == level.rows.firstOrNull()?.item?.id
             }
             else -> null
         }
-        // Held Left walks out level by level; held Right acts once, since Right's
-        // repeats outran the entering level on the TV and escaped to the tabs.
-        val consumed = cycles.handle(code, native.action == KeyEvent.ACTION_DOWN, native.repeatCount, repeats = code == KeyEvent.KEYCODE_DPAD_LEFT) {
+        // Held retreat walks out level by level. Enter acts once so its repeats
+        // cannot outrun the entering level and escape to the tabs.
+        val consumed = cycles.handle(code, native.action == KeyEvent.ACTION_DOWN, native.repeatCount, repeats = back) {
             when {
                 back && backEnabled && state.stack.canPop -> { pop(); true }
                 (back && backEnabled || up) && exit != null -> {
@@ -354,10 +359,10 @@ fun DepthNavigation(
                     pendingExit = exit
                     true
                 }
-                code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                enter -> {
                     level.rows.firstOrNull { it.item.id == state.stack.active.focusedItemId }
                         ?.let { activate(it, stack.visit, enterOnly = true) }
-                    true // Right on a leaf never commits and cannot reach the preview.
+                    true // Enter on a leaf never commits and cannot reach the preview.
                 }
                 else -> false
             }
@@ -381,7 +386,10 @@ fun DepthNavigation(
             Box(Modifier
                 .wrapContentWidth(Alignment.Start, unbounded = true)
                 .width(columnWidth + (columnWidth + columnGap) * lastSlot)
-                .graphicsLayer { translationX = stripOffset.value }) {
+                .graphicsLayer {
+                    // The slots use relative offsets; graphics-layer translation is physical.
+                    translationX = if (layoutDirection == LayoutDirection.Rtl) -stripOffset.value else stripOffset.value
+                }) {
                 // Depth push/pop slides the full strip (desired wins the slot in unionStrip).
                 // Settled Up/Down sibling preview switches keep the active columns here and
                 // crossfade only the preview slot below: intentional overlap is only for
@@ -914,8 +922,8 @@ private fun DepthStripPane(
                                 } else Modifier)
                                 .focusProperties {
                                     canFocus = active
-                                    right = FocusRequester.Cancel
-                                    if (stackCanPop) left = FocusRequester.Cancel
+                                    end = FocusRequester.Cancel
+                                    if (stackCanPop) start = FocusRequester.Cancel
                                 }
                                 .onFocusChanged {
                                     if (it.isFocused && latestActive.value &&

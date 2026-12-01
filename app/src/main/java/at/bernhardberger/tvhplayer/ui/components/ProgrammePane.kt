@@ -31,10 +31,13 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -165,6 +168,13 @@ internal fun ProgrammeHeadline(
         }
         return
     }
+    // EPG text can be in a different language from the app. In RTL, Android's ellipsis can
+    // clip the start of LTR text when the fallback direction follows the app instead.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val subtitleStyle = typography.bodyLarge.let {
+        if (rtl) it.copy(textDirection = TextDirection.ContentOrLtr) else it
+    }
+    val descriptionStyle = if (rtl) synopsisStyle.copy(textDirection = TextDirection.ContentOrLtr) else synopsisStyle
     val titleLineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() } + ProgrammeHeadlineTitleGap
     HeadlineColumn(modifier, titleLineHeight) {
         Box(Modifier.layoutId(HeadlinePart.EYEBROW)) { eyebrow() }
@@ -173,8 +183,7 @@ internal fun ProgrammeHeadline(
         subtitle?.takeIf(String::isNotBlank)?.let {
             // Regular weight, as the kit's dialog keeps everything under its title; white, as it
             // names the episode with the title.
-            Text(it, style = typography.bodyLarge, color = TvTextColors.primary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(it, style = subtitleStyle, color = TvTextColors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp).testTag("$tagPrefix-subtitle"))
         }
         // The facts and the time form one group under the title's.
@@ -201,8 +210,7 @@ internal fun ProgrammeHeadline(
         status?.invoke(Modifier.padding(top = ProgrammeHeadlineLineGap))
         synopsis?.takeIf(String::isNotBlank)?.let { text ->
             val synopsisText = @Composable { lines: Int ->
-                Text(text, style = synopsisStyle, color = synopsisColor,
-                    maxLines = lines, overflow = TextOverflow.Ellipsis,
+                Text(text, style = descriptionStyle, color = synopsisColor, maxLines = lines, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = ProgrammeHeadlineSynopsisGap).testTag("$tagPrefix-synopsis"))
             }
             if (!fitSynopsis) Box(Modifier.layoutId(HeadlinePart.SYNOPSIS)) { synopsisText(synopsisLines) }

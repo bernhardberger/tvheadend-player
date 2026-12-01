@@ -5,8 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Text
 
@@ -36,7 +40,15 @@ fun ChannelTitle(
     Text(
         text = channelTitleText(number = number, name = name),
         modifier = modifier,
-        style = style,
+        // Channel names come from the server. An RTL fallback can clip the start of an
+        // ellipsized LTR name. Resolve direction from the name, but keep the default
+        // alignment on the RTL layout's start edge (e.g. next to the row's logo).
+        style = if (LocalLayoutDirection.current == LayoutDirection.Rtl && style.textDirection == TextDirection.Unspecified) {
+            style.copy(
+                textDirection = TextDirection.ContentOrLtr,
+                textAlign = if (style.textAlign == TextAlign.Unspecified) TextAlign.Right else style.textAlign,
+            )
+        } else style,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
