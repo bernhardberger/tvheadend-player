@@ -460,8 +460,10 @@ abstract class LivePlayerChromeFixture {
                 compose.runOnIdle { playerListeners.toList().forEach { it.onRenderedFirstFrame() } }
                 settle()
                 if (pauseBeforeZap) {
+                    // Subscription registration and the first-picture callback do not bind the grant.
+                    awaitLiveSignal("the timeshift grant is bound") { runtime.livePause.value.availability == LivePauseAvailability.READY }
                     key(Key.MediaPause)
-                    assertFalse("the previous channel's player is paused", player.playWhenReady)
+                    awaitLiveSignal("the previous channel's player is paused") { !player.playWhenReady }
                     assertTrue("the previous channel's server is paused", sampleTimeshift().paused)
                 }
                 val now = System.currentTimeMillis() / 1_000L

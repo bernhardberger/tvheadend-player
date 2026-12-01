@@ -35,7 +35,10 @@ import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvheadend.sdk.testing.FakeSessionObservation
 import at.bernhardberger.tvhplayer.core.*
+import at.bernhardberger.tvhplayer.images.BackdropTransformation
 import at.bernhardberger.tvhplayer.images.ChannelAccents
+import at.bernhardberger.tvhplayer.images.ProgrammeArtworkMode
+import at.bernhardberger.tvhplayer.images.ProgrammeArtworkTransformation
 import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
@@ -53,7 +56,12 @@ import at.bernhardberger.tvhplayer.ui.components.ListTopFadeVisible
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeDetailsPage
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
 import at.bernhardberger.tvhplayer.ui.components.RowChangeMs
+import coil3.EventListener
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.transformations
 import java.io.File
 import java.util.Locale
 import java.util.TimeZone
@@ -61,6 +69,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.*
 import org.junit.Rule
@@ -1298,17 +1307,16 @@ class ProgrammeDetailsPageTest {
     }
 
     @Test @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
-    fun recordingExpiryCapture() {
+    fun recordingExpiryCapture() = capture("details-expiry-en-font1.0") {
         show(recording = true, recordingFacts = true, longSubtitle = true,
-            nowOverride = event.stop.epochSeconds + 3600)
-        capture("details-expiry-en-font1.0", settle = false)
+            nowOverride = event.stop.epochSeconds + 3600, samplingContext = EmptyCoroutineContext)
     }
 
     @Test @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
-    fun recordingEyebrowCapture() {
-        show(airingRecordings = mapOf(event.id to DvrEntry.create(DvrEntryId(1), eventId = event.id,
+    fun recordingEyebrowCapture() = capture("details-recording-eyebrow", folder = "status-marks") {
+        show(samplingContext = EmptyCoroutineContext,
+            airingRecordings = mapOf(event.id to DvrEntry.create(DvrEntryId(1), eventId = event.id,
             title = event.title, state = DvrEntryState.RECORDING, autorecRuleId = AutorecRuleId("rule"))))
-        capture("details-recording-eyebrow", folder = "status-marks")
     }
 
     @Test fun recordingDeleteChipAndFactsKeepTheAnchorWithoutAirings() {
@@ -1651,8 +1659,27 @@ class ProgrammeDetailsPageTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String, folder: String = "u15-about", settle: Boolean = true) {
-        val bitmap = snapshot(settle)
+    private fun capture(name: String, folder: String = "u15-about", showPage: () -> Unit) {
+        val sharpLoaded = CompletableDeferred<Unit>()
+        val blurLoaded = CompletableDeferred<Unit>()
+        val backdropKey = ProgrammeArtworkTransformation(ProgrammeArtworkMode.BACKDROP).cacheKey
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        images.install(SingletonImageLoader.get(context).newBuilder()
+            // The offline fixture transforms bitmaps without suspending. Keep those requests on
+            // the idled main looper instead of racing Compose's test clock on a worker.
+            .interceptorCoroutineContext(Dispatchers.Main.immediate)
+            .eventListener(object : EventListener() {
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                    if ((request.data as? AppArtworkSource)?.id != event.image ||
+                        request.transformations.none { it.cacheKey == backdropKey }) return
+                    if (request.transformations.any { it is BackdropTransformation }) blurLoaded.complete(Unit)
+                    else sharpLoaded.complete(Unit)
+                }
+            }).build())
+        showPage()
+        compose.mainClock.advanceTimeUntil { sharpLoaded.isCompleted && blurLoaded.isCompleted }
+        // Only wait for Compose idle after the image callbacks can start the tint and dim animations.
+        val bitmap = snapshot(settle = false)
         CaptureOutput.writePng(File("build/outputs/$folder", "$name.png"), bitmap)
         bitmap.recycle()
     }

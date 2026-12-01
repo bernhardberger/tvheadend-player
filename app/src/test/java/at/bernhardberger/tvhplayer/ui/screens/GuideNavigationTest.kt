@@ -945,6 +945,12 @@ class GuideNavigationTest : GuideScreenFixture() {
                         }
                     }
                 })
+            // Header focus can precede the prepared index and its entry acquisition. Account for
+            // that request before arming the hold for Right, and still reject any later fake calls.
+            awaitGuideWork { FakeSessionCall.EPG_ACQUIRE_COVERAGE_BATCH in session.calls }
+            val entryCalls = session.calls.toList()
+            assertEquals("Entry asks for coverage once", 1, entryCalls.count { it == FakeSessionCall.EPG_ACQUIRE_COVERAGE_BATCH })
+            callsAtEntry = entryCalls.size
             key(Key.DirectionDown)
             focused(title(1, 0))
             val origin = checkNotNull(position.position.value)
