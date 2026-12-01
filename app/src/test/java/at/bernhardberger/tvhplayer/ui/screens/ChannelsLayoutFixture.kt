@@ -60,6 +60,7 @@ import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
+import at.bernhardberger.tvhplayer.core.TagScopeFallback
 import at.bernhardberger.tvhplayer.core.ChannelScopeVisibility
 import at.bernhardberger.tvhplayer.images.ChannelAccents
 import at.bernhardberger.tvhplayer.settings.ChannelsView
@@ -108,8 +109,15 @@ internal class ChannelsLayoutFixture(
     var channelsView by mutableStateOf(ChannelsView())
     var plays = 0
     lateinit var view: View
-    lateinit var shownObservation: SessionObservation
+    var shownObservation by mutableStateOf(SessionObservation.create())
         private set
+
+    fun publishChannelCatalog(catalog: ChannelCatalog, synchronizing: Boolean = false) {
+        val previous = shownObservation
+        val channels = if (synchronizing) ChannelRepositoryState.Synchronizing(catalog)
+            else ChannelRepositoryState.Current(catalog)
+        shownObservation = SessionObservation.create(previous.sessionState, channels, previous.epgState, previous.dvrState)
+    }
 
     val context: Application get() = ApplicationProvider.getApplicationContext()
     // This fixture is instrumented: use the same Robolectric wall clock as its guide and screen.
@@ -140,6 +148,7 @@ internal class ChannelsLayoutFixture(
         portrait: Boolean = false,
         channelOnlyRecording: Int? = null,
         captureObservation: SessionObservation? = null,
+        initialTag: ChannelTagId? = null,
     ) {
         val observation = captureObservation ?: observation(tags, manyTags, emptyGroup, recordingNow, scheduledNext, guidePending, firstTitle,
             presentation, channelCount, portrait, channelOnlyRecording)
@@ -196,7 +205,7 @@ internal class ChannelsLayoutFixture(
                             nowSecProvider = { System.currentTimeMillis() / 1000 },
                         ) { padding, drawerActive ->
                             if (!guide) {
-                                Channels(padding, !drawerActive, observation, visibility, playerReturn, tagNotice)
+                                Channels(padding, !drawerActive, shownObservation, visibility, playerReturn, tagNotice, initialTag)
                             } else {
                                 // The app's browse scene: the drawer's focus moves between Channels and a bare Guide.
                                 NavDisplay(
@@ -210,7 +219,7 @@ internal class ChannelsLayoutFixture(
                                             Box(Modifier.fillMaxSize())
                                         }
                                         entry<ChannelsKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.CHANNELS)) {
-                                            Channels(padding, !drawerActive && backStack.last() == ChannelsKey, observation, visibility, playerReturn, tagNotice)
+                                            Channels(padding, !drawerActive && backStack.last() == ChannelsKey, shownObservation, visibility, playerReturn, tagNotice, initialTag)
                                         }
                                         entry<GuideKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.GUIDE)) {
                                             Box(Modifier.fillMaxSize().testTag("guide-page"))
@@ -235,17 +244,19 @@ internal class ChannelsLayoutFixture(
         visibility: ChannelScopeVisibility,
         playerReturn: PlayerReturnFocus?,
         tagNotice: Boolean,
+        initialTag: ChannelTagId?,
     ) {
-        var activeTag by remember { mutableStateOf<ChannelTagId?>(null) }
+        var activeTag by remember { mutableStateOf(initialTag) }
+        val scope = resolveChannelScopeState(observation.channelState, activeTag, visibility)
         val playbackChannelId = LocalWatchingChannel.current
         val playbackIndicator = if (playbackChannelId != null) LocalWatchingIndicator.current else ChannelPlaybackIndicator.NONE
         ChannelsScreenContent(
             onRecordKey = { null },
             contentPadding = padding,
             initialFocusEnabled = initialFocusEnabled,
-            channelScopeState = resolveChannelScopeState(observation.channelState, activeTag, visibility),
+            channelScopeState = scope,
             observation = observation,
-            tagNotice = tagNotice,
+            tagNotice = tagNotice || scope.scope.fallback == TagScopeFallback.TAG_UNAVAILABLE,
             selectedId = { selected },
             playingChannelId = playerReturn?.playingChannelId,
             playbackChannelId = playbackChannelId,

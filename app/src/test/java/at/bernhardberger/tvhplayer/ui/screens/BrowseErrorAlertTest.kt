@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -20,12 +22,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.tv.material3.MaterialTheme
 import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
+import at.bernhardberger.tvheadend.sdk.core.ChannelTag
+import at.bernhardberger.tvheadend.sdk.core.ChannelTagId
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.SessionRecoveryDisposition
 import at.bernhardberger.tvheadend.sdk.core.SessionState
@@ -41,7 +46,9 @@ import at.bernhardberger.tvhplayer.ui.AppDestination
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.components.SideRail
 import at.bernhardberger.tvhplayer.ui.components.rememberBrowseConnectionFailure
+import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 import at.bernhardberger.tvhplayer.viewmodels.resolveChannelScopeState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -111,13 +118,67 @@ class BrowseErrorAlertTest {
         show()
         awaitFocus("tv-recovery-primary")
         compose.runOnIdle {
-            observation = SessionObservation.create(sessionState = SessionState.Connecting,
-                channelState = ChannelRepositoryState.Current(ChannelCatalog.create(
-                    (1..3L).map { Channel.create(ChannelId(it), name = "Name $it", number = it) })))
+            observation = availableChannels()
         }
         compose.waitForIdle()
         awaitFocus("channel-row-1")
         assertEquals(0, compose.onAllNodes(hasTestTag("nav-channels") and isFocused()).fetchSemanticsNodes().size)
+    }
+
+    @Test fun channelsDoNotTakeFocusFromTheHeaderAfterAnInterruptedAlertHandoff() {
+        val liveScope = MutableStateFlow(resolveChannelScopeState(observation.channelState, null))
+        show(liveScope = liveScope)
+        awaitFocus("tv-recovery-primary")
+        compose.runOnIdle { observation = availableChannels(withTag = true) }
+        compose.onNodeWithTag("tv-recovery-overlay").assertDoesNotExist()
+        val header = compose.onNodeWithTag("channels-view-button")
+        header.assertIsNotFocused()
+        header.performSemanticsAction(SemanticsActions.RequestFocus)
+        header.assertIsFocused()
+        compose.runOnIdle {
+            observation = availableChannels(count = 4, withTag = true)
+            liveScope.value = resolveChannelScopeState(observation.channelState, null)
+        }
+        compose.onNodeWithTag("channel-row-1").assertExists()
+        header.assertIsFocused()
+    }
+
+    @Test fun channelsDoNotTakeFocusFromTheHeaderAfterAnAlertBecomesAnEmptyGroup() {
+        observation = availableChannels(withTag = true, emptyTag = true)
+        connection = backoff()
+        show(activeTag = ChannelTagId(1))
+        awaitFocus("tv-recovery-primary")
+        compose.runOnIdle { connection = ConnectionUiState.Ready }
+        compose.onNodeWithTag("channels-empty-group").assertExists()
+        compose.onNodeWithTag("tv-recovery-overlay").assertDoesNotExist()
+        val header = compose.onNodeWithTag("channels-view-button")
+        header.assertIsNotFocused()
+        header.performSemanticsAction(SemanticsActions.RequestFocus)
+        header.assertIsFocused()
+        compose.runOnIdle { observation = availableChannels(withTag = true) }
+        compose.onNodeWithTag("channel-row-1").assertExists()
+        header.assertIsFocused()
+    }
+
+    @Test fun channelsTakeInitialFocusWhenTheLiveScopeReturnsToTheRenderedScope() {
+        val liveScope = MutableStateFlow(resolveChannelScopeState(availableChannels(count = 4).channelState, null))
+        observation = availableChannels()
+        show(liveScope = liveScope)
+        compose.onNodeWithTag("channel-row-1").assertIsNotFocused()
+        compose.runOnIdle { liveScope.value = resolveChannelScopeState(observation.channelState, null) }
+        awaitFocus("channel-row-1")
+    }
+
+    private fun availableChannels(count: Int = 3, withTag: Boolean = false, emptyTag: Boolean = false): SessionObservation {
+        val tagId = ChannelTagId(1)
+        val taggedIds = if (withTag && !emptyTag) listOf(ChannelId(1)) else emptyList()
+        val channels = (1L..count.toLong()).map {
+            val id = ChannelId(it)
+            Channel.create(id, name = "Name $it", number = it, tagIds = listOf(tagId).takeIf { id in taggedIds })
+        }
+        val tags = if (withTag) listOf(ChannelTag.create(tagId, name = "Favorites", channelIds = taggedIds)) else emptyList()
+        return SessionObservation.create(sessionState = SessionState.Connecting,
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(channels, tags)))
     }
 
     @Test fun channelsKeepTheAlertAndItsFocusThroughAutomaticAttempts() {
@@ -237,7 +298,11 @@ class BrowseErrorAlertTest {
     private fun backoff() = ConnectionUiState.Error(
         ConnectionFailureKind.UNREACHABLE, SessionRecoveryDisposition.AUTOMATIC_BACKOFF)
 
-    private fun show(recordings: Boolean = false) {
+    private fun show(
+        recordings: Boolean = false,
+        liveScope: MutableStateFlow<ChannelScopeState>? = null,
+        activeTag: ChannelTagId? = null,
+    ) {
         val session = FakeTvheadendSession(observation)
         val mutations = DvrMutationActions(session.dvrRepository)
         val notices = NoticeCenter(android.os.SystemClock::elapsedRealtime) { NoticeContext(0L, null) }
@@ -265,7 +330,8 @@ class BrowseErrorAlertTest {
                             view = ChannelsView(ChannelsLayout.LIST),
                             contentPadding = padding,
                             initialFocusEnabled = !drawerActive,
-                            channelScopeState = resolveChannelScopeState(observation.channelState, null),
+                            channelScopeState = resolveChannelScopeState(observation.channelState, activeTag),
+                            liveScope = liveScope,
                             observation = observation,
                             tagNotice = false,
                             selectedId = { null },

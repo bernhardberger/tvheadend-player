@@ -10,7 +10,13 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
  * entry share one policy; each layout only says how its items scroll into place.
  */
 internal interface ChannelsLayoutViewport {
-    fun isVisible(channelId: ChannelId): Boolean
+    /**
+     * A layout publication containing [channelId], or null while it is outside the viewport.
+     * Lazy states publish a fresh layoutInfo instance per layout pass, even if visible IDs are unchanged.
+     */
+    fun visibleLayout(channelId: ChannelId): Any?
+
+    fun isVisible(channelId: ChannelId): Boolean = visibleLayout(channelId) != null
 
     /** Channels CH+/CH- moves focus by. */
     fun pageSize(): Int
@@ -26,8 +32,8 @@ internal class ChannelsListViewport(
     private val state: LazyListState,
     private val offsetFor: (Int) -> Int,
 ) : ChannelsLayoutViewport {
-    override fun isVisible(channelId: ChannelId): Boolean =
-        state.layoutInfo.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) }
+    override fun visibleLayout(channelId: ChannelId): Any? =
+        state.layoutInfo.takeIf { layout -> layout.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) } }
 
     override fun pageSize(): Int = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
 
@@ -46,8 +52,8 @@ internal class ChannelsGridViewport(
     private val state: LazyGridState,
     private val columns: Int,
 ) : ChannelsLayoutViewport {
-    override fun isVisible(channelId: ChannelId): Boolean =
-        state.layoutInfo.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) }
+    override fun visibleLayout(channelId: ChannelId): Any? =
+        state.layoutInfo.takeIf { layout -> layout.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) } }
 
     /** The whole rows the grid fits, the same scrolled or not, so paging down and back up match. */
     override fun pageSize(): Int {
@@ -81,8 +87,8 @@ internal class ChannelsRowViewport(
     private val state: LazyListState,
     private val offscreenPx: () -> Int,
 ) : ChannelsLayoutViewport {
-    override fun isVisible(channelId: ChannelId): Boolean =
-        state.layoutInfo.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) }
+    override fun visibleLayout(channelId: ChannelId): Any? =
+        state.layoutInfo.takeIf { layout -> layout.visibleItemsInfo.any { channelLazyItemMatches(it.key, channelId) } }
 
     override fun pageSize(): Int {
         val layout = state.layoutInfo
@@ -97,7 +103,7 @@ internal class ChannelsRowViewport(
     override fun requestScrollToChannel(index: Int) = state.requestScrollToItem(index)
 }
 
-private const val CHANNEL_RESTORE_LAYOUT_FRAMES = 4
+internal const val CHANNEL_RESTORE_LAYOUT_FRAMES = 4
 
 internal suspend fun ChannelsLayoutViewport.awaitVisibleChannel(channelId: ChannelId): Boolean {
     repeat(CHANNEL_RESTORE_LAYOUT_FRAMES) {

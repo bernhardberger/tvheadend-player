@@ -31,6 +31,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
+import at.bernhardberger.tvheadend.sdk.core.ChannelTagId
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.AppArtworkSource
@@ -45,6 +49,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
+import at.bernhardberger.tvhplayer.testutil.settleFrames
 import org.junit.Rule
 import org.junit.Test
 import coil3.ImageLoader
@@ -95,6 +100,103 @@ class ChannelsLayoutFocusTest {
     private fun row(id: Int) = hasTestTag("channel-row-$id")
     private fun group(id: Int?) = hasTestTag("channels-tags-${id ?: "all"}")
     private fun option(key: String) = hasTestTag("channels-view-$key")
+
+    @Test fun initialFocusFollowsTheFirstRowWhenItIsPlacedLate() {
+        startWithFirstRowOutOfTheViewport()
+        compose.settleFrames(CHANNEL_RESTORE_LAYOUT_FRAMES + 2, frameMillis = 16)
+        placeFirstRow()
+        compose.onNode(row(1)).assertIsFocused()
+    }
+
+    @Test fun pendingInitialFocusSurvivesACatalogRepublish() {
+        startWithFirstRowOutOfTheViewport()
+        compose.settleFrames(CHANNEL_RESTORE_LAYOUT_FRAMES + 2, frameMillis = 16)
+        compose.runOnIdle {
+            val catalog = checkNotNull(fixture.shownObservation.channelCatalogForDisplay)
+            fixture.publishChannelCatalog(ChannelCatalog.create(
+                catalog.channels.filterNot { it.id == ChannelId(18) }, catalog.tags,
+            ))
+        }
+        compose.settleFrames(1, frameMillis = 16)
+        placeFirstRow()
+        compose.onNode(row(1)).assertIsFocused()
+    }
+
+    @Test fun pendingInitialFocusSurvivesAnEmptyCatalogPublication() {
+        startWithFirstRowOutOfTheViewport()
+        val catalog = checkNotNull(fixture.shownObservation.channelCatalogForDisplay)
+        compose.runOnIdle { fixture.publishChannelCatalog(ChannelCatalog.create(), synchronizing = true) }
+        compose.settleFrames(2, frameMillis = 16)
+        compose.onNodeWithTag("channels-list").assertDoesNotExist()
+        compose.runOnIdle { fixture.publishChannelCatalog(catalog) }
+        compose.mainClock.autoAdvance = true
+        placeFirstRow()
+        compose.onNode(row(1)).assertIsFocused()
+    }
+
+    @Test fun pendingInitialFocusFollowsAutomaticGroupFallback() {
+        val group = ChannelTagId(2)
+        startWithFirstRowOutOfTheViewport(initialTag = group)
+        compose.runOnIdle {
+            val catalog = checkNotNull(fixture.shownObservation.channelCatalogForDisplay)
+            fixture.publishChannelCatalog(ChannelCatalog.create(
+                catalog.channels.filterNot { it.id == ChannelId(7) }, catalog.tags.filterNot { it.id == group },
+            ))
+        }
+        compose.settleFrames(2, frameMillis = 16)
+        placeFirstRow()
+        compose.onNodeWithText(fixture.context.getString(R.string.dismiss)).assertExists()
+        compose.onNode(row(1)).assertIsFocused()
+    }
+
+    @Test fun lateFirstRowDoesNotTakeFocusBackFromTheRail() {
+        startWithFirstRowOutOfTheViewport()
+        val rail = compose.onNodeWithTag("nav-channels")
+        rail.performSemanticsAction(SemanticsActions.RequestFocus)
+        rail.assertIsFocused()
+        compose.settleFrames(CHANNEL_RESTORE_LAYOUT_FRAMES + 2, frameMillis = 16)
+        placeFirstRow()
+        compose.onNode(row(1)).assertExists()
+        rail.assertIsFocused()
+
+        val catalog = checkNotNull(fixture.shownObservation.channelCatalogForDisplay)
+        compose.runOnIdle { fixture.publishChannelCatalog(ChannelCatalog.create(), synchronizing = true) }
+        fixture.key(Key.DirectionRight)
+        compose.onNode(viewButton).assertIsFocused()
+        compose.runOnIdle { fixture.publishChannelCatalog(catalog) }
+        placeFirstRow()
+        compose.onNode(row(1)).assertExists()
+        compose.onNode(viewButton).assertIsFocused()
+    }
+
+    @Test fun lateFirstRowDoesNotTakeFocusBackFromTheTagNotice() {
+        startWithFirstRowOutOfTheViewport(tagNotice = true)
+        val dismiss = compose.onNodeWithText(fixture.context.getString(R.string.dismiss))
+        dismiss.performSemanticsAction(SemanticsActions.RequestFocus)
+        dismiss.assertIsFocused()
+        compose.settleFrames(CHANNEL_RESTORE_LAYOUT_FRAMES + 2, frameMillis = 16)
+        placeFirstRow()
+        compose.onNode(row(1)).assertExists()
+        dismiss.assertIsFocused()
+        fixture.key(Key.DirectionDown)
+        fixture.awaitFocus(row(1))
+        fixture.key(Key.DirectionDown)
+        fixture.awaitFocus(row(2))
+    }
+
+    private fun startWithFirstRowOutOfTheViewport(tagNotice: Boolean = false, initialTag: ChannelTagId? = null) {
+        compose.mainClock.autoAdvance = false
+        fixture.show(list, tagNotice = tagNotice, initialTag = initialTag)
+        // A layout/scroll publication can take the row out of view while entry is awaiting focus.
+        // Move only the viewport, without selecting or navigating to another focus target.
+        compose.onNodeWithTag("channels-list").performScrollToIndex(if (initialTag == null) 17 else 11)
+        compose.onNode(row(if (initialTag == null) 1 else 7)).assertDoesNotExist()
+    }
+
+    private fun placeFirstRow() {
+        compose.onNodeWithTag("channels-list").performScrollToIndex(0)
+        compose.mainClock.autoAdvance = true
+    }
 
     private fun awaitRail() = compose.waitUntil(10_000) {
         compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("global-drawer-surface")))

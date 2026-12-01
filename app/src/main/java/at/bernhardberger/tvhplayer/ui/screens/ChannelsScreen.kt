@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +131,7 @@ import at.bernhardberger.tvhplayer.ui.components.listEdgeFades
 import at.bernhardberger.tvhplayer.ui.components.rememberListEdgeBringIntoView
 import at.bernhardberger.tvhplayer.ui.components.ChannelRowGap
 import at.bernhardberger.tvhplayer.ui.components.LocalBrowseDrawerState
+import at.bernhardberger.tvhplayer.ui.components.LocalBrowseContentLayering
 import at.bernhardberger.tvhplayer.ui.components.LocalBrowseNavigationFocus
 import at.bernhardberger.tvhplayer.ui.components.ProgrammePanePictureGap
 import at.bernhardberger.tvhplayer.ui.components.ProgrammePaneWidth
@@ -146,7 +148,11 @@ import at.bernhardberger.tvhplayer.viewmodels.ChannelScopeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import org.koin.compose.koinInject
 
 internal fun channelsBrowseViewportPadding(
@@ -250,7 +256,7 @@ fun ChannelsScreen(
         connectionFailure = connectionFailure,
         onSelectChannel = selection::setSelected,
         onSelectTag = channelViewModel::selectTag,
-        scopeStateProvider = { channelViewModel.scope.value },
+        liveScope = channelViewModel.scope,
         onDismissTagNotice = channelViewModel::dismissUnavailableTagNotice,
         onRetryConnection = onRetryConnection,
         onOpenConnectionSettings = onOpenConnectionSettings,
@@ -271,7 +277,7 @@ internal fun ChannelsScreenContent(
     contentPadding: PaddingValues = PaddingValues(),
     initialFocusEnabled: Boolean = true,
     channelScopeState: ChannelScopeState,
-    scopeStateProvider: () -> ChannelScopeState = { channelScopeState },
+    liveScope: StateFlow<ChannelScopeState>? = null,
     observation: SessionObservation,
     tagNotice: Boolean,
     selectedId: () -> ChannelId?,
@@ -306,7 +312,7 @@ internal fun ChannelsScreenContent(
     val layout = view.layout
     val channelScope = channelScopeState.scope
     val scopeMotion = rememberTabContentMotion(channelScope.activeTagId) {
-        scopeStateProvider().scope.activeTagId
+        (liveScope?.value ?: channelScopeState).scope.activeTagId
     }
     val groups = remember(channelScope) { channelsGroups(channelScope) }
     val header = remember { ChannelsHeaderFocus() }
@@ -321,7 +327,9 @@ internal fun ChannelsScreenContent(
     val channelNumbers = remember(channels) {
         channels.associate { it.id to it.visibleChannelNumber }
     }
-    var didInitialRestore by remember { mutableStateOf(false) }
+    // Entry intent belongs to the visit, not to one catalog, viewport, or focus requester.
+    var initialEntryRequested by remember { mutableStateOf(true) }
+    var initialEntryTarget by remember { mutableStateOf<ChannelId?>(null) }
     // An alert replaced by channels while focused hands focus to them, whatever took it meanwhile:
     // its exit can outlast the first restore, which the fallback focus then cancels.
     var restoreAfterAlert by remember { mutableStateOf(false) }
@@ -381,15 +389,36 @@ internal fun ChannelsScreenContent(
         isRestoring = false
     }
 
+    fun finishInitialEntry() {
+        initialEntryRequested = false
+        initialEntryTarget = null
+        restoreAfterAlert = false
+    }
+
     val contentEntryEnabled by rememberUpdatedState(initialFocusEnabled)
-    val currentScope by rememberUpdatedState(scopeStateProvider)
     val latestRenderedScope by rememberUpdatedState(channelScopeState)
+    fun currentScope() = liveScope?.value ?: latestRenderedScope
 
     fun matchesRequestedRows(state: ChannelScopeState): Boolean =
         state.settingsLoaded && state.scope.activeTagId == channelScope.activeTagId &&
             state.scope.visibleChannels.map { it.id } == orderedChannelIds
     val drawerState = LocalBrowseDrawerState.current
     val navigationFocus = LocalBrowseNavigationFocus.current
+    val detailsLayering = LocalBrowseContentLayering.current
+
+    fun entryHasNoCompetingOwner(): Boolean =
+        contentEntryEnabled && drawerState?.currentValue != DrawerValue.Open &&
+            contextChannelId == null && openPanel == null &&
+            detailsLayering?.modalScrims.isNullOrEmpty() && detailsLayering?.details.isNullOrEmpty()
+
+    LaunchedEffect(initialFocusEnabled) {
+        if (initialFocusEnabled) {
+            // Observe ownership even when there are no rows or the rendered scope is catching up.
+            snapshotFlow { entryHasNoCompetingOwner() }.collect { available ->
+                if (!available) finishInitialEntry()
+            }
+        }
+    }
 
     fun scopeEntryChannelId(): ChannelId? = restoredChannelId(
         visibleChannelIds = orderedChannelIds,
@@ -451,8 +480,6 @@ internal fun ChannelsScreenContent(
                 }
                 if (!currentViewport.awaitVisibleChannel(channelId)) return@launch
                 withFrameNanos { }
-                // Widget focus changes precede composition's drawerActive feedback.
-                // A queued initial restore must not take focus back in that interval.
                 if (drawerState?.currentValue == DrawerValue.Open ||
                     contextChannelId != null || openPanel != null ||
                     !contentEntryEnabled || !matchesRequestedRows(currentScope()) ||
@@ -477,6 +504,7 @@ internal fun ChannelsScreenContent(
     }
 
     fun relinquishContentFocus(clearFocusedChannel: Boolean = false) {
+        finishInitialEntry()
         scopeEntryRequested = false
         contentFocusOwned = false
         if (clearFocusedChannel) focusedChannelId = null
@@ -511,9 +539,9 @@ internal fun ChannelsScreenContent(
     }
 
     fun focusBrowseContent(): Boolean {
-        didInitialRestore = true // Explicit Down/OK intent supersedes cold-start tag entry.
+        finishInitialEntry() // Explicit Down/OK supersedes cold-start tag entry.
         scopeEntryRequested = true
-        if (!matchesRequestedRows(scopeStateProvider())) return true
+        if (!matchesRequestedRows(currentScope())) return true
         scopeEntryRequested = false
         val id = scopeEntryChannelId() ?: return focusEmptyGroup()
         contentFocusOwned = true
@@ -525,6 +553,7 @@ internal fun ChannelsScreenContent(
      * focus is kept, so the scope publication moves it to the group's remembered channel.
      */
     fun selectGroup(tagId: ChannelTagId?, enterContent: Boolean) {
+        finishInitialEntry()
         scopeMotion.select(tagId, groups.map { it.tagId })
         if (tagId != channelScope.activeTagId) {
             // Keep a reset even if A -> B -> A coalesces before composition.
@@ -535,7 +564,6 @@ internal fun ChannelsScreenContent(
         onSelectTag(tagId)
         // Entered once the group's channels are published, not against the scope still showing.
         if (enterContent) {
-            didInitialRestore = true
             scopeEntryRequested = true
         }
     }
@@ -560,6 +588,7 @@ internal fun ChannelsScreenContent(
         focusedChannelId = channelId
         rememberedChannelIds[tagId] = channelId
         contentFocusOwned = true
+        finishInitialEntry()
         if (isRestoring && channelId != pendingFocusId) {
             cancelRestoration()
         }
@@ -569,6 +598,7 @@ internal fun ChannelsScreenContent(
     }
 
     fun openChannelContextMenu(channelId: ChannelId) {
+        finishInitialEntry()
         cancelRestoration()
         contextChannelId = channelId
     }
@@ -576,6 +606,7 @@ internal fun ChannelsScreenContent(
     fun pageChannels(direction: Int): Boolean {
         val currentId = pendingFocusId
             ?.takeIf { pendingFocusTagId == channelScope.activeTagId }
+            ?: initialEntryTarget?.takeIf(orderedChannelIds::contains)
             ?: focusedChannelId?.takeIf(orderedChannelIds::contains)
             ?: selectedId()
         val currentIndex = orderedChannelIds.indexOf(currentId)
@@ -588,6 +619,7 @@ internal fun ChannelsScreenContent(
         if (targetIndex == currentIndex) return true
 
         val targetId = channels[targetIndex].id
+        finishInitialEntry()
         contentFocusOwned = true
         requestChannelFocus(targetId, animatePage = true)
         return true
@@ -597,8 +629,27 @@ internal fun ChannelsScreenContent(
         channelScope.activeTagId, orderedChannelIds, channelScopeState.settingsLoaded,
         initialFocusEnabled, tagResetGeneration, viewport, alertsGoneWithFocus,
     ) {
+        if (!initialFocusEnabled) {
+            // Opening the rail prepares Back. A header focused on Right can still cancel entry.
+            initialEntryRequested = true
+            initialEntryTarget = null
+        }
+        val transferringAlertFocus = initialFocusEnabled && restoreAfterAlert && orderedChannelIds.isNotEmpty()
+        if (transferringAlertFocus) {
+            // Once transferred, a competing owner cancels the entry without leaving a second request.
+            restoreAfterAlert = false
+            initialEntryRequested = true
+        }
+        val scopeUpdates = liveScope ?: snapshotFlow { latestRenderedScope }
         val scopeChanged = positionedTagId != channelScope.activeTagId || awaitingTagChannels
-        if (scopeChanged && !matchesRequestedRows(currentScope())) return@LaunchedEffect
+        if (scopeChanged && !matchesRequestedRows(currentScope())) {
+            if (!initialEntryRequested) return@LaunchedEffect
+            // The live scope can move ahead and back without changing any rendered effect key.
+            snapshotFlow { !initialEntryRequested }.combine(scopeUpdates) { cancelled, scope ->
+                cancelled || matchesRequestedRows(scope)
+            }.first { ready -> ready && (!initialEntryRequested || matchesRequestedRows(currentScope())) }
+            if (!initialEntryRequested && !matchesRequestedRows(currentScope())) return@LaunchedEffect
+        }
         val pendingId = pendingFocusId?.takeIf {
             pendingFocusTagId == channelScope.activeTagId && it in orderedChannelIds
         }
@@ -630,11 +681,12 @@ internal fun ChannelsScreenContent(
             // Focus fell from the replaced alert to the rail; the header takes it back, the rail
             // closes and the channels take it from there.
             runCatching { headerEntryFocus.requestFocus() }
+            // This park is part of the handoff, not a competing header focus change.
+            restoreAfterAlert = true
         }
         if (!initialFocusEnabled) {
             scopeEntryRequested = false
             contentFocusOwned = false
-            didInitialRestore = false
             return@LaunchedEffect
         }
         if (orderedChannelIds.isEmpty()) {
@@ -642,23 +694,50 @@ internal fun ChannelsScreenContent(
             return@LaunchedEffect
         }
 
-        if ((!didInitialRestore || restoreAfterAlert) && initialFocusEnabled) {
+        if (initialEntryRequested) {
+            fun ownsEntry() = initialEntryRequested && entryHasNoCompetingOwner()
+            fun rowsReady() = matchesRequestedRows(currentScope()) && matchesRequestedRows(latestRenderedScope)
+            val readyOrCancelled = snapshotFlow { ownsEntry() to matchesRequestedRows(latestRenderedScope) }
+                .combine(scopeUpdates) { (owned, renderedReady), scope ->
+                    !owned || renderedReady && matchesRequestedRows(scope)
+                }
+            readyOrCancelled.first { it }
+            if (!ownsEntry()) {
+                finishInitialEntry()
+                return@LaunchedEffect
+            }
             // Player Back re-enters the channel that played; first entry the remembered one.
-            val playerReturnId = playerReturn?.takeIf { playerReturnPending || restoreAfterAlert }?.let {
+            val playerReturnId = playerReturn?.takeIf { playerReturnPending || transferringAlertFocus }?.let {
                 restoredChannelId(orderedChannelIds, it.playingChannelId, it.originChannelId)
             }
             playerReturnPending = false
-            restoreAfterAlert = false
-            didInitialRestore = true
-            contentFocusOwned = true
             // A retained destination can receive a newer shared selection from Guide.
             // Re-enter that identity instead of a stale pre-visit Channels focus.
-            val id = playerReturnId ?: selectedId()?.takeIf { it in orderedChannelIds } ?: restoredChannelId(
-                visibleChannelIds = orderedChannelIds,
-                rememberedChannelId = rememberedChannelIds[channelScope.activeTagId],
-                selectedChannelId = selectedId(),
-            ) ?: return@LaunchedEffect
-            requestChannelFocus(id, preserveVisiblePosition = true)
+            val id = initialEntryTarget?.takeIf(orderedChannelIds::contains) ?: playerReturnId ?:
+                selectedId()?.takeIf { it in orderedChannelIds } ?: restoredChannelId(
+                    visibleChannelIds = orderedChannelIds,
+                    rememberedChannelId = rememberedChannelIds[channelScope.activeTagId],
+                    selectedChannelId = selectedId(),
+                ) ?: return@LaunchedEffect
+            val requester = rowFocusRequesters.getValue(id)
+            initialEntryTarget = id
+            if (!viewport.isVisible(id)) viewport.scrollToChannel(orderedChannelIds.indexOf(id), animate = false)
+            // The row callback finishes entry. A failed request only retries after a layout
+            // publication, or after the live and rendered scopes agree again.
+            snapshotFlow {
+                val owned = ownsEntry()
+                owned to if (owned && matchesRequestedRows(latestRenderedScope)) viewport.visibleLayout(id) else null
+            }.combine(scopeUpdates) { (owned, placement), scope ->
+                owned to placement.takeIf { matchesRequestedRows(scope) }
+            }.distinctUntilChanged().takeWhile { (owned, _) -> owned }.collect { (_, placement) ->
+                if (placement != null) {
+                    withFrameNanos { }
+                    readyOrCancelled.first { it }
+                    if (ownsEntry() && rowsReady() && viewport.isVisible(id)) {
+                        runCatching { requester.requestFocus() }
+                    }
+                }
+            }
             return@LaunchedEffect
         }
 
@@ -683,7 +762,6 @@ internal fun ChannelsScreenContent(
 
     @Composable
     fun ChannelBrowseContent() {
-    val detailsLayering = at.bernhardberger.tvhplayer.ui.components.LocalBrowseContentLayering.current
     Box(
         Modifier
             .fillMaxSize()
@@ -752,7 +830,6 @@ internal fun ChannelsScreenContent(
                 showTags = groups.size > 1,
                 navigationFocus = navigationFocus,
                 onFocused = {
-                    didInitialRestore = true
                     relinquishContentFocus()
                     // The wall's header scrolls away with the rows: focus on it brings it back, while the
                     // remembered channel stays for Down.
@@ -835,6 +912,7 @@ internal fun ChannelsScreenContent(
                         }.takeIf { channelScope.allChannelsVisible },
                         actionFocus = header.showAll,
                         headerFocus = headerEntryFocus,
+                        onFocused = ::finishInitialEntry,
                         modifier = Modifier
                             .padding(browseViewportPadding)
                             .padding(detailPanePadding)
@@ -862,7 +940,7 @@ internal fun ChannelsScreenContent(
                                 // Focus waits in the header while the connection works; the
                                 // channels then take it as on first entry.
                                 runCatching { headerEntryFocus.requestFocus() }
-                                didInitialRestore = false
+                                initialEntryRequested = true
                             }
                         },
                         onAlertGoneWithFocus = {
@@ -871,6 +949,7 @@ internal fun ChannelsScreenContent(
                                 alertsGoneWithFocus++
                             }
                         },
+                        onAlertFocused = { if (owner.isCurrent) finishInitialEntry() },
                         modifier = Modifier
                             .padding(browseViewportPadding)
                             .padding(detailPanePadding)
@@ -884,6 +963,9 @@ internal fun ChannelsScreenContent(
             val contentEntry = Modifier.focusProperties {
                 onEnter = { if (!owner.isCurrent) cancelFocusChange() else enterFromNavigation() }
             }
+            val noticeFocus = Modifier.onFocusChanged {
+                if (owner.isCurrent && it.hasFocus) finishInitialEntry()
+            }.focusGroup()
 
             // A frame shows its pictures with the session of the observation it was built from, and
             // its cards' saved logos with the observation their scope was resolved from.
@@ -894,7 +976,7 @@ internal fun ChannelsScreenContent(
                         visible = tagNotice,
                         onDismiss = { if (owner.isCurrent) onDismissTagNotice() },
                         // The header overlays the body's top, so the notice starts below it.
-                        modifier = Modifier.padding(
+                        modifier = noticeFocus.padding(
                             start = startPadding + TvBrowseLeadingInset,
                             top = TvBrowseHeaderHeight + ChannelsHeaderGap,
                             end = detailPanePadding.calculateEndPadding(layoutDirection),
@@ -943,7 +1025,7 @@ internal fun ChannelsScreenContent(
                     UnavailableTagNotice(
                         visible = tagNotice,
                         onDismiss = { if (owner.isCurrent) onDismissTagNotice() },
-                        modifier = Modifier.zIndex(1f).padding(horizontal = ChannelsGridEdgeInset),
+                        modifier = noticeFocus.zIndex(1f).padding(horizontal = ChannelsGridEdgeInset),
                     )
                     if (tagNotice) Spacer(Modifier.height(8.dp))
                     ChannelsGrid(
@@ -992,7 +1074,7 @@ internal fun ChannelsScreenContent(
                         UnavailableTagNotice(
                             visible = tagNotice,
                             onDismiss = { if (owner.isCurrent) onDismissTagNotice() },
-                            modifier = Modifier.padding(horizontal = ChannelRowEdgeInset),
+                            modifier = noticeFocus.padding(horizontal = ChannelRowEdgeInset),
                         )
                         if (tagNotice) Spacer(Modifier.height(8.dp))
                         EndHoldOnInterruption { browseHeld = it }
@@ -1205,6 +1287,7 @@ private fun EmptyTagState(
     onShowAll: (() -> Unit)?,
     actionFocus: FocusRequester,
     headerFocus: FocusRequester,
+    onFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -1230,6 +1313,7 @@ private fun EmptyTagState(
                 modifier = Modifier
                     .padding(top = 24.dp)
                     .focusRequester(actionFocus)
+                    .onFocusChanged { if (it.isFocused) onFocused() }
                     .focusProperties { up = headerFocus }
                     .tabFocus()
                     .testTag("channels-show-all"),
@@ -1255,6 +1339,7 @@ private fun EmptyChannelsState(
     onAction: (AppErrorAction) -> Unit,
     onAlertLeftWithFocus: () -> Unit,
     onAlertGoneWithFocus: () -> Unit,
+    onAlertFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val error = connectionFailure?.browseAppError() ?:
@@ -1287,7 +1372,10 @@ private fun EmptyChannelsState(
         AppErrorAlert(
             error = error,
             onAction = onAction,
-            modifier = Modifier.fillMaxSize().onFocusChanged { alertFocused = it.hasFocus },
+            modifier = Modifier.fillMaxSize().onFocusChanged {
+                alertFocused = it.hasFocus
+                if (it.hasFocus) onAlertFocused()
+            },
             actionFocus = actionFocus,
             leadingExit = LocalBrowseNavigationFocus.current ?: FocusRequester.Default,
             upExit = FocusRequester.Default,
