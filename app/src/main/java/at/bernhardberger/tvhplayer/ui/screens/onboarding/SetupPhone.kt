@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import at.bernhardberger.tvhplayer.presentation.R
+import at.bernhardberger.tvhplayer.ui.TvTextTertiaryAlpha
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepGuidance
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepLayout
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepPill
@@ -34,15 +35,19 @@ import kotlin.math.floor
 @Composable
 internal fun SetupPhone(state: ConnectionSetupState, code: PhoneSetupCode?) {
     val tvFocus = remember { FocusRequester() }
+    val passwordOnly = state.mode == SetupMode.PASSWORD
     GuidedStepLayout(
+        actionsTop = 0.dp,
         guidance = { GuidedStepGuidance(
-            title = stringResource(R.string.phone_setup_phone),
-            body = stringResource(R.string.phone_setup_network),
+            title = stringResource(if (passwordOnly) R.string.server_password_title else R.string.phone_setup_phone),
+            body = stringResource(
+                if (passwordOnly) R.string.phone_setup_password_instruction else R.string.phone_setup_details_instruction,
+            ),
         ) },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PhoneSetupPanel(code, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
-                renewed = state.phoneCodeRenewed, showNetwork = false)
+                modifier = Modifier.fillMaxWidth(), renewed = state.phoneCodeRenewed)
             GuidedStepPill(
                 text = stringResource(R.string.phone_setup_tv),
                 onClick = state::useTvSetup,
@@ -68,7 +73,7 @@ internal fun PhoneSetupPanel(
     failed: Boolean,
     modifier: Modifier = Modifier,
     renewed: Boolean = false,
-    showNetwork: Boolean = true,
+    welcome: Boolean = false,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (code != null) {
@@ -87,18 +92,27 @@ internal fun PhoneSetupPanel(
                     )
                 }
             }
-            Text(code.authority, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         val status = when {
             code != null && opened -> R.string.phone_setup_opened
             code != null && renewed -> R.string.phone_setup_new_code
-            code != null -> R.string.phone_setup_scan
+            code != null -> if (welcome) R.string.phone_setup_scan else null
             failed || available == false -> R.string.phone_setup_unavailable
             else -> R.string.phone_setup_starting
         }
-        Text(stringResource(status), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
-        if (code != null && showNetwork) Text(stringResource(R.string.phone_setup_network), style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center)
+        if (status != null) Text(
+            stringResource(status), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (code != null) {
+            if (welcome) Text(stringResource(R.string.phone_setup_network), style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center)
+            Text(
+                code.authority,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = TvTextTertiaryAlpha),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

@@ -19,4 +19,7 @@
     <string name="return_to_full_screen">Zurück zum Vollbild</string>
     <string name="skip_to_program_start">Zum Sendungsbeginn springen</string>
     <string name="skip_to_program_start_description">Zeigt über dem Video eine Schaltfläche zum Überspringen, wenn die Aufnahme vor Sendungsbeginn startet</string>
+
+    <string name="phone_setup_page_waiting">Gib hier die Daten ein und schliess dann die Einrichtung am Fernseher ab.</string>
+    <string name="phone_setup_page_connected">Verbunden. Schliess die Einrichtung am Fernseher ab.</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -54,6 +55,8 @@ import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.ui.TvBrowseColumnGap
 import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.TvFullScreenPadding
+import at.bernhardberger.tvhplayer.ui.TvSpacing16
+import at.bernhardberger.tvhplayer.ui.TvSpacing32
 import at.bernhardberger.tvhplayer.ui.TvTextSecondaryAlpha
 import at.bernhardberger.tvhplayer.ui.components.arrivalFocus
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepPill
@@ -162,28 +165,37 @@ internal fun SetupWelcome(
             },
         )
         if (onWelcome) {
-            if (showPhone) {
-                PhoneSetupPanel(
-                    phoneCode, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.48f)
-                        .padding(end = 44.dp, bottom = 54.dp)
-                        .graphicsLayer { alpha = reveal.value }
-                        .then(if (revealed) Modifier else Modifier.clearAndSetSemantics {}),
-                    renewed = state.phoneCodeRenewed,
-                )
-            }
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = WelcomeActionBottom),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).then(
+                    if (showPhone) Modifier.fillMaxWidth().padding(TvFullScreenPadding).padding(bottom = TvSpacing32)
+                    else Modifier.padding(bottom = WelcomeActionBottom),
+                ),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing16),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, showPhone, tvFocus)
-                if (state.phoneStartFailed && revealed) GuidedStepPill(
-                    text = stringResource(R.string.phone_setup_retry),
-                    onClick = {
-                        tvFocus.requestFocus()
-                        state.retryPhoneSetup()
-                    },
-                )
+                if (showPhone) Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing16)) {
+                    WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, showPhone, tvFocus)
+                    if (state.phoneStartFailed && revealed) GuidedStepPill(
+                        text = stringResource(R.string.phone_setup_retry),
+                        onClick = {
+                            tvFocus.requestFocus()
+                            state.retryPhoneSetup()
+                        },
+                    )
+                }
+                if (showPhone) Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
+                    PhoneSetupPanel(
+                        phoneCode, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
+                        modifier = Modifier
+                            .widthIn(max = TvBrowseColumnWidth)
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = reveal.value }
+                            .then(if (revealed) Modifier else Modifier.clearAndSetSemantics {}),
+                        renewed = state.phoneCodeRenewed,
+                        welcome = true,
+                    )
+                }
             }
         }
     }

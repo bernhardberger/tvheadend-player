@@ -532,6 +532,8 @@ class OnboardingLayoutEvidenceTest {
     @Test @Category(VisualCapture::class)
     fun capturePhonePassword() {
         show(SetupStep.PHONE, mode = SetupMode.PASSWORD, phoneCode = PHONE_CODE)
+        val heading = compose.activity.getString(at.bernhardberger.tvhplayer.presentation.R.string.server_password_title)
+        compose.onNodeWithText(heading).assertIsDisplayed()
         capture("phone-password")
         compose.onNodeWithTag("setup-phone-tv").assertIsFocused()
         assertOfflineQr()
