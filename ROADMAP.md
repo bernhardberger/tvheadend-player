@@ -11,8 +11,8 @@ Where this is going, as of 0.5.8. No dates. What's already shipped is in the
 - **Setup from your phone.** The setup screen shows a QR code. Scan it and type
   the server address and login on your phone instead of with the remote.
 - **Accessibility and a simpler mode.** A TalkBack pass across all screens, and
-  a mode for people who just want to watch TV. Back on the main menu stops
-  quitting the app there
+  a mode for people who just want to watch TV. The companion app gets a lock
+  that keeps the TV in the player
   ([issue #12](https://github.com/bernhardberger/tvheadend-player/issues/12)).
 
 ## Before 1.0
