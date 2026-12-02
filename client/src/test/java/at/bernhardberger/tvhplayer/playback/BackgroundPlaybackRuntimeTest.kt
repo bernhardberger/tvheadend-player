@@ -1003,7 +1003,8 @@ class BackgroundPlaybackRuntimeTest {
         assertNull(runtime.backgroundNotice.value)
     }
 
-    @Test fun backgroundReleasesAdmittedRecoveryAndRetunesOnlyOnForeground() = exercise {
+    @Test fun backgroundReleasesAdmittedRecoveryAndRetunesOnlyOnForeground() =
+        exercise {
         for (returnBeforeBackoff in listOf(false, true)) {
             live()
             val initialSubscriptions = connection.subscribeCount
@@ -1033,6 +1034,38 @@ class BackgroundPlaybackRuntimeTest {
             assertEquals(initialSubscriptions + 2, connection.subscribeCount)
             assertNotNull(runtime.activeTarget.value)
         }
+    }
+
+    @Test fun simpleHomeAndStandbyReleaseTheTunerAndRetuneSilently() = exercise {
+        simpleMode = true
+        for (interactive in listOf(true, false)) {
+            live(timeshift = false)
+            val initialSubscriptions = connection.subscribeCount
+            runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
+            await { runtime.state.value is AppPlaybackState.Failed }
+            val priorities = connection.priorityChanges.size
+            runtime.onAppBackgrounded(interactive = interactive)
+            settle()
+            assertNull(runtime.activeTarget.value)
+            assertEquals(priorities, connection.priorityChanges.size)
+            scheduler.advanceTimeBy(2_001)
+            settle()
+            assertEquals(initialSubscriptions, connection.subscribeCount)
+            returnAndRetune()
+            assertEquals(initialSubscriptions + 1, connection.subscribeCount)
+            assertNull(runtime.backgroundNotice.value)
+        }
+
+        val requested = requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(2)))
+        session.scriptLivePlaybackFailure(PlaybackBindingResult.TargetUnavailable)
+        val rejected = scope.async { runtime.playLive(requested) }
+        await { rejected.isCompleted }
+        runtime.onAppBackgrounded(interactive = false)
+        settle()
+        allowLiveBinding()
+        returnAndRetune()
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+        assertNull(runtime.backgroundNotice.value)
     }
 
     @Test fun recoveryRaisedDuringInstallationIsNotDiscardedByThePublishedEpoch() = exercise {
@@ -1097,6 +1130,28 @@ class BackgroundPlaybackRuntimeTest {
         assertNull(runtime.backgroundNotice.value)
     }
 
+    @Test fun simpleWakeRetuneCannotBindAfterANewerChannelChoice() = exercise {
+        simpleMode = true
+        live(timeshift = false)
+        runtime.onAppBackgrounded(interactive = false)
+        await { runtime.activeTarget.value == null }
+        val readingSettings = CompletableDeferred<Unit>()
+        val finishSettings = CompletableDeferred<Unit>()
+        beforeSettingsRead = { readingSettings.complete(Unit); finishSettings.await() }
+        var wakeBindings = 0
+        beforeLiveBinding = { wakeBindings++ }
+        runtime.onAppForegrounded()
+        await { readingSettings.isCompleted }
+        runtime.notePlaybackIntent().also(runtime::noteLiveSelection)
+        finishSettings.complete(Unit)
+        settle()
+        assertEquals(0, wakeBindings)
+        assertNull(runtime.activeTarget.value)
+        beforeSettingsRead = {}
+        live(channel = 2, timeshift = false)
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+    }
+
     @Test fun zapNotedBeforeBackgroundIsNotPreemptedByRetuningTheStoppedChannel() = exercise {
         settings.setKeepChannelMinutes(0)
         live()
@@ -1125,15 +1180,19 @@ class BackgroundPlaybackRuntimeTest {
         assertNull(runtime.backgroundNotice.value)
     }
 
-    @Test fun warmEntryThatAdoptedThePlayingChannelStillResumesIt() = exercise {
-        settings.setKeepChannelMinutes(0)
-        live()
-        runtime.notePlaybackIntentServed(runtime.notePlaybackIntent())
-        runtime.onAppBackgrounded(interactive = true)
-        await { runtime.activeTarget.value == null }
-        returnAndRetune()
-        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
-        assertEquals(2, connection.subscribeCount)
+    @Test fun warmEntryThatAdoptedThePlayingChannelStillResumesIt() {
+        for (simple in listOf(false, true)) exercise {
+            simpleMode = simple
+            settings.setKeepChannelMinutes(0)
+            live(timeshift = !simple)
+            cancelZapBeforeCommit()
+            runtime.notePlaybackIntentServed(runtime.notePlaybackIntent())
+            runtime.onAppBackgrounded(interactive = true)
+            await { runtime.activeTarget.value == null }
+            returnAndRetune()
+            assertEquals("Simple mode=$simple", AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+            assertEquals(2, connection.subscribeCount)
+        }
     }
 
     @Test fun zapCancelledBeforeItCommitsDoesNotRetuneTheStoppedChannelOnReturn() = exercise {
@@ -1429,6 +1488,7 @@ class BackgroundPlaybackRuntimeTest {
             channels = listOf(Channel.create(ChannelId(1)), Channel.create(ChannelId(2))),
             recordings = listOf(recording()),
         )).apply { scriptLivePlaybackSuccess(manager); scriptRecordingPlaybackSuccess() }
+        fun allowLiveBinding() = session.scriptLivePlaybackSuccess(manager)
         /** Runs before each settings read; the runtime reads settings after admitting a start. */
         var beforeSettingsRead: suspend () -> Unit = {}
         val settings = PlayerSettingsStore(InMemoryPreferencesDataStore().let { store ->
@@ -1500,6 +1560,7 @@ class BackgroundPlaybackRuntimeTest {
             override fun bindRecordingPlayback(currentSession: CurrentSessionObservation, recordingId: DvrEntryId): PlaybackBindingResult<PlaybackBinding.Recording> =
                 recordingBinding(session.bindRecordingPlayback(currentSession, recordingId))
         }
+        var simpleMode = false
         val runtime = AppPlaybackRuntime(object : ExoPlayer by player {
             override fun getPlayerError(): ExoPlaybackException? = forcedPlayerError ?: player.playerError
             override fun getVideoFormat(): androidx.media3.common.Format? = forcedVideoFormat ?: player.videoFormat
@@ -1544,7 +1605,8 @@ class BackgroundPlaybackRuntimeTest {
             }
         }, runtimeSession, coordinator, settings, profiles, scope,
             audioOutput = TvheadendAudioOutputProvider(context), audioFocus = focus, policy = policy, elapsedRealtime = { scheduler.currentTime },
-            noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) })
+            noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) },
+            simpleMode = { simpleMode })
         private fun recover(reason: PlaybackRecoveryReason) { runtime.onRecoveryRequired(reason) }
 
         fun controlCalls(from: Int) = connection.calls.drop(from).filter {

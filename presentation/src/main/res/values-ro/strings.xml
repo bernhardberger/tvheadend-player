@@ -529,6 +529,8 @@
     <string name="simple_mode_stay">Rămâi</string>
     <string name="simple_mode_leave_question">Ieși din modul simplu?</string>
     <string name="simple_mode_leave_description">Redarea TV în direct se oprește, modul simplu se dezactivează și se deschide ecranul Acasă.</string>
+    <string name="simple_mode_retrying">Televizorul va încerca în continuare.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Se încarcă pistele de redare…</string>
     <string name="playback_options_previous_category">Categoria anterioară de opțiuni</string>
     <string name="playback_options_next_category">Categoria următoare de opțiuni</string>

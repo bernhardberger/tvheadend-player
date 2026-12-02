@@ -16,8 +16,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -31,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.AppErrorAction
@@ -43,6 +50,7 @@ import at.bernhardberger.tvhplayer.ui.common.formatRecordingDate
 import at.bernhardberger.tvhplayer.ui.components.TvRecoveryAction
 import at.bernhardberger.tvhplayer.ui.components.TvRecoveryOverlay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
 /**
@@ -136,11 +144,14 @@ internal fun LivePlayerAlertOverlay(
     onClose: () -> Unit,
     deviceFaultDetail: String? = null,
     statsFailure: AppPlaybackState.Failed? = null,
+    simpleMode: Boolean = false,
+    simpleRetry: SimpleRetry? = null,
 ) {
     val current = alert.takeIf { visible }
     val currentDetail = deviceFaultDetail.takeIf {
         when ((current as? LivePlayerAlert.Error)?.error?.condition) {
-            AppErrorCondition.RECORDING_PLAYBACK_FAILED, AppErrorCondition.RECORDING_FILE_UNREADABLE -> true
+            AppErrorCondition.RECORDING_PLAYBACK_FAILED, AppErrorCondition.RECORDING_FILE_UNREADABLE,
+            AppErrorCondition.CHANNEL_PLAYBACK_FAILED -> true
             else -> false
         }
     }
@@ -149,9 +160,10 @@ internal fun LivePlayerAlertOverlay(
     val shown = last?.first
     val text = rememberAppErrorText()
     // The current alert's attempt, hidden or not, so hiding the alert does not restart its countdown.
-    val seconds = rememberReconnectSeconds(alert as? LivePlayerAlert.Recovering, visible)
+    val recovering = alert as? LivePlayerAlert.Recovering
+    val runtimeSeconds = rememberReconnectSeconds(recovering, recovering?.retryDelayMillis, visible && !simpleMode)
     val condition = (shown as? LivePlayerAlert.Error)?.error?.condition
-    val actions = when (shown) {
+    val actions = if (simpleMode && shown != null) listOf(AppErrorAction.RETRY) else when (shown) {
         is LivePlayerAlert.Error -> shown.error.actions
         is LivePlayerAlert.Recovering -> listOf(AppErrorAction.CLOSE)
         null -> emptyList()
@@ -164,16 +176,20 @@ internal fun LivePlayerAlertOverlay(
             shown is LivePlayerAlert.Recovering -> text.reconnecting(null)
             else -> ""
         },
-        status = seconds?.takeIf { shown is LivePlayerAlert.Recovering }?.let(text::nextAttempt),
-        detail = condition?.let { text.paragraph(it, (shown as? LivePlayerAlert.Error)?.startsAt?.let(::alertStart)) },
+        status = if (simpleMode) simpleRetry?.status(text) else runtimeSeconds?.let(text::nextAttempt),
+        detail = if (simpleMode) simpleRetryDetail(text, condition)
+            else condition?.let { text.paragraph(it, (shown as? LivePlayerAlert.Error)?.startsAt?.let(::alertStart)) },
         icon = painterResource(AppR.drawable.ic_error_outlined).takeIf { condition != null },
         // Whatever retries by itself shows the ring; the error icon is for alerts that need the viewer.
-        busy = shown is LivePlayerAlert.Recovering || condition == AppErrorCondition.RECONNECTING,
+        busy = simpleMode || shown is LivePlayerAlert.Recovering || condition == AppErrorCondition.RECONNECTING,
         footnote = last?.second,
         actions = actions.filter { it != AppErrorAction.CONNECTION_SETTINGS || onConnectionSettings != null }.map { action ->
             TvRecoveryAction(text.label(action)) {
                 when (action) {
-                    AppErrorAction.RETRY -> (shown as? LivePlayerAlert.Error)?.let { onRetry(it.retry) }
+                    AppErrorAction.RETRY -> when {
+                        simpleMode -> simpleRetry?.retryNow()
+                        else -> (shown as? LivePlayerAlert.Error)?.let { onRetry(it.retry) } ?: Unit
+                    }
                     AppErrorAction.CONNECTION_SETTINGS -> onConnectionSettings?.invoke()
                     AppErrorAction.CLOSE -> onClose()
                 }
@@ -207,28 +223,100 @@ internal fun reconnectCountdownSeconds(remainingMillis: Long): Int? =
     if (remainingMillis <= 0L) null else ((remainingMillis + 999L) / 1_000L).toInt()
 
 /**
- * The seconds left until [recovering]'s next attempt. Its deadline is fixed on the first frame that
+ * The seconds left until [attempt]'s next retry. Its deadline is fixed on the first frame that
  * sees the attempt; while hidden the value stands still, and shown again it reads that deadline.
  */
 @Composable
-private fun rememberReconnectSeconds(recovering: LivePlayerAlert.Recovering?, visible: Boolean): Int? {
-    var deadline by remember(recovering) { mutableLongStateOf(NoDeadline) }
-    var seconds by remember(recovering) {
-        mutableIntStateOf(recovering?.let { reconnectCountdownSeconds(it.retryDelayMillis) } ?: 0)
+private fun rememberReconnectSeconds(
+    attempt: Any?,
+    retryDelayMillis: Long?,
+    visible: Boolean,
+    onElapsed: (() -> Unit)? = null,
+): Int? {
+    val elapsed by rememberUpdatedState(onElapsed)
+    var deadline by remember(attempt) { mutableLongStateOf(NoDeadline) }
+    var seconds by remember(attempt) {
+        mutableIntStateOf(retryDelayMillis?.let(::reconnectCountdownSeconds) ?: 0)
     }
-    LaunchedEffect(recovering) {
-        if (recovering != null) deadline = withFrameMillis { it } + recovering.retryDelayMillis
+    LaunchedEffect(attempt) {
+        if (retryDelayMillis != null) deadline = withFrameMillis { it } + retryDelayMillis
     }
     LaunchedEffect(deadline, visible) {
         if (deadline == NoDeadline || !visible) return@LaunchedEffect
         while (true) {
             val remaining = deadline - withFrameMillis { it }
             seconds = reconnectCountdownSeconds(remaining) ?: 0
-            if (remaining <= 0L) break
+            if (remaining <= 0L) {
+                elapsed?.invoke()
+                break
+            }
             delay((remaining % 1_000L).takeIf { it > 0L } ?: 1_000L)
         }
     }
     return seconds.takeIf { it > 0 }
+}
+
+internal data class SimpleRetry(val seconds: Int?, val inProgress: Boolean, val retryNow: () -> Unit) {
+    fun status(text: AppErrorText): String? =
+        if (inProgress) text.reconnecting(null) else seconds?.let(text::nextAttempt)
+}
+
+@Composable
+internal fun simpleRetryDetail(text: AppErrorText, condition: AppErrorCondition?): String {
+    val retry = stringResource(R.string.simple_mode_retrying)
+    return if (condition == null) retry
+        else stringResource(R.string.simple_mode_cause_and_retry, text.reason(condition), retry)
+}
+
+/** Call at the recovery owner, not inside the conditional alert UI. */
+@Composable
+internal fun rememberSimpleRetry(
+    owner: Any?,
+    enabled: Boolean,
+    inProgress: Boolean,
+    presented: Boolean = false,
+    resumeAbandoned: Boolean = false,
+    onRetry: suspend (viewerRetry: Boolean, stillOwned: () -> Boolean) -> Unit,
+): SimpleRetry {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val resumed by lifecycle.currentStateAsState()
+    val enabledNow by rememberUpdatedState(enabled)
+    val retry by rememberUpdatedState(onRetry)
+    val scope = rememberCoroutineScope()
+    val ownership = remember(owner) { mutableStateOf(false) }
+    DisposableEffect(ownership) {
+        ownership.value = true
+        onDispose { ownership.value = false }
+    }
+    var attempt by remember(ownership) { mutableIntStateOf(0) }
+    var requesting by remember(ownership) { mutableStateOf(false) }
+    LaunchedEffect(ownership, presented) { if (presented) attempt = 0 }
+    fun stillOwned() = ownership.value && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    fun request(viewerRetry: Boolean) {
+        if (!stillOwned() || !enabledNow || requesting || inProgress) return
+        attempt++
+        requesting = true
+        val ownedRetry = retry
+        scope.launch {
+            try {
+                if (stillOwned()) ownedRetry(viewerRetry, ::stillOwned)
+            } finally {
+                requesting = false
+            }
+        }
+    }
+    val running = enabled && resumed.isAtLeast(Lifecycle.State.RESUMED) && !requesting && !inProgress
+    LaunchedEffect(ownership, resumeAbandoned && running) {
+        if (resumeAbandoned && running) request(false)
+    }
+    val retryDelayMillis = if (running) when (attempt) {
+        0 -> 5_000L
+        1 -> 10_000L
+        2 -> 20_000L
+        else -> 30_000L
+    } else null
+    val seconds = rememberReconnectSeconds(ownership to attempt.takeIf { running }, retryDelayMillis, running) { request(false) }
+    return SimpleRetry(seconds, requesting || inProgress) { request(true) }
 }
 
 private const val NoDeadline = Long.MIN_VALUE

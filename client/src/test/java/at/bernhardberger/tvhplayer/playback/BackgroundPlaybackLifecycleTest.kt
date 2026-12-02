@@ -38,6 +38,23 @@ class BackgroundPlaybackLifecycleTest {
         }
     }
 
+    @Test fun simpleReleasesAndResumesLiveSilentlyEvenDuringRecovery() {
+        for (active in listOf(live, null)) {
+            val lifecycle = ForegroundPlaybackLifecycle()
+            val action = lifecycle.onBackgrounded(
+                active, 7L.takeIf { active != null }, false,
+                timeshiftAvailable = true, serverPaused = true, keepLimit = 20.minutes,
+                recoveryPending = true, targetIntent = 3, simpleLiveChannel = live.channelId,
+            )
+            assertEquals(
+                if (active == null) ForegroundPlaybackAction.None else ForegroundPlaybackAction.StopLive,
+                action,
+            )
+            assertEquals(ForegroundPlaybackAction.ResumeLive(live.channelId, simpleIntent = 3), lifecycle.onForegrounded(null, null, latestIntent = 3))
+            assertEquals(ForegroundPlaybackAction.None, lifecycle.onForegrounded(null, null, latestIntent = 3))
+        }
+    }
+
     @Test fun deadlineAlsoAppliesWhenForegroundBeatsTimerDelivery() {
         val lifecycle = kept()
         assertEquals(ForegroundPlaybackAction.ResumeLive(ChannelId(1), BackgroundPlaybackNotice.LIMIT_EXPIRED),

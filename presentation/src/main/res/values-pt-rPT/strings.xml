@@ -529,6 +529,8 @@
     <string name="simple_mode_stay">Continuar a ver</string>
     <string name="simple_mode_leave_question">Sair do modo simples?</string>
     <string name="simple_mode_leave_description">A reprodução de TV em direto para, o modo simples é desativado e é aberto o ecrã Início.</string>
+    <string name="simple_mode_retrying">A TV vai continuar a tentar.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">A carregar faixas de reprodução…</string>
     <string name="playback_options_previous_category">Categoria de opções anterior</string>
     <string name="playback_options_next_category">Categoria de opções seguinte</string>

@@ -18,9 +18,14 @@ sealed interface MainStartupPresentation {
     ) : MainStartupPresentation
 
     /** A connection condition from the catalog with the actions available to the viewer. */
-    data class Actionable(val error: AppError) : MainStartupPresentation
+    data class Actionable(val error: AppError, val automaticRetry: Boolean = false) : MainStartupPresentation
 
     data class Enter(val request: ApplianceLaunchRequest) : MainStartupPresentation
+}
+
+internal fun MainStartupPresentation.withSimpleRetry(): MainStartupPresentation {
+    val failure = this as? MainStartupPresentation.Actionable ?: return this
+    return failure.copy(error = failure.error.copy(actions = listOf(AppErrorAction.RETRY)), automaticRetry = true)
 }
 
 internal fun MainStartupPresentation.withoutConnectionSettings(): MainStartupPresentation {
@@ -30,7 +35,7 @@ internal fun MainStartupPresentation.withoutConnectionSettings(): MainStartupPre
     if (actions.isEmpty() && error.condition == AppErrorCondition.RECONNECTING) {
         return MainStartupPresentation.Passive(MainStartupMessageKind.RECONNECTING)
     }
-    return MainStartupPresentation.Actionable(error.copy(actions = actions.ifEmpty { listOf(AppErrorAction.CLOSE) }))
+    return failure.copy(error = error.copy(actions = actions.ifEmpty { listOf(AppErrorAction.CLOSE) }))
 }
 
 fun mainStartupPresentation(

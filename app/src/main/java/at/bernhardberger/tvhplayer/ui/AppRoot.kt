@@ -84,7 +84,10 @@ import at.bernhardberger.tvhplayer.core.AppErrorAction
 import at.bernhardberger.tvhplayer.core.MainStartupMessageKind
 import at.bernhardberger.tvhplayer.core.MainStartupLoadingTiming
 import at.bernhardberger.tvhplayer.core.MainStartupPresentation
-import at.bernhardberger.tvhplayer.core.withoutConnectionSettings
+import at.bernhardberger.tvhplayer.core.withSimpleRetry
+import at.bernhardberger.tvhplayer.ui.player.SimpleRetry
+import at.bernhardberger.tvhplayer.ui.player.rememberSimpleRetry
+import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.MainStartupPlaybackOutcome
 import at.bernhardberger.tvhplayer.core.mainStartupReturningToPlayback
 import at.bernhardberger.tvhplayer.core.MainStartupReveal
@@ -105,6 +108,7 @@ import at.bernhardberger.tvhplayer.core.shouldStopPlaybackWhileBrowsing
 import at.bernhardberger.tvhplayer.core.shouldCoverWarmPlayback
 import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
 import at.bernhardberger.tvhplayer.data.ConnectionState
+import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvhplayer.playback.SurfaceFrameRateRequest
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.playback.currentLivePlaybackSelection
@@ -282,6 +286,7 @@ internal fun MainStartupComposition(
     onRevealed: () -> Unit = {},
     startupChannel: Channel? = null,
     startupConnected: Boolean = false,
+    simpleRetry: SimpleRetry? = null,
 ) {
     val livePresentation = when (state.presentation) {
         is MainStartupPresentation.Enter -> MainStartupPresentation.Passive(
@@ -364,6 +369,7 @@ internal fun MainStartupComposition(
                 motionEnabled = motionEnabled,
                 channel = startupChannel,
                 connected = startupConnected,
+                simpleRetry = simpleRetry,
             )
         }
         notices()
@@ -533,13 +539,18 @@ fun AppRoot(
         initialValue = UiSettings(simpleMode = readyStartupState.simpleMode),
     )
     val simpleMode = uiSettings.simpleMode
-    val guideRequest = browseEntry.takeUnless { simpleMode && serverSettings.host.isNotBlank() }
+    val noServerInUse = serversStored && serverSettings.host.isBlank()
+    val guideRequest = browseEntry.takeUnless { simpleMode && (serverSettings.host.isNotBlank() || noServerInUse) }
     val redirectedBrowseEntry = browseEntry != null && guideRequest == null
     val applianceLaunchState = if (redirectedBrowseEntry) ApplianceLaunchState.Idle else requestedLaunchState
     val deferredBackAction = deferredResolvingBackAction(
         cancellationRequested = cancelBootstrapLaunchWhenReady,
     )
-    val noServerInUse = serversStored && serverSettings.host.isBlank()
+    LaunchedEffect(simpleMode, noServerInUse) {
+        if (simpleMode && noServerInUse && applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) {
+            applianceLaunchRequests.request()
+        }
+    }
     if (serverSettings.host.isBlank()) {
         LaunchedEffect(guideRequest) {
             guideRequest?.let { applianceLaunchRequests.cancel(it) }
@@ -566,7 +577,9 @@ fun AppRoot(
 
     var navigationStartDestination by remember {
         mutableStateOf<AppNavKey?>(
-            if (noServerInUse) SettingsKey(SettingsSection.CONNECTION)
+            if (noServerInUse) {
+                if (simpleMode) null else SettingsKey(SettingsSection.CONNECTION)
+            }
             else if (simpleMode && (redirectedBrowseEntry ||
                     deferredBackAction != DeferredResolvingBackAction.NONE)) null
             else when (val launchState = applianceLaunchState) {
@@ -609,7 +622,7 @@ fun AppRoot(
             return@LaunchedEffect
         }
         val expectedState = applianceLaunchState
-        if (simpleMode && !noServerInUse) {
+        if (simpleMode) {
             applianceLaunchRequests.cancel(expectedState)
             onRequestExit()
         } else {
@@ -911,9 +924,32 @@ fun AppRoot(
     )
     val coldStartVisible = applianceLaunchState == ApplianceLaunchState.Idle &&
         coldStart.presentation != MainStartupPresentation.Inactive
-    val suppressStartupConnectionSettings = simpleMode && !noServerInUse
-    val effectiveStartupPresentation = (if (coldStartVisible) coldStart.presentation else startupPresentation).let {
-        if (suppressStartupConnectionSettings) it.withoutConnectionSettings() else it
+    val actualStartupPresentation = if (coldStartVisible) coldStart.presentation else startupPresentation
+    var pendingSimpleFailure by remember(simpleMode, profileGeneration, liveStartupRequest?.id) {
+        mutableStateOf<MainStartupPresentation.Actionable?>(null)
+    }
+    val ownsSimpleStartup = simpleMode && applianceLaunchState !is ApplianceLaunchState.Entering &&
+        actualStartupPresentation !is MainStartupPresentation.Enter && actualStartupPresentation != MainStartupPresentation.Inactive
+    val simpleStartupFailure = if (!ownsSimpleStartup) null else when (actualStartupPresentation) {
+        is MainStartupPresentation.Actionable -> actualStartupPresentation
+        is MainStartupPresentation.Passive -> pendingSimpleFailure
+        else -> null
+    }
+    SideEffect { pendingSimpleFailure = simpleStartupFailure }
+    val effectiveStartupPresentation = simpleStartupFailure?.withSimpleRetry() ?: actualStartupPresentation
+    val startupRetry = rememberSimpleRetry(
+        owner = Triple(ownsSimpleStartup, profileGeneration, liveStartupRequest?.id),
+        enabled = simpleStartupFailure != null,
+        inProgress = (connectionUiState == ConnectionUiState.Connecting && playbackObservation.sessionState != SessionState.Disconnected) ||
+            connectionUiState == ConnectionUiState.SyncingChannels,
+    ) { _, stillOwned ->
+        appVm.retrySimpleConnection(profileGeneration) {
+            stillOwned() && when (val launch = applianceLaunchRequests.state.value) {
+                is ApplianceLaunchState.Pending -> launch.request.id == liveStartupRequest?.id
+                ApplianceLaunchState.Idle -> coldStartVisible
+                is ApplianceLaunchState.Entering -> false
+            }
+        }
     }
     val applianceLaunchActive =
         effectiveStartupPresentation != MainStartupPresentation.Inactive || revealingTarget != null
@@ -1132,7 +1168,7 @@ fun AppRoot(
     val startupBack = remember(applianceLaunchState, revealingTarget, selectRoot, simpleMode, onRequestExit) {
         val expectedState = applianceLaunchState
         {
-            if (simpleMode && !noServerInUse) {
+            if (simpleMode) {
                 applianceLaunchRequests.cancel(expectedState)
                 startupReveal = null
                 onRequestExit()
@@ -1542,7 +1578,14 @@ fun AppRoot(
                                 contentAllowed = contentAllowed && !preparingSimplePlayback,
                                 channelId = ChannelId(destination.channelId),
                                 channelName = destination.channelName,
-                                onReconnect = { appVm.reconnectNow(allowAutomaticBackoff = true) },
+                                onReconnect = {
+                                    appVm.reconnectNow(allowAutomaticBackoff = true)
+                                },
+                                onSimpleReconnect = { stillOwned ->
+                                    appVm.retrySimpleConnection(profileGeneration) {
+                                        stillOwned() && backStack.lastOrNull() == destination
+                                    }
+                                },
                                 onOpenConnectionSettings = if (simpleMode) null else ({
                                     navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
                                 }),
@@ -1655,10 +1698,9 @@ fun AppRoot(
             }
     }
 
-    // Launch, HOME, GUIDE and wake have no channel to play while no server is in use; they open
-    // the server list instead.
-    LaunchedEffect(noServerInUse, applianceLaunchState, selectRoot) {
-        if (!noServerInUse || applianceLaunchState == ApplianceLaunchState.Idle) return@LaunchedEffect
+    // Full can open the server list; Simple remains on the retrying startup surface.
+    LaunchedEffect(simpleMode, noServerInUse, applianceLaunchState, selectRoot) {
+        if (simpleMode || !noServerInUse || applianceLaunchState == ApplianceLaunchState.Idle) return@LaunchedEffect
         cancelStartupAndSelectRoot(
             requests = applianceLaunchRequests,
             expectedState = applianceLaunchState,
@@ -1666,14 +1708,16 @@ fun AppRoot(
             selectRoot = selectRoot,
         )
     }
-    val startupAction = remember(applianceLaunchState, selectRoot, appVm, suppressStartupConnectionSettings, startupBack) {
+    val startupAction = remember(applianceLaunchState, selectRoot, appVm, simpleMode, startupBack) {
         val expectedState = applianceLaunchState
         { action: AppErrorAction ->
             performMainStartupAction(
                 action = action,
-                onRetry = appVm::reconnectNow,
+                onRetry = {
+                    if (simpleMode) startupRetry.retryNow() else appVm.reconnectNow()
+                },
                 onConnectionSettings = {
-                    if (!suppressStartupConnectionSettings) cancelStartupAndSelectRoot(
+                    if (!simpleMode) cancelStartupAndSelectRoot(
                         requests = applianceLaunchRequests,
                         expectedState = expectedState,
                         destination = SettingsKey(SettingsSection.CONNECTION),
@@ -1775,16 +1819,21 @@ fun AppRoot(
         loadingTiming = startupLoadingTiming,
         startupChannel = startupChannel,
         startupConnected = playbackSession != null,
+        simpleRetry = startupRetry,
         onBack = if (coldStartVisible) onRequestExit else startupBack,
         onAction = if (coldStartVisible) { action ->
             performMainStartupAction(
                 action = action,
                 onRetry = {
-                    coldStart.retry()
-                    appVm.reconnectNow(allowAutomaticBackoff = true)
+                    if (simpleMode) {
+                        startupRetry.retryNow()
+                    } else {
+                        coldStart.retry()
+                        appVm.reconnectNow(allowAutomaticBackoff = true)
+                    }
                 },
                 onConnectionSettings = {
-                    if (!suppressStartupConnectionSettings) {
+                    if (!simpleMode) {
                         coldStart.settle()
                         selectRoot(SettingsKey(SettingsSection.CONNECTION))
                     }

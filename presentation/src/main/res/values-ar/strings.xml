@@ -586,6 +586,8 @@
     <string name="simple_mode_stay">متابعة المشاهدة</string>
     <string name="simple_mode_leave_question">مغادرة الوضع المبسّط؟</string>
     <string name="simple_mode_leave_description">سيتوقف تشغيل البث المباشر، وسيُعطّل الوضع المبسّط وتُفتح الرئيسية.</string>
+    <string name="simple_mode_retrying">سيواصل التلفزيون المحاولة.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">جارٍ تحميل مسارات التشغيل…</string>
     <string name="playback_options_previous_category">فئة الخيارات السابقة</string>
     <string name="playback_options_next_category">فئة الخيارات التالية</string>

@@ -510,6 +510,8 @@
     <string name="simple_mode_stay">Συνέχεια προβολής</string>
     <string name="simple_mode_leave_question">Έξοδος από την απλή λειτουργία;</string>
     <string name="simple_mode_leave_description">Η αναπαραγωγή ζωντανής τηλεόρασης σταματά, η απλή λειτουργία απενεργοποιείται και ανοίγει η Αρχική.</string>
+    <string name="simple_mode_retrying">Η τηλεόραση θα συνεχίσει να προσπαθεί.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Φόρτωση κομματιών αναπαραγωγής…</string>
     <string name="playback_options_previous_category">Προηγούμενη κατηγορία επιλογών</string>
     <string name="playback_options_next_category">Επόμενη κατηγορία επιλογών</string>

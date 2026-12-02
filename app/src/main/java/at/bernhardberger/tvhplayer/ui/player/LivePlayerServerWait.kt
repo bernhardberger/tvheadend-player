@@ -40,6 +40,7 @@ import at.bernhardberger.tvhplayer.core.channelStartConnectionFailure
 import at.bernhardberger.tvhplayer.core.toConnectionUiState
 import at.bernhardberger.tvhplayer.core.waitingConnectionFailurePresentation
 import at.bernhardberger.tvhplayer.core.withoutConnectionSettings
+import at.bernhardberger.tvhplayer.core.withSimpleRetry
 import at.bernhardberger.tvhplayer.ui.common.AppErrorText
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
 import at.bernhardberger.tvhplayer.ui.components.TvRecoveryAction
@@ -65,6 +66,7 @@ internal class LivePlayerServerWaitState(
     private val nowMillis: State<Long>,
     private val playerRecovery: State<Boolean>,
     private val sessionSeen: State<Boolean>,
+    private val simpleMode: State<Boolean>,
 ) {
     /** The observation the wait shows its channel logo for: its profile names the saved copy. */
     val artworkObservation: SessionObservation get() = observation.value
@@ -81,7 +83,11 @@ internal class LivePlayerServerWaitState(
             hasSession.value || channelStartAtMillis == null && sessionSeen.value -> null
             else -> failureState?.let {
                 val failure = waitingConnectionFailurePresentation(it)
-                if (canOpenConnectionSettings) failure else failure.withoutConnectionSettings()
+                when {
+                    simpleMode.value -> failure.withSimpleRetry()
+                    canOpenConnectionSettings -> failure
+                    else -> failure.withoutConnectionSettings()
+                }
             }
                 ?: MainStartupPresentation.Passive(MainStartupMessageKind.CONNECTING)
         }
@@ -95,11 +101,15 @@ internal class LivePlayerServerWaitState(
 
     /** Applied after each composition. */
     fun observed() {
-        failures = if (hasSession.value) WaitingConnectionFailure() else failures.observe(connection.value)
+        failures = when {
+            hasSession.value -> WaitingConnectionFailure()
+            simpleMode.value && connection.value == ConnectionUiState.SyncingChannels -> failures
+            else -> failures.observe(connection.value)
+        }
     }
 
     fun retry() {
-        failures = failures.retry()
+        if (!simpleMode.value) failures = failures.retry()
         onReconnect.value()
     }
 
@@ -145,6 +155,7 @@ internal fun rememberLivePlayerServerWait(
     onOpenConnectionSettings: (() -> Unit)?,
     channelStartAtMillis: Long?,
     playerRecovery: Boolean = false,
+    simpleMode: Boolean = false,
 ): LivePlayerServerWaitState {
     val hasSession = rememberUpdatedState(sessionReady)
     // Ordinary entries wait only for their first session, never again for a later loss.
@@ -159,6 +170,7 @@ internal fun rememberLivePlayerServerWait(
     val connectionSettings = rememberUpdatedState(onOpenConnectionSettings)
     val now = remember(channelStartAtMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
     val recovery = rememberUpdatedState(playerRecovery)
+    val simple = rememberUpdatedState(simpleMode)
     LaunchedEffect(channelStartAtMillis) {
         if (channelStartAtMillis != null) {
             delay((channelStartAtMillis + CHANNEL_START_CONNECTION_GRACE_MILLIS - now.value).coerceAtLeast(0L))
@@ -168,7 +180,7 @@ internal fun rememberLivePlayerServerWait(
     val state = remember(close, channelStartAtMillis, observation, connection) {
         LivePlayerServerWaitState(
             hasSession, observation, connection, close, reconnect, connectionSettings,
-            channelStartAtMillis, now, recovery, sessionSeen,
+            channelStartAtMillis, now, recovery, sessionSeen, simple,
         )
     }
     SideEffect {
@@ -191,6 +203,7 @@ internal fun LivePlayerServerWait(
     motionEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
     announceStatus: Boolean = true,
     freshStart: Boolean = false,
+    simpleRetry: SimpleRetry? = null,
 ) {
     val presentation = state.presentation
     val passive = presentation as? MainStartupPresentation.Passive
@@ -222,7 +235,9 @@ internal fun LivePlayerServerWait(
             )
         }
     }
-    val current = (presentation as? MainStartupPresentation.Actionable)?.error
+    val actionable = presentation as? MainStartupPresentation.Actionable
+    val current = actionable?.error
+    val retry = simpleRetry.takeIf { actionable?.automaticRetry == true }
     // The exit keeps the failure it showed, so its actions do not turn into a spinner while it fades.
     val failure = rememberLastShown(current)
     val context = LocalContext.current
@@ -230,11 +245,14 @@ internal fun LivePlayerServerWait(
     TvRecoveryOverlay(
         visible = current != null,
         message = failure?.let { text.title(it.condition) }.orEmpty(),
-        detail = failure?.let { text.paragraph(it.condition) },
+        detail = if (retry != null) simpleRetryDetail(text, failure?.condition)
+            else failure?.let { text.paragraph(it.condition) },
+        status = retry?.status(text),
+        busy = retry != null,
         icon = painterResource(AppR.drawable.ic_error_outlined),
         actions = failure?.actions.orEmpty().map { action ->
             when (action) {
-                AppErrorAction.RETRY -> state::retry
+                AppErrorAction.RETRY -> retry?.retryNow ?: state::retry
                 AppErrorAction.CONNECTION_SETTINGS -> state::openConnectionSettings
                 AppErrorAction.CLOSE -> state::closePlayer
             }.let { TvRecoveryAction(text.label(action), it) }

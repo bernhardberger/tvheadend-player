@@ -548,6 +548,8 @@
     <string name="simple_mode_stay">Zůstat</string>
     <string name="simple_mode_leave_question">Opustit jednoduchý režim?</string>
     <string name="simple_mode_leave_description">Přehrávání živého vysílání se zastaví, jednoduchý režim se vypne a otevře se Úvod.</string>
+    <string name="simple_mode_retrying">Televize to bude zkoušet dál.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Načítání stop přehrávání…</string>
     <string name="playback_options_previous_category">Předchozí kategorie možností</string>
     <string name="playback_options_next_category">Další kategorie možností</string>

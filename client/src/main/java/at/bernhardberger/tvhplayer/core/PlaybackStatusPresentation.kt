@@ -28,10 +28,11 @@ fun playbackStatusPresentation(
     playbackRecovering: Boolean,
     playbackPlaying: Boolean,
     channelCondition: AppErrorCondition? = null,
+    simpleMode: Boolean = false,
 ): PlaybackStatusPresentation = when {
     !connectionAvailable || playbackRecovering ->
         PlaybackStatusPresentation.FULL_RECOVERY
-    channelCondition != null -> if (channelCondition.kind == AppErrorKind.CHANNEL) {
+    channelCondition != null -> if (!simpleMode && channelCondition.kind == AppErrorKind.CHANNEL) {
         PlaybackStatusPresentation.CHANNEL_UNAVAILABLE
     } else {
         PlaybackStatusPresentation.FULL_RECOVERY
@@ -82,19 +83,21 @@ sealed interface LivePlayerAlert {
 
 /**
  * A lost connection comes first, then the player's own recovery, then a [channelCondition] that is
- * not a channel message. A connection that is not a failure itself reads as reconnecting.
+ * not a compact channel message (Simple retries those too). A connection that is not a failure
+ * itself reads as reconnecting.
  */
 fun livePlayerAlert(
     connection: ConnectionState,
     playbackState: AppPlaybackState,
     channelCondition: AppErrorCondition?,
+    simpleMode: Boolean = false,
 ): LivePlayerAlert? = when {
     connection !is ConnectionState.Connected -> LivePlayerAlert.Error(
         error = connection.playerConnectionError(),
         retry = PlaybackRetryCommand.RECONNECT,
     )
     playbackState is AppPlaybackState.Recovering -> LivePlayerAlert.Recovering(playbackState.retryDelayMillis)
-    channelCondition != null && channelCondition.kind != AppErrorKind.CHANNEL -> LivePlayerAlert.Error(
+    channelCondition != null && (simpleMode || channelCondition.kind != AppErrorKind.CHANNEL) -> LivePlayerAlert.Error(
         error = channelCondition.toAppError(),
         retry = PlaybackRetryCommand.RETRY_LIVE,
     )

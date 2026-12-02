@@ -510,6 +510,8 @@
     <string name="simple_mode_stay">Jatka katselua</string>
     <string name="simple_mode_leave_question">Poistutaanko yksinkertaisesta tilasta?</string>
     <string name="simple_mode_leave_description">Suoran TV-lähetyksen toisto päättyy, yksinkertainen tila poistuu käytöstä ja etusivu avautuu.</string>
+    <string name="simple_mode_retrying">Televisio jatkaa yrittämistä.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Ladataan toistoraitoja…</string>
     <string name="playback_options_previous_category">Edellinen asetusluokka</string>
     <string name="playback_options_next_category">Seuraava asetusluokka</string>

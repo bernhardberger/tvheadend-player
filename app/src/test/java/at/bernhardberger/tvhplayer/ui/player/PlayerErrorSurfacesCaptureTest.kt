@@ -82,6 +82,20 @@ class PlayerErrorSurfacesCaptureTest {
         capture(channel + alerts)
     }
 
+    @Test fun simpleModeError() {
+        val failure = AppPlaybackState.Failed(
+            AppPlaybackFailureReason.OTHER,
+            playerErrorCode = "ERROR_CODE_DECODER_INIT_FAILED", playerErrorNumber = 4001, deviceFault = true,
+        )
+        capture(listOf(Scene(
+            "simple-mode-retry-countdown",
+            alert = livePlayerAlert(ConnectionState.Connected, failure, AppErrorCondition.CHANNEL_PLAYBACK_FAILED,
+                simpleMode = true),
+            alertDetail = failure.deviceFaultDetail(),
+            simpleMode = true,
+        )))
+    }
+
     @Test fun recordingErrors() {
         val completed = DvrEntry.create(DvrEntryId(1), state = DvrEntryState.COMPLETED)
         val readFailed = AppPlaybackState.Failed(AppPlaybackFailureReason.RECORDING_READ_FAILED)
@@ -147,6 +161,8 @@ class PlayerErrorSurfacesCaptureTest {
                             onClose = {},
                             deviceFaultDetail = scene.value.alertDetail,
                             statsFailure = scene.value.statsFailure,
+                            simpleMode = scene.value.simpleMode,
+                            simpleRetry = rememberSimpleRetry(scene.value, scene.value.simpleMode, false) { _, _ -> },
                         )
                     }
                 }
@@ -163,7 +179,7 @@ class PlayerErrorSurfacesCaptureTest {
             val directory = File("../artifacts/player-chrome/errors").apply { mkdirs() }
             File(directory, "${next.name}-en-font1.0.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (next.alert != null) {
-                val neutral = next.name.contains("110-reconnecting") || next.name == "alert-live-recovering"
+                val neutral = next.simpleMode || next.name.contains("110-reconnecting") || next.name == "alert-live-recovering"
                 val expected = if (neutral) android.graphics.Color.rgb(225, 226, 229) else android.graphics.Color.rgb(255, 180, 171)
                 val title = compose.onNodeWithTag("tv-recovery-title").fetchSemanticsNode().boundsInRoot
                 assertTrue("${next.name} title uses ${if (neutral) "neutral" else "error"} colour",
@@ -181,6 +197,7 @@ class PlayerErrorSurfacesCaptureTest {
         val alert: LivePlayerAlert? = null,
         val alertDetail: String? = null,
         val statsFailure: AppPlaybackState.Failed? = null,
+        val simpleMode: Boolean = false,
     )
 
     private fun connectionAlert(

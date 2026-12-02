@@ -907,6 +907,71 @@ class AppProfileOwnerTest {
         assertTrue(owner.configurationGeneration.value > generation)
     }
 
+    @Test fun simpleRetryRecoversFromAnUnreadableStoreAndReconnectsWhenDisconnected() = runTest {
+        val stored = FakeServerProfileStore()
+        stored.addAnonymous(java.net.InetAddress.getLoopbackAddress().hostAddress, activate = true)
+        var unreadable = true
+        val store = object : ServerProfileStore by stored {
+            override suspend fun loadActive(): ServerProfileReadResult {
+                if (unreadable) error("Synthetic profile read failure")
+                return stored.loadActive()
+            }
+        }
+        val session = FakeTvheadendSession()
+        val owner = owner(session, store)
+        suspend fun retry() = owner.retrySimpleConnection(owner.configurationGeneration.value) { true }
+        retry()
+        assertEquals(ServerProfileReadResult.Unavailable, owner.serverProfile.value)
+        unreadable = false
+        retry()
+        assertTrue(owner.serverProfile.value is ServerProfileReadResult.Available)
+        val connected = session.calls.count { it == FakeSessionCall.CONNECT }
+        owner.setSetupTrialConnection(true)
+        retry()
+        assertEquals(connected, session.calls.count { it == FakeSessionCall.CONNECT })
+        owner.setSetupTrialConnection(false)
+        retry()
+        assertEquals(connected + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+    }
+
+    @Test fun simpleRetryDoesNotReconnectAfterWithdrawalDuringDisconnect() = runTest {
+        for (reloadProfile in listOf(false, true)) {
+            val stored = FakeServerProfileStore()
+            stored.addAnonymous(java.net.InetAddress.getLoopbackAddress().hostAddress, activate = true)
+            var unreadable = reloadProfile
+            val store = object : ServerProfileStore by stored {
+                override suspend fun loadActive() =
+                    if (unreadable) ServerProfileReadResult.Unavailable else stored.loadActive()
+            }
+            val fake = FakeTvheadendSession()
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var block = false
+            val session = object : TvheadendSession by fake {
+                override suspend fun disconnect() {
+                    if (block) {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                    fake.disconnect()
+                }
+            }
+            val owner = owner(session, store)
+            unreadable = false
+            block = true
+            fake.publish(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED)))
+            val before = fake.calls.count { it == FakeSessionCall.CONNECT }
+            var owned = true
+            val retry = launch { owner.retrySimpleConnection(owner.configurationGeneration.value) { owned } }
+            entered.await()
+            owned = false
+            release.complete(Unit)
+            retry.join()
+            assertEquals("a withdrawn retry never connects ($reloadProfile)", before, fake.calls.count { it == FakeSessionCall.CONNECT })
+            assertTrue(owner.serverProfile.value is ServerProfileReadResult.Available)
+        }
+    }
+
     @Test fun rejectedAddressDoesNotChangeConfiguration() = runTest {
         val owner = AppProfileOwner(FakeTvheadendSession(), FakeServerProfileStore(),
             PlayerSettingsStore(InMemoryPreferencesDataStore()), StandardTestDispatcher(testScheduler),

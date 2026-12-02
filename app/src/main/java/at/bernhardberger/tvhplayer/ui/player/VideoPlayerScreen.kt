@@ -1,4 +1,5 @@
 package at.bernhardberger.tvhplayer.ui.player
+
 import at.bernhardberger.tvhplayer.ui.screens.postRecordUnavailable
 
 import at.bernhardberger.tvhplayer.ui.screens.currentDvrConfigurations
@@ -98,6 +99,7 @@ import at.bernhardberger.tvhplayer.core.channelPickAction
 import at.bernhardberger.tvhplayer.core.mediaPlaybackAction
 import at.bernhardberger.tvhplayer.core.liveInterrupted
 import at.bernhardberger.tvhplayer.core.liveChannelCondition
+import at.bernhardberger.tvhplayer.core.AppErrorCondition
 import at.bernhardberger.tvhplayer.core.liveRetryRequestFailure
 import at.bernhardberger.tvhplayer.core.livePlayerAlert
 import at.bernhardberger.tvhplayer.core.playbackStatusPresentation
@@ -155,6 +157,8 @@ import at.bernhardberger.tvhplayer.core.recordingWasRemoved
 import at.bernhardberger.tvhplayer.core.liveBarEnd
 import at.bernhardberger.tvhplayer.core.playerStateCell
 import at.bernhardberger.tvhplayer.core.timeshiftPositionPresentation
+import at.bernhardberger.tvhplayer.core.ConnectionUiState
+import at.bernhardberger.tvhplayer.core.LivePlayerAlert
 import at.bernhardberger.tvhplayer.data.ConnectionState
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
@@ -396,6 +400,7 @@ fun VideoPlayerScreen(
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
     simpleMode: Boolean = false,
     onLeaveSimpleMode: () -> Unit = {},
+    onSimpleReconnect: suspend (() -> Boolean) -> Unit = { onReconnect() },
 ) {
     val scope = rememberCoroutineScope()
     val selectedStatsLevel by statsStore.level.collectAsStateWithLifecycle()
@@ -1327,22 +1332,56 @@ fun VideoPlayerScreen(
             currentChannelId,
         )
     }
+    val actualFailure = if (simpleMode) playbackRuntime.liveRequestFailure(currentChannelId, liveIntent, playbackState)
+        else playbackState as? AppPlaybackState.Failed
+    val alertPlaybackState = if (simpleMode && playbackState is AppPlaybackState.Failed) {
+        actualFailure ?: AppPlaybackState.Idle
+    } else playbackState
     val currentSubscriptionFailure = subscriptionFailure.takeIf { playingLiveChannelId == currentChannelId }
-        ?: (playbackState as? AppPlaybackState.Failed)?.subscriptionIssue
+        ?: actualFailure?.subscriptionIssue
     val currentLiveInterrupted = liveInterrupted(
         serverStopped = liveSourceStopped,
         playingLiveChannelId = playingLiveChannelId,
         shownChannelId = currentChannelId,
     )
-    val currentPlaybackFailed = requestedChannelFailed || playbackState is AppPlaybackState.Failed
+    val currentPresentation = if (simpleMode) authorizedLiveSelection?.let {
+        playbackRuntime.currentLiveRequestPresentation(it, liveIntent)
+    } else null
+    val requestPresented = currentPresentation?.let { it.visible || it.playing && it.audioOnly } == true &&
+        actualFailure == null && currentSubscriptionFailure == null && !currentLiveInterrupted &&
+        connState is ConnectionState.Connected
+    val currentPlaybackFailed = actualFailure != null || requestedChannelFailed && !requestPresented
     val channelCondition = liveChannelCondition(currentSubscriptionFailure, currentPlaybackFailed, currentLiveInterrupted,
-        deviceFault = (playbackState as? AppPlaybackState.Failed)?.deviceFault == true)
+        deviceFault = actualFailure?.deviceFault == true)
+    val trackGlance = rememberTrackGlance(player, rememberPlayerTracks(player), confirmedPlayingChannelId != null)
+    val bannerFramePresented = at.bernhardberger.tvhplayer.core.bannerFramePresented(
+        tuneConfirmed = confirmedPlayingChannelId != null,
+        videoFrameVisible = videoPresentation.visible,
+        playing = playbackState is AppPlaybackState.Playing,
+        audioOnly = trackGlance.audioOnly,
+    )
+    val currentAlert = livePlayerAlert(connState, alertPlaybackState, channelCondition, simpleMode)
+    var latchedSimpleFailure by remember(simpleMode, currentChannelId, liveRequestToken) {
+        mutableStateOf<Pair<LivePlayerAlert.Error, String?>?>(null)
+    }
+    val simpleLiveFailure = if (!simpleMode || requestPresented) null else {
+        val error = (currentAlert as? LivePlayerAlert.Error)?.takeUnless {
+            it.error.condition == AppErrorCondition.RECONNECTING
+        }
+        error?.let { it to alertPlaybackState.deviceFaultDetail() } ?: latchedSimpleFailure
+    }
+    SideEffect {
+        latchedSimpleFailure = simpleLiveFailure
+        // The runtime may have started this target outside the screen (e.g. on wake).
+        if (requestPresented) requestedChannelFailed = false
+    }
     val statusPresentation = playbackStatusPresentation(
         connectionAvailable = connState is ConnectionState.Connected,
         playbackStarting = playbackState is AppPlaybackState.Starting,
         playbackRecovering = playbackState is AppPlaybackState.Recovering,
         playbackPlaying = playbackState.presented,
         channelCondition = channelCondition,
+        simpleMode = simpleMode,
     )
     val channelUnavailable = statusPresentation == PlaybackStatusPresentation.CHANNEL_UNAVAILABLE
     val channelStartOrigin = remember(videoPresentation.channelStartAtMillis) {
@@ -1351,12 +1390,15 @@ fun VideoPlayerScreen(
     val serverWait = rememberLivePlayerServerWait(
         observationState, currentSession != null, connectionUiState, playerClose, onReconnect, onOpenConnectionSettings,
         channelStartOrigin,
-        playerRecovery = currentSession != null && (channelCondition != null || channelUnavailable ||
-            statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || connState is ConnectionState.Error),
+        playerRecovery = simpleLiveFailure?.first?.retry == PlaybackRetryCommand.RETRY_LIVE ||
+            currentSession != null && (channelCondition != null || channelUnavailable ||
+                statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || connState is ConnectionState.Error),
+        simpleMode = simpleMode,
     )
     val genuineRecovery = serverWait.presentation is MainStartupPresentation.Actionable ||
-        statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY
-    val recoveryVisible = screenActive && genuineRecovery
+        statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || simpleLiveFailure != null
+    val recoveryVisible = screenActive && genuineRecovery &&
+        !(simpleMode && layerState.channelDrawerOpen)
     // The box's states plus a connected live TV alert (208): either way the channel's source is gone.
     val channelFailed = channelCondition != null && connState is ConnectionState.Connected &&
         playbackState !is AppPlaybackState.Recovering
@@ -1460,17 +1502,10 @@ fun VideoPlayerScreen(
     }
     StartupOutcome()
     val busyBlocked = channelUnavailable || statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY
-    val trackGlance = rememberTrackGlance(player, rememberPlayerTracks(player), confirmedPlayingChannelId != null)
     @Composable
     fun rememberBusyStatus(): PlayerBusyStatus? {
     // The Banner stays while tuning and hides after the first frame of this tune; only a
     // service whose tracks are positively audio-only lets its playing state stand in.
-    val bannerFramePresented = at.bernhardberger.tvhplayer.core.bannerFramePresented(
-        tuneConfirmed = confirmedPlayingChannelId != null,
-        videoFrameVisible = videoPresentation.visible,
-        playing = playbackState is AppPlaybackState.Playing,
-        audioOnly = trackGlance.audioOnly,
-    )
     val busyTarget = AppPlaybackTarget.Live(currentChannelId)
     val busyKey = busyTarget to (currentSession to liveRequestToken)
     var tunePresented by remember(busyKey) { mutableStateOf(false) }
@@ -1538,7 +1573,7 @@ fun VideoPlayerScreen(
         },
     ) {
         val retunesRequest = authorizedLiveSelection != null
-        val cleared = requestedChannelFailed && retunesRequest
+        val cleared = !simpleMode && requestedChannelFailed && retunesRequest
         if (cleared) requestedChannelFailed = false
         val request = liveRequestToken
         start { result ->
@@ -1550,9 +1585,41 @@ fun VideoPlayerScreen(
     fun dispatchRecoveryRetry(command: PlaybackRetryCommand) {
         when (command) {
             PlaybackRetryCommand.RECONNECT -> onReconnect()
-            PlaybackRetryCommand.RETRY_LIVE -> retryLive(viewerRetry = true)
+            PlaybackRetryCommand.RETRY_LIVE -> retryLive(viewerRetry = !simpleMode)
             PlaybackRetryCommand.RESUME_RECORDING,
             PlaybackRetryCommand.NONE -> Unit
+        }
+    }
+
+    val liveAlert = simpleLiveFailure?.first ?: currentAlert
+    // ON_STOP hands the continuation to the runtime. Only a pause without a stop needs this retry.
+    var abandonedWhileStarted by remember(simpleMode, currentChannelId, liveRequestToken) { mutableStateOf<Int?>(null) }
+    SideEffect { if (requestPresented) abandonedWhileStarted = null }
+    val simpleRetry = rememberSimpleRetry(
+        owner = Triple(simpleMode, currentChannelId, liveRequestToken),
+        enabled = simpleMode && recoveryVisible,
+        inProgress = (currentSession != null && playbackState is AppPlaybackState.Starting) ||
+            (connectionUiState == ConnectionUiState.Connecting && observation.sessionState != SessionState.Disconnected) ||
+            connectionUiState == ConnectionUiState.SyncingChannels,
+        presented = requestPresented,
+        resumeAbandoned = abandonedWhileStarted == screenStarts && screenActive && !requestPresented,
+    ) { viewerRetry, stillOwned ->
+        abandonedWhileStarted = null
+        val request = liveRequestToken
+        val started = screenStarts
+        when {
+            serverWait.presentation is MainStartupPresentation.Actionable ||
+                (currentAlert as? LivePlayerAlert.Error)?.retry == PlaybackRetryCommand.RECONNECT ->
+                onSimpleReconnect { stillOwned() && !playerClose.requested }
+            else -> {
+                val result = playbackRuntime.retrySimpleLive(currentChannelId, viewerRetry) {
+                    stillOwned() && request == liveRequestToken && !playerClose.requested
+                }
+                val requestCurrent = request == liveRequestToken && !playerClose.requested
+                if (requestCurrent && screenActive && started == screenStarts && !stillOwned() && result?.isStarted != true) {
+                    abandonedWhileStarted = started
+                }
+            }
         }
     }
 
@@ -1750,7 +1817,12 @@ fun VideoPlayerScreen(
                     }
                     return@onPreviewKeyEvent true
                 }
-                layerState.core.handleOverlayKey(
+                val simpleRecoveryNavigation = simpleMode && foregroundLayer == PlayerForegroundLayer.RECOVERY &&
+                    (ChannelNavigation.digitForKeyCode(keyCode) != null ||
+                        ChannelNavigation.directionForKeyCode(keyCode) != null ||
+                        dedicatedAction == PlayerKeyAction.OPEN_CHANNELS ||
+                        remoteKeys.channelNumberInput.isNotEmpty())
+                if (!simpleRecoveryNavigation) layerState.core.handleOverlayKey(
                     event = event,
                     keyContext = keyContext,
                     foregroundLayer = foregroundLayer,
@@ -2481,14 +2553,18 @@ fun VideoPlayerScreen(
         LivePlayerServerWait(
             serverWait, currentChannel, currentChannelName, rootFocus, announceStatus = startupTarget == null,
             freshStart = freshStart,
+            simpleRetry = simpleRetry,
         )
         LivePlayerAlertOverlay(
             visible = foregroundLayer == PlayerForegroundLayer.RECOVERY && serverWait.presentation == null,
-            alert = livePlayerAlert(connState, playbackState, channelCondition),
+            alert = liveAlert,
             onRetry = onRecoveryRetry,
             onConnectionSettings = (serverWait::openConnectionSettings).takeIf { serverWait.canOpenConnectionSettings },
             onClose = playerClose::close,
             statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
+            deviceFaultDetail = (simpleLiveFailure?.second ?: alertPlaybackState.deviceFaultDetail()).takeIf { simpleMode },
+            simpleMode = simpleMode,
+            simpleRetry = simpleRetry,
         )
     }
     }

@@ -521,6 +521,8 @@
     <string name="simple_mode_stay">Bleiben</string>
     <string name="simple_mode_leave_question">Einfachen Modus verlassen?</string>
     <string name="simple_mode_leave_description">Die Live-TV-Wiedergabe endet, der einfache Modus wird ausgeschaltet und die Startseite öffnet sich.</string>
+    <string name="simple_mode_retrying">Der Fernseher versucht es weiter.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Wiedergabespuren werden geladen…</string>
     <string name="playback_options_previous_category">Vorherige Optionskategorie</string>
     <string name="playback_options_next_category">Nächste Optionskategorie</string>

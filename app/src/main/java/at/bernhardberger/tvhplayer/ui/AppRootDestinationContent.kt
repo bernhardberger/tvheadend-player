@@ -293,6 +293,7 @@ internal fun LivePlayerRouteContent(
     consumeGuideEntry: () -> Boolean = { false },
     simpleMode: Boolean = false,
     onLeaveSimpleMode: () -> Unit = {},
+    onSimpleReconnect: suspend (() -> Boolean) -> Unit,
 ) {
     StartupGatedPlayerContent(
         contentAllowed = contentAllowed,
@@ -304,6 +305,7 @@ internal fun LivePlayerRouteContent(
             channelId = channelId,
             channelName = channelName,
             onReconnect = onReconnect,
+            onSimpleReconnect = onSimpleReconnect,
             onClose = onClose,
             onOpenConnectionSettings = onOpenConnectionSettings,
             connectionUiState = connectionUiState,

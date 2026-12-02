@@ -38,7 +38,7 @@ data class AppConnectionPresentation(
 
 class AppConnectionViewModel(
     private val session: TvheadendSession,
-    profileOwner: AppProfileOwner,
+    private val profileOwner: AppProfileOwner,
     connectionNotices: ConnectionNoticeSource,
 ) : ViewModel() {
     val connectionState: StateFlow<ConnectionState> = session.observation
@@ -122,4 +122,7 @@ class AppConnectionViewModel(
             }
         }
     }
+
+    suspend fun retrySimpleConnection(expectedGeneration: Long, stillOwned: () -> Boolean) =
+        profileOwner.retrySimpleConnection(expectedGeneration, stillOwned)
 }

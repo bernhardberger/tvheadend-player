@@ -58,6 +58,17 @@ sealed interface AppPlaybackTarget {
     data class Live(val channelId: ChannelId) : AppPlaybackTarget
     data class Recording(val recordingId: DvrEntryId) : AppPlaybackTarget
 }
+
+/** An outcome belongs to the newest viewing intent, never to an older or different selection. */
+internal fun ownsCurrentLiveOutcome(
+    channel: ChannelId,
+    minimumIntent: Long?,
+    outcome: AppPlaybackTarget.Live,
+    outcomeIntent: Long,
+    latestIntent: Long,
+): Boolean = outcome.channelId == channel && outcomeIntent == latestIntent &&
+    (minimumIntent == null || outcomeIntent >= minimumIntent)
+
 data class LivePlaybackSelection(
     val currentSession: CurrentSessionObservation,
     val channelId: ChannelId,

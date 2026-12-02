@@ -491,6 +491,8 @@
     <string name="simple_mode_stay">继续观看</string>
     <string name="simple_mode_leave_question">退出简易模式？</string>
     <string name="simple_mode_leave_description">将停止播放电视直播，关闭简易模式并打开首页。</string>
+    <string name="simple_mode_retrying">电视会继续自动重试。</string>
+    <string name="simple_mode_cause_and_retry">%1$s%2$s</string>
     <string name="playback_tracks_loading">正在加载播放轨道…</string>
     <string name="playback_options_previous_category">上一组选项</string>
     <string name="playback_options_next_category">下一组选项</string>

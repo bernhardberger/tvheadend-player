@@ -1,7 +1,9 @@
 package at.bernhardberger.tvhplayer.settings
 
 import at.bernhardberger.tvheadend.sdk.core.SessionCommandResult
+import at.bernhardberger.tvheadend.sdk.core.SessionRecoveryDisposition
 import at.bernhardberger.tvheadend.sdk.core.SessionState
+import at.bernhardberger.tvheadend.sdk.core.RetainedMetadataAuthority
 
 import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
 import at.bernhardberger.tvheadend.sdk.android.TvheadendServerProfileStore
@@ -122,6 +124,59 @@ class AppProfileOwner(
      * its caller holds this lock until the process-owned command has actually completed.
      */
     val connectionChanges = Mutex()
+
+    /**
+     * Simple mode keeps trying the saved connection even when the SDK requires a profile change.
+     * It never changes that profile. Recheck under the same lock as profile changes so an elapsed
+     * countdown cannot restart a healthy connection or a connection being used to test setup.
+     */
+    suspend fun retrySimpleConnection(
+        expectedGeneration: Long,
+        stillOwned: () -> Boolean,
+    ) = connectionChanges.withLock {
+        serverMutex.withLock retry@{
+            fun ownsRetry() = stillOwned() && configurationGeneration.value == expectedGeneration &&
+                synchronized(switchLifecycle) { !setupTrialConnection && !switchOwnerClosed }
+            if (!ownsRetry()) return@retry
+            val observation = session.observation.value
+            try {
+                val profile = when (val current = mutableServerProfile.value) {
+                    is ServerProfileReadResult.Available -> current
+                    ServerProfileReadResult.Unavailable, ServerProfileReadResult.Missing -> {
+                        val available = profileStore.loadActive() as? ServerProfileReadResult.Available ?: return@retry
+                        if (ownsRetry()) applyServerProfile(available, ::ownsRetry)
+                        return@retry
+                    }
+                    null -> return@retry
+                }
+                val restart = when (val state = observation.sessionState) {
+                    is SessionState.Unavailable -> when (state.reason.recoveryDisposition) {
+                        SessionRecoveryDisposition.AUTOMATIC_BACKOFF, SessionRecoveryDisposition.EXPLICIT_RETRY -> {
+                            session.retry()
+                            false
+                        }
+                        else -> true
+                    }
+                    is SessionState.Ready -> observation.channelCatalogAuthority == RetainedMetadataAuthority.CURRENT &&
+                        observation.channelCatalogForDisplay?.channels?.isEmpty() == true
+                    SessionState.Disconnected -> {
+                        session.connect(profile.profile)
+                        false
+                    }
+                    else -> false
+                }
+                if (restart) {
+                    session.disconnect()
+                    if (ownsRetry()) session.connect(profile.profile)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (ownsRetry()) recoverServerProfile(::ownsRetry)
+            }
+        }
+    }
+
     private val commands = Channel<ProfileCommand>(
         capacity = Channel.UNLIMITED,
         onUndeliveredElement = { command ->
@@ -697,23 +752,30 @@ class AppProfileOwner(
         }
     }
 
-    private suspend fun recoverServerProfile() {
+    private suspend fun recoverServerProfile(stillOwned: () -> Boolean = { true }) {
         val readback = try {
             mutableProfiles.value = profileStore.profiles()
             profileStore.loadActive()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
+        if (!stillOwned()) return
         if (readback != null) {
             try {
-                applyServerProfile(readback)
+                applyServerProfile(readback, stillOwned)
                 return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Fall through to a safe disconnected presentation.
             }
         }
         try {
             session.disconnect()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             // The released profile is still unavailable to the app.
         }
@@ -721,14 +783,14 @@ class AppProfileOwner(
         mutableLiveProfile.value = null
     }
 
-    private suspend fun applyServerProfile(profile: ServerProfileReadResult) {
+    private suspend fun applyServerProfile(profile: ServerProfileReadResult, stillOwned: () -> Boolean = { true }) {
         val id = (profile as? ServerProfileReadResult.Available)?.id
         mutableLiveProfile.value = null
         audioProfileId = null
         session.disconnect()
         playerSettings.useProfile(id)
         when (profile) {
-            is ServerProfileReadResult.Available -> session.connect(profile.profile)
+            is ServerProfileReadResult.Available -> if (stillOwned()) session.connect(profile.profile)
             ServerProfileReadResult.Missing,
             ServerProfileReadResult.Unavailable -> Unit
         }

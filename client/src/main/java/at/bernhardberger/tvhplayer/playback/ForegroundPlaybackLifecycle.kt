@@ -10,7 +10,11 @@ internal sealed interface ForegroundPlaybackAction {
     data object None : ForegroundPlaybackAction
     data object StopLive : ForegroundPlaybackAction
     data object ReleaseRecording : ForegroundPlaybackAction
-    data class ResumeLive(val channelId: ChannelId, val notice: BackgroundPlaybackNotice? = null) : ForegroundPlaybackAction
+    data class ResumeLive(
+        val channelId: ChannelId,
+        val notice: BackgroundPlaybackNotice? = null,
+        val simpleIntent: Long? = null,
+    ) : ForegroundPlaybackAction
     data class KeepLive(val epoch: Long, val deadlineMillis: Long) : ForegroundPlaybackAction
     data class ResumeKeptLive(val epoch: Long, val resume: Boolean) : ForegroundPlaybackAction
     data class ResumeRecording(val play: Boolean = true) : ForegroundPlaybackAction
@@ -49,6 +53,7 @@ private sealed interface BackgroundedPlaybackTarget {
         val notice: BackgroundPlaybackNotice? = null,
         /** The newest viewing-intent generation the channel served when it was backgrounded. */
         val intent: Long = 0,
+        val simple: Boolean = false,
     ) : BackgroundedPlaybackTarget
     data class Recording(
         val recordingId: DvrEntryId,
@@ -72,9 +77,15 @@ internal class ForegroundPlaybackLifecycle {
         nowMillis: Long = 0,
         recoveryPending: Boolean = false,
         targetIntent: Long = 0,
+        simpleLiveChannel: ChannelId? = null,
     ): ForegroundPlaybackAction {
         if (!foreground) return ForegroundPlaybackAction.None
         foreground = false
+        if (simpleLiveChannel != null) {
+            backgroundedTarget = BackgroundedPlaybackTarget.Live(simpleLiveChannel, intent = targetIntent, simple = true)
+            return if (activeTarget is AppPlaybackTarget.Live) ForegroundPlaybackAction.StopLive
+            else ForegroundPlaybackAction.None
+        }
         if (activeTarget is AppPlaybackTarget.Live && recoveryPending) {
             backgroundedTarget = BackgroundedPlaybackTarget.Live(
                 activeTarget.channelId, notice = BackgroundPlaybackNotice.TUNER_LOST, intent = targetIntent,
@@ -126,7 +137,9 @@ internal class ForegroundPlaybackLifecycle {
                 } else {
                     ForegroundPlaybackAction.None
                 }
-                target.keptEpoch == null -> ForegroundPlaybackAction.ResumeLive(target.channelId, target.notice)
+                target.keptEpoch == null -> ForegroundPlaybackAction.ResumeLive(
+                    target.channelId, target.notice, target.intent.takeIf { target.simple },
+                )
                 activeTarget != AppPlaybackTarget.Live(target.channelId) || activeTargetEpoch != target.keptEpoch ->
                     ForegroundPlaybackAction.None
                 nowMillis >= target.deadlineMillis -> ForegroundPlaybackAction.ResumeLive(

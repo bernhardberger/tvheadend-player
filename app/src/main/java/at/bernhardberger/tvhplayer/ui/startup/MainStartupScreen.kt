@@ -74,6 +74,7 @@ import at.bernhardberger.tvhplayer.ui.components.channelTitleText
 import at.bernhardberger.tvhplayer.core.visibleChannelNumber
 import at.bernhardberger.tvhplayer.ui.player.PlayerBusyRing
 import at.bernhardberger.tvhplayer.ui.player.PlayerMotion
+import at.bernhardberger.tvhplayer.ui.player.SimpleRetry
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import at.bernhardberger.tvhplayer.R as AppR
@@ -98,7 +99,7 @@ private const val MainStartupMarkTag = "main-startup-mark"
  * The caller owns whether this screen is composed and provides its shell safe bounds.
  */
 @Composable
-fun MainStartupScreen(
+internal fun MainStartupScreen(
     presentation: MainStartupPresentation,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -108,6 +109,7 @@ fun MainStartupScreen(
     brandingVisible: Boolean = true,
     channel: Channel? = null,
     connected: Boolean = false,
+    simpleRetry: SimpleRetry? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val actionable = presentation as? MainStartupPresentation.Actionable
@@ -137,7 +139,8 @@ fun MainStartupScreen(
                 .background(MainStartupBackground)
                 .testTag(MainStartupRootTag),
         ) {
-            AppErrorAlert(error = presentation.error, onAction = onAction)
+            AppErrorAlert(error = presentation.error, onAction = onAction,
+                simpleRetry = simpleRetry.takeIf { presentation.automaticRetry })
         }
         MainStartupPresentation.Inactive,
         is MainStartupPresentation.Enter -> Unit

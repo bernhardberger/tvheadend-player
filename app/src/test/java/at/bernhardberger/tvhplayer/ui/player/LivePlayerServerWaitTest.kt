@@ -384,6 +384,264 @@ class LivePlayerServerWaitTest {
         assertEquals("a new session retries the channel", 2, binds())
     }
 
+    @Test fun simpleWaitRetriesARejectedLiveSubscriptionWithoutANewSession() {
+        val work = StandardTestDispatcher()
+        screen(simpleMode = true, workDispatcher = work)
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        session.publish(ready())
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val before = binds()
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.awaitScheduledWork(work) {
+            binds() == before + 1 && runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1))
+        }
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        compose.runOnIdle {
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) {
+            runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed
+        }
+        compose.settleFrames(10)
+        compose.mainClock.advanceTimeBy(8_000)
+        assertEquals(before + 1, binds())
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.awaitScheduledWork(work) { binds() == before + 2 }
+        compose.mainClock.advanceTimeBy(15_000)
+        assertEquals(before + 2, binds())
+        compose.mainClock.advanceTimeBy(7_000)
+        compose.awaitScheduledWork(work) { binds() == before + 3 }
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(work) {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1))
+        }
+        renderFirstFrame()
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        val recovered = binds()
+        compose.mainClock.advanceTimeBy(60_000)
+        assertEquals(recovered, binds())
+        assertEquals(0, closes)
+    }
+
+    @Test fun simpleWaitChannelUpCancelsRetryForTheOldChannel() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        compose.runOnIdle {
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val before = binds()
+        val retryReading = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseRetry = kotlinx.coroutines.CompletableDeferred<Unit>()
+        beforeSettingsRead = { retryReading.complete(Unit); releaseRetry.await() }
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(work) { retryReading.isCompleted }
+        assertEquals(ChannelId(1), ((runtime.state.value as at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed)
+            .target as AppPlaybackTarget.Live).channelId)
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.pressKey(Key.ChannelUp)
+        compose.settleFrames(24)
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        beforeSettingsRead = {}
+        releaseRetry.complete(Unit)
+        compose.awaitScheduledWork(work) {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(2))
+        }
+        compose.mainClock.advanceTimeBy(6_000)
+        assertEquals(before + 1, binds())
+        compose.runOnIdle {
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) {
+            runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed
+        }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        compose.pressKey(Key.One)
+        compose.awaitScheduledWork(work) {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1))
+        }
+        compose.mainClock.advanceTimeBy(6_000)
+        assertEquals(before + 2, binds())
+    }
+
+    @Test fun simpleRetryAbandonedWhilePausedSettlesAndResumesWithoutWaitingForTheCountdown() =
+        simpleRetryAbandonedAt(Lifecycle.State.STARTED)
+
+    @Test fun simpleRetryAbandonedWhileBackgroundedSettlesAndRetunesOnWake() =
+        simpleRetryAbandonedAt(Lifecycle.State.CREATED)
+
+    @Test fun simplePresentationDiscardsAnAbandonedRetryBeforeTheNextFailure() =
+        simpleRetryAbandonedAt(Lifecycle.State.STARTED, recoverWhilePaused = true)
+
+    @Test fun simpleWakeRetuneClearsARejectedStartOnFirstFrame() {
+        val work = StandardTestDispatcher()
+        screen(simpleMode = true, workDispatcher = work)
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        session.publish(ready())
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val initialBinds = binds()
+        compose.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runtime.onAppBackgrounded()
+        }
+        compose.settleFrames(2)
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.runOnIdle {
+            runtime.onAppForegrounded()
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        renderFirstFrame()
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(60_000)
+        assertEquals(initialBinds + 1, binds())
+    }
+
+    @Test fun simpleWakeRetunesWhenHomeInterruptedTheReplacementSubscription() {
+        val work = StandardTestDispatcher()
+        val opening = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val cancelled = kotlinx.coroutines.CompletableDeferred<Unit>()
+        screen(simpleMode = true, workDispatcher = work)
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        session.publish(ready())
+        compose.settleFrames(10)
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ ->
+            opening.complete(Unit)
+            try { awaitCancellation() } finally { cancelled.complete(Unit) }
+        })
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(work) { opening.isCompleted }
+        val before = binds()
+        compose.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runtime.onAppBackgrounded()
+        }
+        compose.awaitScheduledWork(work) { cancelled.isCompleted && runtime.activeTarget.value == null }
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.runOnIdle {
+            runtime.onAppForegrounded()
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        assertEquals(before + 1, binds())
+    }
+
+    @Test fun simpleRetryCanWaitForAReplacementSubscriptionAfterThePictureWasVisible() {
+        val work = StandardTestDispatcher()
+        var playbackStateOverride: Int? = null
+        val stream = ScriptedSubscriptionConnection().apply {
+            scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, null)))
+        }
+        val manager = createSubscriptionManager(stream, work).apply { startAdmission() }
+        try {
+            screen(initial = ready(), opener = manager, simpleMode = true, workDispatcher = work,
+                coordinatorDispatcher = work, playbackStateOverride = { playbackStateOverride })
+            compose.awaitScheduledWork(work) { stream.subscribeCount > 0 && runtime.activeTarget.value != null }
+            runTest(work) {
+                stream.awaitCollectionRegistered()
+                stream.emit(SubscriptionEvent.Started(listOf(
+                    SubscriptionStream(index = StreamIndex(1), type = SubscriptionStreamType.H264,
+                        language = null, compositionId = null, ancillaryId = null, width = 320, height = 240,
+                        frameDuration = null, aspectNumerator = null, aspectDenominator = null, audioType = null,
+                        audioVersion = null, channelCount = null, rate = null, rdsUecp = null),
+                ), null))
+            }
+            compose.runOnIdle { playbackStateOverride = androidx.media3.common.Player.STATE_READY }
+            renderFirstFrame()
+            // A reported issue can coexist with the old picture, unlike a retired source.
+            runTest(work) {
+                stream.emit(SubscriptionEvent.Status(SubscriptionCondition.STATUS_REPORTED, SubscriptionIssue.NO_FREE_ADAPTER))
+                awaitPublishedIssue(SubscriptionIssue.NO_FREE_ADAPTER)
+            }
+            compose.settleFrames(12)
+            compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+            assertEquals(true, runtime.videoPresentation.value.visible)
+            val before = binds()
+            val previousEpoch = runtime.videoPresentation.value.epoch
+            session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+            compose.pressKey(Key.DirectionCenter)
+            // Hold the coordinator command after the runtime covers the old picture, so the
+            // screen observes that cover change while the retry is still in flight.
+            compose.settleFrames(24)
+            assertEquals(false, runtime.videoPresentation.value.visible)
+            assertEquals(previousEpoch, runtime.videoPresentation.value.epoch)
+            compose.awaitScheduledWork(work) { runtime.videoPresentation.value.epoch != previousEpoch }
+            assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+            assertEquals(before + 1, binds())
+        } finally {
+            runTest(work) { manager.closeAndJoin() }
+        }
+    }
+
+    private fun simpleRetryAbandonedAt(state: Lifecycle.State, recoverWhilePaused: Boolean = false) {
+        val work = StandardTestDispatcher()
+        screen(simpleMode = true, workDispatcher = work)
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        session.publish(ready())
+        compose.settleFrames(10)
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        beforeSettingsRead = { entered.complete(Unit); release.await() }
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(work) { entered.isCompleted }
+        val before = binds()
+        compose.runOnIdle {
+            owner.lifecycle.currentState = state
+            if (state == Lifecycle.State.CREATED) runtime.onAppBackgrounded()
+        }
+        beforeSettingsRead = {}
+        release.complete(Unit)
+        compose.settleFrames(10)
+        assertEquals(false, runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Starting)
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        if (recoverWhilePaused) {
+            compose.runOnIdle { scope.launch { runtime.retryLive() } }
+            compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+            renderFirstFrame()
+            compose.runOnIdle {
+                player.play()
+                runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+            }
+            compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+            val recovered = binds()
+            compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+            compose.mainClock.advanceTimeBy(1_000)
+            assertEquals("a later fault waits for its own countdown", recovered, binds())
+            compose.mainClock.advanceTimeBy(5_000)
+            compose.awaitScheduledWork(work) { binds() == recovered + 1 && runtime.activeTarget.value != null }
+            return
+        }
+        compose.runOnIdle {
+            if (state == Lifecycle.State.CREATED) runtime.onAppForegrounded()
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.settleFrames(10)
+        compose.awaitScheduledWork(work) {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1))
+        }
+        renderFirstFrame()
+        compose.mainClock.advanceTimeBy(6_000)
+        assertEquals(before + 1, binds())
+    }
+
+    private fun renderFirstFrame() {
+        compose.runOnIdle {
+            player.pause() // The fake emits one frame, not advancing video decoder counters.
+            playerListeners.toList().forEach { it.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY) }
+            playerListeners.toList().forEach { it.onRenderedFirstFrame() }
+        }
+        compose.settleFrames(24)
+        assertEquals(true, runtime.videoPresentation.value.visible)
+    }
+
     @Test fun aProfileSavedDuringTheOutageRetunesNothingAway() {
         screen(initial = ready())
         compose.runOnIdle {
@@ -471,22 +729,32 @@ class LivePlayerServerWaitTest {
         compose.onNodeWithTag("tv-recovery-secondary").assert(hasText("Connection settings"))
     }
 
-    @Test fun simpleWaitStaysPassiveUntilAConnectionFailureOffersExplicitRetry() {
-        screen(simpleMode = true)
+    @Test fun simpleWaitOffersImmediateRetryDuringAutomaticRecovery() {
+        fun retries() = session.calls.count { it == FakeSessionCall.RETRY }
+        val work = StandardTestDispatcher()
+        screen(simpleMode = true, workDispatcher = work, onReconnect = { scope.launch { session.retry() } })
         session.publish(ready())
-        compose.settleFrames(10)
-        compose.pressKey(Key.DirectionCenter)
-        compose.settleFrames(3)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
         compose.runOnIdle {
-            session.publish(SessionObservation.create(sessionState = SessionState.Connecting,
+            session.publish(SessionObservation.create(sessionState = SessionState.Unavailable(
+                at.bernhardberger.tvheadend.sdk.core.SessionFailure.TRANSPORT_UNAVAILABLE),
                 channelState = ChannelRepositoryState.Stale(catalog)))
             connection.value = ConnectionUiState.Error(ConnectionFailureKind.UNREACHABLE, SessionRecoveryDisposition.AUTOMATIC_BACKOFF)
         }
         compose.mainClock.advanceTimeBy(15_000L)
         compose.settleFrames(2)
-        assertEquals(1, waits())
-        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val before = retries()
         compose.pressKey(Key.DirectionCenter)
+        assertEquals(before + 1, retries())
+        compose.runOnIdle {
+            session.publish(SessionObservation.create(sessionState = SessionState.Connecting,
+                channelState = ChannelRepositoryState.Stale(catalog)))
+            connection.value = ConnectionUiState.Connecting
+        }
+        compose.settleFrames(2)
+        compose.pressKey(Key.DirectionCenter)
+        assertEquals(before + 1, retries())
         assertEquals(0, closes)
 
         compose.runOnIdle {
@@ -497,8 +765,9 @@ class LivePlayerServerWaitTest {
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
     }
 
-    @Test fun simpleWaitKeepsPermanentFailureVisibleAndCanClose() {
-        screen(simpleMode = true)
+    @Test fun simpleWaitRetriesPermanentFailureUntilBackExits() {
+        var retries = 0
+        screen(simpleMode = true, onReconnect = { retries++ })
         compose.runOnIdle {
             connection.value = ConnectionUiState.Error(
                 ConnectionFailureKind.AUTHENTICATION, SessionRecoveryDisposition.PROFILE_CHANGE_REQUIRED,
@@ -508,7 +777,13 @@ class LivePlayerServerWaitTest {
         compose.onNode(hasText(string(R.string.error_103_title))).assertExists()
         compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        assertEquals(0, retries)
+        compose.mainClock.advanceTimeBy(6_000)
+        assertEquals(1, retries)
         compose.pressKey(Key.DirectionCenter)
+        assertEquals(2, retries)
+        assertEquals(0, closes)
+        compose.pressKey(Key.Back)
         assertEquals(1, closes)
     }
 
@@ -566,6 +841,59 @@ class LivePlayerServerWaitTest {
         compose.settleFrames(4)
         assertEquals(0, waits())
         compose.onNode(hasText(string(R.string.error_110_title))).assertExists()
+    }
+
+    @Test fun simpleWaitKeepsTheLastCauseAfterAPlayingChannelLosesConnection() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        renderFirstFrame()
+        session.publish(SessionObservation.create(sessionState = SessionState.Unavailable(
+            at.bernhardberger.tvheadend.sdk.core.SessionFailure.AUTHENTICATION_REJECTED),
+            channelState = ChannelRepositoryState.Stale(catalog)))
+        compose.settleFrames(12)
+        compose.onNode(hasText(string(R.string.error_103_reason), substring = true)).assertExists()
+        compose.pressKey(Key.DirectionCenter)
+        session.publish(SessionObservation.create(sessionState = SessionState.Connecting,
+            channelState = ChannelRepositoryState.Stale(catalog)))
+        compose.settleFrames(12)
+        compose.onNode(hasText(string(R.string.error_103_reason), substring = true)).assertExists()
+        val before = binds()
+        session.publish(ready())
+        compose.awaitScheduledWork(work) { binds() > before && runtime.activeTarget.value != null }
+        renderFirstFrame()
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        val recovered = binds()
+        compose.mainClock.advanceTimeBy(60_000)
+        assertEquals(recovered, binds())
+        assertSimpleRecoveryAfterLiveEnds(work)
+    }
+
+    @Test fun simpleAdoptedChannelKeepsItsRecoveryOwner() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, appInitiated = false, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        renderFirstFrame()
+        val before = binds()
+        compose.runOnIdle { visible.value = false }
+        compose.settleFrames(2)
+        compose.runOnIdle { visible.value = true }
+        compose.settleFrames(12)
+        assertEquals(before, binds())
+        assertSimpleRecoveryAfterLiveEnds(work)
+    }
+
+    private fun assertSimpleRecoveryAfterLiveEnds(work: kotlinx.coroutines.test.TestDispatcher) {
+        val before = binds()
+        compose.runOnIdle {
+            player.play() // renderFirstFrame pauses the synthetic decoder.
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.awaitScheduledWork(work) { binds() == before + 1 && runtime.activeTarget.value != null }
     }
 
     private val visible = MutableStateFlow(true)
@@ -654,6 +982,10 @@ class LivePlayerServerWaitTest {
         appInitiated: Boolean = true,
         freshStart: Boolean = false,
         simpleMode: Boolean = false,
+        onReconnect: () -> Unit = {},
+        workDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+        coordinatorDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Main.immediate,
+        playbackStateOverride: () -> Int? = { null },
     ) {
         // A pending first frame needs a held stream, not the fake's immediate end-of-input failure.
         session = FakeTvheadendSession(initial).apply {
@@ -677,11 +1009,17 @@ class LivePlayerServerWaitTest {
         models.put("channels", channels)
         assertMainSettled("the fake channel catalog is collected") { channels.scope.value.scope.visibleChannels.size == 3 }
         player = ExoPlayer.Builder(context).build()
-        val coordinator = createTvheadendPlaybackCoordinator(player).also { it.launchIn(scope) }
-        val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(player, playerListeners)
+        val coordinator = createTvheadendPlaybackCoordinator(player, workDispatcher = workDispatcher)
+            .also { it.launchIn(CoroutineScope(scope.coroutineContext + coordinatorDispatcher)) }
+        val base = player
+        val reportedState = object : ExoPlayer by base {
+            override fun getPlaybackState(): Int = playbackStateOverride() ?: base.playbackState
+        }
+        val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(reportedState, playerListeners)
         runtime = AppPlaybackRuntime(controlled, session, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None, PlaybackRuntimePolicy.fromPlayerSettings(),
-            noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) })
+            noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) },
+            simpleMode = { simpleMode })
         val video = VideoPlayerViewModel(runtime, session)
         models.put("video", video)
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
@@ -695,7 +1033,7 @@ class LivePlayerServerWaitTest {
                     Box(Modifier.onKeyEvent { unconsumed++; false }) {
                         if (visible.collectAsState().value) {
                             VideoPlayerScreen(video, ChannelSelectionStore(), LastPlayedChannelStore(context), TargetAspect(AspectRatioMode.FIT) {},
-                                channels, session, ChannelId(1), "Name 1", {},
+                                channels, session, ChannelId(1), "Name 1", onReconnect,
                                 { closes++ }, runtime, notices = notices, uiSettingsStore = UiSettingsStore(data),
                                 connectionUiState = connection.value, statsStore = statsStore,
                                 simpleMode = simpleMode,
@@ -709,7 +1047,7 @@ class LivePlayerServerWaitTest {
             }
         }
         compose.settleFrames(10)
-        if (initial.currentSession == null && appInitiated) compose.waitUntil(10_000) { waits() == 1 }
+        if (initial.currentSession == null && appInitiated) assertEquals(1, waits())
     }
 
     private fun string(id: Int): String = ApplicationProvider.getApplicationContext<Application>().getString(id)

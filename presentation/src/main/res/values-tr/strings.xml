@@ -510,6 +510,8 @@
     <string name="simple_mode_stay">İzlemeye devam et</string>
     <string name="simple_mode_leave_question">Basit moddan çıkılsın mı?</string>
     <string name="simple_mode_leave_description">Canlı TV oynatımı durur, basit mod kapanır ve ana sayfa açılır.</string>
+    <string name="simple_mode_retrying">TV denemeye devam edecek.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Oynatma parçaları yükleniyor…</string>
     <string name="playback_options_previous_category">Önceki seçenek kategorisi</string>
     <string name="playback_options_next_category">Sonraki seçenek kategorisi</string>

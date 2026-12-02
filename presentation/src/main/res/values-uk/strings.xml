@@ -548,6 +548,8 @@
     <string name="simple_mode_stay">Залишитися</string>
     <string name="simple_mode_leave_question">Вийти з простого режиму?</string>
     <string name="simple_mode_leave_description">Відтворення прямого ефіру зупиниться, простий режим вимкнеться й відкриється розділ «Головна».</string>
+    <string name="simple_mode_retrying">Телевізор продовжить спроби.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Завантаження доріжок відтворення…</string>
     <string name="playback_options_previous_category">Попередня категорія параметрів</string>
     <string name="playback_options_next_category">Наступна категорія параметрів</string>

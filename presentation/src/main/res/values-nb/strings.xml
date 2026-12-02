@@ -510,6 +510,8 @@
     <string name="simple_mode_stay">Bli</string>
     <string name="simple_mode_leave_question">Vil du forlate enkel modus?</string>
     <string name="simple_mode_leave_description">Avspillingen av direktesendt TV stopper, enkel modus slås av, og hjemskjermen åpnes.</string>
+    <string name="simple_mode_retrying">TV-en fortsetter å prøve.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Laster inn avspillingsspor…</string>
     <string name="playback_options_previous_category">Forrige alternativkategori</string>
     <string name="playback_options_next_category">Neste alternativkategori</string>

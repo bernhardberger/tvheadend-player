@@ -491,6 +491,8 @@
     <string name="simple_mode_stay">視聴を続ける</string>
     <string name="simple_mode_leave_question">シンプルモードを終了しますか？</string>
     <string name="simple_mode_leave_description">ライブ放送の再生を停止し、シンプルモードをオフにしてホームを開きます。</string>
+    <string name="simple_mode_retrying">テレビが自動で再試行を続けます。</string>
+    <string name="simple_mode_cause_and_retry">%1$s%2$s</string>
     <string name="playback_tracks_loading">再生トラックを読み込み中…</string>
     <string name="playback_options_previous_category">前のオプションカテゴリ</string>
     <string name="playback_options_next_category">次のオプションカテゴリ</string>

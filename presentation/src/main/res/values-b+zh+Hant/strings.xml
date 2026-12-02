@@ -491,6 +491,8 @@
     <string name="simple_mode_stay">繼續觀看</string>
     <string name="simple_mode_leave_question">要離開簡易模式嗎？</string>
     <string name="simple_mode_leave_description">這會停止播放電視直播、關閉簡易模式，並開啟首頁。</string>
+    <string name="simple_mode_retrying">電視會繼續自行重試。</string>
+    <string name="simple_mode_cause_and_retry">%1$s%2$s</string>
     <string name="playback_tracks_loading">正在載入播放軌道…</string>
     <string name="playback_options_previous_category">上一組選項</string>
     <string name="playback_options_next_category">下一組選項</string>

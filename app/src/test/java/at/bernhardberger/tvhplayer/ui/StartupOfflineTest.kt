@@ -363,23 +363,46 @@ class StartupOfflineTest {
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Connection settings", substring = true)).assertIsFocused()
     }
 
-    @Test fun simpleStartupKeepsAutomaticRecoveryPassiveAndOnlyOffersExplicitRetry() {
+    @Test fun simpleStartupOffersImmediateRetryDuringAutomaticRecovery() {
         app(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.TRANSPORT_UNAVAILABLE)),
             awaitRows = false, simpleMode = true)
         advance(1_000)
         advance(15_000)
         assertEquals(1, startupScreens())
-        assertEquals(1, statusTexts())
-        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
-        assertEquals(at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyMode.Passive, startupKeyContract.mode)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        fun retryCalls() = session.calls.count { it == FakeSessionCall.RETRY }
+        val beforeOk = retryCalls()
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        assertEquals(beforeOk + 1, retryCalls())
+        session.publish(connecting(ChannelCatalog.create(emptyList())))
+        advance(500)
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        assertEquals(beforeOk + 1, retryCalls())
 
         session.publish(ready(ChannelCatalog.create(emptyList())))
         advance(500)
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        val before = session.calls.count { it == FakeSessionCall.CONNECT }
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        assertEquals(before + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+        session.publish(connecting(ChannelCatalog.create(emptyList())))
+        advance(500)
+        compose.onNodeWithText(context.getString(at.bernhardberger.tvhplayer.presentation.R.string.error_108_title))
+            .assertExists()
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        assertEquals(before + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+        session.publish(ready(ChannelCatalog.create(emptyList())))
+        advance(8_000)
+        assertEquals(before + 1, session.calls.count { it == FakeSessionCall.CONNECT })
     }
 
-    @Test fun simpleStartupKeepsPermanentFailureVisibleAndCanClose() {
+    @Test fun simpleStartupRetriesPermanentFailureUntilBackExits() {
         var exits = 0
         app(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED)),
             awaitRows = false, simpleMode = true, onRequestExit = { exits++ })
@@ -388,7 +411,20 @@ class StartupOfflineTest {
             .assertExists()
         compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        fun connections() = session.calls.count { it == FakeSessionCall.CONNECT }
+        val initialConnections = connections()
+        advance(6_000)
+        assertEquals(initialConnections + 1, connections())
+        advance(11_000)
+        assertEquals(initialConnections + 2, connections())
         compose.pressKey(Key.DirectionCenter)
+        advance(200)
+        assertEquals(initialConnections + 3, connections())
+        assertEquals(0, exits)
+        @Suppress("UNCHECKED_CAST")
+        val activityRule = compose as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, androidx.activity.ComponentActivity>
+        compose.runOnIdle { activityRule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
         assertEquals(1, exits)
     }
 
@@ -397,6 +433,35 @@ class StartupOfflineTest {
 
     @Test fun missingProfileOffersConnectionSettingsInsteadOfConnecting() =
         profileRecovery(ServerProfileReadResult.Missing)
+
+    @Test fun simpleStartupDoesNotOpenSettingsWhenTheStoredProfileIsUnreadable() {
+        val store = FakeServerProfileStore(ServerProfileReadResult.Unavailable)
+        app(awaitRows = false, simpleMode = true, serverInUse = false, profileStore = store)
+        advance(1_000)
+        compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(at.bernhardberger.tvhplayer.presentation.R.string.error_106_reason), substring = true)
+            .assertExists()
+        val before = session.calls.count { it == FakeSessionCall.CONNECT }
+        store.scriptProfile(ServerProfileReadResult.anonymous(
+            at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate(),
+            java.net.InetAddress.getLoopbackAddress().hostAddress, 9982,
+        ))
+        advance(6_000)
+        assertEquals(before + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+    }
+
+    @Test fun simpleStartupWithdrawsCountdownWhenSwitchingToFullMode() {
+        app(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED)),
+            awaitRows = false, simpleMode = true)
+        advance(1_000)
+        compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
+        val before = session.calls.count { it == FakeSessionCall.CONNECT }
+        runBlocking { uiStore.setSimpleMode(false) }
+        advance(6_000)
+        assertEquals(before, session.calls.count { it == FakeSessionCall.CONNECT })
+        compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Connection settings")).assertIsFocused()
+    }
 
     private fun profileRecovery(profile: ServerProfileReadResult) {
         app(profile = profile)
@@ -969,6 +1034,8 @@ class StartupOfflineTest {
         bootstrapAutoplay: Boolean = false,
         simpleMode: Boolean = false,
         onRequestExit: () -> Unit = {},
+        serverInUse: Boolean = true,
+        profileStore: FakeServerProfileStore = FakeServerProfileStore(profile),
     ) {
         session = FakeTvheadendSession(initial).apply {
             // The fake's stream otherwise fails at once, and a failed player is not a warm channel.
@@ -985,7 +1052,7 @@ class StartupOfflineTest {
         }
         val data = InMemoryData().also { playerData = it }
         val settings = PlayerSettingsStore(data) { !UiSettingsStore.simpleMode(it) }
-        val profiles = AppProfileOwner(session, FakeServerProfileStore(profile),
+        val profiles = AppProfileOwner(session, profileStore,
             settings, profileDispatcher, readProfileForEditing = { ServerProfileEditReadResult.Missing })
         scope.launch { profiles.run() }
         // Establish the active profile before setChannelId; without it the store does not write.
@@ -1037,7 +1104,7 @@ class StartupOfflineTest {
             viewModel { SettingsStorageViewModel(session.cache, get(), ChannelAccentStore()) {} }
             viewModel { SettingsPlayerViewModel(get(), get(), get(), get(), get()) }
         }
-        val server = ServerSettings(host = "offline.invalid")
+        val server = if (serverInUse) ServerSettings(host = "offline.invalid") else ServerSettings()
         launchRequests = ApplianceLaunchRequests().apply { requestStartup(autoplay || simpleMode) }
         val fixtureFreshStart = androidx.compose.runtime.mutableStateOf(true)
         // Startup timing is checked against the frame and Handler clocks.
@@ -1074,6 +1141,7 @@ class StartupOfflineTest {
                         },
                         onPlayerVisibilityChanged = {},
                         onRequestExit = onRequestExit,
+                        serversStored = !serverInUse,
                     )
                 }
             }

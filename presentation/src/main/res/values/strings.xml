@@ -1322,6 +1322,8 @@
     <string name="error_hint_check_tv_network">Check the TV’s network settings.</string>
     <!-- Error detail while reconnecting. %1$s = formatted time until the next attempt, units included (for example "30 s"). -->
     <string name="error_reconnect_next_attempt">Next attempt in %1$s</string>
+    <string name="simple_mode_retrying">The TV will keep trying.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="error_201_title">No free tuner</string>
     <string name="error_201_reason">Every tuner is in use right now.</string>
     <string name="error_202_title">No signal</string>

@@ -510,6 +510,8 @@
     <string name="simple_mode_stay">Maradás</string>
     <string name="simple_mode_leave_question">Kilépsz az egyszerű módból?</string>
     <string name="simple_mode_leave_description">Az élő TV-adás lejátszása leáll, az egyszerű mód kikapcsol, és megnyílik a Kezdőlap.</string>
+    <string name="simple_mode_retrying">A tévé tovább próbálkozik.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Lejátszási sávok betöltése…</string>
     <string name="playback_options_previous_category">Előző beállításkategória</string>
     <string name="playback_options_next_category">Következő beállításkategória</string>

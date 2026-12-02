@@ -548,6 +548,8 @@
     <string name="simple_mode_stay">Zostań</string>
     <string name="simple_mode_leave_question">Wyjść z trybu uproszczonego?</string>
     <string name="simple_mode_leave_description">Odtwarzanie telewizji na żywo zostanie zatrzymane, tryb uproszczony się wyłączy i otworzy się sekcja „Start”.</string>
+    <string name="simple_mode_retrying">Telewizor będzie ponawiał próby.</string>
+    <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Wczytywanie ścieżek odtwarzania…</string>
     <string name="playback_options_previous_category">Poprzednia kategoria opcji</string>
     <string name="playback_options_next_category">Następna kategoria opcji</string>

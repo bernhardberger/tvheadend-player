@@ -248,6 +248,55 @@ internal class AudioInterruptionRecoveryTest : AudioInterruptionFixture() {
         assertEquals(1, focus.requests.size)
     }
 
+    @Test fun aNewRequestForTheSameChannelDoesNotInheritAnEarlierFailure() = exercise {
+        simpleMode = true
+        live(timeshift = false)
+        reportStreamError()
+        val failure = runtime.state.value as AppPlaybackState.Failed
+        val channel = ChannelId(1)
+        assertEquals(failure, runtime.liveRequestFailure(channel, null, failure))
+
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        beforeSettingsRead = { entered.complete(Unit); release.await() }
+        val intent = runtime.notePlaybackIntent()
+        val selection = requireNotNull(currentLivePlaybackSelection(session.observation.value, channel))
+        val start = scope.async { runtime.playLive(selection, intent) }
+        try {
+            entered.await()
+            assertEquals(failure, runtime.state.value)
+            assertNull(runtime.liveRequestFailure(channel, intent, failure))
+        } finally {
+            start.cancel()
+            release.complete(Unit)
+        }
+    }
+
+    @Test fun simpleCountdownRetryKeepsTheInterruptionMuteAcrossTunerRelease() = exercise {
+        simpleMode = true
+        live(timeshift = false)
+        focus.send(AudioInterruption.NOISY)
+        await { audioDisabled() }
+        runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
+        await { runtime.state.value is AppPlaybackState.Failed }
+        assertTrue(audioDisabled())
+        var owned = true
+        escalateOnNextSource(reports = 0, beforeReport = { owned = false })
+        val abandoned = scope.async { runtime.retrySimpleLive(ChannelId(1), viewerRetry = false) { owned } }
+        await { abandoned.isCompleted }
+        assertNull(runtime.activeTarget.value)
+        assertTrue("retiring the abandoned replacement keeps the interruption mute", audioDisabled())
+        val beforeRetry = connection.subscribeCount
+        val retry = scope.async { runtime.retrySimpleLive(ChannelId(1), viewerRetry = false) { true } }
+        await { connection.subscribeCount == beforeRetry + 1 }
+        startSubscription(connection.awaitCollectionRegistered())
+        await { retry.isCompleted }
+        assertTrue(retry.await()?.isStarted == true)
+        assertTrue(audioDisabled())
+        assertTrue(player.playWhenReady)
+        assertEquals(1, focus.requests.size)
+    }
+
     @Test fun viewerRetryFromFailedShowsStartingWhileTheTunerIsAcquired() = exercise {
         val firstInstall = mutableListOf<AppPlaybackState>()
         beforeLiveBinding = { firstInstall += runtime.state.value }

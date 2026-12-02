@@ -19,6 +19,8 @@ import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.WaitingConnectionFailure
 import at.bernhardberger.tvhplayer.ui.common.AppErrorText
 import at.bernhardberger.tvhplayer.ui.player.rememberLastShown
+import at.bernhardberger.tvhplayer.ui.player.SimpleRetry
+import at.bernhardberger.tvhplayer.ui.player.simpleRetryDetail
 
 /** The browse screens' connection failure and the viewer's retry of it. */
 internal class BrowseConnectionFailure(val failure: ConnectionUiState?, val retry: () -> Unit)
@@ -60,6 +62,7 @@ internal fun AppErrorAlert(
     actionFocus: FocusRequester? = null,
     leadingExit: FocusRequester = FocusRequester.Cancel,
     upExit: FocusRequester = FocusRequester.Cancel,
+    simpleRetry: SimpleRetry? = null,
 ) {
     val shown = rememberLastShown(error)
     val owner = LocalTabOwner.current
@@ -71,9 +74,16 @@ internal fun AppErrorAlert(
         modifier = modifier
             .focusProperties { onEnter = { if (owner?.isCurrent == false) cancelFocusChange() } }
             .focusGroup(),
-        detail = shown?.let { text.paragraph(it.condition) },
+        detail = if (simpleRetry != null) simpleRetryDetail(text, shown?.condition)
+            else shown?.let { text.paragraph(it.condition) },
+        status = simpleRetry?.status(text),
+        busy = simpleRetry != null,
         icon = painterResource(R.drawable.ic_error_outlined),
-        actions = shown?.actions.orEmpty().map { action -> TvRecoveryAction(text.label(action)) { onAction(action) } },
+        actions = shown?.actions.orEmpty().map { action ->
+            TvRecoveryAction(text.label(action)) {
+                if (simpleRetry != null && action == AppErrorAction.RETRY) simpleRetry.retryNow() else onAction(action)
+            }
+        },
         actionFocus = actionFocus,
         leadingExit = leadingExit,
         upExit = upExit,
