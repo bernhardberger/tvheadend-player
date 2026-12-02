@@ -20,7 +20,7 @@ internal fun AddServer(
     stopPlaying: suspend () -> Unit,
     showExisting: (ServerProfileId) -> Unit,
     onSaved: () -> Unit,
-    existingProfile: (String, Int, String) -> Boolean,
+    existingProfile: (String, Int, String, Boolean) -> Boolean,
     onAddName: () -> Unit,
     session: TvheadendSession = koinInject(),
 ) {
@@ -67,7 +67,7 @@ internal fun EditServer(
     stopPlaying: suspend () -> Unit,
     showExisting: (ServerProfileId) -> Unit,
     onSaved: () -> Unit,
-    existingProfile: (String, Int, String) -> Boolean,
+    existingProfile: (String, Int, String, Boolean) -> Boolean,
     session: TvheadendSession = koinInject(),
 ) {
     val restore = rememberSavedConnectionRestore(session, owner)

@@ -127,13 +127,14 @@ private class FakeOnboardingConnectionProfileEditor : ConnectionProfileEditor {
         applyAvailable: (host: String, port: Int, username: String, password: String) -> Unit,
     ) = Unit
 
-    override suspend fun saveServer(host: String, htspPort: Int) = Unit
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) = Unit
 
     override suspend fun savePasswordServer(
         host: String,
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) {
         savedHost = host
         savedPort = htspPort

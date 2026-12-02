@@ -19,6 +19,7 @@ import at.bernhardberger.tvhplayer.settings.ConnectionFormState
 import at.bernhardberger.tvhplayer.settings.ConnectionProfileEditor
 import at.bernhardberger.tvhplayer.settings.rememberConnectionFormState
 import at.bernhardberger.tvhplayer.ui.screens.onboarding.ConnectionSetupFlow
+import at.bernhardberger.tvhplayer.ui.screens.onboarding.PhoneSetupAccess
 import at.bernhardberger.tvhplayer.ui.screens.onboarding.SetupMode
 import at.bernhardberger.tvhplayer.ui.screens.onboarding.discoverServers
 import at.bernhardberger.tvhplayer.ui.screens.onboarding.rememberConnectionSetupState
@@ -36,7 +37,8 @@ internal fun SettingsConnection(
     /** The stored server's name while its password is entered again. */
     profileName: String? = null,
     interruptsPlayback: () -> Boolean = { false },
-    existingProfile: (host: String, port: Int, username: String) -> Boolean = { _, _, _ -> false },
+    existingProfile: (host: String, port: Int, username: String, fromPhone: Boolean) -> Boolean =
+        { _, _, _, _ -> false },
     onAddName: (() -> Unit)? = null,
     beforeTest: suspend () -> Unit = {},
     sessionLock: Mutex = (settingsStore as? AppProfileOwner)?.connectionChanges ?: remember { Mutex() },
@@ -60,6 +62,7 @@ internal fun SettingsConnection(
         connectionGeneration = connectionGeneration,
     )
     LaunchedEffect(state) { state.loadSaved() }
+    PhoneSetupAccess(state)
     DisposableEffect(state) { onDispose(state.form::clearCredentials) }
     SettingsSetupFrame { ConnectionSetupFlow(state, profileName, confirmSwitch) }
 }

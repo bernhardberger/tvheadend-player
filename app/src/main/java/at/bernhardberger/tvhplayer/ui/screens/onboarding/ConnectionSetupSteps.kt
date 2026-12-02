@@ -1,7 +1,9 @@
 package at.bernhardberger.tvhplayer.ui.screens.onboarding
 
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon as FieldIcon
 import androidx.compose.material3.Text as FieldText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,12 +99,55 @@ internal fun ConnectionSetupFlow(
     state: ConnectionSetupState,
     profileName: String? = null,
     confirmSwitch: (@Composable (form: ConnectionFormState, onSwitch: () -> Unit, onKeep: () -> Unit) -> Unit)? = null,
+    phoneCode: PhoneSetupCode? = state.phoneCode,
+    onExit: (() -> Unit)? = null,
 ) {
-    BackHandler(enabled = state.step.previous(state.mode) != null) { state.back() }
-    Box(Modifier.fillMaxSize()) {
+    BackHandler(enabled = state.handlesBack || onExit != null) {
+        if (!state.back()) onExit?.invoke()
+    }
+    val view = LocalView.current
+    val releases = remember(state) { mutableMapOf<Int, Any>() }
+    val resetKeys = {
+        releases.clear()
+        state.resetTvKeys()
+    }
+    DisposableEffect(state, state.step, state.confirmingSwitch) { onDispose(resetKeys) }
+    DisposableEffect(view, state) {
+        val observer = view.viewTreeObserver
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (!focused) resetKeys() }
+        observer.addOnWindowFocusChangeListener(listener)
+        onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
+    }
+    Box(Modifier.fillMaxSize()
+        .onFocusChanged { if (!it.hasFocus) resetKeys() }
+        .focusGroup()
+        .onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent.keyCode
+            when (event.type) {
+                KeyEventType.KeyDown -> {
+                    releases.remove(key)
+                    state.onTvKey(key, down = true)
+                }
+                KeyEventType.KeyUp -> {
+                    // A focused control can consume this up before it bubbles. Release only
+                    // after the whole dispatch, unless there was a new down for this key.
+                    val release = Any()
+                    releases[key] = release
+                    view.post {
+                        if (releases[key] === release) {
+                            releases.remove(key)
+                            state.onTvKey(key, down = false)
+                        }
+                    }
+                }
+            }
+            false
+        }
+    ) {
         when (state.step) {
             // Stays on top of every other step while it morphs away, so it isn't one of them.
             SetupStep.WELCOME -> Unit
+            SetupStep.PHONE -> SetupPhone(state, phoneCode)
             SetupStep.ADDRESS -> AddressStep(state)
             SetupStep.FIND_SERVER -> FindServerStep(state)
             SetupStep.SIGN_IN -> SignInStep(state, profileName)
@@ -107,7 +157,7 @@ internal fun ConnectionSetupFlow(
         }
         if (state.mode == SetupMode.FIRST_RUN) {
             SetupSignature()
-            SetupWelcome(state)
+            SetupWelcome(state, phoneCode = phoneCode)
         }
     }
     // Over the step, so it takes focus and Back until the user answers.
@@ -214,6 +264,9 @@ private fun AddressStep(state: ConnectionSetupState) {
     val host = remember { FocusRequester() }
     val port = remember { FocusRequester() }
     val next = remember { FocusRequester() }
+    val phone = remember { FocusRequester() }
+    val showPhone = state.phoneEntryAvailable && state.mode != SetupMode.FIRST_RUN
+    var phoneFocused by remember { mutableStateOf(false) }
     LaunchedEffect(state.focusRequest) {
         withFrameNanos { }
         when (state.addressFocus) {
@@ -221,7 +274,14 @@ private fun AddressStep(state: ConnectionSetupState) {
             AddressFocus.HOST -> host
             AddressFocus.PORT -> port
             AddressFocus.CONTINUE -> next
+            AddressFocus.PHONE -> if (showPhone) phone else next
         }.requestFocus()
+    }
+    LaunchedEffect(showPhone) {
+        if (!showPhone && phoneFocused) {
+            phoneFocused = false
+            next.requestFocus()
+        }
     }
     GuidedStepLayout(
         guidance = {
@@ -238,6 +298,10 @@ private fun AddressStep(state: ConnectionSetupState) {
             onClick = state::openSearch,
             modifier = Modifier.focusRequester(search).testTag("setup-find-server"),
         )
+        if (showPhone) PhoneEntryAction(state, phone) { focused ->
+            // Removal can send a blur; only focus moves while the action exists count.
+            if (state.phoneEntryAvailable) phoneFocused = focused
+        }
         AddressFields(state, host, port, onPortDone = { state.focusAddress(AddressFocus.CONTINUE) })
         MainActionButton(
             label = R.string.onboarding_continue,
@@ -387,13 +451,23 @@ private fun SignInStep(state: ConnectionSetupState, profileName: String?) {
     val username = remember { FocusRequester() }
     val password = remember { FocusRequester() }
     val connect = remember { FocusRequester() }
+    val phone = remember { FocusRequester() }
+    val showPhone = state.phoneEntryAvailable && state.mode == SetupMode.PASSWORD
+    var phoneFocused by remember { mutableStateOf(false) }
     LaunchedEffect(state.focusRequest) {
         withFrameNanos { }
         when (state.signInFocus) {
             SignInFocus.USERNAME -> username
             SignInFocus.PASSWORD -> password
             SignInFocus.CONNECT -> connect
+            SignInFocus.PHONE -> if (showPhone) phone else connect
         }.requestFocus()
+    }
+    LaunchedEffect(showPhone) {
+        if (!showPhone && phoneFocused) {
+            phoneFocused = false
+            connect.requestFocus()
+        }
     }
     GuidedStepLayout(guidance = {
         GuidedStepGuidance(
@@ -426,6 +500,9 @@ private fun SignInStep(state: ConnectionSetupState, profileName: String?) {
             onClick = state::continueFromSignIn,
             modifier = Modifier.focusRequester(connect).testTag("setup-continue"),
         )
+        if (showPhone) PhoneEntryAction(state, phone) { focused ->
+            if (state.phoneEntryAvailable) phoneFocused = focused
+        }
         if (state.form.hasSavedPassword) {
             GuidedStepAction(
                 title = stringResource(R.string.clear_saved_password),
@@ -435,6 +512,16 @@ private fun SignInStep(state: ConnectionSetupState, profileName: String?) {
             )
         }
     }
+}
+
+@Composable
+private fun PhoneEntryAction(state: ConnectionSetupState, requester: FocusRequester, onFocus: (Boolean) -> Unit) {
+    GuidedStepAction(
+        title = stringResource(R.string.phone_setup_phone),
+        icon = AppR.drawable.ic_dns,
+        onClick = state::enterPhone,
+        modifier = Modifier.focusRequester(requester).onFocusChanged { onFocus(it.isFocused) }.testTag("setup-phone-entry"),
+    )
 }
 
 /** The server being tested as it will look in Settings; a port that doesn't parse shows the default's color. */
@@ -553,8 +640,9 @@ private fun FailureStep(state: ConnectionSetupState, failure: SetupFailure) {
     val text = remember(context) { AppErrorText(context) }
     val form = state.form
     val reason = if (failure.showsHint) text.paragraph(failure.condition) else text.reason(failure.condition)
-    val body = if (state.mode.keepsSavedConnection)
+    val failureBody = if (state.mode.keepsSavedConnection)
         stringResource(R.string.onboarding_edit_failure_body, reason) else reason
+    val body = if (state.phoneCanRetry) "$failureBody\n${stringResource(R.string.phone_setup_correct_on_phone)}" else failureBody
     val actions = failure.actionsFor(state.mode)
     var focused by remember(actions) { mutableStateOf(actions.firstOrNull()) }
     GuidedStepCenteredLayout(

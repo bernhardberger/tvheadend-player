@@ -96,13 +96,14 @@ private class FakeConnectionProfileEditor : ConnectionProfileEditor {
         applyAvailable(FAKE_HOST, FAKE_PORT, FAKE_USERNAME, FAKE_PASSWORD)
     }
 
-    override suspend fun saveServer(host: String, htspPort: Int) = Unit
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) = Unit
 
     override suspend fun savePasswordServer(
         host: String,
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) {
         savedHost = host
         savedPort = htspPort

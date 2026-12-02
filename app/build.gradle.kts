@@ -360,6 +360,7 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.qrcodegen)
 
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.17")

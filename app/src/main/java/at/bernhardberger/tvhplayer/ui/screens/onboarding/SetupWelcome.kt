@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,6 +56,7 @@ import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.TvFullScreenPadding
 import at.bernhardberger.tvhplayer.ui.TvTextSecondaryAlpha
 import at.bernhardberger.tvhplayer.ui.components.arrivalFocus
+import at.bernhardberger.tvhplayer.ui.components.GuidedStepPill
 import at.bernhardberger.tvhplayer.ui.player.PlayerMotion
 import at.bernhardberger.tvhplayer.ui.startup.BrandWordmark
 import at.bernhardberger.tvhplayer.ui.startup.MainStartupFrame
@@ -82,6 +84,7 @@ private val StartupMarkCenterAboveMiddle = 114.dp - MainStartupMarkSize / 2
 internal fun SetupWelcome(
     state: ConnectionSetupState,
     motionEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
+    phoneCode: PhoneSetupCode? = state.phoneCode,
 ) {
     val onWelcome = state.step == SetupStep.WELCOME
     val morph = animateFloatAsState(
@@ -103,6 +106,8 @@ internal fun SetupWelcome(
         }
     }
     var skipKey by remember { mutableStateOf<Key?>(null) }
+    val tvFocus = remember { FocusRequester() }
+    val showPhone = phoneCode != null || state.phoneAvailable == true
 
     BoxWithConstraints(
         Modifier
@@ -128,7 +133,9 @@ internal fun SetupWelcome(
             .then(if (onWelcome) Modifier else Modifier.clearAndSetSemantics {}),
     ) {
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        val toMarkerX = (SignatureMarkSize - TvBrowseColumnWidth * 2 - TvBrowseColumnGap) / 2
+        val shift = if (showPhone) (maxWidth - TvFullScreenPadding.calculateLeftPadding(LayoutDirection.Ltr) -
+            TvFullScreenPadding.calculateRightPadding(LayoutDirection.Ltr)) / 4 else 0.dp
+        val toMarkerX = (SignatureMarkSize - TvBrowseColumnWidth * 2 - TvBrowseColumnGap) / 2 + shift
         val toMarkerY = (maxHeight - SignatureBottom - SignatureMarkSize / 2) - (maxHeight / 2 - StartupMarkCenterAboveMiddle)
         val markerScale = SignatureMarkSize / MainStartupMarkSize
         MainStartupFrame(
@@ -142,6 +149,7 @@ internal fun SetupWelcome(
                 scaleY = scale
             },
             backgroundMotionEnabled = motionEnabled,
+            contentWidthFraction = if (showPhone) 0.5f else 1f,
             bodyContent = {
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -154,8 +162,28 @@ internal fun SetupWelcome(
             },
         )
         if (onWelcome) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = WelcomeActionBottom)) {
-                WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value })
+            if (showPhone) {
+                PhoneSetupPanel(
+                    phoneCode, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
+                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.48f)
+                        .padding(end = 44.dp, bottom = 54.dp)
+                        .graphicsLayer { alpha = reveal.value }
+                        .then(if (revealed) Modifier else Modifier.clearAndSetSemantics {}),
+                    renewed = state.phoneCodeRenewed,
+                )
+            }
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = WelcomeActionBottom),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, showPhone, tvFocus)
+                if (state.phoneStartFailed && revealed) GuidedStepPill(
+                    text = stringResource(R.string.phone_setup_retry),
+                    onClick = {
+                        tvFocus.requestFocus()
+                        state.retryPhoneSetup()
+                    },
+                )
             }
         }
     }
@@ -164,15 +192,15 @@ internal fun SetupWelcome(
 private val WelcomeActionBottom = 64.dp
 
 @Composable
-private fun WelcomeContinue(state: ConnectionSetupState, modifier: Modifier) {
+private fun WelcomeContinue(state: ConnectionSetupState, modifier: Modifier, hasPhone: Boolean, focus: FocusRequester) {
     Button(
-        onClick = state::enterAddress,
-        modifier = modifier.then(arrivalFocus()).testTag("setup-welcome-continue"),
+        onClick = state::useTvSetup,
+        modifier = modifier.then(arrivalFocus(focus)).testTag("setup-welcome-continue"),
         colors = ButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
-    ) { Text(stringResource(R.string.onboarding_continue)) }
+    ) { Text(stringResource(if (hasPhone) R.string.phone_setup_tv else R.string.onboarding_continue)) }
 }
 
 /**

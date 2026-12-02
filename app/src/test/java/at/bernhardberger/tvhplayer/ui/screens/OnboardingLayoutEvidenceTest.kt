@@ -65,6 +65,52 @@ class OnboardingLayoutEvidenceTest {
     private val discovery = MutableStateFlow(discovering())
     private var captureScale = 1f
 
+    @Test fun anEditPageKeepsOnlySavedPrefillAcrossDiscoveryUpdates() {
+        showEdit()
+        val page = checkNotNull(PhoneSetupPage.load(compose.activity))
+        val initial = compose.runOnIdle { page.render(state.mode, state.phonePrefill, emptyList()).decodeToString() }
+        val refreshed = compose.runOnIdle {
+            state.form.updateHost("draft.invalid")
+            state.form.updateUsername("draft-user")
+            page.render(state.mode, state.phonePrefill, listOf(SERVER)).decodeToString()
+        }
+        assertFalse(refreshed.contains("{{"))
+        assertFalse(Regex("""(?:\blang|dir|data-[\w_]+)=""""").containsMatchIn(refreshed))
+        assertFalse(Regex(""">\s*</(?:title|h1|legend|button)>""").containsMatchIn(refreshed))
+        val prefill = Regex("""<input id="(?:host|port|username)"[^>]*>""")
+        val inputs = prefill.findAll(initial).map { it.value }.toList()
+        assertEquals(3, inputs.size)
+        assertTrue(inputs.all { it.contains(Regex("""\bvalue="[^"]+"""")) })
+        assertEquals(inputs, prefill.findAll(refreshed).map { it.value }.toList())
+        assertFalse(refreshed.contains("draft.invalid") || refreshed.contains("draft-user"))
+        assertFalse(refreshed.contains("test-only password"))
+    }
+
+    @Test fun aPhoneStepWithoutANetworkResultIsStillStarting() {
+        show(SetupStep.PHONE, mode = SetupMode.ADD)
+        val context = compose.activity
+        val starting = context.getString(at.bernhardberger.tvhplayer.presentation.R.string.phone_setup_starting)
+        val unavailable = context.getString(at.bernhardberger.tvhplayer.presentation.R.string.phone_setup_unavailable)
+        compose.onNodeWithText(starting).assertIsDisplayed()
+        compose.onNodeWithText(unavailable).assertDoesNotExist()
+    }
+
+    @Test fun losingThePhoneActionDoesNotStealFocusFromTheFieldTheRemoteMovedTo() {
+        val route = mutableStateOf(true)
+        show(SetupStep.PHONE, mode = SetupMode.ADD, simulatedRoute = route)
+        back()
+        compose.onNodeWithTag("setup-phone-entry").assertIsFocused()
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("setup-host").assertIsFocused()
+        compose.runOnIdle { route.value = false }
+        compose.onNodeWithTag("setup-host").assertIsFocused()
+        compose.runOnIdle { route.value = true }
+        compose.pressKey(Key.DirectionUp)
+        compose.onNodeWithTag("setup-phone-entry").assertIsFocused()
+        compose.runOnIdle { route.value = false }
+        compose.onNodeWithTag("setup-continue").assertIsFocused()
+    }
+
     @Test fun longStepLabelsShareWidthAndDoNotMoveTheHeading() {
         val short = listOf("Server", "Account", "Connect")
         val long = listOf("A much longer server label", "A much longer account label", "A much longer connection label")
@@ -465,6 +511,49 @@ class OnboardingLayoutEvidenceTest {
         capture("success-focused")
     }
 
+    @Test @Category(VisualCapture::class)
+    fun capturePhoneWelcome() {
+        show(SetupStep.WELCOME, phoneCode = PHONE_CODE)
+        capture("phone-welcome")
+        compose.onNodeWithTag("setup-welcome-continue").assertIsFocused()
+        assertOfflineQr()
+    }
+
+    @Test @Category(VisualCapture::class)
+    fun capturePhoneAdd() {
+        show(SetupStep.PHONE, mode = SetupMode.ADD, phoneCode = PHONE_CODE)
+        capture("phone-add")
+        compose.onNodeWithTag("setup-phone-tv").assertIsFocused()
+        assertOfflineQr()
+        back()
+        assertEquals(SetupStep.ADDRESS, state.step)
+    }
+
+    @Test @Category(VisualCapture::class)
+    fun capturePhonePassword() {
+        show(SetupStep.PHONE, mode = SetupMode.PASSWORD, phoneCode = PHONE_CODE)
+        capture("phone-password")
+        compose.onNodeWithTag("setup-phone-tv").assertIsFocused()
+        assertOfflineQr()
+        back()
+        assertEquals(SetupStep.SIGN_IN, state.step)
+    }
+
+    @Test @Category(VisualCapture::class)
+    fun capturePhoneUnavailable() {
+        show(SetupStep.WELCOME)
+        capture("phone-unavailable-welcome")
+        compose.onNodeWithTag("setup-phone-qr").assertDoesNotExist()
+        compose.onNodeWithTag("setup-welcome-continue").assertIsFocused()
+    }
+
+    private fun assertOfflineQr() {
+        val description = compose.activity.getString(
+            at.bernhardberger.tvhplayer.presentation.R.string.phone_setup_qr_description, PHONE_CODE.authority,
+        )
+        compose.onNodeWithContentDescription(description).assertIsDisplayed().assert(!isFocusable())
+    }
+
     @Test fun theSuccessActionLooksFocusedWhenTheTestPasses() {
         show(SetupStep.SIGN_IN, ConnectionFormState(host = "192.0.2.10"))
         leaveTouchMode()
@@ -596,7 +685,8 @@ class OnboardingLayoutEvidenceTest {
     private fun showEdit() = show(mode = SetupMode.EDIT)
 
     private fun show(step: SetupStep = SetupStep.ADDRESS, form: ConnectionFormState = ConnectionFormState(),
-        mode: SetupMode = SetupMode.FIRST_RUN, scale: Float = 1f) {
+        mode: SetupMode = SetupMode.FIRST_RUN, scale: Float = 1f, phoneCode: PhoneSetupCode? = null,
+        simulatedRoute: State<Boolean>? = null) {
         captureScale = scale
         compose.setContent {
             view = LocalView.current
@@ -607,8 +697,11 @@ class OnboardingLayoutEvidenceTest {
                         containerColor = MaterialTheme.colorScheme.background,
                         contentColor = MaterialTheme.colorScheme.onBackground)) {
                         state = remember { ConnectionSetupState(form, session, FixtureProfiles, { discovery }, scope, mode, step = step) }
-                        LaunchedEffect(state) { if (mode == SetupMode.EDIT) state.loadSaved() }
-                        ConnectionSetupFlow(state)
+                        LaunchedEffect(state) { if (mode == SetupMode.EDIT || mode == SetupMode.PASSWORD) state.loadSaved() }
+                        if (simulatedRoute?.value == true) LaunchedEffect(state) {
+                            state.runPhoneSetup(start = { null }, update = { _, _ -> })
+                        }
+                        ConnectionSetupFlow(state, phoneCode = phoneCode ?: state.phoneCode)
                     }
                 }
             }
@@ -638,13 +731,14 @@ class OnboardingLayoutEvidenceTest {
 }
 
 private val SERVER = DiscoveredTvheadendServer("Living room", "192.0.2.10", 9982)
+private val PHONE_CODE = PhoneSetupCode("192.0.2.10:32100", "http://192.0.2.10:32100/s/${"A".repeat(22)}#${"B".repeat(43)}")
 private val MANY_SERVERS = Array(9) { DiscoveredTvheadendServer("Server ${it + 1}", "192.0.2.${it + 20}", 9982) }
 private object FixtureProfiles : ConnectionProfileEditor {
     override val serverSettings = emptyFlow<ServerSettings>()
     override suspend fun loadServerForEditing(applyAvailable: (String, Int, String, String) -> Unit) {
         applyAvailable("192.0.2.10", 9982, "fixture", "test-only password")
     }
-    override suspend fun saveServer(host: String, htspPort: Int) = Unit
-    override suspend fun savePasswordServer(host: String, htspPort: Int, username: String, password: String) = Unit
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) = Unit
+    override suspend fun savePasswordServer(host: String, htspPort: Int, username: String, password: String, label: String?) = Unit
     override suspend fun clearProfile() = Unit
 }

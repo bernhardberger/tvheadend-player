@@ -35,19 +35,21 @@ internal class ProfileSetupEditor(
         owner.loadServerForEditing(id, applyAvailable)
     }
 
-    override suspend fun saveServer(host: String, htspPort: Int) {
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) {
         val target = target
         handle(
-            if (target == null) owner.addAnonymous(host, htspPort)
-            else owner.updateAnonymous(target.id, host, htspPort, target.label),
+            if (target == null) owner.addAnonymous(host, htspPort, label)
+            else owner.updateAnonymous(target.id, host, htspPort, label ?: target.label),
         )
     }
 
-    override suspend fun savePasswordServer(host: String, htspPort: Int, username: String, password: String) {
+    override suspend fun savePasswordServer(
+        host: String, htspPort: Int, username: String, password: String, label: String?,
+    ) {
         val target = target
         handle(
-            if (target == null) owner.addPassword(host, htspPort, username, password)
-            else owner.updatePassword(target.id, host, htspPort, username, password, target.label),
+            if (target == null) owner.addPassword(host, htspPort, username, password, label)
+            else owner.updatePassword(target.id, host, htspPort, username, password, label ?: target.label),
         )
     }
 

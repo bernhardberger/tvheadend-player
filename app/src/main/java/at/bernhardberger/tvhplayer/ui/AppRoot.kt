@@ -493,6 +493,7 @@ fun AppRoot(
     val browseEntry = (requestedLaunchState as? ApplianceLaunchState.Pending)
         ?.takeIf { it.request.destination != ApplianceEntryDestination.LIVE }
     val startupLoadingTiming = remember { MainStartupLoadingTiming() }
+    var savingFirstServer by remember { mutableStateOf(false) }
     var cancelBootstrapLaunchWhenReady by rememberSaveable { mutableStateOf(false) }
     val serverSettings = when (startupState) {
         MainStartupState.ResolvingLocal -> {
@@ -544,7 +545,7 @@ fun AppRoot(
             guideRequest?.let { applianceLaunchRequests.cancel(it) }
         }
     }
-    if (serverSettings.host.isBlank() && !serversStored) {
+    if (savingFirstServer || (serverSettings.host.isBlank() && !serversStored)) {
         MainStartupComposition(
             state = MainStartupCompositionState(
                 presentation = MainStartupPresentation.Inactive,
@@ -556,7 +557,9 @@ fun AppRoot(
             onAction = {},
             registerActivityKeyContract = registerActivityKeyContract,
             loadingTiming = startupLoadingTiming,
-            navigation = { _, _ -> OnboardingScreen() },
+            navigation = { _, _ ->
+                OnboardingScreen(onExit = onRequestExit, onSavingChanged = { savingFirstServer = it })
+            },
         )
         return
     }

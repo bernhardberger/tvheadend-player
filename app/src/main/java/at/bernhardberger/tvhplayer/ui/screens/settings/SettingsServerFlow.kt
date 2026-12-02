@@ -169,13 +169,15 @@ internal class ServerSettingsState(
         pendingEnter = true
     }
 
-    /** Another stored server with this address and user opens its level with the notice instead. */
-    private fun showIfStored(host: String, port: Int, username: String, editing: ServerProfileId?): Boolean {
+    /** Warn on duplicates; remote entry opens its level, while phone entry stays on a new code. */
+    private fun showIfStored(
+        host: String, port: Int, username: String, editing: ServerProfileId?, fromPhone: Boolean,
+    ): Boolean {
         val others = list?.profiles?.filterNot { it.id == editing } ?: return false
         val existing = existingServerProfile(others, host, port, username.ifBlank { null })
         return if (existing == null) false else {
             notices()?.let { it.post(Notice.ServerProfileAlreadyExists, it.context()) }
-            showExisting(existing)
+            if (!fromPhone) showExisting(existing)
             true
         }
     }
@@ -211,7 +213,9 @@ internal class ServerSettingsState(
             request == ADD -> ({
                 AddServer(owner, interruption, { stopPlaying(interruption, stopPlayback) }, ::showExisting,
                     onSaved = { setup = null; focusActiveRow() },
-                    existingProfile = { host, port, username -> showIfStored(host, port, username, editing = null) },
+                    existingProfile = { host, port, username, fromPhone ->
+                        showIfStored(host, port, username, editing = null, fromPhone = fromPhone)
+                    },
                     onAddName = { setup = activeId?.let { ADDED_NAME + it.value } })
             })
             else -> {
@@ -224,14 +228,18 @@ internal class ServerSettingsState(
                         EditServer(target, SetupMode.EDIT, owner, activeId, interruption,
                             { stopPlaying(interruption, stopPlayback) }, ::showExisting,
                             onSaved = { setup = null },
-                            existingProfile = { host, port, username -> showIfStored(host, port, username, target.id) })
+                            existingProfile = { host, port, username, fromPhone ->
+                                showIfStored(host, port, username, target.id, fromPhone)
+                            })
                     })
                     request.startsWith(PASSWORD) -> ({
                         EditServer(target, SetupMode.PASSWORD, owner, activeId, interruption,
                             { stopPlaying(interruption, stopPlayback) }, ::showExisting,
                             // Entering the password makes it the server in use, like "Use this server".
                             onSaved = { setup = null; leaveServerLevel(navigation, target.id) },
-                            existingProfile = { host, port, username -> showIfStored(host, port, username, target.id) })
+                            existingProfile = { host, port, username, fromPhone ->
+                                showIfStored(host, port, username, target.id, fromPhone)
+                            })
                     })
                     else -> ({
                         val added = request.startsWith(ADDED_NAME)

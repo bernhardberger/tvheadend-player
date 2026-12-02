@@ -56,13 +56,14 @@ interface ConnectionProfileEditor {
         applyAvailable: (host: String, port: Int, username: String, password: String) -> Unit,
     )
 
-    suspend fun saveServer(host: String, htspPort: Int)
+    suspend fun saveServer(host: String, htspPort: Int, label: String? = null)
 
     suspend fun savePasswordServer(
         host: String,
         htspPort: Int,
         username: String,
         password: String,
+        label: String? = null,
     )
 
     suspend fun clearProfile()
@@ -189,9 +190,9 @@ class AppProfileOwner(
         readServerForEditing(id, readProfileForEditing, profiles, applyAvailable)
     }
 
-    override suspend fun saveServer(host: String, htspPort: Int) {
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) {
         validateServerAddress(host, htspPort)
-        submit(SaveServerCommand(host, htspPort))
+        submit(SaveServerCommand(host, htspPort, ServerProfileSummary.normalizeLabel(label)))
     }
 
     override suspend fun savePasswordServer(
@@ -199,9 +200,10 @@ class AppProfileOwner(
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) {
         validateServerAddress(host, htspPort)
-        submit(SavePasswordServerCommand(host, htspPort, username, password))
+        submit(SavePasswordServerCommand(host, htspPort, username, password, ServerProfileSummary.normalizeLabel(label)))
     }
 
     override suspend fun clearProfile() {
@@ -523,12 +525,13 @@ class AppProfileOwner(
         val generationBefore = mutableConfigurationGeneration.value
         try {
             when (command) {
-                is SaveServerCommand -> commitServer(command.host, command.port)
+                is SaveServerCommand -> commitServer(command.host, command.port, command.label)
                 is SavePasswordServerCommand -> commitPasswordServer(
                     command.host,
                     command.port,
                     command.username,
                     command.password,
+                    command.label,
                 )
                 is ClearServerProfileCommand -> clearServerProfile()
                 is SelectStreamProfileCommand -> commitStreamProfileSelection(command.profileId)
@@ -562,15 +565,15 @@ class AppProfileOwner(
         }
     }
 
-    private suspend fun commitServer(host: String, htspPort: Int) = serverMutex.withLock {
+    private suspend fun commitServer(host: String, htspPort: Int, label: String?) = serverMutex.withLock {
         val list = profileStore.profiles() as? ServerProfileListResult.Available ?: error("Server profiles unavailable")
         val id = list.activeId
         duplicate(list, host, htspPort, null, noticeCenter, excluding = id)?.let {
             if (id == null) check(refreshAfterWrite(profileStore.setActive(it)) is ServerProfileWriteResult.Applied)
             return@withLock
         }
-        val result = if (id == null) profileStore.addAnonymous(host, htspPort, activate = true)
-        else profileStore.updateAnonymous(id, host, htspPort, list.profiles.find { it.id == id }?.label)
+        val result = if (id == null) profileStore.addAnonymous(host, htspPort, label, activate = true)
+        else profileStore.updateAnonymous(id, host, htspPort, label ?: list.profiles.find { it.id == id }?.label)
         check(refreshAfterWrite(result) is ServerProfileWriteResult.Applied)
     }
 
@@ -579,6 +582,7 @@ class AppProfileOwner(
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) = serverMutex.withLock {
         val list = profileStore.profiles() as? ServerProfileListResult.Available ?: error("Server profiles unavailable")
         val id = list.activeId
@@ -586,9 +590,9 @@ class AppProfileOwner(
             if (id == null) check(refreshAfterWrite(profileStore.setActive(it)) is ServerProfileWriteResult.Applied)
             return@withLock
         }
-        val result = if (id == null) profileStore.addPassword(host, htspPort, username, password, activate = true)
+        val result = if (id == null) profileStore.addPassword(host, htspPort, username, password, label, activate = true)
         else profileStore.updatePassword(
-            id, host, htspPort, username, password, list.profiles.find { it.id == id }?.label,
+            id, host, htspPort, username, password, label ?: list.profiles.find { it.id == id }?.label,
         )
         check(refreshAfterWrite(result) is ServerProfileWriteResult.Applied)
     }
@@ -812,6 +816,7 @@ private sealed class ServerProfileCommand : ProfileCommand()
 private class SaveServerCommand(
     val host: String,
     val port: Int,
+    val label: String?,
 ) : ServerProfileCommand()
 
 private class SavePasswordServerCommand(
@@ -819,6 +824,7 @@ private class SavePasswordServerCommand(
     val port: Int,
     username: String,
     password: String,
+    val label: String?,
 ) : ServerProfileCommand() {
     var username = username
         private set

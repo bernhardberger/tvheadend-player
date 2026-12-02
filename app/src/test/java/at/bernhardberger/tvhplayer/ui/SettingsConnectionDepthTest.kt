@@ -21,7 +21,10 @@ import at.bernhardberger.tvhplayer.ui.components.depth.*
 import at.bernhardberger.tvhplayer.ui.components.SideRail
 import at.bernhardberger.tvhplayer.ui.screens.*
 import at.bernhardberger.tvhplayer.ui.screens.settings.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -153,14 +156,14 @@ class SettingsConnectionDepthTest {
             assertEquals(listOf(FakeSessionCall.DISCONNECT, FakeSessionCall.CONNECT), session.calls.drop(before))
         }
         // Another destination becoming current closes the setup at once; returning shows the entry.
-        fun leaveAndReturn() {
+        fun leaveAndReturn(expectedSaves: Int = 0) {
             compose.runOnIdle { current = false }
             compose.waitForIdle()
             assertFalse(setupOpen)
             compose.runOnIdle { current = true }
             compose.onNodeWithText("Edit connection").assertIsFocused()
             assertFalse(setupOpen)
-            assertEquals(0, editor.saves)
+            assertEquals(expectedSaves, editor.saves)
             assertEquals(saved, editor.serverSettings.value)
         }
         press(Key.DirectionCenter)
@@ -182,13 +185,32 @@ class SettingsConnectionDepthTest {
         assertEquals(2, restores)
         assertEquals(listOf(FakeSessionCall.DISCONNECT), session.calls.drop(passed))
 
+        // Leaving after save admission still closes the editor. A refused write arriving later
+        // must not reopen it or strand its trial connection.
+        compose.runOnIdle { session.publish(SessionObservation.create(sessionState = SessionState.Disconnected)) }
+        openAndTestDraft()
+        compose.runOnIdle { session.publish(ready()) }
+        compose.onNodeWithTag("setup-start-watching").assertIsFocused()
+        val result = CompletableDeferred<Unit>()
+        editor.pendingSave = result
+        press(Key.DirectionCenter)
+        assertEquals(1, editor.saves)
+        assertTrue(setupOpen)
+        val saving = session.calls.size
+        leaveAndReturn(expectedSaves = 1)
+        compose.runOnIdle { result.completeExceptionally(java.io.IOException("fixture failure")) }
+        compose.waitForIdle()
+        assertFalse(setupOpen)
+        assertEquals(3, restores)
+        assertEquals(listOf(FakeSessionCall.DISCONNECT), session.calls.drop(saving))
+
         press(Key.DirectionCenter)
         compose.onNodeWithTag("setup-continue").assertIsFocused()
         assertEquals("edit.invalid", form.host)
         assertEquals("fixture", form.username)
         assertEquals("", form.password)
         assertTrue(form.hasSavedPassword)
-        assertEquals(3, editor.loads)
+        assertEquals(4, editor.loads)
     }
 
     @Test fun leftStaysInTheWizardAndBackFromServerReturnsWithoutSaving() {
@@ -252,14 +274,16 @@ class SettingsConnectionDepthTest {
         var loads = 0
         var saves = 0
         var failSave = false
+        var pendingSave: CompletableDeferred<Unit>? = null
         override val serverSettings = MutableStateFlow(ServerSettings("edit.invalid", 9982, "fixture", true))
         override suspend fun loadServerForEditing(applyAvailable: (String, Int, String, String) -> Unit) {
             loads++
             applyAvailable("edit.invalid", 9982, "fixture", "test-only password")
         }
-        override suspend fun saveServer(host: String, htspPort: Int) { saves++ }
-        override suspend fun savePasswordServer(host: String, htspPort: Int, username: String, password: String) {
+        override suspend fun saveServer(host: String, htspPort: Int, label: String?) { saves++ }
+        override suspend fun savePasswordServer(host: String, htspPort: Int, username: String, password: String, label: String?) {
             saves++
+            pendingSave?.let { withContext(NonCancellable) { it.await() } }
             if (failSave) throw java.io.IOException("fixture failure")
         }
         override suspend fun clearProfile() = Unit

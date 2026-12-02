@@ -47,6 +47,26 @@ class ConnectionSetupStateTest {
     private val form = ConnectionFormState()
     private val discovery = MutableStateFlow<TvheadendDiscoveryState>(TvheadendDiscoveryTestFactory.discovering(emptyList()))
 
+    @Test fun anEditorRecreatedOnThePhoneStepReturnsToItsRemoteEntry() = runTest {
+        val saveScope = object : SaverScope { override fun canBeSaved(value: Any) = true }
+        for (mode in listOf(SetupMode.ADD, SetupMode.EDIT, SetupMode.PASSWORD)) {
+            val state = ConnectionSetupState(form, session, profiles, { discovery }, backgroundScope,
+                mode, step = SetupStep.PHONE)
+            val saver = ConnectionSetupState.saver(form, session, profiles, { discovery }, backgroundScope,
+                mode, {}, {})
+            val snapshot = with(saver) { saveScope.save(state)!! }
+            assertEquals(mode.firstStep, saver.restore(snapshot)!!.step)
+        }
+    }
+
+    @Test fun anEmptyAddFormReturningFromPhoneStartsAtTheAddressEntry() = runTest {
+        val state = ConnectionSetupState(form, session, profiles, { discovery }, backgroundScope,
+            SetupMode.ADD, step = SetupStep.PHONE)
+        state.useTvSetup()
+        assertEquals(SetupStep.ADDRESS, state.step)
+        assertEquals(AddressFocus.SEARCH, state.addressFocus)
+    }
+
     @Test fun anonymousConfirmationSurvivesARealFormRestorationAndStillPrecedesThePlaybackStop() = runTest {
         form.updateHost(HOST)
         val events = mutableListOf<String>()
@@ -109,7 +129,7 @@ class ConnectionSetupStateTest {
         var lookedUp = 0
         var stopped = 0
         val state = ConnectionSetupState(form, session, profiles, { discovery }, backgroundScope,
-            SetupMode.EDIT, step = SetupStep.SIGN_IN, existingProfile = { _, _, _ -> lookedUp++; true },
+            SetupMode.EDIT, step = SetupStep.SIGN_IN, existingProfile = { _, _, _, _ -> lookedUp++; true },
             interruptsPlayback = { true }, beforeTest = { stopped++ })
         state.connect()
         runCurrent()
@@ -873,7 +893,7 @@ private class FakeProfiles : ConnectionProfileEditor {
 
     override suspend fun loadServerForEditing(applyAvailable: (String, Int, String, String) -> Unit) = Unit
 
-    override suspend fun saveServer(host: String, htspPort: Int) {
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) {
         saved = "$host:$htspPort"
     }
 
@@ -882,6 +902,7 @@ private class FakeProfiles : ConnectionProfileEditor {
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) {
         pendingAdmission?.await()
         saveFailure?.let { throw it }

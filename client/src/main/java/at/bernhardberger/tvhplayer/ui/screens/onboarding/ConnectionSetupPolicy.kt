@@ -16,6 +16,7 @@ enum class SetupStep {
     ADDRESS,
     FIND_SERVER,
     SIGN_IN,
+    PHONE,
     CONNECTING,
     FAILED,
     DONE,
@@ -43,13 +44,28 @@ enum class SetupMode {
     val keepsSavedConnection: Boolean get() = this != FIRST_RUN
 }
 
-/** Null leaves the wizard. Test cancellation and results return to the Account screen. */
-fun SetupStep.previous(mode: SetupMode = SetupMode.FIRST_RUN): SetupStep? = when (this) {
+/** Null leaves the wizard. Only a test with a live phone session returns to the QR step. */
+fun SetupStep.previous(
+    mode: SetupMode = SetupMode.FIRST_RUN,
+    returningToPhone: Boolean = false,
+): SetupStep? = when (this) {
     SetupStep.WELCOME -> null
     SetupStep.ADDRESS -> if (mode == SetupMode.FIRST_RUN) SetupStep.WELCOME else null
     SetupStep.SIGN_IN -> if (mode == SetupMode.PASSWORD) null else SetupStep.ADDRESS
     SetupStep.FIND_SERVER -> SetupStep.ADDRESS
-    SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE -> SetupStep.SIGN_IN
+    SetupStep.PHONE -> phoneResumeStep(mode)
+    SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE ->
+        when {
+            !returningToPhone -> SetupStep.SIGN_IN
+            mode == SetupMode.FIRST_RUN -> SetupStep.WELCOME
+            else -> SetupStep.PHONE
+        }
+}
+
+private fun phoneResumeStep(mode: SetupMode): SetupStep = when (mode) {
+    SetupMode.FIRST_RUN -> SetupStep.WELCOME
+    SetupMode.ADD, SetupMode.EDIT -> SetupStep.ADDRESS
+    SetupMode.PASSWORD -> SetupStep.SIGN_IN
 }
 
 /**
@@ -60,10 +76,13 @@ val DiscoveryWindow = 10.seconds
 
 /**
  * The step a recreated flow resumes on. The test and its result belong to a session the saved
- * state cannot restore, and the password is never saved, so those resume on Account.
+ * state cannot restore. TV-entered tests resume on Account; phone-origin tests go to the
+ * mode's entry step without restoring the pairing or password.
  */
-fun SetupStep.resumable(): SetupStep = when (this) {
-    SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE -> SetupStep.SIGN_IN
+fun SetupStep.resumable(mode: SetupMode = SetupMode.FIRST_RUN, fromPhone: Boolean = false): SetupStep = when (this) {
+    SetupStep.PHONE -> phoneResumeStep(mode)
+    SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE ->
+        if (fromPhone) phoneResumeStep(mode) else SetupStep.SIGN_IN
     else -> this
 }
 
@@ -72,7 +91,7 @@ enum class SetupStage { SERVER, SIGN_IN, CONNECT }
 
 val SetupStep.stage: SetupStage?
     get() = when (this) {
-        SetupStep.WELCOME -> null
+        SetupStep.WELCOME, SetupStep.PHONE -> null
         SetupStep.ADDRESS, SetupStep.FIND_SERVER -> SetupStage.SERVER
         SetupStep.SIGN_IN -> SetupStage.SIGN_IN
         SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE -> SetupStage.CONNECT

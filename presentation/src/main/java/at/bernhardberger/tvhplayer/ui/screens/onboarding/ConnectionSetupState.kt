@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import at.bernhardberger.tvheadend.sdk.android.DiscoveredTvheadendServer
 import at.bernhardberger.tvheadend.sdk.android.TvheadendDiscovery
 import at.bernhardberger.tvheadend.sdk.android.TvheadendDiscoveryFailure
@@ -29,10 +30,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -75,9 +78,10 @@ class ConnectionSetupState(
     private val interruptsPlayback: () -> Boolean = { false },
     /**
      * Adding and editing: true when another stored server already has this host, port and
-     * username. The caller then shows that server instead; nothing is stopped, tested or saved.
+     * username. The caller warns on the TV; for remote submissions it also shows that server.
      */
-    private val existingProfile: (host: String, port: Int, username: String) -> Boolean = { _, _, _ -> false },
+    private val existingProfile: (host: String, port: Int, username: String, fromPhone: Boolean) -> Boolean =
+        { _, _, _, _ -> false },
     /** Adding only: offers "Add a name" next to "Start watching"; runs after that save instead of [onSaved]. */
     private val onAddName: (() -> Unit)? = null,
     /** Runs before each test connection, which replaces the session that playback uses. */
@@ -95,6 +99,8 @@ class ConnectionSetupState(
     private val connectionGeneration: () -> Long = { 0L },
     /** Recreated while the switch question was open. */
     confirmingSwitch: Boolean = false,
+    /** First run stays on this flow until a published save can close its phone routes. */
+    private val onSavingChanged: (Boolean) -> Unit = {},
 ) {
     private val editing get() = mode.keepsSavedConnection
 
@@ -103,7 +109,7 @@ class ConnectionSetupState(
         private set
 
     /** The done step's second action, offered only while adding. */
-    val offersName: Boolean get() = mode == SetupMode.ADD && onAddName != null
+    val offersName: Boolean get() = mode == SetupMode.ADD && onAddName != null && phoneName == null
 
     var step by mutableStateOf(step)
         private set
@@ -152,6 +158,33 @@ class ConnectionSetupState(
     private var signInErrorShown by mutableStateOf(false)
     private var sessionWork: Job? = null
     private var accepted = false
+    private var savedLoaded by mutableStateOf(mode != SetupMode.EDIT && mode != SetupMode.PASSWORD)
+    private var phoneServer: PhoneSetupServer? = null
+    private var terminalPhoneServer: PhoneSetupServer? = null
+    private var phoneWork: Job? = null
+    private var phoneAttempt by mutableIntStateOf(0)
+    private var phoneName by mutableStateOf<String?>(null)
+    private val tvKeys = mutableSetOf<Int>()
+    private val phoneEntry get() = step == SetupStep.WELCOME || step == SetupStep.PHONE
+    var fromPhone by mutableStateOf(false)
+        private set
+    var phoneAvailable by mutableStateOf<Boolean?>(null)
+        private set
+    var phonePrefill: PhoneSetupPrefill? = null
+        private set
+    var phoneCode by mutableStateOf<PhoneSetupCode?>(null)
+        private set
+    var phoneOpened by mutableStateOf(false)
+        private set
+    var phoneStartFailed by mutableStateOf(false)
+        private set
+    var phoneCodeRenewed by mutableStateOf(false)
+        private set
+    private var madePhoneCode = false
+    val phoneEntryAvailable get() = phoneAvailable == true && savedLoaded
+    val phoneCanRetry get() = fromPhone && phoneCode != null
+    private val previousStep get() = step.previous(mode, returningToPhone = phoneCanRetry)
+    val handlesBack get() = saving || confirmingSwitch || previousStep != null
 
     val hostError: Boolean get() = addressErrorsShown && form.hostMissing
     val portError: Boolean get() = addressErrorsShown && form.portInvalid
@@ -168,7 +201,11 @@ class ConnectionSetupState(
      * restored address and port, which may have been changed, and loads only the sign-in.
      */
     suspend fun loadSaved() {
-        if (restored) form.loadSignInFrom(profiles) else form.loadFrom(profiles)
+        val prefill = { host: String, port: Int, username: String ->
+            if (mode == SetupMode.EDIT) phonePrefill = PhoneSetupPrefill(host, port, username)
+        }
+        if (restored) form.loadSignInFrom(profiles, prefill) else form.loadFrom(profiles, prefill)
+        savedLoaded = true
         // Entering a password opens on Account with the stored username, so focus goes to the password.
         if (mode == SetupMode.PASSWORD && step == SetupStep.SIGN_IN) {
             focusSignIn(firstEmptySignInField() ?: SignInFocus.CONNECT)
@@ -176,8 +213,163 @@ class ConnectionSetupState(
     }
 
     fun enterAddress() {
+        leavePhone()
         focusAddress(AddressFocus.SEARCH)
         step = SetupStep.ADDRESS
+    }
+
+    fun enterPhone() {
+        if (phoneEntryAvailable) step = SetupStep.PHONE
+    }
+
+    fun useTvSetup() {
+        if (step == SetupStep.WELCOME) enterAddress()
+        else if (step == SetupStep.PHONE) backFromPhone(grace = false)
+    }
+
+    /** One active network and one foreground lifetime; test steps keep the pairing that started them. */
+    suspend fun runPhoneSetup(
+        start: suspend (List<DiscoveredTvheadendServer>) -> PhoneSetupServer?,
+        update: (PhoneSetupServer, List<DiscoveredTvheadendServer>) -> Unit,
+    ) = coroutineScope {
+        phoneAvailable = true
+        try {
+            snapshotFlow { phoneAttempt.takeIf { phoneEntry && savedLoaded } }.collectLatest { attempt ->
+                if (attempt == null || phoneServer != null) return@collectLatest
+                val pairing = start(servers)
+                if (!phoneEntry || phoneAttempt != attempt) {
+                    pairing?.close()
+                    return@collectLatest
+                }
+                phoneStartFailed = pairing == null
+                val url = pairing?.qrUrl() ?: return@collectLatest
+                phoneServer = pairing
+                pairing.setTvBusy(tvKeys.isNotEmpty())
+                phoneCodeRenewed = madePhoneCode
+                madePhoneCode = true
+                phoneCode = PhoneSetupCode(pairing.authority, url)
+                phoneWork = launch {
+                    try {
+                        launch { pairing.submissions.collect { receivePhone(pairing, it) } }
+                        launch { pairing.opened.collect { if (phoneServer === pairing) phoneOpened = it } }
+                        if (mode != SetupMode.PASSWORD) launch {
+                            withTimeoutOrNull(DiscoveryWindow) {
+                                discovery().transformWhile {
+                                    if (it is TvheadendDiscoveryState.Discovering) emit(it.servers)
+                                    it is TvheadendDiscoveryState.Discovering
+                                }.collect { found ->
+                                    if (phoneServer === pairing) update(pairing, found)
+                                }
+                            }
+                        }
+                        pairing.status.first { it == PhoneSetupStatus.Ended }
+                        if (phoneServer === pairing) {
+                            stopPhoneSetup()
+                            phoneAttempt += 1
+                        }
+                    } finally {
+                        // Only the current owner may clear state. A terminal listener has detached
+                        // and is bounded by the server's own one-fetch/five-second grace.
+                        if (phoneServer === pairing) stopPhoneSetup()
+                    }
+                }
+            }
+        } finally {
+            phoneAvailable = false
+            phoneStartFailed = false
+            stopPhoneSetup()
+        }
+    }
+
+    fun onTvKey(key: Int, down: Boolean) {
+        if (down) tvKeys.add(key) else tvKeys.remove(key)
+        phoneServer?.setTvBusy(tvKeys.isNotEmpty())
+    }
+
+    fun resetTvKeys() {
+        tvKeys.clear()
+        phoneServer?.setTvBusy(false)
+    }
+
+    fun retryPhoneSetup() {
+        phoneStartFailed = false
+        phoneAttempt += 1
+    }
+
+    private fun stopPhoneSetup(terminal: PhoneSetupStatus? = null) {
+        val pairing = phoneServer
+        phoneServer = null
+        phoneCode = null
+        phoneOpened = false
+        phoneCodeRenewed = false
+        phoneWork?.cancel()
+        phoneWork = null
+        if (terminal == null) {
+            pairing?.close()
+        } else if (pairing != null) {
+            terminalPhoneServer?.close()
+            terminalPhoneServer = pairing
+            pairing.updateStatus(terminal)
+        }
+    }
+
+    fun closePhoneNetwork() {
+        disposePhoneSetup()
+        terminalPhoneServer?.close()
+        terminalPhoneServer = null
+    }
+
+    fun setPhoneNetworkPending() {
+        phoneAvailable = null
+    }
+
+    fun setPhoneNetworkUnavailable() {
+        phoneAvailable = false
+    }
+
+    /** A detached terminal response is status-only and closes on its own deadline. */
+    fun disposePhoneSetup() {
+        stopPhoneSetup()
+        resetTvKeys()
+    }
+
+    private fun leavePhone(terminal: PhoneSetupStatus? = null) {
+        stopPhoneSetup(terminal)
+        phoneName = null
+        fromPhone = false
+    }
+
+    private fun receivePhone(pairing: PhoneSetupServer, submission: PhoneSetupSubmission) {
+        if (phoneServer !== pairing || pairing.status.value != PhoneSetupStatus.Testing) return
+        val previous = failure?.let(PhoneSetupStatus::Failed) ?: PhoneSetupStatus.Waiting
+        if (tvKeys.isNotEmpty() || confirmingSwitch || saving || (!phoneEntry && step != SetupStep.FAILED)) {
+            pairing.updateStatus(previous)
+            return
+        }
+        when (submission) {
+            is PhoneSetupSubmission.Connection -> {
+                if (!form.applyPhoneSignIn(submission.username, submission.password)) {
+                    pairing.updateStatus(PhoneSetupStatus.Failed(SetupFailure.OTHER))
+                    return
+                }
+                form.updateHost(submission.host)
+                form.updatePort(submission.port.toString())
+                phoneName = submission.name.trim().ifEmpty { null }
+            }
+            is PhoneSetupSubmission.PasswordOnly -> {
+                if (!form.applyPhoneSignIn(form.username, submission.password)) {
+                    pairing.updateStatus(PhoneSetupStatus.Failed(SetupFailure.OTHER))
+                    return
+                }
+            }
+        }
+        val profile = form.serverProfile()
+        if (profile == null) {
+            pairing.updateStatus(PhoneSetupStatus.Failed(SetupFailure.OTHER))
+            return
+        }
+        fromPhone = true
+        connect(profile, confirmed = false)
     }
 
     /** Opens the search screen, which searches right away. */
@@ -292,16 +484,28 @@ class ConnectionSetupState(
 
     private fun connect(profile: ServerProfile, confirmed: Boolean) {
         if (mode.keepsSavedConnection &&
-            existingProfile(form.host.trim(), form.port.trim().toInt(), form.username.trim())
-        ) return
+            existingProfile(form.host.trim(), form.port.trim().toInt(), form.username.trim(), fromPhone)
+        ) {
+            val retryOnPhone = fromPhone
+            leavePhone(PhoneSetupStatus.AlreadySaved)
+            if (retryOnPhone) {
+                failure = null
+                step = SetupStep.PHONE
+                phoneAttempt += 1
+            }
+            return
+        }
         if (!confirmed && interruptsPlayback()) {
             confirmingSwitch = true
+            phoneServer?.updateStatus(PhoneSetupStatus.ConfirmOnTv)
             return
         }
         confirmingSwitch = false
         failure = null
+        phoneServer?.updateStatus(PhoneSetupStatus.Testing)
         step = SetupStep.CONNECTING
-        replaceSessionWork { test(profile) }
+        val pairing = phoneServer
+        replaceSessionWork { test(profile, pairing) }
     }
 
     /** The confirmation's "Switch": the test runs and stops what plays. */
@@ -313,6 +517,10 @@ class ConnectionSetupState(
     /** The confirmation's "Keep watching" or Back: nothing changes and focus returns to Continue. */
     fun keepWatching() {
         confirmingSwitch = false
+        if (fromPhone) {
+            returnToPhone()
+            return
+        }
         focusSignIn(SignInFocus.CONNECT)
     }
 
@@ -320,7 +528,7 @@ class ConnectionSetupState(
      * Holds a passed connection for the final action. Cancellation, Back and disposal restore
      * the old connection until that action has committed; no draft can outlive this flow.
      */
-    private suspend fun test(profile: ServerProfile) {
+    private suspend fun test(profile: ServerProfile, pairing: PhoneSetupServer?) {
         var settled = false
         var passed = false
         accepted = false
@@ -338,10 +546,12 @@ class ConnectionSetupState(
                 currentCoroutineContext().ensureActive()
                 failure = result
                 step = SetupStep.FAILED
+                if (phoneServer === pairing) pairing?.updateStatus(PhoneSetupStatus.Failed(result))
                 return
             }
             currentCoroutineContext().ensureActive()
             step = SetupStep.DONE
+            if (phoneServer === pairing) pairing?.updateStatus(PhoneSetupStatus.Connected)
             awaitCancellation()
         } finally {
             if (!settled && !accepted) withContext(NonCancellable) {
@@ -362,6 +572,7 @@ class ConnectionSetupState(
             SetupAction.TRY_AGAIN -> connect()
             SetupAction.CHANGE_ADDRESS -> enterAddress()
             SetupAction.CHANGE_SIGN_IN -> {
+                leavePhone()
                 focusSignIn(firstEmptySignInField() ?: SignInFocus.PASSWORD)
                 step = SetupStep.SIGN_IN
             }
@@ -377,11 +588,13 @@ class ConnectionSetupState(
     fun save(addName: Boolean = false) {
         if (saving) return
         saving = true
+        onSavingChanged(true)
         scope.launch {
             try {
                 commit(addName)
             } finally {
                 saving = false
+                onSavingChanged(false)
             }
         }
     }
@@ -394,15 +607,19 @@ class ConnectionSetupState(
         accepted = true
         try {
             sessionWork?.cancelAndJoin()
-            saved = form.submit(profiles) == ConnectionFormFeedback.SAVED
+            saved = form.submit(profiles, label = phoneName) == ConnectionFormFeedback.SAVED
             if (saved) {
+                leavePhone(PhoneSetupStatus.Ended)
                 form.clearPassword()
-                val named = onAddName
-                if (addName && named != null) named() else onSaved()
+                if (currentCoroutineContext().isActive) {
+                    val named = onAddName
+                    if (addName && named != null) named() else onSaved()
+                }
             }
             return saved
         } finally {
             if (!saved) {
+                if (!currentCoroutineContext().isActive) stopPhoneSetup()
                 accepted = false
                 if (currentCoroutineContext().isActive && step == SetupStep.DONE) {
                     // Persistence failed, not the connection. Keep the tested connection for
@@ -440,7 +657,19 @@ class ConnectionSetupState(
     /** One step back, keeping what was entered. False on the first step, where the flow lets Back go. */
     fun back(): Boolean {
         if (saving) return true
-        val previous = step.previous(mode) ?: return false
+        if (confirmingSwitch) {
+            keepWatching()
+            return true
+        }
+        if (step == SetupStep.WELCOME) {
+            leavePhone(PhoneSetupStatus.Ended)
+            return false
+        }
+        if (step == SetupStep.PHONE) {
+            backFromPhone(grace = true)
+            return true
+        }
+        val previous = previousStep ?: return false
         when (step) {
             // An edit's cancelled test reconnects the saved connection as it ends.
             SetupStep.CONNECTING, SetupStep.DONE -> sessionWork?.cancel()
@@ -451,8 +680,38 @@ class ConnectionSetupState(
             SetupStep.SIGN_IN -> focusSignIn(SignInFocus.CONNECT)
             else -> Unit
         }
+        if (previous == SetupStep.WELCOME || previous == SetupStep.PHONE) {
+            if (fromPhone) {
+                returnToPhone()
+                return true
+            }
+        } else if (fromPhone) leavePhone()
         step = previous
         return true
+    }
+
+    private fun returnToPhone() {
+        phoneServer?.updateStatus(PhoneSetupStatus.Waiting)
+        failure = null
+        fromPhone = false
+        phoneName = null
+        step = if (mode == SetupMode.FIRST_RUN) SetupStep.WELCOME else SetupStep.PHONE
+    }
+
+    private fun backFromPhone(grace: Boolean) {
+        val returnToEntry = phoneEntryAvailable
+        leavePhone(if (grace) PhoneSetupStatus.Ended else null)
+        if (mode == SetupMode.PASSWORD) {
+            focusSignIn(if (returnToEntry && grace) SignInFocus.PHONE else SignInFocus.CONNECT)
+            step = SetupStep.SIGN_IN
+        } else {
+            focusAddress(when {
+                returnToEntry && grace -> AddressFocus.PHONE
+                mode == SetupMode.ADD && form.hostMissing -> AddressFocus.SEARCH
+                else -> AddressFocus.CONTINUE
+            })
+            step = SetupStep.ADDRESS
+        }
     }
 
     private fun focusFind(target: DiscoveredTvheadendServer?) {
@@ -498,21 +757,22 @@ class ConnectionSetupState(
             restoreSaved: suspend () -> Unit,
             onSaved: () -> Unit,
             interruptsPlayback: () -> Boolean = { false },
-            existingProfile: (String, Int, String) -> Boolean = { _, _, _ -> false },
+            existingProfile: (String, Int, String, Boolean) -> Boolean = { _, _, _, _ -> false },
             onAddName: (() -> Unit)? = null,
             beforeTest: suspend () -> Unit = {},
             sessionLock: Mutex = Mutex(),
             connectionGeneration: () -> Long = { 0L },
+            onSavingChanged: (Boolean) -> Unit = {},
         ): Saver<ConnectionSetupState, Any> = listSaver(
             // Only an anonymous question can survive the form's credential-free restoration.
             // Otherwise Account reopens without the question, so sign-in must be entered again.
-            save = { listOf(it.step.resumable().name,
+            save = { listOf(it.step.name,
                 it.confirmingSwitch && it.form.username.isEmpty() &&
-                    it.form.password.isEmpty() && !it.form.hasSavedPassword) },
+                    it.form.password.isEmpty() && !it.form.hasSavedPassword && !it.fromPhone, it.fromPhone) },
             restore = {
                 ConnectionSetupState(
                     form, session, profiles, discovery, scope, mode,
-                    step = SetupStep.valueOf(it[0] as String),
+                    step = SetupStep.valueOf(it[0] as String).resumable(mode, fromPhone = it.getOrNull(2) == true),
                     restoreSaved = restoreSaved,
                     onSaved = onSaved,
                     restored = true,
@@ -523,6 +783,7 @@ class ConnectionSetupState(
                     sessionLock = sessionLock,
                     connectionGeneration = connectionGeneration,
                     confirmingSwitch = it[1] as Boolean,
+                    onSavingChanged = onSavingChanged,
                 )
             },
         )
@@ -592,11 +853,13 @@ fun rememberConnectionSetupState(
     onSaved: () -> Unit = {},
     form: ConnectionFormState = rememberConnectionFormState(),
     interruptsPlayback: () -> Boolean = { false },
-    existingProfile: (host: String, port: Int, username: String) -> Boolean = { _, _, _ -> false },
+    existingProfile: (host: String, port: Int, username: String, fromPhone: Boolean) -> Boolean =
+        { _, _, _, _ -> false },
     onAddName: (() -> Unit)? = null,
     beforeTest: suspend () -> Unit = {},
     sessionLock: Mutex = remember { Mutex() },
     connectionGeneration: () -> Long = { 0L },
+    onSavingChanged: (Boolean) -> Unit = {},
 ): ConnectionSetupState {
     val scope = rememberCoroutineScope()
     val currentRestoreSaved by rememberUpdatedState(restoreSaved)
@@ -606,16 +869,20 @@ fun rememberConnectionSetupState(
     val currentAddName by rememberUpdatedState(onAddName)
     val currentBeforeTest by rememberUpdatedState(beforeTest)
     val currentGeneration by rememberUpdatedState(connectionGeneration)
+    val currentOnSavingChanged by rememberUpdatedState(onSavingChanged)
+    val savingChanged = { saving: Boolean -> currentOnSavingChanged(saving) }
     val generation = { currentGeneration() }
     val prepareTest: suspend () -> Unit = { currentBeforeTest() }
     val restore: suspend () -> Unit = { currentRestoreSaved() }
     val saved = { currentOnSaved() }
     val interrupts = { currentInterrupts() }
-    val existing = { host: String, port: Int, username: String -> currentExisting(host, port, username) }
+    val existing = { host: String, port: Int, username: String, fromPhone: Boolean ->
+        currentExisting(host, port, username, fromPhone)
+    }
     val addName: (() -> Unit)? = if (onAddName != null) { { currentAddName?.invoke() } } else null
     return rememberSaveable(
         saver = ConnectionSetupState.saver(form, session, profiles, discovery, scope, mode, restore, saved,
-            interrupts, existing, addName, prepareTest, sessionLock, generation),
+            interrupts, existing, addName, prepareTest, sessionLock, generation, savingChanged),
     ) {
         ConnectionSetupState(
             form, session, profiles, discovery, scope, mode,
@@ -627,10 +894,17 @@ fun rememberConnectionSetupState(
             beforeTest = prepareTest,
             sessionLock = sessionLock,
             connectionGeneration = generation,
+            onSavingChanged = savingChanged,
         )
     }
 }
 
-enum class AddressFocus { SEARCH, HOST, PORT, CONTINUE }
+enum class AddressFocus { SEARCH, HOST, PORT, CONTINUE, PHONE }
 
-enum class SignInFocus { USERNAME, PASSWORD, CONNECT }
+enum class SignInFocus { USERNAME, PASSWORD, CONNECT, PHONE }
+
+/** URL contains the session secret and is used only to draw the QR, never as display text. */
+class PhoneSetupCode(val authority: String, val url: String)
+
+/** Saved EDIT values allowed in the local phone page; never contains a password or draft. */
+class PhoneSetupPrefill(val host: String, val port: Int, val username: String)

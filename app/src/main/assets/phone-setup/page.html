@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="{{locale_tag}}" dir="{{direction}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{phone_setup_page_title}}</title>
+  <link rel="stylesheet" href="__PHONE_SETUP_PATH__/page.css">
+  <script type="module" src="__PHONE_SETUP_PATH__/page.js"></script>
+</head>
+<body data-mode="{{mode}}">
+  <main>
+    <h1>{{phone_setup_page_title}}</h1>
+    <p id="status" role="status" aria-atomic="true"
+       data-opening="{{phone_setup_page_opening}}" data-waiting="{{phone_setup_page_waiting}}"
+       data-testing="{{phone_setup_page_testing}}"
+       data-confirm_on_tv="{{phone_setup_page_confirm}}" data-connected="{{phone_setup_page_connected}}"
+       data-already_saved="{{phone_setup_page_already_saved}}" data-ended="{{phone_setup_page_ended}}"
+       data-lost="{{phone_setup_page_lost}}" data-invalid="{{phone_setup_page_invalid}}"
+       data-already_sent="{{phone_setup_page_already_sent}}" data-unreachable="{{phone_setup_page_unreachable}}"
+       data-network="{{phone_setup_page_network}}" data-timeout="{{phone_setup_page_timeout}}"
+       data-not_tvheadend="{{phone_setup_page_not_tvheadend}}" data-version="{{phone_setup_page_version}}"
+       data-sign_in_rejected="{{phone_setup_page_sign_in_rejected}}" data-no_permission="{{phone_setup_page_no_permission}}"
+       data-other="{{phone_setup_page_failed}}">{{phone_setup_page_opening}}</p>
+    <form id="setup" autocomplete="off" novalidate hidden>
+      <fieldset id="fields" disabled>
+        <legend>{{phone_setup_page_details}}</legend>
+        <div id="address" hidden>
+          <label id="discovery" hidden>{{phone_setup_page_discovered}}
+            <select id="servers">
+              <option value="">{{phone_setup_page_pick_server}}</option>
+              {{discovered_options}}
+            </select>
+          </label>
+          <label>{{onboarding_server_address}}
+            <input id="host" type="text" value="{{host}}" maxlength="255" spellcheck="false" autocapitalize="off">
+          </label>
+          <label>{{phone_setup_page_port}}
+            <input id="port" type="text" inputmode="numeric" value="{{port}}" maxlength="5" dir="ltr">
+          </label>
+          <label>{{username}}
+            <input id="username" type="text" value="{{prefill_username}}" maxlength="256" autocapitalize="off">
+          </label>
+          <label>{{server_name_field}}
+            <input id="connection-name" type="text" maxlength="256">
+          </label>
+        </div>
+        <label>{{password}}
+          <input id="password" type="password" maxlength="1024" autocomplete="new-password">
+        </label>
+        <p id="saved-password" hidden>{{phone_setup_page_keep_password}}</p>
+        <button type="submit">{{onboarding_connect}}</button>
+      </fieldset>
+    </form>
+  </main>
+</body>
+</html>

@@ -369,6 +369,7 @@ internal fun MainStartupFrame(
     brandingVisible: Boolean = true,
     // Hidden through the brief wait, so a fast start shows no logo; the layout stays.
     brandShown: Boolean = true,
+    contentWidthFraction: Float = 1f,
     bodyContent: (@Composable () -> Unit)? = null,
 ) {
     Box(
@@ -395,10 +396,10 @@ internal fun MainStartupFrame(
             val ringTop = maxHeight / 2 - 22.dp
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(if (contentWidthFraction == 1f) Alignment.TopCenter else Alignment.TopStart)
                     .padding(top = passiveTop)
-                    .widthIn(max = MainStartupContentMaxWidth)
-                    .fillMaxWidth(),
+                    .then(if (contentWidthFraction == 1f) Modifier.widthIn(max = MainStartupContentMaxWidth).fillMaxWidth()
+                        else Modifier.fillMaxWidth(contentWidthFraction)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (brandingVisible) {

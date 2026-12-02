@@ -35,6 +35,7 @@ class ConnectionFormState(
         private set
     // Kept only in memory for testing/saving, never passed to a text field or its visibility toggle.
     private var savedPassword by mutableStateOf("")
+    private var savedUsername = ""
     val hasSavedPassword: Boolean get() = password.isEmpty() && savedPassword.isNotEmpty()
     private val effectivePassword: String get() = password.ifEmpty { savedPassword }
     var feedback by mutableStateOf<ConnectionFormFeedback?>(null)
@@ -51,7 +52,10 @@ class ConnectionFormState(
 
     /** A username without a password, or the other way round; both or neither are complete. */
     val credentialsIncomplete: Boolean
-        get() = username.isBlank() != effectivePassword.isBlank()
+        get() = credentialsIncomplete(username, effectivePassword)
+
+    private fun credentialsIncomplete(username: String, password: String) =
+        username.isBlank() != password.isBlank()
 
     val canSubmit: Boolean
         get() = !hostMissing && !portInvalid && !credentialsIncomplete
@@ -71,6 +75,15 @@ class ConnectionFormState(
     fun updatePassword(password: String) {
         // An emptied replacement falls back to the saved sign-in; only Clear discards it.
         this.password = password
+    }
+
+    fun applyPhoneSignIn(username: String, password: String): Boolean {
+        val retained = if (username == savedUsername) savedPassword else ""
+        if (credentialsIncomplete(username, password.ifEmpty { retained })) return false
+        if (username != savedUsername) savedPassword = ""
+        updateUsername(username)
+        updatePassword(password)
+        return true
     }
 
     fun clearPassword() {
@@ -99,27 +112,38 @@ class ConnectionFormState(
         return ServerProfile(host, endpointPort, authentication)
     }
 
-    suspend fun loadFrom(settingsStore: ConnectionProfileEditor) {
+    suspend fun loadFrom(
+        settingsStore: ConnectionProfileEditor,
+        onLoaded: (String, Int, String) -> Unit = { _, _, _ -> },
+    ) {
         settingsStore.loadServerForEditing { host, port, username, password ->
             this.host = host
             this.port = port.toString()
             this.username = username
             this.password = ""
             this.savedPassword = password
+            this.savedUsername = username
+            onLoaded(host, port, username)
         }
     }
 
     /** Only the saved sign-in, which [ConnectionFormStateSaver] leaves out; a restored address stays. */
-    suspend fun loadSignInFrom(settingsStore: ConnectionProfileEditor) {
-        settingsStore.loadServerForEditing { _, _, username, password ->
+    suspend fun loadSignInFrom(
+        settingsStore: ConnectionProfileEditor,
+        onLoaded: (String, Int, String) -> Unit = { _, _, _ -> },
+    ) {
+        settingsStore.loadServerForEditing { host, port, username, password ->
             this.username = username
             this.password = ""
             this.savedPassword = password
+            this.savedUsername = username
+            onLoaded(host, port, username)
         }
     }
 
     suspend fun submit(
         settingsStore: ConnectionProfileEditor,
+        label: String? = null,
     ): ConnectionFormFeedback {
         val endpointPort = parsedPort
         if (!canSubmit || endpointPort == null) {
@@ -128,13 +152,14 @@ class ConnectionFormState(
 
         return runProfileOperation {
             if (username.isBlank()) {
-                settingsStore.saveServer(host.trim(), endpointPort)
+                settingsStore.saveServer(host.trim(), endpointPort, label)
             } else {
                 settingsStore.savePasswordServer(
                     host = host.trim(),
                     htspPort = endpointPort,
                     username = username,
                     password = effectivePassword,
+                    label = label,
                 )
             }
         }

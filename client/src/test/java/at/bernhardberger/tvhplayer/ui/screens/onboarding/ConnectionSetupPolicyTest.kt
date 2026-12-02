@@ -30,6 +30,25 @@ class ConnectionSetupPolicyTest {
     }
 
     @Test
+    fun phoneBackUsesTheLiveQrStepAndRestorationUsesTheModeEntryStep() {
+        val resumeSteps = mapOf(
+            SetupMode.FIRST_RUN to SetupStep.WELCOME,
+            SetupMode.ADD to SetupStep.ADDRESS,
+            SetupMode.EDIT to SetupStep.ADDRESS,
+            SetupMode.PASSWORD to SetupStep.SIGN_IN,
+        )
+        for ((mode, resume) in resumeSteps) {
+            val qrStep = if (mode == SetupMode.FIRST_RUN) SetupStep.WELCOME else SetupStep.PHONE
+            assertEquals(resume, SetupStep.PHONE.previous(mode))
+            assertEquals(resume, qrStep.resumable(mode))
+            for (step in listOf(SetupStep.CONNECTING, SetupStep.FAILED, SetupStep.DONE)) {
+                assertEquals(qrStep, step.previous(mode, returningToPhone = true))
+                assertEquals(resume, step.resumable(mode, fromPhone = true))
+            }
+        }
+    }
+
+    @Test
     fun eachSessionFailureGetsItsOwnOutcome() {
         val outcomes = mapOf(
             SessionFailure.SERVER_UNREACHABLE to SetupFailure.UNREACHABLE,

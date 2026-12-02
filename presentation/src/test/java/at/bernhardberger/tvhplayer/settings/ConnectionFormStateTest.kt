@@ -122,11 +122,14 @@ class ConnectionFormStateTest {
         val form = ConnectionFormState()
         form.loadFrom(editor)
         assertEquals("", form.password)
+        assertTrue(form.applyPhoneSignIn(FAKE_USERNAME, ""))
         assertTrue(form.canSubmit)
         assertTrue(form.hasSavedPassword)
         assertEquals(ConnectionFormFeedback.SAVED, form.submit(editor))
         assertEquals(SavedPassword(FAKE_HOST, FAKE_PORT, FAKE_USERNAME, FAKE_PASSWORD), editor.savedPassword)
 
+        assertFalse(form.applyPhoneSignIn("different-user", ""))
+        assertEquals(FAKE_USERNAME, form.username)
         form.updatePassword(EDITED_PASSWORD)
         assertFalse(form.hasSavedPassword)
         form.clearPassword()
@@ -225,7 +228,7 @@ private class FakeConnectionProfileEditor(
         if (available) applyAvailable(FAKE_HOST, FAKE_PORT, username, password)
     }
 
-    override suspend fun saveServer(host: String, htspPort: Int) {
+    override suspend fun saveServer(host: String, htspPort: Int, label: String?) {
         if (failOnSave) error("fake save failure")
         savedAnonymous = host to htspPort
     }
@@ -235,6 +238,7 @@ private class FakeConnectionProfileEditor(
         htspPort: Int,
         username: String,
         password: String,
+        label: String?,
     ) {
         if (failOnSave) error("fake save failure")
         savedPassword = SavedPassword(host, htspPort, username, password)
