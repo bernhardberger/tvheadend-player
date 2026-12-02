@@ -18,7 +18,7 @@ class GuideViewTest {
 
     @Test
     fun theStoreKeepsTheRowsTheHeadlineAndGenreColors() = runTest {
-        val store = UiSettingsStore(InMemoryPreferencesDataStore())
+        val store = UiSettingsStore(InMemoryPreferencesDataStore(testUserPreferences()))
         assertEquals(GuideView(), store.settings.first().guideView)
         store.setGuideView(GuideView(GuideRows.DENSE))
         assertEquals(GuideView(GuideRows.DENSE), store.settings.first().guideView)

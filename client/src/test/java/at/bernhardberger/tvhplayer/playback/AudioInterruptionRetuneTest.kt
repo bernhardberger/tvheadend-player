@@ -628,8 +628,9 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
     }
 
     @Test fun aServerSavedWhileAReconnectRetuneReadsItsAudioRetriesNothingThere() = exercise {
+        activateStoredChoiceProfile()
         live(timeshift = false)
-        installManualAudio()
+        installManualAudio(useStoredProfile = true)
         restartServer()
         val reading = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -641,9 +642,7 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
         val retune = scope.async { runtime.retuneAfterReconnect() }
         reading.await()
         // Another server is saved and its session is current before the audio read returns.
-        val generation = profiles.configurationGeneration.value
-        scope.launch { profiles.saveServer("other.test", 9982) }
-        await { profiles.configurationGeneration.value > generation && profiles.serverProfile.value != null }
+        profiles.saveServer("other.test", 9982)
         replaceSession()
         release.complete(Unit)
         await { retune.isCompleted }

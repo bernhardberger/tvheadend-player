@@ -107,6 +107,7 @@ val appModule = module {
             playerSettings = playerSettings,
             ioDispatcher = get(qualifier = named("io")),
             noticeCenter = { get() },
+            defaultUserName = { androidContext().getString(at.bernhardberger.tvhplayer.presentation.R.string.default_user_profile_name) },
         )
         val audioOutput = TvheadendAudioOutputProvider(androidContext())
         val liveStartBuffer = TvheadendLiveStartBuffer(500.milliseconds)

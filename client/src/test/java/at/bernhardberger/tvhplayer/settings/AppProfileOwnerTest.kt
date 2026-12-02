@@ -1,5 +1,7 @@
 package at.bernhardberger.tvhplayer.settings
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
 import at.bernhardberger.tvheadend.sdk.core.*
 import at.bernhardberger.tvheadend.sdk.testing.*
@@ -7,6 +9,7 @@ import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.notices.NoticeContext
 import at.bernhardberger.tvhplayer.notices.readyObservation
+import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
@@ -27,14 +30,48 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppProfileOwnerTest {
+    @Test fun startupRestoresThePersistedConnectionInsteadOfAdoptingAnInterruptedSwitch() {
+        listOf(false, true).forEach { hadCurrent -> runTest {
+        val store = FakeServerProfileStore()
+        val first = if (hadCurrent) (store.addAnonymous("first.invalid", activate = true) as ServerProfileWriteResult.Applied).id else null
+        val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+        val session = FakeTvheadendSession()
+        fun owner() = AppProfileOwner(session, store, settings, StandardTestDispatcher(testScheduler),
+            { ServerProfileEditReadResult.Missing })
+        val original = owner()
+        val running = backgroundScope.launch { original.run() }
+        runCurrent()
+        assertEquals(first, original.liveProfile.value)
+        running.cancelAndJoin()
+        val second = (store.addAnonymous("second.invalid", activate = true) as ServerProfileWriteResult.Applied).id
+        val restarted = owner()
+        backgroundScope.launch { restarted.run() }
+        runCurrent()
+        assertEquals(first ?: second, (store.profiles() as ServerProfileListResult.Available).activeId)
+        assertEquals(first, restarted.liveProfile.value)
+        assertEquals(listOfNotNull(first?.value, second.value), settings.userProfiles.active()?.connectionIds)
+        if (!hadCurrent) {
+            assertEquals(ServerProfileReadResult.Missing, restarted.serverProfile.value)
+            restarted.saveServer("first.invalid", 9982)
+            val saved = (restarted.serverProfile.value as ServerProfileReadResult.Available).id
+            assertNotEquals(second, saved)
+            assertEquals(listOf(second, saved), (store.profiles() as ServerProfileListResult.Available).profiles.map { it.id })
+        }
+        } }
+    }
+
     @Test fun failedIdentityPublicationRestoresThePersistedConnectionAndPreferences() {
+        for (failRollbackSettings in listOf(false, true)) {
         listOf(Triple(false, false, true), Triple(true, false, true), Triple(true, true, true),
-            Triple(false, false, false), Triple(true, false, false)).forEach { (failList, rejectRollback, active) -> runTest {
+            Triple(false, false, false), Triple(true, false, false))
+            .filter { !failRollbackSettings || it == Triple(true, false, true) }
+            .forEach { (failList, rejectRollback, active) -> runTest {
         val stored = FakeServerProfileStore()
         val first = (stored.addAnonymous("first.invalid", activate = active) as ServerProfileWriteResult.Applied).id
         val second = (stored.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
         val gate = CompletableDeferred<Unit>()
         var failPublication = false
+        var failRestoringSelection = false
         suspend fun failPublication() {
             gate.await()
             failPublication = false
@@ -42,14 +79,18 @@ class AppProfileOwnerTest {
         }
         val data = InMemoryPreferencesDataStore(beforeUpdate = {
             if (failPublication && !failList) failPublication()
+            if (failRestoringSelection) throw java.io.IOException("Synthetic rollback preference failure")
         })
         val store = object : ServerProfileStore by stored {
             override suspend fun profiles(): ServerProfileListResult {
                 if (failPublication && failList) failPublication()
                 return stored.profiles()
             }
-            override suspend fun setActive(id: ServerProfileId): ServerProfileWriteResult =
-                if (id == first && rejectRollback) ServerProfileWriteResult.Unavailable else stored.setActive(id)
+            override suspend fun setActive(id: ServerProfileId): ServerProfileWriteResult {
+                if (id == first && rejectRollback) return ServerProfileWriteResult.Unavailable
+                if (id == first && failRollbackSettings) failRestoringSelection = true
+                return stored.setActive(id)
+            }
         }
         val settings = PlayerSettingsStore(data)
         val session = FakeTvheadendSession()
@@ -57,6 +98,7 @@ class AppProfileOwnerTest {
         val owner = AppProfileOwner(session, store, settings, StandardTestDispatcher(testScheduler),
             { ServerProfileEditReadResult.Missing }, { notices })
         backgroundScope.launch { owner.run() }; runCurrent()
+        val connects = session.calls.count { it == FakeSessionCall.CONNECT }
         failPublication = true
         var failed = false
         val attempt = backgroundScope.launch {
@@ -74,12 +116,61 @@ class AppProfileOwnerTest {
         val expected = if (rejectRollback || !active) second else first
         assertEquals(expected, (stored.profiles() as ServerProfileListResult.Available).activeId)
         assertEquals(expected, (owner.profiles.value as ServerProfileListResult.Available).activeId)
-        assertEquals(expected, (owner.serverProfile.value as ServerProfileReadResult.Available).id)
-        assertEquals(expected, ChannelTagSettingsStore(data).settings.first().profileId)
-        if (rejectRollback || !active) assertEquals(Notice.ServerProfileWriteFailed, notices.state.value.candidate?.notice)
-        assertEquals(expected, owner.liveProfile.value)
+        assertEquals(if (failRollbackSettings) second else expected, ChannelTagSettingsStore(data).settings.first().profileId)
+        if (failRollbackSettings) {
+            assertEquals(ServerProfileReadResult.Unavailable, owner.serverProfile.value)
+            assertEquals(connects + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+            assertEquals(FakeSessionCall.DISCONNECT, session.calls.last())
+            assertNull(owner.playbackUserConnection)
+            assertNull(owner.liveProfile.value)
+        } else {
+            assertEquals(expected, (owner.serverProfile.value as ServerProfileReadResult.Available).id)
+            assertEquals(expected, owner.liveProfile.value)
+        }
+        if (rejectRollback || !active || failRollbackSettings)
+            assertEquals(Notice.ServerProfileWriteFailed, notices.state.value.candidate?.notice)
         assertFalse(owner.connectionChanges.isLocked)
-        } }
+        } } }
+    }
+
+    @Test fun activationRevokesPlaybackBeforePublishingTheNewPair() = runTest {
+        val stored = FakeServerProfileStore()
+        val first = (stored.addAnonymous("first.invalid", activate = true) as ServerProfileWriteResult.Applied).id
+        val next = (stored.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
+        val readingBack = CompletableDeferred<Unit>()
+        val resumeReadback = CompletableDeferred<Unit>()
+        val store = object : ServerProfileStore by stored {
+            override suspend fun profiles(): ServerProfileListResult {
+                val list = stored.profiles() as ServerProfileListResult.Available
+                if (list.activeId == next) {
+                    readingBack.complete(Unit)
+                    resumeReadback.await()
+                }
+                return list
+            }
+        }
+        val data = InMemoryPreferencesDataStore()
+        val recents = LastPlayedChannelStore(data)
+        val session = FakeTvheadendSession()
+        val owner = AppProfileOwner(session, store, PlayerSettingsStore(data), StandardTestDispatcher(testScheduler),
+            { ServerProfileEditReadResult.Missing })
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        val confirmedPair = checkNotNull(owner.playbackUserConnection)
+        assertEquals(first, confirmedPair.connectionId)
+        val initialDisconnects = session.calls.count { it == FakeSessionCall.DISCONNECT }
+        val activation = backgroundScope.async { owner.setActive(next) }
+        readingBack.await()
+        assertEquals(confirmedPair, recents.currentUserConnection())
+        assertNull(owner.playbackUserConnection)
+        assertNull(owner.liveProfile.value)
+        assertEquals(initialDisconnects + 1, session.calls.count { it == FakeSessionCall.DISCONNECT })
+        resumeReadback.complete(Unit)
+        assertEquals(ServerProfileWriteResult.Applied(next), activation.await())
+        assertEquals(initialDisconnects + 1, session.calls.count { it == FakeSessionCall.DISCONNECT })
+        recents.setChannelId(confirmedPair, ChannelId(1))
+        assertEquals(next, recents.currentUserConnection()?.connectionId)
+        assertNull(recents.channelId.first())
     }
 
     @Test fun closingTheOwnerCancelsAndJoinsTheCallersPendingSwitch() = runTest {
@@ -629,8 +720,8 @@ class AppProfileOwnerTest {
 
     @Test fun successfulRemovalStillPostsNoticeWhenAppDataCleanupFails() = runTest {
         val stored = FakeServerProfileStore()
-        stored.addAnonymous("first.invalid", activate = true)
-        val removed = (stored.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
+        stored.addAnonymous("first.invalid")
+        val removed = (stored.addAnonymous("second.invalid", activate = true) as ServerProfileWriteResult.Applied).id
         var failCleanup = false
         var rejectRemoval = true
         val data = InMemoryPreferencesDataStore(beforeUpdate = { if (failCleanup) throw java.io.IOException("Synthetic cleanup failure") })
@@ -640,10 +731,18 @@ class AppProfileOwnerTest {
         }
         lateinit var owner: AppProfileOwner
         val notices = NoticeCenter({ 0 }, { NoticeContext(owner.configurationGeneration.value, null) })
-        owner = AppProfileOwner(FakeTvheadendSession(), store, PlayerSettingsStore(data),
+        val settings = PlayerSettingsStore(data)
+        fun newOwner() = AppProfileOwner(FakeTvheadendSession(), store, settings,
             StandardTestDispatcher(testScheduler), { ServerProfileEditReadResult.Missing }, { notices })
-        backgroundScope.launch { owner.run() }
+        owner = newOwner()
+        val running = backgroundScope.launch { owner.run() }
         runCurrent()
+        val pair = checkNotNull(owner.playbackUserConnection)
+        val recents = LastPlayedChannelStore(data)
+        recents.setChannelId(pair, ChannelId(42))
+        val localKey = stringPreferencesKey(profilePreferencePrefix(removed) + "streamProfile")
+        data.edit { it[localKey] = "stream" }
+        settings.channelAspects.set(removed.value, 42, AspectRatioMode.FORCE_4_3)
         assertEquals(ServerProfileWriteResult.Unavailable, owner.remove(removed))
         assertEquals(Notice.ServerProfileWriteFailed, notices.state.value.candidate?.notice)
         assertEquals(1, notices.state.value.pending.size)
@@ -651,8 +750,17 @@ class AppProfileOwnerTest {
         rejectRemoval = false
         assertEquals(ServerProfileWriteResult.Applied(removed), owner.remove(removed))
         assertFalse((owner.profiles.value as ServerProfileListResult.Available).profiles.any { it.id == removed })
-        assertEquals(listOf(Notice.ServerProfileWriteFailed, Notice.ServerProfileRemoved(removed, "second.invalid")),
-            notices.state.value.pending.map { it.notice })
+        assertEquals(Notice.ServerProfileRemoved(removed, "second.invalid"), notices.state.value.candidate?.notice)
+        running.cancelAndJoin()
+        failCleanup = false
+        owner = newOwner()
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        assertEquals(ServerProfileReadResult.Missing, owner.serverProfile.value)
+        assertFalse(removed.value in checkNotNull(settings.userProfiles.active()).connectionIds)
+        assertFalse(data.data.first().asMap().keys.any { it.name.startsWith(pair.preferencePrefix) })
+        assertNull(data.data.first()[localKey])
+        assertNull(settings.channelAspects.read(removed.value, 42))
     }
 
     @Test fun freshSetupReadsCurrentStoreAndRemainsDisconnected() {
@@ -759,7 +867,7 @@ class AppProfileOwnerTest {
     }
 
     @Test fun unreadableActiveProfileCanBeRemovedAfterClearingItsSummaryCache() {
-        listOf(false, true).forEach { unreadable -> runTest {
+        listOf(false to false, true to false, false to true).forEach { (unreadable, shared) -> runTest {
         val stored = FakeServerProfileStore()
         val id = (stored.addPassword("first.invalid", username = "viewer", password = "synthetic", activate = true) as ServerProfileWriteResult.Applied).id
         val other = (stored.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
@@ -785,6 +893,23 @@ class AppProfileOwnerTest {
             { ServerProfileEditReadResult.Unavailable }, { notices })
         backgroundScope.launch { owner.run() }
         runCurrent()
+        val profile = checkNotNull(settings.userProfiles.active())
+        val pair = UserConnection(profile.id, id)
+        val recents = LastPlayedChannelStore(data)
+        val serverKey = stringPreferencesKey(profilePreferencePrefix(id) + "streamProfile")
+        val sharedRecent = androidx.datastore.preferences.core.longPreferencesKey(
+            UserConnection("another-user", id).preferencePrefix + "lastChannel",
+        )
+        recents.setChannelId(pair, ChannelId(42))
+        data.edit {
+            it[serverKey] = "stream"
+            if (shared) {
+                it[sharedRecent] = 43
+                it[userProfilesKey] = kotlinx.serialization.json.Json.encodeToString(
+                    listOf(profile, profile.copy(id = "another-user", connectionIds = listOf(id.value))),
+                )
+            }
+        }
         if (unreadable) assertEquals(ServerProfileReadResult.Unavailable, owner.serverProfile.value)
         val generation = owner.configurationGeneration.value
         val calls = stored.calls.toList()
@@ -795,12 +920,24 @@ class AppProfileOwnerTest {
         assertEquals(generation, owner.configurationGeneration.value)
         events.clear()
         assertEquals(ServerProfileWriteResult.Applied(id), owner.remove(id))
+        assertFalse(data.data.first().asMap().keys.any { it.name.startsWith(pair.preferencePrefix) })
+        if (shared) {
+            assertTrue(id in (stored.profiles() as ServerProfileListResult.Available).profiles.map { it.id })
+            assertFalse(FakeSessionCall.CLEAR_PROFILE_CACHE in fake.calls)
+            assertEquals("stream", data.data.first()[serverKey])
+            assertEquals(43L, data.data.first()[sharedRecent])
+            assertEquals(listOf(other.value), settings.userProfiles.active()?.connectionIds)
+            assertNull(settings.userProfiles.active()?.currentConnectionId)
+            return@runTest
+        }
         assertTrue(events.indexOf("disconnect") < events.indexOf("profiles"))
         assertTrue(events.indexOf("profiles") < events.indexOf("summary-cache"))
         assertFalse(FakeServerProfileStoreCall.LOAD in stored.calls)
         assertTrue(events.indexOf("summary-cache") < events.indexOf("remove"))
         assertTrue(events.lastIndexOf("app-data") > events.indexOf("remove"))
         assertTrue(FakeSessionCall.CLEAR_PROFILE_CACHE in fake.calls)
+        assertEquals(listOf(other.value), settings.userProfiles.active()?.connectionIds)
+        assertNull(settings.userProfiles.active()?.currentConnectionId)
         assertEquals(listOf(other), (owner.profiles.value as ServerProfileListResult.Available).profiles.map { it.id })
         assertNull((owner.profiles.value as ServerProfileListResult.Available).activeId)
         assertNull(owner.audioProfileId)
@@ -851,15 +988,11 @@ class AppProfileOwnerTest {
     @Test fun cancellationStillWaitsForNonCancellableProfileInitialization() = runTest {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val stored = FakeServerProfileStore()
-        val store = object : ServerProfileStore by stored {
-            override suspend fun loadActive(): ServerProfileReadResult {
-                entered.complete(Unit)
-                release.await()
-                return stored.loadActive()
-            }
-        }
-        val owner = AppProfileOwner(FakeTvheadendSession(), store, PlayerSettingsStore(InMemoryPreferencesDataStore()),
+        val data = InMemoryPreferencesDataStore(beforeUpdate = {
+            entered.complete(Unit)
+            release.await()
+        })
+        val owner = AppProfileOwner(FakeTvheadendSession(), FakeServerProfileStore(), PlayerSettingsStore(data),
             StandardTestDispatcher(testScheduler), { ServerProfileEditReadResult.Missing })
         val job = backgroundScope.launch { owner.run() }
         runCurrent()

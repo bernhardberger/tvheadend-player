@@ -7,13 +7,16 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.preferencesOf
-import androidx.datastore.preferences.core.stringPreferencesKey
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.settings.AspectRatioMode
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.TEST_CONNECTION
+import at.bernhardberger.tvhplayer.settings.setTestUser
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
@@ -40,7 +43,7 @@ class TargetAspectTest {
 
     private fun store(identity: Boolean) = PlayerSettingsStore(
         InMemoryPreferencesDataStore(
-            if (identity) preferencesOf(stringPreferencesKey("activeServerProfileId") to "server")
+            if (identity) testUserPreferences(TEST_CONNECTION)
             else preferencesOf(),
         ),
     )
@@ -129,7 +132,7 @@ class TargetAspectTest {
 
     @Test fun aFailedWriteKeepsTheChoiceForOnlyTheCurrentPlayback() {
         val data = InMemoryPreferencesDataStore(
-            preferencesOf(stringPreferencesKey("activeServerProfileId") to "server"),
+            testUserPreferences(TEST_CONNECTION),
         )
         val failing = object : DataStore<Preferences> by data {
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
@@ -146,8 +149,7 @@ class TargetAspectTest {
     }
 
     @Test fun aDelayedChoiceCannotWriteIntoAReplacementProfileOrChangeItsDisplayedMode() {
-        val profileKey = stringPreferencesKey("activeServerProfileId")
-        val data = InMemoryPreferencesDataStore(preferencesOf(profileKey to "original"))
+        val data = InMemoryPreferencesDataStore(testUserPreferences(TEST_CONNECTION))
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
@@ -163,7 +165,7 @@ class TargetAspectTest {
         compose.runOnIdle { aspect.select(AspectRatioMode.FORCE_4_3) }
         compose.mainClock.advanceTimeUntil { entered.isCompleted }
 
-        runBlocking { data.edit { it[profileKey] = "replacement" } }
+        runBlocking { data.edit { it.setTestUser(ServerProfileId.generate()) } }
         compose.waitForIdle()
         release.complete(Unit)
         compose.mainClock.advanceTimeUntil { finished.isCompleted }
@@ -171,19 +173,18 @@ class TargetAspectTest {
 
         assertEquals("new profile's same-numbered channel is untouched", AspectRatioMode.FIT, stored(store, one))
         assertEquals("old completion cannot become a new temporary choice", AspectRatioMode.FIT, mode())
-        runBlocking { data.edit { it[profileKey] = "original" } }
+        runBlocking { data.edit { it.setTestUser(TEST_CONNECTION) } }
         assertEquals("a write for a replaced identity is dropped", AspectRatioMode.FIT, stored(store, one))
     }
 
     @Test fun aTemporaryRecordingChoiceDoesNotFollowTheTargetIntoAnotherProfile() {
-        val profileKey = stringPreferencesKey("activeServerProfileId")
-        val data = InMemoryPreferencesDataStore(preferencesOf(profileKey to "original"))
+        val data = InMemoryPreferencesDataStore(testUserPreferences(TEST_CONNECTION))
         val store = PlayerSettingsStore(data)
         show(store)
         switchTo(AppPlaybackTarget.Recording(withoutChannel))
         choose(AspectRatioMode.FORCE_4_3)
 
-        runBlocking { data.edit { it[profileKey] = "replacement" } }
+        runBlocking { data.edit { it.setTestUser(ServerProfileId.generate()) } }
         compose.mainClock.advanceTimeUntil { aspect.mode == AspectRatioMode.FIT }
         assertEquals(AspectRatioMode.FIT, mode())
     }

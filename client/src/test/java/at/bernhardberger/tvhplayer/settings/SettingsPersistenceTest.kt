@@ -11,11 +11,13 @@ class SettingsPersistenceTest {
     fun currentTagSettingsRestoreLosslesslyIncludingTheFullUnsignedRange() = runTest {
         val data = InMemoryPreferencesDataStore()
         val profileId = at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()
-        PlayerSettingsStore(data).useProfile(profileId)
-        assertEquals(ChannelTagPreferences(profileId = profileId), ChannelTagSettingsStore(data).settings.first())
+        val settings = PlayerSettingsStore(data)
+        settings.useProfile(profileId)
+        val connection = settings.choiceConnection(profileId)
+        assertEquals(ChannelTagPreferences(userConnection = connection), ChannelTagSettingsStore(data).settings.first())
         val tag = ChannelTagId(UInt.MAX_VALUE.toLong())
         val expected = ChannelTagPreferences(
-            profileId = profileId,
+            userConnection = connection,
             activeTagId = tag,
             visibility = ChannelScopeVisibility(
                 configured = true,

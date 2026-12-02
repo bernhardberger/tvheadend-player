@@ -14,6 +14,7 @@ import at.bernhardberger.tvhplayer.settings.AudioTrackChoice
 import at.bernhardberger.tvhplayer.settings.FrameRateSwitching
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.UserConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,10 +88,10 @@ internal class PlaybackAudioTracks(
     ): PlaybackTargetResult? {
         pendingRecordingAudio = null
         val audioProfile = profileOwner.serverProfile.value
-        val audioProfileId = profileOwner.audioProfileId
+        val connection = profileOwner.playbackUserConnection
         audioWriteJob?.join()
         val storedAudio = try {
-            audioProfileId?.let { profileId ->
+            connection?.let { profileId ->
                 when (target) {
                     is AppPlaybackTarget.Live -> settings.audioChoices.read(profileId, target.channelId.value)
                     is AppPlaybackTarget.Recording -> settings.recordingAudioChoices
@@ -102,13 +103,13 @@ internal class PlaybackAudioTracks(
             null
         }
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
-        if (profileOwner.serverProfile.value !== audioProfile || profileOwner.audioProfileId != audioProfileId) {
+        if (profileOwner.serverProfile.value !== audioProfile || profileOwner.playbackUserConnection != connection) {
             return PlaybackTargetResult.NOT_READY
         }
         if (!canApply()) return PlaybackTargetResult.NOT_READY
         audioSelection.useProfile(audioProfile, player)
         if (target is AppPlaybackTarget.Live) audioSelection.load(target, storedAudio)
-        else pendingRecordingAudio = pendingRecordingChoice(target, audioProfile, audioProfileId, storedAudio)
+        else pendingRecordingAudio = pendingRecordingChoice(target, audioProfile, connection, storedAudio)
         return null
     }
 
@@ -116,11 +117,11 @@ internal class PlaybackAudioTracks(
     private fun pendingRecordingChoice(
         target: AppPlaybackTarget,
         profile: Any?,
-        profileId: String?,
+        connection: UserConnection?,
         stored: AudioChoice?,
     ): () -> Unit = {
         if (_activeTarget.value == target && profileOwner.serverProfile.value === profile &&
-            profileOwner.audioProfileId == profileId
+            profileOwner.playbackUserConnection == connection
         ) audioSelection.load(target, stored)
     }
 
@@ -214,7 +215,7 @@ internal class PlaybackAudioTracks(
     fun applyAutomaticAudioLocked() {
         audioSelection.useProfile(profileOwner.serverProfile.value, player)
         val target = audioSelection.useAutomatic(player)
-        val profileId = profileOwner.audioProfileId
+        val profileId = profileOwner.playbackUserConnection
         if (target != null && profileId != null) write(profileId, target, AudioChoice.Automatic)
     }
 
@@ -224,13 +225,13 @@ internal class PlaybackAudioTracks(
     ) {
         if (targetInstallationInProgress() || audioOutputChanging || _activeTarget.value == null) return
         audioSelection.useProfile(profileOwner.serverProfile.value, player)
-        val profileId = profileOwner.audioProfileId ?: return
+        val profileId = profileOwner.playbackUserConnection ?: return
         audioSelection.rememberExplicitChoice(player, explicitCommand, parameters)?.let { (target, choice) ->
             write(profileId, target, choice)
         }
     }
 
-    private fun write(profileId: String, target: AppPlaybackTarget, choice: AudioChoice) {
+    private fun write(profileId: UserConnection, target: AppPlaybackTarget, choice: AudioChoice) {
         val previous = audioWriteJob
         audioWriteJob = scope.launch {
             previous?.join()

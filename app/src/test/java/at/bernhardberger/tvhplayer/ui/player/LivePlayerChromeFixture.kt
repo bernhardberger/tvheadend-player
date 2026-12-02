@@ -47,7 +47,7 @@ import androidx.datastore.preferences.core.Preferences
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.testutil.holdBack
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
+import at.bernhardberger.tvhplayer.settings.setTestUser
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -233,8 +233,7 @@ abstract class LivePlayerChromeFixture {
     @Before fun before() {
         originalLastPlayed = runBlocking { lastPlayedPreferences.data.first() }
         runBlocking {
-            lastPlayedPreferences.edit { it[stringPreferencesKey("activeServerProfileId")] =
-                at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate().value }
+            lastPlayedPreferences.edit { it.setTestUser(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()) }
         }
     }
 

@@ -51,6 +51,7 @@ import at.bernhardberger.tvhplayer.core.toPlaybackStart
 import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.UserConnection
 import at.bernhardberger.tvhplayer.settings.FrameRateSwitching
 import at.bernhardberger.tvhplayer.settings.ItemChoices
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
@@ -660,6 +661,7 @@ class AppPlaybackRuntime(
     }
     @Volatile
     private var activeLiveSelection: LivePlaybackSelection? = null
+    private var activeTargetUserConnection: UserConnection? = null
     /** The profile configuration [activeLiveSelection] was tuned under; a reconnect retunes only within it. */
     private var activeLiveProfileGeneration = -1L
     /** The target whose reconnect retune failed: its recovery attempts retry until one starts or the budget runs out. */
@@ -1103,6 +1105,25 @@ class AppPlaybackRuntime(
     fun currentLiveRequestPresentation(selection: LivePlaybackSelection, minimumIntent: Long?): AppLiveTargetPresentation? =
         liveTargetPresentation(selection, minimumIntent, acceptNewerIntent = true)
 
+    /** The saved-settings identity captured with this installed playback session. */
+    fun liveTargetUserConnection(selection: LivePlaybackSelection): UserConnection? =
+        targetCommands.readIfOpen {
+            activeTargetUserConnection.takeIf {
+                installedLiveTargetEpochLocked(selection, intent = null) != null &&
+                    session.observation.value.currentSession === selection.currentSession
+            }
+        }
+
+    fun recordingTargetUserConnection(selection: RecordingPlaybackSelection): UserConnection? =
+        targetCommands.readIfOpen {
+            activeTargetUserConnection.takeIf {
+                !targetInstallationInProgress && activeTargetEpoch != null &&
+                    _activeTarget.value == AppPlaybackTarget.Recording(selection.recordingId) &&
+                    _recordingSelection.value == selection &&
+                    session.observation.value.currentSession === selection.currentSession
+            }
+        }
+
     private fun liveTargetPresentation(
         selection: LivePlaybackSelection,
         intent: Long?,
@@ -1306,6 +1327,7 @@ class AppPlaybackRuntime(
             .takeIf { profileOwner.serverProfile.value != null } ?: -1L
         if (!reconnectAdmitted()) return null
         val profileSelection = currentLivePlaybackSelection(session.observation.value, channelId)
+        val userConnection = profileOwner.playbackUserConnection
         if (profileSelection == null) {
             return completeUnavailableTarget(
                 expectedPresentationEpoch = expectedPresentationEpoch,
@@ -1427,6 +1449,7 @@ class AppPlaybackRuntime(
                     }
                     activeTargetEpoch = epoch
                     activeLiveSelection = selection
+                    activeTargetUserConnection = userConnection
                     installedLiveStreamProfileId = streamProfileId
                     activeLiveProfileGeneration = profileGeneration
                     // Whichever target this is, its epoch is new: no reconnect retry owns it.
@@ -1899,6 +1922,7 @@ class AppPlaybackRuntime(
             if (_activeTarget.value == null) presentation.publishStarting()
         }
         val recordingObservation = session.observation.value
+        val userConnection = profileOwner.playbackUserConnection
         val selection = if (requireOriginalOwner) requestedSelection
             else currentRecordingPlaybackSelection(recordingObservation, recordingId)
         if (selection == null) {
@@ -2048,6 +2072,7 @@ class AppPlaybackRuntime(
                         activeTargetEpoch == expectedPresentationEpoch &&
                         _activeTarget.value == AppPlaybackTarget.Recording(selection.recordingId)
                     activeTargetEpoch = epoch
+                    activeTargetUserConnection = userConnection
                     if (!continues) targetContinuity = epoch
                     if (!continueReleased) recordingFileOrigin = installedFileOrigin
                     synchronized(intentLock) {
@@ -3337,6 +3362,7 @@ class AppPlaybackRuntime(
         presentation.endTargetPresentationLocked(epoch)
         activeTargetEpoch = null
         activeLiveSelection = null
+        activeTargetUserConnection = null
         _activeTarget.value = null
         frameRate.reset()
         _recordingSelection.value = null

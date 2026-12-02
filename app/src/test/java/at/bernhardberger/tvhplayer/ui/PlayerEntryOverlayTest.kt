@@ -766,7 +766,9 @@ class PlayerEntryOverlayTest {
             single { profiles }
             single { settings }
             single { ChannelTagSettingsStore(playerData) }
-            single { UiSettingsStore(InMemoryData()).apply { runBlocking { setChannelsView(ChannelsView(channelsLayout)) } } }
+            single { UiSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(
+                at.bernhardberger.tvhplayer.settings.testUserPreferences(),
+            )).apply { runBlocking { setChannelsView(ChannelsView(channelsLayout)) } } }
             single { LastPlayedChannelStore(playerData) }
             single { ChannelSelectionStore() }
             single { GuidePositionStore() }

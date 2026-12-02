@@ -76,6 +76,7 @@ import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.GuidePosition
@@ -1417,7 +1418,7 @@ class GuideNavigationTest : GuideScreenFixture() {
         val releaseSave = CompletableDeferred<Unit>()
         val saveCompleted = CompletableDeferred<Unit>()
         val dataStore = object : DataStore<Preferences> {
-            override val data = MutableStateFlow(emptyPreferences())
+            override val data = MutableStateFlow(testUserPreferences())
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
                 saveStarted.complete(Unit)
                 releaseSave.await()

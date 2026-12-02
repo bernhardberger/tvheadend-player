@@ -847,20 +847,11 @@ fun VideoPlayerScreen(
         runLiveStart(playbackSelection, liveRequestToken, liveIntent)
     }
 
-    val persistTarget by remember(channelsVm, confirmedPlayingChannelId, currentSessionState) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            val scope = channelScope
-            val proof = currentSessionState.value
-            at.bernhardberger.tvhplayer.stores.recentChannelToPersist(
-                scope.profileId, confirmedPlayingChannelId,
-                proof != null && scope.observation?.currentSession === proof,
-            )
-        }
-    }
-    LaunchedEffect(persistTarget) {
-        persistTarget?.let { (profileId, confirmedChannel) ->
-            lastPlayedChannelStore.setChannelId(profileId, confirmedChannel)
-        }
+    LaunchedEffect(confirmedPlayingChannelId, authorizedLiveSelection, videoPresentation.epoch) {
+        val channel = confirmedPlayingChannelId ?: return@LaunchedEffect
+        val selection = authorizedLiveSelection?.takeIf { it.channelId == channel } ?: return@LaunchedEffect
+        val connection = playbackRuntime.liveTargetUserConnection(selection) ?: return@LaunchedEffect
+        lastPlayedChannelStore.setChannelId(connection, channel)
     }
 
     fun openInfo(fromKey: Boolean = false, returnAction: String = "player-info") {

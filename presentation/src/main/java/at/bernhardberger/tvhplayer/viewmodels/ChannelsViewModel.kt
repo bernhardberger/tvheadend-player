@@ -41,8 +41,10 @@ data class ChannelScopeState(
     val visibility: ChannelScopeVisibility = ChannelScopeVisibility(),
     /** The observation the scope was resolved from; its rows' saved logos are that profile's. */
     val observation: SessionObservation? = null,
-    val profileId: at.bernhardberger.tvheadend.sdk.core.ServerProfileId? = null,
-)
+    val userConnection: at.bernhardberger.tvhplayer.settings.UserConnection? = null,
+) {
+    val profileId: ServerProfileId? get() = userConnection?.connectionId
+}
 
 class ChannelsViewModel(
     private val session: TvheadendSession,
@@ -86,7 +88,7 @@ class ChannelsViewModel(
             try {
                 tagSettings.settings.collect { saved ->
                     val previous = preferences
-                    if (previous != null && previous.profileId == saved.profileId) {
+                    if (previous != null && previous.userConnection == saved.userConnection) {
                         mutableSettingsFailure.value = false
                         return@collect
                     }
@@ -170,7 +172,7 @@ class ChannelsViewModel(
         preferences = effective
         mutableScope.value = ChannelScopeState(
             resolved, current, visibility = effective.visibility, observation = source,
-            profileId = effective.profileId)
+            userConnection = effective.userConnection)
         if (effective != requested) enqueueSave()
     }
 

@@ -530,6 +530,7 @@
     <string name="simple_mode_leave_question">Želiš li izaći iz jednostavnog načina rada?</string>
     <string name="simple_mode_leave_description">Reprodukcija TV-a uživo prestat će, jednostavni način rada isključit će se i otvorit će se početna stranica.</string>
     <string name="simple_mode_retrying">Televizor će i dalje pokušavati.</string>
+    <string name="default_user_profile_name">Zadano</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Učitavanje zapisa za reprodukciju…</string>
     <string name="playback_options_previous_category">Prethodna kategorija mogućnosti</string>

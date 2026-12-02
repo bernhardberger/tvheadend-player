@@ -37,6 +37,9 @@ import at.bernhardberger.tvheadend.sdk.testing.*
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.setTestUser
+import at.bernhardberger.tvhplayer.settings.testUserConnection
+import at.bernhardberger.tvhplayer.settings.withTestUser
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.InetAddress
@@ -225,7 +228,7 @@ internal open class AudioInterruptionFixture {
         }
         var beforeSettingsRead: suspend () -> Unit = {}
         var beforeSettingsWrite: suspend () -> Unit = {}
-        private val settingsData = InMemoryPreferencesDataStore()
+        private val settingsData = InMemoryPreferencesDataStore(androidx.datastore.preferences.core.emptyPreferences().withTestUser())
         val settings = PlayerSettingsStore(settingsData.let { store ->
             object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by store {
                 override suspend fun updateData(
@@ -341,19 +344,12 @@ internal open class AudioInterruptionFixture {
         val audioSelection: SessionAudioSelection get() = AppPlaybackRuntime::class.java.getDeclaredField("audioSelection").let {
             it.isAccessible = true; it.get(runtime) as SessionAudioSelection
         }
-        fun installManualAudio(channel: Long = 1): TrackSelectionOverride {
+        fun installManualAudio(channel: Long = 1, useStoredProfile: Boolean = false): TrackSelectionOverride {
             // The fake stream has no frames; expose a ready target with the test track groups.
             reportedPlaybackState = Player.STATE_READY
             markReady()
             // An opaque storage identity avoids any server address or credentials in this fixture.
-            AppProfileOwner::class.java.getDeclaredField("audioProfileId").apply {
-                isAccessible = true; set(profiles, "test-profile")
-            }
-            runBlocking {
-                settingsData.updateData { current -> current.toMutablePreferences().apply {
-                    this[androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")] = "test-profile"
-                } }
-            }
+            if (!useStoredProfile) runBlocking { useChoiceProfile() }
             val group = TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage("de").build())
             audioTracks = Tracks(listOf(Tracks.Group(group, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
             audioSelection.useProfile(requireNotNull(profiles.serverProfile.value), runtimePlayer)
@@ -362,12 +358,16 @@ internal open class AudioInterruptionFixture {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().addOverride(it).build()
             }
         }
-        suspend fun useChoiceProfile(id: String = "test-profile") {
-            AppProfileOwner::class.java.getDeclaredField("audioProfileId").apply {
-                isAccessible = true; set(profiles, id)
+        val testChoiceConnection = testUserConnection("00000000-0000-0000-0000-000000000001")
+        val otherChoiceConnection = testUserConnection("00000000-0000-0000-0000-000000000002")
+
+        suspend fun useChoiceProfile(id: String = testChoiceConnection.connectionId.value) {
+            val connection = testUserConnection(id)
+            AppProfileOwner::class.java.getDeclaredField("playbackUserConnection").apply {
+                isAccessible = true; set(profiles, connection)
             }
             settingsData.updateData { current -> current.toMutablePreferences().apply {
-                this[androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")] = id
+                setTestUser(connection.connectionId)
             } }
         }
 

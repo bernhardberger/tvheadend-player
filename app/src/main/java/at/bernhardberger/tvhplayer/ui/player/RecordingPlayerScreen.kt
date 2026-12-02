@@ -291,13 +291,13 @@ fun RecordingPlayerScreen(
     }
     val lastPlayedStore: LastPlayedChannelStore = koinInject()
     val playingRecording by rememberUpdatedState(isPlaying && activeTarget == AppPlaybackTarget.Recording(recordingId))
-    LaunchedEffect(recordingId, retainedSelection?.currentSession, lastPlayedStore) {
+    LaunchedEffect(retainedSelection, lastPlayedStore) {
+        val selection = retainedSelection ?: return@LaunchedEffect
         // Await actual playback, not a route opening or an unsuccessful target install. Once
         // per recording session: pause, buffering and recomposition must not rewrite recency.
-        snapshotFlow {
-            playingRecording
-        }.first { it }
-        lastPlayedStore.pushRecentRecordingId(recordingId)
+        snapshotFlow { playingRecording }.first { it }
+        val connection = session.recordingTargetUserConnection(selection) ?: return@LaunchedEffect
+        lastPlayedStore.pushRecentRecordingId(connection, recordingId)
     }
     val rootFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }

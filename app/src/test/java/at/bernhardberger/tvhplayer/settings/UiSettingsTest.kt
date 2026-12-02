@@ -1,7 +1,20 @@
 package at.bernhardberger.tvhplayer.settings
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
+import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
+import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
+import at.bernhardberger.tvhplayer.core.DvrArchiveGrouping
+import at.bernhardberger.tvhplayer.core.DvrArchiveShow
+import at.bernhardberger.tvhplayer.core.DvrArchiveSort
+import at.bernhardberger.tvhplayer.core.DvrArchiveView
+import at.bernhardberger.tvhplayer.core.HomeSectionKind
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +22,67 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UiSettingsTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun simpleSwitchAndLeaveChangeOnlyTheCurrentUsersMode() = kotlinx.coroutines.test.runTest {
+        val data = InMemoryPreferencesDataStore(preferencesOf(
+            booleanPreferencesKey("simpleMode") to true,
+            booleanPreferencesKey("autoStartPlayback") to true,
+            booleanPreferencesKey("showChannelNumbers") to false,
+            booleanPreferencesKey("homeSectionON_NOW") to false,
+            stringPreferencesKey("channelsLayout") to "GRID",
+            booleanPreferencesKey("channelsProgramArtGRID") to true,
+            booleanPreferencesKey("channelsChannelNamesGRID") to true,
+            stringPreferencesKey("guideRowDensity") to "REGULAR",
+            booleanPreferencesKey("guideHeadline") to false,
+            booleanPreferencesKey("guideGenreColors") to false,
+            stringPreferencesKey("recordingsGrouping") to "CHANNELS",
+            stringPreferencesKey("recordingsSort") to "OLDEST",
+            stringPreferencesKey("recordingsShow") to "UNWATCHED",
+            booleanPreferencesKey("recordingsRecordingNowFolder") to false,
+        ))
+        val owner = AppProfileOwner(FakeTvheadendSession(), FakeServerProfileStore(), PlayerSettingsStore(data),
+            StandardTestDispatcher(testScheduler), { ServerProfileEditReadResult.Missing })
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        val store = UiSettingsStore(data)
+        val takenOver = store.settings.first()
+        assertTrue(takenOver.simpleMode)
+        assertTrue(takenOver.autoStartPlayback)
+        assertFalse(takenOver.showChannelNumbers)
+        assertEquals(setOf(HomeSectionKind.ON_NOW), takenOver.hiddenHomeSections)
+        assertEquals(ChannelsLayout.GRID, takenOver.channelsView.layout)
+        assertTrue(takenOver.channelsView.showsProgramArt)
+        assertTrue(takenOver.channelsView.showsChannelNames)
+        assertEquals(GuideView(GuideRows.REGULAR, headline = false, genreColors = false), takenOver.guideView)
+        assertEquals(DvrArchiveView(
+            DvrArchiveGrouping.CHANNELS, DvrArchiveSort.OLDEST, DvrArchiveShow.UNWATCHED, recordingNowFolder = false,
+        ), takenOver.recordingsView)
+
+        val active = stringPreferencesKey("activeUserProfileId")
+        val records = stringPreferencesKey("userProfiles")
+        val firstUserId = checkNotNull(data.data.first()[active])
+        data.edit { prefs ->
+            val first = kotlinx.serialization.json.Json.decodeFromString<List<UserProfile>>(checkNotNull(prefs[records])).single()
+            prefs[records] = kotlinx.serialization.json.Json.encodeToString(
+                listOf(first, first.copy(id = "another-user", mode = UserProfileMode.FULL)),
+            )
+        }
+        store.setSimpleMode(false)
+        store.setSimpleMode(true)
+        assertEquals(UserProfileMode.SIMPLE, data.data.first().userProfileMode())
+        store.setAutoStartPlayback(true)
+        data.edit { it[active] = "another-user" }
+        assertFalse(store.settings.first().simpleMode)
+        assertFalse(store.settings.first().autoStartPlayback)
+        store.setSimpleMode(true)
+        data.edit { it[active] = firstUserId }
+        store.setSimpleMode(false)
+        assertEquals(UserProfileMode.FULL, data.data.first().userProfileMode())
+        assertTrue(store.settings.first().autoStartPlayback)
+        data.edit { it[active] = "another-user" }
+        assertTrue(store.settings.first().simpleMode)
+    }
+
     @Test fun updateHintExpiresExactlyFourteenDaysAfterUpdate() {
         val updated = 1_000L
         val expiry = updated + 14L * 24 * 60 * 60 * 1000
@@ -54,7 +128,7 @@ class UiSettingsTest {
     }
 
     @Test fun homeSectionsDefaultVisibleAndPersistIndependently() = kotlinx.coroutines.test.runTest {
-        val data = InMemoryPreferencesDataStore()
+        val data = InMemoryPreferencesDataStore(testUserPreferences())
         val store = UiSettingsStore(data)
         assertTrue(store.settings.first().hiddenHomeSections.isEmpty())
         val hidden = setOf(at.bernhardberger.tvhplayer.core.HomeSectionKind.RECENT_CHANNELS,
@@ -67,7 +141,7 @@ class UiSettingsTest {
 
     @Test fun delayedHomeSectionWritesDoNotOverwriteOtherVisibilityChanges() = kotlinx.coroutines.test.runTest {
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val data = InMemoryPreferencesDataStore(beforeUpdate = { release.await() })
+        val data = InMemoryPreferencesDataStore(testUserPreferences(), beforeUpdate = { release.await() })
         val store = UiSettingsStore(data)
         val first = launch { store.setHomeSectionVisible(at.bernhardberger.tvhplayer.core.HomeSectionKind.RECENT_CHANNELS, false) }
         val second = launch { store.setHomeSectionVisible(at.bernhardberger.tvhplayer.core.HomeSectionKind.ON_NOW, false) }
@@ -80,7 +154,7 @@ class UiSettingsTest {
     }
 
     @Test fun channelNumbersDefaultToOnAndPersistAcrossStoreRecreation() = kotlinx.coroutines.test.runTest {
-        val data = InMemoryPreferencesDataStore()
+        val data = InMemoryPreferencesDataStore(testUserPreferences())
         val store = UiSettingsStore(data)
         assertTrue(UiSettings().showChannelNumbers)
         assertTrue(store.settings.first().showChannelNumbers)

@@ -530,6 +530,7 @@
     <string name="simple_mode_leave_question">Uscire dalla modalità semplice?</string>
     <string name="simple_mode_leave_description">La riproduzione della TV in diretta si interrompe, la modalità semplice si disattiva e si apre la Home.</string>
     <string name="simple_mode_retrying">La TV continuerà a riprovare.</string>
+    <string name="default_user_profile_name">Predefinito</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Caricamento delle tracce di riproduzione…</string>
     <string name="playback_options_previous_category">Categoria di opzioni precedente</string>

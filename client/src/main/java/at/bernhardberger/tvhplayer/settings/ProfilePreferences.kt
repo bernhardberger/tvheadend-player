@@ -1,15 +1,13 @@
 package at.bernhardberger.tvhplayer.settings
 
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.stringPreferencesKey
 import at.bernhardberger.tvheadend.sdk.core.DEFAULT_HTSP_PORT
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileAuthenticationMode
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileSummary
 
-internal val activeProfileKey = stringPreferencesKey("activeServerProfileId")
 internal fun profilePreferencePrefix(id: ServerProfileId): String = "server:${id.value}:"
-internal fun Preferences.activeProfileId(): ServerProfileId? = this[activeProfileKey]?.let(ServerProfileId::from)
+internal fun Preferences.activeProfileId(): ServerProfileId? = activeUserConnection()?.connectionId
 
 /**
  * One line that names a server without its label: `user@host`, or `host` without a sign-in, with

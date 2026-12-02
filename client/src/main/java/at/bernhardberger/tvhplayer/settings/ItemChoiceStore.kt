@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.settings
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -33,30 +34,29 @@ data class ItemChoices<T : Any> internal constructor(val profile: String?, priva
 class ItemChoiceStore<T : Any>(
     private val dataStore: DataStore<Preferences>,
     name: String,
-    private val itemField: String,
-    private val valueField: String,
-    private val serializer: KSerializer<T>,
+    itemField: String,
+    valueField: String,
+    serializer: KSerializer<T>,
     private val maxEntries: Int,
 ) {
-    private class Entry<T>(val profile: String, val item: Long, val value: T)
-
     private val key = stringPreferencesKey(name)
+    private val codec = ItemChoiceCodec(itemField, valueField, serializer)
 
     /** Re-emits only when the server identity or its choices change. */
     val choices: Flow<ItemChoices<T>> = dataStore.data
         .map { preferences ->
-            val profile = preferences[activeProfileKey]
+            val profile = preferences.activeProfileId()?.value
             ItemChoices(
                 profile,
                 if (profile == null) emptyMap()
-                else decode(preferences[key]).filter { it.profile == profile }.associate { it.item to it.value },
+                else codec.decode(preferences[key]).filter { it.profile == profile }.associate { it.item to it.value },
             )
         }
         .distinctUntilChanged()
 
     /** Reads the captured server's choice even before that server becomes active. */
     suspend fun read(profile: String, item: Long): T? =
-        decode(dataStore.data.first()[key]).lastOrNull {
+        codec.decode(dataStore.data.first()[key]).lastOrNull {
             it.profile == profile && it.item == item
         }?.value
 
@@ -68,10 +68,10 @@ class ItemChoiceStore<T : Any>(
         if (profile == null) return false
         var stored = false
         dataStore.edit { preferences ->
-            if (preferences[activeProfileKey] != profile) return@edit
-            val others = decode(preferences[key]).filterNot { it.profile == profile && it.item == item }
-            val entries = if (value == null) others else others + Entry(profile, item, value)
-            preferences[key] = encode(
+            if (preferences.activeProfileId()?.value != profile) return@edit
+            val others = codec.decode(preferences[key]).filterNot { it.profile == profile && it.item == item }
+            val entries = if (value == null) others else others + ItemChoiceEntry(profile, item, value)
+            preferences[key] = codec.encode(
                 entries.filterNot { it.profile == profile } +
                     entries.filter { it.profile == profile }.takeLast(maxEntries),
             )
@@ -80,14 +80,55 @@ class ItemChoiceStore<T : Any>(
         return stored
     }
 
-    internal suspend fun removeProfile(profile: String) {
-        dataStore.edit { it[key] = encode(decode(it[key]).filterNot { entry -> entry.profile == profile }) }
+    internal fun removeProfiles(preferences: MutablePreferences, ids: Set<String>) {
+        val saved = preferences[key] ?: return
+        val entries = codec.decode(saved)
+        val retained = entries.filterNot { it.profile in ids }
+        if (retained.size != entries.size) preferences[key] = codec.encode(retained)
+    }
+}
+
+/** Per-item track choices belong to a user and connection, never to the connection alone. */
+class UserItemChoiceStore<T : Any>(
+    private val dataStore: DataStore<Preferences>,
+    private val name: String,
+    itemField: String,
+    valueField: String,
+    serializer: KSerializer<T>,
+    private val maxEntries: Int,
+) {
+    private val codec = ItemChoiceCodec(itemField, valueField, serializer)
+
+    suspend fun read(connection: UserConnection, item: Long): T? =
+        codec.decode(dataStore.data.first()[keyFor(connection)]).lastOrNull { it.item == item }?.value
+
+    suspend fun set(connection: UserConnection, item: Long, value: T?): Boolean {
+        var stored = false
+        dataStore.edit { preferences ->
+            if (preferences.activeUserConnection() != connection) return@edit
+            val key = keyFor(connection)
+            val others = codec.decode(preferences[key]).filterNot { it.item == item }
+            val entries = if (value == null) others else others + ItemChoiceEntry(null, item, value)
+            preferences[key] = codec.encode(entries.takeLast(maxEntries))
+            stored = true
+        }
+        return stored
     }
 
-    private fun encode(entries: List<Entry<T>>): String = JsonArray(
+    private fun keyFor(connection: UserConnection) = stringPreferencesKey(connection.preferencePrefix + name)
+}
+
+private class ItemChoiceEntry<T>(val profile: String?, val item: Long, val value: T)
+
+private class ItemChoiceCodec<T : Any>(
+    private val itemField: String,
+    private val valueField: String,
+    private val serializer: KSerializer<T>,
+) {
+    fun encode(entries: List<ItemChoiceEntry<T>>): String = JsonArray(
         entries.map { entry ->
             buildJsonObject {
-                put("profile", entry.profile)
+                entry.profile?.let { put("profile", it) }
                 put(itemField, entry.item)
                 put(valueField, Json.encodeToJsonElement(serializer, entry.value))
             }
@@ -95,7 +136,7 @@ class ItemChoiceStore<T : Any>(
     ).toString()
 
     /** An entry this version cannot read counts as no choice; the readable ones stay. */
-    private fun decode(value: String?): List<Entry<T>> {
+    fun decode(value: String?): List<ItemChoiceEntry<T>> {
         val elements = try {
             value?.let { Json.parseToJsonElement(it) as? JsonArray }
         } catch (_: IllegalArgumentException) {
@@ -104,8 +145,8 @@ class ItemChoiceStore<T : Any>(
         return elements.orEmpty().mapNotNull { element ->
             try {
                 val fields = element.jsonObject
-                Entry(
-                    fields.getValue("profile").jsonPrimitive.content,
+                ItemChoiceEntry(
+                    fields["profile"]?.jsonPrimitive?.content,
                     fields.getValue(itemField).jsonPrimitive.long,
                     Json.decodeFromJsonElement(serializer, fields.getValue(valueField)),
                 )

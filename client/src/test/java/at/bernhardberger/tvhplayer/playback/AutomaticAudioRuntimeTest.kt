@@ -67,7 +67,7 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         val restarted = installAudio("en")
         assertSame(restarted, audioOverride()?.mediaTrackGroup)
         stopPlayback()
-        useChoiceProfile("other-profile")
+        useChoiceProfile(otherChoiceConnection.connectionId.value)
         recording()
         installAudio("en")
         assertNull(audioOverride())
@@ -75,7 +75,7 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
 
     @Test fun recordingInheritsLiveAudioUntilItChoosesAutomatic() = exercise {
         useChoiceProfile()
-        settings.audioChoices.set("test-profile", 1, english)
+        settings.audioChoices.set(testChoiceConnection, 1, english)
         recording(id = 2)
         val inherited = installAudio("en", channelCount = 6)
         assertSame(inherited, audioOverride()?.mediaTrackGroup)
@@ -83,9 +83,9 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         settle()
-        assertNull(settings.recordingAudioChoices.read("test-profile", 2))
+        assertNull(settings.recordingAudioChoices.read(testChoiceConnection, 2))
         val german = english.copy(language = "de")
-        settings.audioChoices.set("test-profile", 1, german)
+        settings.audioChoices.set(testChoiceConnection, 1, german)
         recording(id = 2)
         val updated = installAudio("de")
         assertSame(updated, audioOverride()?.mediaTrackGroup)
@@ -95,12 +95,12 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         recording(id = 2)
         installAudio("de")
         assertTrue(runtime.audioAutomatic.value)
-        assertEquals(german, settings.audioChoices.read("test-profile", 1))
+        assertEquals(german, settings.audioChoices.read(testChoiceConnection, 1))
     }
 
     @Test fun recordingStartSettlesWhenTheObservationExpiresDuringChoiceLoad() = exercise {
         assertChoiceLoadExpiry { replaceSession() }
-        assertChoiceLoadExpiry { useChoiceProfile("other-profile") }
+        assertChoiceLoadExpiry { useChoiceProfile(otherChoiceConnection.connectionId.value) }
     }
 
     private suspend fun Fixture.assertChoiceLoadExpiry(expire: suspend Fixture.() -> Unit) {
@@ -130,7 +130,7 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         live(timeshift = false)
         installManualAudio()
         settle()
-        assertNotNull(settings.audioChoices.read("test-profile", 1))
+        assertNotNull(settings.audioChoices.read(testChoiceConnection, 1))
         replaceSession()
         var choice: Job? = null
         beforeLiveBinding = { choice = runtime.useAutomaticAudio() }
@@ -140,7 +140,7 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         await { retune.isCompleted && choice?.isCompleted == true }
         assertEquals(PlaybackTargetResult.STARTED, retune.await())
         assertTrue(runtime.audioAutomatic.value)
-        assertNull(settings.audioChoices.read("test-profile", 1))
+        assertNull(settings.audioChoices.read(testChoiceConnection, 1))
     }
 
     @Test fun queuedAutomaticChoiceDoesNotFollowASameIdRecordingOnAnotherProfile() = exercise {
@@ -156,19 +156,19 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         scheduler.runCurrent()
         val stale = runtime.useAutomaticAudio()
         assertFalse(stale.isCompleted)
-        useChoiceProfile("other-profile")
-        settings.recordingAudioChoices.set("other-profile", 1, english)
+        useChoiceProfile(otherChoiceConnection.connectionId.value)
+        settings.recordingAudioChoices.set(otherChoiceConnection, 1, english)
         release.complete(Unit)
         await { blocker.isCompleted && replacement.isCompleted && stale.isCompleted }
         assertEquals(PlaybackTargetResult.STARTED, replacement.await())
         val successor = installAudio("en")
         assertSame(successor, audioOverride()?.mediaTrackGroup)
-        assertEquals(english, settings.recordingAudioChoices.read("other-profile", 1))
+        assertEquals(english, settings.recordingAudioChoices.read(otherChoiceConnection, 1))
     }
 
     @Test fun explicitRecordingAudioPickIsSavedWhenItChangesParameters() = exercise {
         useChoiceProfile()
-        settings.audioChoices.set("test-profile", 1, english)
+        settings.audioChoices.set(testChoiceConnection, 1, english)
         recording(id = 2)
         val group = installAudio("en", channelCount = 6)
         assertSame(group, audioOverride()?.mediaTrackGroup)
@@ -177,18 +177,18 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         assertNull(audioOverride())
         runtime.selectAudio(TrackSelectionOverride(group, listOf(0)))
         settle()
-        assertEquals(english.copy(channelCount = 6), settings.recordingAudioChoices.read("test-profile", 2))
+        assertEquals(english.copy(channelCount = 6), settings.recordingAudioChoices.read(testChoiceConnection, 2))
     }
 
     @OptIn(FakePlaybackApi::class)
     @Test fun failedRestartOfTheSameRecordingKeepsItsCurrentChoice() = exercise {
         useChoiceProfile()
-        settings.audioChoices.set("test-profile", 1, english)
+        settings.audioChoices.set(testChoiceConnection, 1, english)
         recording(id = 2)
         val current = installAudio("en")
         assertSame(current, audioOverride()?.mediaTrackGroup)
         reportedPlaybackState = Player.STATE_READY
-        settings.audioChoices.set("test-profile", 1, english.copy(language = "de"))
+        settings.audioChoices.set(testChoiceConnection, 1, english.copy(language = "de"))
         session.scriptRecordingPlaybackFailure(PlaybackBindingResult.TargetUnavailable)
         val selection = requireNotNull(currentRecordingPlaybackSelection(session.observation.value, DvrEntryId(2)))
         val install = scope.async { runtime.playRecording(selection, RecordingPlaybackStart.START_OVER) }
@@ -199,7 +199,8 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
     }
 
     @Test fun abandonedDecoderRetryCannotChangeTheCurrentLiveAudioChoice() = exercise {
-        val profile = activateStoredChoiceProfile()
+        activateStoredChoiceProfile()
+        val profile = checkNotNull(profiles.playbackUserConnection)
         settings.audioChoices.set(profile, 1, english)
         live(timeshift = false, firstPicture = false)
         settings.audioChoices.set(profile, 1, english.copy(language = "de"))

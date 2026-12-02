@@ -9,6 +9,7 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.media3.PlaybackTargetResult
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.UserConnection
 import at.bernhardberger.tvhplayer.settings.SubtitleChoice
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,7 @@ internal class PlaybackSubtitleTracks(
         _subtitlesDefault.value = usesDefaultSubtitles(parameters)
         if (targetInstallationInProgress() || activeTarget.value == null) return
         selection.useProfile(profileOwner.serverProfile.value, player)
-        profileOwner.audioProfileId?.let { profileId ->
+        profileOwner.playbackUserConnection?.let { profileId ->
             selection.rememberExplicitChoice(player, explicitCommand)?.let { (target, choice) ->
                 write(profileId, target, choice)
             }
@@ -65,7 +66,7 @@ internal class PlaybackSubtitleTracks(
     ): PlaybackTargetResult? {
         pendingRecordingSubtitles = null
         val profile = profileOwner.serverProfile.value
-        val profileId = profileOwner.audioProfileId
+        val profileId = profileOwner.playbackUserConnection
         writeJob?.join()
         val stored = try {
             profileId?.let {
@@ -81,7 +82,7 @@ internal class PlaybackSubtitleTracks(
         }
         return when {
             !targetCommands.isOpen() -> PlaybackTargetResult.SHUT_DOWN
-            profileOwner.serverProfile.value !== profile || profileOwner.audioProfileId != profileId || !canApply() ->
+            profileOwner.serverProfile.value !== profile || profileOwner.playbackUserConnection != profileId || !canApply() ->
                 PlaybackTargetResult.NOT_READY
             else -> {
                 selection.useProfile(profile, player)
@@ -95,11 +96,11 @@ internal class PlaybackSubtitleTracks(
     private fun pendingRecordingChoice(
         target: AppPlaybackTarget,
         profile: Any?,
-        profileId: String?,
+        profileId: UserConnection?,
         stored: SubtitleChoice?,
     ): () -> Unit = {
         if (activeTarget.value == target && profileOwner.serverProfile.value === profile &&
-            profileOwner.audioProfileId == profileId
+            profileOwner.playbackUserConnection == profileId
         ) selection.load(target, stored)
     }
 
@@ -117,7 +118,7 @@ internal class PlaybackSubtitleTracks(
     fun applyDefaultLocked() {
         selection.useProfile(profileOwner.serverProfile.value, player)
         val target = selection.useDefault(player)
-        val profileId = profileOwner.audioProfileId
+        val profileId = profileOwner.playbackUserConnection
         if (target != null && profileId != null) write(profileId, target, SubtitleChoice.Default)
     }
 
@@ -138,7 +139,7 @@ internal class PlaybackSubtitleTracks(
         }
     }
 
-    private fun write(profileId: String, target: AppPlaybackTarget, choice: SubtitleChoice) {
+    private fun write(profileId: UserConnection, target: AppPlaybackTarget, choice: SubtitleChoice) {
         val previous = writeJob
         writeJob = scope.launch {
             previous?.join()

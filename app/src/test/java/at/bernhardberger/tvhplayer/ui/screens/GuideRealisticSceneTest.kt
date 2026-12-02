@@ -678,7 +678,7 @@ class GuideRealisticSceneTest {
         ))
         if (playerJourney) session.scriptLivePlaybackSuccess(
             at.bernhardberger.tvheadend.sdk.playback.SubscriptionOpener { _, _, _ -> kotlinx.coroutines.awaitCancellation() })
-        uiSettings = UiSettingsStore(InMemoryPreferencesDataStore())
+        uiSettings = UiSettingsStore(InMemoryPreferencesDataStore(at.bernhardberger.tvhplayer.settings.testUserPreferences()))
         val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
         val profiles = AppProfileOwner(session, FakeServerProfileStore(), settings, Dispatchers.IO,
             readProfileForEditing = { ServerProfileEditReadResult.Missing })

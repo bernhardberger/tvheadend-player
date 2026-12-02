@@ -42,8 +42,9 @@ class SettingsPlayerViewModelTest {
         val models = ViewModelStore()
         try {
             val session = FakeTvheadendSession()
-            val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
-            val uiSettings = UiSettingsStore(context)
+            val preferences = InMemoryPreferencesDataStore(at.bernhardberger.tvhplayer.settings.testUserPreferences())
+            val settings = PlayerSettingsStore(preferences)
+            val uiSettings = UiSettingsStore(preferences)
             uiSettings.setAutoStartPlayback(false)
             val profiles = AppProfileOwner(session, FakeServerProfileStore(), settings, dispatcher,
                 readProfileForEditing = { ServerProfileEditReadResult.Missing })

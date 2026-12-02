@@ -60,7 +60,7 @@ class ChannelsViewTest {
 
     @Test
     fun theStoreKeepsEveryValueOfTheView() = runTest {
-        val data = InMemoryPreferencesDataStore()
+        val data = InMemoryPreferencesDataStore(testUserPreferences())
         val store = UiSettingsStore(data)
         assertEquals(ChannelsView(), store.settings.first().channelsView)
         val view = ChannelsView(ChannelsLayout.GRID, setOf(ChannelsLayout.IMMERSIVE, ChannelsLayout.GRID))

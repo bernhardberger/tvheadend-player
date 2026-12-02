@@ -3,6 +3,8 @@ import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
+import at.bernhardberger.tvhplayer.settings.setUserPreference
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.CompletableDeferred
@@ -970,7 +972,7 @@ class HomeActionsTest {
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
         var writesStarted = 0
         val store = at.bernhardberger.tvhplayer.settings.UiSettingsStore(
-            at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(beforeUpdate = { writesStarted++; release.await() }))
+            InMemoryPreferencesDataStore(testUserPreferences(), beforeUpdate = { writesStarted++; release.await() }))
         assertTrue(android.os.SystemClock.setCurrentTimeMillis(now * 1000))
         val event = homeProgramme(1, now - 60, now + 60, "On now")
         val session = FakeTvheadendSession(homeObservation(listOf(event)))
@@ -1390,8 +1392,9 @@ class HomeActionsTest {
     @Test fun savedHiddenSectionsNeverRenderOrEnterRootFocusMemoryWhileSettingsLoad() {
         val now = kotlin.time.Clock.System.now().epochSeconds
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val saved = androidx.datastore.preferences.core.preferencesOf(
-            androidx.datastore.preferences.core.booleanPreferencesKey("homeSectionCURRENT_ACTIVITY") to false)
+        val saved = testUserPreferences().toMutablePreferences().apply {
+            setUserPreference(androidx.datastore.preferences.core.booleanPreferencesKey("homeSectionCURRENT_ACTIVITY"), false)
+        }
         val preferences = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> {
             override val data = kotlinx.coroutines.flow.flow { release.await(); emit(saved) }
             override suspend fun updateData(transform: suspend (androidx.datastore.preferences.core.Preferences) -> androidx.datastore.preferences.core.Preferences) = transform(saved)

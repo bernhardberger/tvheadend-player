@@ -32,11 +32,11 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         live(timeshift = false)
         select(installSubtitleTracks("de", "en")[1])
         settle()
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
         player.trackSelectionParameters = trackPreferences(player.trackSelectionParameters, PlayerSettings(subtitleLanguage = "de"))
         settle()
         assertNotNull(textOverride())
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
         live(timeshift = false, channel = 2)
         installSubtitleTracks("de", "en")
         assertTrue(runtime.subtitlesDefault.value)
@@ -53,11 +53,11 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         settle()
-        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read(testChoiceConnection, 1))
         player.trackSelectionParameters = trackPreferences(player.trackSelectionParameters, PlayerSettings(subtitleLanguage = "de"))
         settle()
         assertTrue(textDisabled())
-        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read(testChoiceConnection, 1))
         live(timeshift = false, channel = 2)
         assertFalse(textDisabled())
         recording()
@@ -69,11 +69,11 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
 
     @Test fun freshRuntimeReadsStoredChoiceAndUnmatchedOrAmbiguousTracksKeepTheDefaultAndTheChoice() = exercise {
         useChoiceProfile()
-        settings.subtitleChoices.set("test-profile", 1, english)
+        settings.subtitleChoices.set(testChoiceConnection, 1, english)
         live(timeshift = false)
         installSubtitleTracks("de")
         assertTrue(runtime.subtitlesDefault.value)
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
         val identical = installSubtitleTracks("en", "en")
         assertTrue(runtime.subtitlesDefault.value)
         select(identical[1])
@@ -81,7 +81,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         signalTracksChanged()
         assertSame("a live pick among identically keyed subtitles survives a tracks change",
             identical[1], textOverride()?.mediaTrackGroup)
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
         installSubtitleTracks("en", supported = false)
         assertTrue(runtime.subtitlesDefault.value)
         installSubtitleTracks("en", mimeType = MimeTypes.TEXT_VTT)
@@ -90,7 +90,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         assertTrue(runtime.subtitlesDefault.value)
         val unique = installSubtitleTracks("en").single()
         assertSame("a uniquely matching supported track restores the saved choice", unique, textOverride()?.mediaTrackGroup)
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
     }
 
     @Test fun defaultOutlivesItsCallerAndRemovesTheChoiceAfterThePendingWrite() = exercise {
@@ -121,7 +121,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         assertTrue(runtime.subtitlesDefault.value)
         gate.complete(Unit)
         settle()
-        assertNull(settings.subtitleChoices.read("test-profile", 1))
+        assertNull(settings.subtitleChoices.read(testChoiceConnection, 1))
         live(timeshift = false, channel = 2)
         live(timeshift = false)
         installSubtitleTracks("en")
@@ -134,7 +134,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         select(installSubtitleTracks("en").single())
         settle()
         assertFalse(runtime.subtitlesDefault.value)
-        assertNull(settings.subtitleChoices.read("test-profile", 1))
+        assertNull(settings.subtitleChoices.read(testChoiceConnection, 1))
         stopPlayback()
         recording(start = RecordingPlaybackStart.RESUME)
         val resumed = installSubtitleTracks("en").single()
@@ -150,7 +150,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         val restarted = installSubtitleTracks("en").single()
         assertSame(restarted, textOverride()?.mediaTrackGroup)
         stopPlayback()
-        useChoiceProfile("other-profile")
+        useChoiceProfile(otherChoiceConnection.connectionId.value)
         recording()
         installSubtitleTracks("en")
         assertTrue(runtime.subtitlesDefault.value)
@@ -158,13 +158,13 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
 
     @Test fun recordingInheritsLiveSubtitlesUntilItChoosesOffOrDefault() = exercise {
         useChoiceProfile()
-        settings.subtitleChoices.set("test-profile", 1, english)
+        settings.subtitleChoices.set(testChoiceConnection, 1, english)
         recording(id = 2)
         val inherited = installSubtitleTracks("de", "en")[1]
         assertSame(inherited, textOverride()?.mediaTrackGroup)
         settle()
-        assertNull(settings.recordingSubtitleChoices.read("test-profile", 2))
-        settings.subtitleChoices.set("test-profile", 1, english.copy(language = "de"))
+        assertNull(settings.recordingSubtitleChoices.read(testChoiceConnection, 2))
+        settings.subtitleChoices.set(testChoiceConnection, 1, english.copy(language = "de"))
         recording(id = 2)
         val updated = installSubtitleTracks("de", "en")[0]
         assertSame(updated, textOverride()?.mediaTrackGroup)
@@ -172,7 +172,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
         runtime.selectSubtitles(TrackSelectionOverride(updated, listOf(0)), off = false).join()
         settle()
-        assertEquals(english.copy(language = "de"), settings.recordingSubtitleChoices.read("test-profile", 2))
+        assertEquals(english.copy(language = "de"), settings.recordingSubtitleChoices.read(testChoiceConnection, 2))
 
         runtime.selectSubtitles(null, off = true)
         settle()
@@ -184,7 +184,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         recording(id = 2)
         installSubtitleTracks("de", "en")
         assertTrue(runtime.subtitlesDefault.value)
-        assertEquals(english.copy(language = "de"), settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english.copy(language = "de"), settings.subtitleChoices.read(testChoiceConnection, 1))
     }
 
     @Test fun queuedDefaultAndBackRestoreInOrderAndRetiredChoicesCannotApplyToTheNextChannel() = exercise {
@@ -203,12 +203,12 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         blocker.join()
         settle()
         assertFalse("Back after a queued Default restores the opening explicit choice", runtime.subtitlesDefault.value)
-        assertEquals(english, settings.subtitleChoices.read("test-profile", 1))
+        assertEquals(english, settings.subtitleChoices.read(testChoiceConnection, 1))
         runtime.selectSubtitles(null, off = true)
         runtime.selectSubtitles(null, off = false)
         settle()
         assertTrue(runtime.subtitlesDefault.value)
-        assertNull(settings.subtitleChoices.read("test-profile", 1))
+        assertNull(settings.subtitleChoices.read(testChoiceConnection, 1))
         runtime.selectSubtitles(null, off = true, quickListEpoch = -1L)
         settle()
         assertTrue("a retired quick list cannot change the current playback", runtime.subtitlesDefault.value)
@@ -231,7 +231,7 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
         settle()
         assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
         assertFalse("a queued full-panel Off must not disable the next channel", textDisabled())
-        assertNull(settings.subtitleChoices.read("test-profile", 2))
+        assertNull(settings.subtitleChoices.read(testChoiceConnection, 2))
     }
 
     @Test fun storageWriteFailureDoesNotInterruptTheActivePlaybackOrDefault() = exercise {
@@ -250,7 +250,8 @@ internal class SubtitleSelectionRuntimeTest : AudioInterruptionFixture() {
     }
 
     @Test fun abandonedDecoderRetryCannotChangeTheCurrentLiveSubtitleChoice() = exercise {
-        val profile = activateStoredChoiceProfile()
+        activateStoredChoiceProfile()
+        val profile = checkNotNull(profiles.playbackUserConnection)
         settings.subtitleChoices.set(profile, 1, english)
         live(timeshift = false, firstPicture = false)
         settings.subtitleChoices.set(profile, 1, SubtitleChoice.Off)

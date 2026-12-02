@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
@@ -44,7 +45,9 @@ import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileWriteResult
 import at.bernhardberger.tvheadend.sdk.core.SessionFailure
 import at.bernhardberger.tvheadend.sdk.playback.TvheadendFailure
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
@@ -73,6 +76,8 @@ import at.bernhardberger.tvhplayer.settings.ChannelsView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.ServerSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
+import at.bernhardberger.tvhplayer.settings.userPreference
 import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
@@ -139,6 +144,7 @@ class StartupOfflineTest {
     private lateinit var player: ExoPlayer
     private lateinit var session: FakeTvheadendSession
     private lateinit var runtime: AppPlaybackRuntime
+    private lateinit var profileOwner: AppProfileOwner
     private lateinit var playerData: InMemoryData
     private lateinit var uiStore: UiSettingsStore
     private lateinit var launchRequests: ApplianceLaunchRequests
@@ -436,7 +442,9 @@ class StartupOfflineTest {
 
     @Test fun simpleStartupDoesNotOpenSettingsWhenTheStoredProfileIsUnreadable() {
         val store = FakeServerProfileStore(ServerProfileReadResult.Unavailable)
-        app(awaitRows = false, simpleMode = true, serverInUse = false, profileStore = store)
+        val connectionId = at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()
+        app(awaitRows = false, simpleMode = true, serverInUse = false, profileStore = store,
+            savedUser = testUserPreferences(connectionId))
         advance(1_000)
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
@@ -444,7 +452,7 @@ class StartupOfflineTest {
             .assertExists()
         val before = session.calls.count { it == FakeSessionCall.CONNECT }
         store.scriptProfile(ServerProfileReadResult.anonymous(
-            at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate(),
+            connectionId,
             java.net.InetAddress.getLoopbackAddress().hostAddress, 9982,
         ))
         advance(6_000)
@@ -464,7 +472,7 @@ class StartupOfflineTest {
     }
 
     private fun profileRecovery(profile: ServerProfileReadResult) {
-        app(profile = profile)
+        app(profile = profile, savedUser = testUserPreferences())
         confirmRow(1, awaitWait = false)
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("tv-recovery-primary") and isFocused()).fetchSemanticsNodes().isNotEmpty()
@@ -541,7 +549,7 @@ class StartupOfflineTest {
         compose.awaitScheduledWork(profileDispatcher) { subscriptionPeriods.size == 2 }
         assertEquals(kotlin.time.Duration.ZERO, subscriptionPeriods.last())
         assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
-        assertEquals(true, playerData.state.value[booleanPreferencesKey("timeshiftEnabled")])
+        assertEquals(true, playerData.state.value.userPreference(booleanPreferencesKey("timeshiftEnabled")))
         if (stage == WarmEntryStage.ENTERING) {
             assertEquals("the replacement has not presented a frame yet", 1, startupScreens())
             presentFirstFrame(SubscriptionChannelId(2))
@@ -550,13 +558,49 @@ class StartupOfflineTest {
     }
 
     @Test fun autoplayKeepsStartupPendingUntilItsFirstFrame() {
-        app(ready(catalog), awaitRows = false, holdLive = true, autoplay = true)
+        var reportsReady = false
+        val disconnectStarted = CompletableDeferred<Unit>()
+        val allowDisconnect = CompletableDeferred<Unit>()
+        var holdDisconnect = false
+        val loopback = java.net.InetAddress.getLoopbackAddress().hostAddress
+        val profile = ServerProfileReadResult.anonymous(ServerProfileId.generate(), loopback, 9982)
+        val profiles = FakeServerProfileStore(profile)
+        val nextId = runBlocking {
+            (profiles.addAnonymous(loopback, 9983, activate = false) as ServerProfileWriteResult.Applied).id
+        }
+        app(ready(catalog), awaitRows = false, holdLive = true, autoplay = true, profileStore = profiles,
+            reportsReady = { reportsReady }, beforeDisconnect = {
+                if (holdDisconnect) {
+                    disconnectStarted.complete(Unit)
+                    allowDisconnect.await()
+                }
+            })
+        val recents = LastPlayedChannelStore(playerData)
+        val installingPair = checkNotNull(runBlocking { recents.currentUserConnection() })
         settle()
         compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value != null }
         advance(500)
         assertEquals("passive Starting is not a recovery outcome", 1, startupScreens())
-        presentFirstFrame(SubscriptionChannelId(1))
-        assertEquals("the presented target completes startup", 0, startupScreens())
+        assertEquals(emptyList<ChannelId>(), runBlocking { recents.recentChannelIds.first() })
+        holdDisconnect = true
+        val switching = scope.launch { profileOwner.setActive(nextId) }
+        try {
+            compose.awaitScheduledWork(profileDispatcher) { disconnectStarted.isCompleted }
+            // The owner has withdrawn playback authority, but the SDK has not torn the target down.
+            assertEquals(null, profileOwner.audioProfileId)
+            assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+            assertEquals(installingPair, runBlocking { recents.currentUserConnection() })
+            compose.runOnIdle { reportsReady = true }
+            presentFirstFrame(SubscriptionChannelId(1))
+            assertEquals("the presented target completes startup", 0, startupScreens())
+            assertEquals(listOf(ChannelId(1)), runBlocking { recents.recentChannelIds.first() })
+        } finally {
+            allowDisconnect.complete(Unit)
+            profileDispatcher.scheduler.runCurrent()
+        }
+        compose.awaitScheduledWork(profileDispatcher) { switching.isCompleted }
+        assertEquals(nextId, runBlocking { recents.currentUserConnection()?.connectionId })
+        assertEquals(emptyList<ChannelId>(), runBlocking { recents.recentChannelIds.first() })
     }
 
     @Test fun simpleAutoplayUsesSavedChannelAndBackRequestsExitInsteadOfHome() {
@@ -1036,6 +1080,9 @@ class StartupOfflineTest {
         onRequestExit: () -> Unit = {},
         serverInUse: Boolean = true,
         profileStore: FakeServerProfileStore = FakeServerProfileStore(profile),
+        savedUser: Preferences = emptyPreferences(),
+        reportsReady: () -> Boolean = { false },
+        beforeDisconnect: (suspend () -> Unit)? = null,
     ) {
         session = FakeTvheadendSession(initial).apply {
             // The fake's stream otherwise fails at once, and a failed player is not a warm channel.
@@ -1050,10 +1097,17 @@ class StartupOfflineTest {
             })
             else scriptLivePlaybackSuccess()
         }
-        val data = InMemoryData().also { playerData = it }
+        val data = InMemoryData(MutableStateFlow(savedUser)).also { playerData = it }
         val settings = PlayerSettingsStore(data) { !UiSettingsStore.simpleMode(it) }
-        val profiles = AppProfileOwner(session, profileStore,
+        val profileSession = if (beforeDisconnect == null) session else object : TvheadendSession by session {
+            override suspend fun disconnect() {
+                beforeDisconnect()
+                session.disconnect()
+            }
+        }
+        val profiles = AppProfileOwner(profileSession, profileStore,
             settings, profileDispatcher, readProfileForEditing = { ServerProfileEditReadResult.Missing })
+        profileOwner = profiles
         scope.launch { profiles.run() }
         // Establish the active profile before setChannelId; without it the store does not write.
         profileDispatcher.scheduler.runCurrent()
@@ -1064,7 +1118,10 @@ class StartupOfflineTest {
         data.readGate = initialReadGate
         player = ExoPlayer.Builder(context).build()
         val coordinator = createTvheadendPlaybackCoordinator(player).also { it.launchIn(scope) }
-        val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(player, playerListeners)
+        val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(object : ExoPlayer by player {
+            override fun getPlaybackState(): Int =
+                if (reportsReady()) androidx.media3.common.Player.STATE_READY else player.playbackState
+        }, playerListeners)
         runtime = AppPlaybackRuntime(controlled, session, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None,
             PlaybackRuntimePolicy.fromPlayerSettings(),

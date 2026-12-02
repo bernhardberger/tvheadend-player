@@ -78,6 +78,7 @@ class AppProfileOwner(
     private val ioDispatcher: CoroutineDispatcher,
     private val readProfileForEditing: suspend (ServerProfileId) -> ServerProfileEditReadResult,
     private val noticeCenter: () -> NoticeCenter? = { null },
+    private val defaultUserName: () -> String = { "Default" },
 ) : ConnectionProfileEditor {
     constructor(
         session: TvheadendSession,
@@ -85,6 +86,7 @@ class AppProfileOwner(
         playerSettings: PlayerSettingsStore,
         ioDispatcher: CoroutineDispatcher,
         noticeCenter: () -> NoticeCenter? = { null },
+        defaultUserName: () -> String = { "Default" },
     ) : this(
         session = session,
         profileStore = profileStore,
@@ -92,6 +94,7 @@ class AppProfileOwner(
         ioDispatcher = ioDispatcher,
         readProfileForEditing = profileStore::loadForEditing,
         noticeCenter = noticeCenter,
+        defaultUserName = defaultUserName,
     )
 
     private val serverMutex = Mutex()
@@ -143,8 +146,7 @@ class AppProfileOwner(
                 val profile = when (val current = mutableServerProfile.value) {
                     is ServerProfileReadResult.Available -> current
                     ServerProfileReadResult.Unavailable, ServerProfileReadResult.Missing -> {
-                        val available = profileStore.loadActive() as? ServerProfileReadResult.Available ?: return@retry
-                        if (ownsRetry()) applyServerProfile(available, ::ownsRetry)
+                        if (ownsRetry()) recoverServerProfile(::ownsRetry)
                         return@retry
                     }
                     null -> return@retry
@@ -199,8 +201,9 @@ class AppProfileOwner(
     val serverProfile: StateFlow<ServerProfileReadResult?> = mutableServerProfile.asStateFlow()
     private val mutableProfiles = MutableStateFlow<ServerProfileListResult?>(null)
     val profiles: StateFlow<ServerProfileListResult?> = mutableProfiles.asStateFlow()
-    var audioProfileId: String? = null
+    internal var playbackUserConnection: UserConnection? = null
         private set
+    val audioProfileId: String? get() = playbackUserConnection?.connectionId?.value
     override val serverSettings: Flow<ServerSettings> = serverProfile
         .filterNotNull()
         .map(ServerProfileReadResult::toServerSettings)
@@ -373,8 +376,8 @@ class AppProfileOwner(
             val list = availableProfiles() ?: return@withLock unavailableSwitch(noticeCenter)
             if (list.activeId == id) return@withLock ServerProfileWriteResult.Applied(id)
             val target = loadSwitchTarget(id) ?: return@withLock unavailableSwitch(noticeCenter)
-            val previous = profileStore.loadActive()
             val previousId = list.activeId
+            val previous = if (previousId == null) ServerProfileReadResult.Missing else profileStore.loadActive()
             val generation = configurationGeneration.value
             val caller = currentCoroutineContext()
             var persisted = false
@@ -386,7 +389,7 @@ class AppProfileOwner(
                 beforeConnect()
                 switchIdentity.lock()
                 try {
-                    session.disconnect()
+                    endPlaybackAuthority()
                     val before = session.observation.value
                     if (session.connect(target.profile) != SessionCommandResult.STARTED) {
                         failureNotice = connectionFailedNotice(list, id)
@@ -453,12 +456,12 @@ class AppProfileOwner(
     }
 
     private suspend fun publishSwitchedProfile(id: ServerProfileId, target: ServerProfileReadResult.Available) {
-        playerSettings.useProfile(id)
+        val connection = playerSettings.userProfiles.selectConnection(id)
         val profiles = profileStore.profiles()
         // No suspension follows the generation change: a partial publication still belongs to
         // the original generation and must roll back, just like a failed persistence operation.
         mutableConfigurationGeneration.value += 1
-        audioProfileId = id.value
+        playbackUserConnection = connection
         mutableProfiles.value = profiles
         mutableServerProfile.value = target
     }
@@ -467,12 +470,25 @@ class AppProfileOwner(
         persisted: Boolean, previousId: ServerProfileId?, previous: ServerProfileReadResult,
         caller: CoroutineContext, onOutcome: ((Notice) -> Unit)?, failureNotice: Notice?, committed: Boolean,
     ) {
-        val (restored, rollbackFailed) = if (persisted) {
+        val (restored, sdkRollbackFailed) = if (persisted) {
             readBackSwitchRollback(profileStore, previousId, mutableProfiles)
         } else previous to false
-        applyServerProfile(restored)
+        var settingsRollbackFailed = false
+        if (persisted) {
+            val id = (mutableProfiles.value as? ServerProfileListResult.Available)?.activeId
+            if (id != null) {
+                try {
+                    playerSettings.userProfiles.selectConnection(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    settingsRollbackFailed = true
+                }
+            }
+        }
+        applyServerProfile(if (settingsRollbackFailed) ServerProfileReadResult.Unavailable else restored)
         if (committed) mutableConfigurationGeneration.value += 1
-        if (rollbackFailed) postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
+        if (sdkRollbackFailed || settingsRollbackFailed) postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
         // A cancelled attempt has no switch outcome; rollback write failures still need feedback.
         if (caller.isActive) reportSwitch(noticeCenter, onOutcome, failureNotice)
     }
@@ -483,23 +499,32 @@ class AppProfileOwner(
         result: ServerProfileWriteResult,
         affectsActive: Boolean = true,
     ): ServerProfileWriteResult {
-        if (result is ServerProfileWriteResult.Applied && affectsActive) mutableConfigurationGeneration.value += 1
-        mutableProfiles.value = profileStore.profiles()
-        if (result is ServerProfileWriteResult.Applied &&
-            (mutableProfiles.value as? ServerProfileListResult.Available)?.activeId == result.id) {
-            applyServerProfile(profileStore.loadActive())
+        if (result is ServerProfileWriteResult.Applied && affectsActive) {
+            endPlaybackAuthority()
+            mutableConfigurationGeneration.value += 1
+            val stored = profileStore.profiles()
+            mutableProfiles.value = stored
+            val available = stored as? ServerProfileListResult.Available
+            if (available?.activeId != result.id) {
+                applyServerProfile(ServerProfileReadResult.Unavailable, disconnected = true)
+                return ServerProfileWriteResult.Unavailable
+            }
+            val store = playerSettings.userProfiles
+            if (store.active() == null) store.initialize(available, defaultUserName())
+            store.selectConnection(result.id)
+            applyServerProfile(profileStore.loadActive(), disconnected = true)
+        } else {
+            mutableProfiles.value = profileStore.profiles()
         }
         return result
     }
 
     private suspend fun removeProfile(id: ServerProfileId): ServerProfileWriteResult {
-        val active = (mutableProfiles.value as? ServerProfileListResult.Available)?.activeId == id ||
-            (mutableServerProfile.value as? ServerProfileReadResult.Available)?.id == id
+        val active = playerSettings.userProfiles.active()?.currentConnectionId == id.value
         if (active) {
             mutableConfigurationGeneration.value += 1
             session.disconnect()
-            audioProfileId = null
-            playerSettings.useProfile(null)
+            playbackUserConnection = null
             mutableServerProfile.value = ServerProfileReadResult.Missing
             mutableLiveProfile.value = null
         }
@@ -508,25 +533,28 @@ class AppProfileOwner(
         val summary = list?.profiles?.find { it.id == id }
         if (summary == null) {
             mutableProfiles.value = listResult
-            if (active) applyServerProfile(profileStore.loadActive())
+            if (active) recoverServerProfile()
             postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
             return if (list == null) ServerProfileWriteResult.Unavailable else ServerProfileWriteResult.NotFound
         }
-        session.cache.clear(summary)
-        val result = profileStore.remove(id)
+        val lastUser = playerSettings.userProfiles.isLastUserOf(id)
+        if (lastUser) session.cache.clear(summary)
+        val result = if (lastUser) profileStore.remove(id) else ServerProfileWriteResult.Applied(id)
         mutableProfiles.value = profileStore.profiles()
         if (result is ServerProfileWriteResult.Applied) {
             try {
-                playerSettings.removeProfile(id)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
+                playerSettings.userProfiles.removeConnection(id, removeConnectionData = lastUser)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The SDK deletion is durable even if app-owned cleanup failed.
             } finally {
                 noticeCenter()?.let { center ->
                     center.post(Notice.ServerProfileRemoved(id, serverProfileDisplayName(summary)), center.context())
                 }
             }
         } else {
-            if (active) applyServerProfile(profileStore.loadActive())
+            if (active) recoverServerProfile()
             postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
         }
         return result
@@ -622,7 +650,7 @@ class AppProfileOwner(
 
     private suspend fun commitServer(host: String, htspPort: Int, label: String?) = serverMutex.withLock {
         val list = profileStore.profiles() as? ServerProfileListResult.Available ?: error("Server profiles unavailable")
-        val id = list.activeId
+        val id = playerSettings.userProfiles.active()?.currentConnectionId?.let(ServerProfileId::from)
         duplicate(list, host, htspPort, null, noticeCenter, excluding = id)?.let {
             if (id == null) check(refreshAfterWrite(profileStore.setActive(it)) is ServerProfileWriteResult.Applied)
             return@withLock
@@ -640,7 +668,7 @@ class AppProfileOwner(
         label: String?,
     ) = serverMutex.withLock {
         val list = profileStore.profiles() as? ServerProfileListResult.Available ?: error("Server profiles unavailable")
-        val id = list.activeId
+        val id = playerSettings.userProfiles.active()?.currentConnectionId?.let(ServerProfileId::from)
         duplicate(list, host, htspPort, username, noticeCenter, excluding = id)?.let {
             if (id == null) check(refreshAfterWrite(profileStore.setActive(it)) is ServerProfileWriteResult.Applied)
             return@withLock
@@ -735,8 +763,7 @@ class AppProfileOwner(
     private suspend fun initializeServerProfile() {
         try {
             serverMutex.withLock {
-                mutableProfiles.value = profileStore.profiles()
-                applyServerProfile(profileStore.loadActive())
+                applyServerProfile(readSelectedConnection())
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -754,8 +781,7 @@ class AppProfileOwner(
 
     private suspend fun recoverServerProfile(stillOwned: () -> Boolean = { true }) {
         val readback = try {
-            mutableProfiles.value = profileStore.profiles()
-            profileStore.loadActive()
+            readSelectedConnection()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -764,7 +790,7 @@ class AppProfileOwner(
         if (!stillOwned()) return
         if (readback != null) {
             try {
-                applyServerProfile(readback, stillOwned)
+                applyServerProfile(readback, stillOwned = stillOwned)
                 return
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -779,22 +805,71 @@ class AppProfileOwner(
         } catch (_: Exception) {
             // The released profile is still unavailable to the app.
         }
+        playbackUserConnection = null
         mutableServerProfile.value = ServerProfileReadResult.Unavailable
         mutableLiveProfile.value = null
     }
 
-    private suspend fun applyServerProfile(profile: ServerProfileReadResult, stillOwned: () -> Boolean = { true }) {
-        val id = (profile as? ServerProfileReadResult.Available)?.id
+    private suspend fun readSelectedConnection(): ServerProfileReadResult {
+        val stored = profileStore.profiles()
+        var available = stored as? ServerProfileListResult.Available ?: run {
+            mutableProfiles.value = stored
+            return ServerProfileReadResult.Unavailable
+        }
+        val users = playerSettings.userProfiles
+        val profile = if (users.active() == null) users.initialize(available, defaultUserName())
+            else users.reconcile(available)
+        val id = profile.currentConnectionId?.let(ServerProfileId::from)
+        if (id != available.activeId) {
+            // The SDK has no clear-active operation. Do not start an unowned selection.
+            if (id == null) {
+                mutableProfiles.value = ServerProfileListResult.Available(available.profiles, activeId = null)
+                return ServerProfileReadResult.Missing
+            }
+            if (profileStore.setActive(id) !is ServerProfileWriteResult.Applied) {
+                mutableProfiles.value = ServerProfileListResult.Available(available.profiles, activeId = null)
+                return ServerProfileReadResult.Unavailable
+            }
+            val updated = profileStore.profiles()
+            available = updated as? ServerProfileListResult.Available ?: run {
+                mutableProfiles.value = updated
+                return ServerProfileReadResult.Unavailable
+            }
+            if (available.activeId != id) {
+                mutableProfiles.value = ServerProfileListResult.Available(available.profiles, activeId = null)
+                return ServerProfileReadResult.Unavailable
+            }
+        }
+        mutableProfiles.value = available
+        if (id == null) return ServerProfileReadResult.Missing
+        return profileStore.loadActive().let {
+            if (it is ServerProfileReadResult.Available && it.id != id) ServerProfileReadResult.Unavailable else it
+        }
+    }
+
+    private suspend fun endPlaybackAuthority() {
         mutableLiveProfile.value = null
-        audioProfileId = null
+        playbackUserConnection = null
         session.disconnect()
-        playerSettings.useProfile(id)
+    }
+
+    private suspend fun applyServerProfile(
+        readback: ServerProfileReadResult,
+        disconnected: Boolean = false,
+        stillOwned: () -> Boolean = { true },
+    ) {
+        if (!disconnected) endPlaybackAuthority()
+        val user = if (readback is ServerProfileReadResult.Available) playerSettings.userProfiles.active() else null
+        val profile = if (readback is ServerProfileReadResult.Available && readback.id.value != user?.currentConnectionId)
+            ServerProfileReadResult.Unavailable else readback
+        val id = (profile as? ServerProfileReadResult.Available)?.id
         when (profile) {
             is ServerProfileReadResult.Available -> if (stillOwned()) session.connect(profile.profile)
             ServerProfileReadResult.Missing,
             ServerProfileReadResult.Unavailable -> Unit
         }
-        audioProfileId = id?.value
+        playbackUserConnection = if (user != null && id != null && id.value == user.currentConnectionId)
+            UserConnection(user.id, id) else null
         mutableServerProfile.value = profile
         setSetupTrialConnection(false)
     }

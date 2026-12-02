@@ -26,28 +26,30 @@ internal fun persistedTagScope(tagId: ChannelTagId): String = "$TAG_SCOPE_PREFIX
 data class ChannelTagPreferences(
     val activeTagId: ChannelTagId? = null,
     val visibility: ChannelScopeVisibility = ChannelScopeVisibility(),
-    val profileId: ServerProfileId? = null,
-)
+    val userConnection: UserConnection? = null,
+) {
+    val profileId: ServerProfileId? get() = userConnection?.connectionId
+}
 
 class ChannelTagSettingsStore(private val dataStore: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)
     val settings: Flow<ChannelTagPreferences> = dataStore.data.map { preferences ->
-        val id = preferences.activeProfileId() ?: return@map ChannelTagPreferences()
-        val activeTagKey = longPreferencesKey(profilePreferencePrefix(id) + "activeTag")
-        val visibleScopesKey = stringSetPreferencesKey(profilePreferencePrefix(id) + "visibleScopes")
+        val connection = preferences.activeUserConnection() ?: return@map ChannelTagPreferences()
+        val activeTagKey = longPreferencesKey(connection.preferencePrefix + "activeTag")
+        val visibleScopesKey = stringSetPreferencesKey(connection.preferencePrefix + "visibleScopes")
         ChannelTagPreferences(
-            profileId = id,
+            userConnection = connection,
             activeTagId = preferences[activeTagKey]?.let(::sdkU32IdOrNull)?.let(::ChannelTagId),
             visibility = decodeVisibility(preferences[visibleScopesKey]),
         )
     }
 
     suspend fun save(settings: ChannelTagPreferences) {
-        val id = settings.profileId ?: return
+        val connection = settings.userConnection ?: return
         dataStore.edit { preferences ->
-            if (preferences.activeProfileId() != id) return@edit
-            val activeTagKey = longPreferencesKey(profilePreferencePrefix(id) + "activeTag")
-            val visibleScopesKey = stringSetPreferencesKey(profilePreferencePrefix(id) + "visibleScopes")
+            if (preferences.activeUserConnection() != connection) return@edit
+            val activeTagKey = longPreferencesKey(connection.preferencePrefix + "activeTag")
+            val visibleScopesKey = stringSetPreferencesKey(connection.preferencePrefix + "visibleScopes")
             if (settings.activeTagId == null) {
                 preferences.remove(activeTagKey)
             } else {

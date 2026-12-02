@@ -343,17 +343,17 @@ internal class NavigationJourneyFixture(
                     DvrCutpointsResult.Available.create(listOf(adBreak))
                 })
         }
+        val profileId = ServerProfileId.generate()
         val playerData = InMemoryData().also { playbackSettingsData = it }
+        runBlocking { playerData.edit { it.setTestUser(profileId) } }
         val settings = PlayerSettingsStore(playerData)
         if (driveRecordingEnd) runBlocking {
             settings.setContinueAutomatically(autoContinue)
             warmPlaybackMode?.let { settings.setWarmPlaybackMode(it) }
         }
-        val profileId = ServerProfileId.generate()
         val lastPlayed = LastPlayedChannelStore(playerData)
         if (recentChannels.isNotEmpty()) runBlocking {
-            playerData.edit { it[stringPreferencesKey("activeServerProfileId")] = profileId.value }
-            recentChannels.asReversed().forEach { lastPlayed.setChannelId(profileId, it) }
+            recentChannels.asReversed().forEach { lastPlayed.setChannelId(it) }
         }
         val profiles = AppProfileOwner(session, FakeServerProfileStore(ServerProfileReadResult.anonymous(profileId, server.host, server.htspPort)),
             settings, Dispatchers.IO, readProfileForEditing = { ServerProfileEditReadResult.Missing })
@@ -459,7 +459,9 @@ internal class NavigationJourneyFixture(
             single { profiles }
             single { settings }
             single { ChannelTagSettingsStore(playerData) }
-            single { UiSettingsStore(InMemoryData()).apply { runBlocking { setChannelsView(ChannelsView(ChannelsLayout.LIST)); setGuideView(GuideView(GuideRows.REGULAR)) } } }
+            single { UiSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(
+                at.bernhardberger.tvhplayer.settings.testUserPreferences(),
+            )).apply { runBlocking { setChannelsView(ChannelsView(ChannelsLayout.LIST)); setGuideView(GuideView(GuideRows.REGULAR)) } } }
             single { lastPlayed }
             single { ChannelSelectionStore() }
             single { guidePosition }

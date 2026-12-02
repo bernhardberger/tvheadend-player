@@ -530,6 +530,7 @@
     <string name="simple_mode_leave_question">לצאת מהמצב הפשוט?</string>
     <string name="simple_mode_leave_description">הצפייה בשידור החי תיפסק, המצב הפשוט יכובה ומסך הבית ייפתח.</string>
     <string name="simple_mode_retrying">הטלוויזיה תמשיך לנסות.</string>
+    <string name="default_user_profile_name">ברירת מחדל</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">רצועות הניגון בטעינה…</string>
     <string name="playback_options_previous_category">קטגוריית האפשרויות הקודמת</string>

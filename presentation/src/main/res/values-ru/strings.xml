@@ -549,6 +549,7 @@
     <string name="simple_mode_leave_question">Выйти из простого режима?</string>
     <string name="simple_mode_leave_description">Воспроизведение прямого эфира остановится, простой режим выключится и откроется раздел «Главная».</string>
     <string name="simple_mode_retrying">Телевизор продолжит попытки.</string>
+    <string name="default_user_profile_name">По умолчанию</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Загрузка дорожек воспроизведения…</string>
     <string name="playback_options_previous_category">Предыдущая категория параметров</string>

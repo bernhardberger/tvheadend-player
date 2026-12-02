@@ -33,15 +33,16 @@ class ItemChoiceStoreTest {
         )
         val profile = try {
             selectProfile(first).also {
+                val connection = PlayerSettingsStore(first).choiceConnection(ServerProfileId.from(it))
                 store(first).set(it, 5, AdBreakMode.OFF)
-                PlayerSettingsStore(first).subtitleChoices.set(it, 1, SubtitleChoice.Off)
+                PlayerSettingsStore(first).subtitleChoices.set(connection, 1, SubtitleChoice.Off)
                 PlayerSettingsStore(first).channelStreamProfiles.set(it, 1, "11111111111111111111111111111111")
                 val streamProfiles = requireNotNull(first.data.first()[stringPreferencesKey("channel_stream_profiles_v1")])
                 assertTrue("the standard profile field holds the connection identity", streamProfiles.contains("\"profile\":\"$it\""))
                 assertTrue(streamProfiles.contains("\"streamProfile\":\"11111111111111111111111111111111\""))
                 assertFalse(streamProfiles.contains("\"connection\":"))
-                PlayerSettingsStore(first).subtitleChoices.set(it, 2, SubtitleChoice.Track("en", "application/dvbsubs", 0))
-                val stored = requireNotNull(first.data.first()[stringPreferencesKey("channel_subtitle_choices_v1")])
+                PlayerSettingsStore(first).subtitleChoices.set(connection, 2, SubtitleChoice.Track("en", "application/dvbsubs", 0))
+                val stored = requireNotNull(first.data.first()[stringPreferencesKey(connection.preferencePrefix + "channel_subtitle_choices_v1")])
                 assertTrue(stored.contains("\"type\":\"off\""))
                 assertTrue(stored.contains("\"type\":\"track\""))
                 assertFalse(stored.contains("at.bernhardberger"))
@@ -57,8 +58,9 @@ class ItemChoiceStoreTest {
             assertEquals(AdBreakMode.OFF, store(second).read(profile, 5))
             assertEquals("11111111111111111111111111111111", PlayerSettingsStore(second).channelStreamProfiles.read(profile, 1))
             val subtitles = PlayerSettingsStore(second).subtitleChoices
-            assertEquals(SubtitleChoice.Off, subtitles.read(profile, 1))
-            assertEquals(SubtitleChoice.Track("en", "application/dvbsubs", 0), subtitles.read(profile, 2))
+            val connection = PlayerSettingsStore(second).choiceConnection(ServerProfileId.from(profile))
+            assertEquals(SubtitleChoice.Off, subtitles.read(connection, 1))
+            assertEquals(SubtitleChoice.Track("en", "application/dvbsubs", 0), subtitles.read(connection, 2))
         } finally {
             secondJob.cancelAndJoin()
         }
@@ -68,21 +70,23 @@ class ItemChoiceStoreTest {
     fun legacyChannelFormatsRemainReadableAndUnknownAudioFieldsMeanNoChoice() = runTest {
         val data = InMemoryPreferencesDataStore()
         val profile = selectProfile(data)
+        val settings = PlayerSettingsStore(data)
+        val connection = settings.choiceConnection(ServerProfileId.from(profile))
+        val audioKey = stringPreferencesKey(connection.preferencePrefix + "explicit_audio_choices_v1")
         data.edit {
             it[stringPreferencesKey("channel_aspect_modes_v1")] =
                 """[{"profile":"$profile","channel":5,"mode":"FORCE_16_9"}]"""
-            it[stringPreferencesKey("explicit_audio_choices_v1")] =
-                """[{"profile":"$profile","channel":1,"choice":{"language":"de","mimeType":"audio/mpeg","roleFlags":0,"channelCount":2,"sampleRate":48000}}]"""
+            it[audioKey] =
+                """[{"channel":1,"choice":{"language":"de","mimeType":"audio/mpeg","roleFlags":0,"channelCount":2,"sampleRate":48000}}]"""
         }
-        val settings = PlayerSettingsStore(data)
         assertEquals(AspectRatioMode.FORCE_16_9, settings.channelAspects.choices.first()[5])
         val choice = AudioTrackChoice("de", "audio/mpeg", 0, 2, 48000)
-        assertEquals(choice, settings.audioChoices.read(profile, 1))
+        assertEquals(choice, settings.audioChoices.read(connection, 1))
         data.edit {
-            it[stringPreferencesKey("explicit_audio_choices_v1")] =
-                """[{"profile":"$profile","channel":1,"choice":{"id":"0","language":"de","mimeType":"audio/mpeg","roleFlags":0,"channelCount":2,"sampleRate":48000}}]"""
+            it[audioKey] =
+                """[{"channel":1,"choice":{"id":"0","language":"de","mimeType":"audio/mpeg","roleFlags":0,"channelCount":2,"sampleRate":48000}}]"""
         }
-        assertNull(settings.audioChoices.read(profile, 1))
+        assertNull(settings.audioChoices.read(connection, 1))
     }
 
     @Test
@@ -137,34 +141,37 @@ class ItemChoiceStoreTest {
         assertEquals(AdBreakMode.ASK, store.choices.first()[1])
         assertEquals(AdBreakMode.ASK, store.read(replacement, 1))
 
-        data.edit { it[activeProfileKey] = original }
+        val originalId = ServerProfileId.from(original)
+        PlayerSettingsStore(data).useProfile(originalId)
         assertEquals(AdBreakMode.AUTOMATIC, store.choices.first()[1])
 
         // The settings store drops a removed server's recording choices and keeps the others'.
         val settings = PlayerSettingsStore(data)
+        val originalChoice = settings.choiceConnection(originalId)
+        val replacementChoice = settings.choiceConnection(replacementId)
         settings.recordingAdBreaks.set(original, 7, AdBreakMode.OFF)
-        settings.recordingAudioChoices.set(original, 7, AudioChoice.Automatic)
-        settings.recordingSubtitleChoices.set(original, 7, SubtitleChoice.Off)
-        settings.subtitleChoices.set(original, 1, SubtitleChoice.Off)
+        settings.recordingAudioChoices.set(originalChoice, 7, AudioChoice.Automatic)
+        settings.recordingSubtitleChoices.set(originalChoice, 7, SubtitleChoice.Off)
+        settings.subtitleChoices.set(originalChoice, 1, SubtitleChoice.Off)
         settings.channelStreamProfiles.set(original, 1, "original")
         settings.useProfile(replacementId)
         settings.recordingAdBreaks.set(replacement, 7, AdBreakMode.AUTOMATIC)
-        settings.recordingAudioChoices.set(replacement, 7, AudioTrackChoice("en", "audio/mpeg", 0, 2, 48000))
-        settings.recordingSubtitleChoices.set(replacement, 7, SubtitleChoice.Default)
-        settings.subtitleChoices.set(replacement, 1, SubtitleChoice.Track("en", "text/vtt", 0))
+        settings.recordingAudioChoices.set(replacementChoice, 7, AudioTrackChoice("en", "audio/mpeg", 0, 2, 48000))
+        settings.recordingSubtitleChoices.set(replacementChoice, 7, SubtitleChoice.Default)
+        settings.subtitleChoices.set(replacementChoice, 1, SubtitleChoice.Track("en", "text/vtt", 0))
         settings.channelStreamProfiles.set(replacement, 1, "replacement")
         assertEquals(AdBreakMode.AUTOMATIC, settings.recordingAdBreaks.choices.first()[7])
         settings.removeProfile(replacementId)
         assertNull("removed with its server", settings.recordingAdBreaks.choices.first()[7])
-        assertNull(settings.recordingAudioChoices.read(replacement, 7))
-        assertNull(settings.recordingSubtitleChoices.read(replacement, 7))
-        assertNull("subtitles removed with their server", settings.subtitleChoices.read(replacement, 1))
+        assertNull(settings.recordingAudioChoices.read(replacementChoice, 7))
+        assertNull(settings.recordingSubtitleChoices.read(replacementChoice, 7))
+        assertNull("subtitles removed with their server", settings.subtitleChoices.read(replacementChoice, 1))
         assertNull(settings.channelStreamProfiles.read(replacement, 1))
-        data.edit { it[activeProfileKey] = original }
+        settings.useProfile(originalId)
         assertEquals(AdBreakMode.OFF, settings.recordingAdBreaks.choices.first()[7])
-        assertEquals(AudioChoice.Automatic, settings.recordingAudioChoices.read(original, 7))
-        assertEquals(SubtitleChoice.Off, settings.recordingSubtitleChoices.read(original, 7))
-        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read(original, 1))
+        assertEquals(AudioChoice.Automatic, settings.recordingAudioChoices.read(originalChoice, 7))
+        assertEquals(SubtitleChoice.Off, settings.recordingSubtitleChoices.read(originalChoice, 7))
+        assertEquals(SubtitleChoice.Off, settings.subtitleChoices.read(originalChoice, 1))
         assertEquals("original", settings.channelStreamProfiles.read(original, 1))
     }
 

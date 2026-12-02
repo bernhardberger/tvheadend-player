@@ -21,7 +21,6 @@ import androidx.compose.runtime.InternalComposeTracingApi
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.compose.ui.input.key.Key
 import at.bernhardberger.tvhplayer.testutil.assertMainSettled
 import org.robolectric.annotation.GraphicsMode
@@ -78,6 +77,11 @@ import at.bernhardberger.tvhplayer.playback.AppPlaybackState
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.playback.LivePauseAvailability
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.TEST_CONNECTION
+import at.bernhardberger.tvhplayer.settings.TEST_USER_ID
+import at.bernhardberger.tvhplayer.settings.UserConnection
+import at.bernhardberger.tvhplayer.settings.setTestUser
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -651,7 +655,7 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
     }
 
     @Test fun pauseWithTimeshiftOffPostsOneNoticeWithoutTimelineFeedback() {
-        val data = InMemoryPreferencesDataStore()
+        val data = InMemoryPreferencesDataStore(testUserPreferences())
         runTest { PlayerSettingsStore(data).setTimeshiftEnabled(false) }
         screen(settingsData = data)
         assertMainSettled("in-memory settings disable pause") { runtime.livePause.value.availability == LivePauseAvailability.OFF }
@@ -956,11 +960,11 @@ class LivePlayerChromePlaybackTest : LivePlayerChromeFixture() {
         screen(failing = true, streamProfiles = listOf(at.bernhardberger.tvheadend.sdk.core.StreamProfile(
             at.bernhardberger.tvheadend.sdk.core.StreamProfileId("11111111111111111111111111111111"), "htsp", "")),
             settingsData = settingsData)
-        val profile = "33333333-3333-3333-3333-333333333333"
-        runTest { settingsData.edit { it[stringPreferencesKey("activeServerProfileId")] = profile } }
+        val profile = TEST_CONNECTION
+        runTest { settingsData.edit { it.setTestUser(profile) } }
         compose.runOnIdle {
-            at.bernhardberger.tvhplayer.settings.AppProfileOwner::class.java.getDeclaredField("audioProfileId")
-                .apply { isAccessible = true; set(profiles, profile) }
+            at.bernhardberger.tvhplayer.settings.AppProfileOwner::class.java.getDeclaredField("playbackUserConnection")
+                .apply { isAccessible = true; set(profiles, UserConnection(TEST_USER_ID, profile)) }
         }
         compose.runOnIdle { statsStore.setLevel(PlayerStatsLevel.STREAM_PATH) }
         // The undecodable stream fails on the player's next timed work.

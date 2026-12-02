@@ -14,8 +14,12 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvhplayer.settings.AudioTrackChoice
-import at.bernhardberger.tvhplayer.settings.ItemChoiceStore
+import at.bernhardberger.tvhplayer.settings.UserItemChoiceStore
+import at.bernhardberger.tvhplayer.settings.UserConnection
+import at.bernhardberger.tvhplayer.settings.UserProfile
+import at.bernhardberger.tvhplayer.settings.UserProfileMode
 import at.bernhardberger.tvhplayer.ui.player.collectTracks
 import at.bernhardberger.tvhplayer.ui.player.selectAudioTrack
 import java.lang.reflect.Proxy
@@ -44,17 +48,24 @@ class SessionAudioSelectionTest {
         val data = PreferenceDataStoreFactory.create(
             scope = CoroutineScope(job + Dispatchers.IO), produceFile = { file },
         )
-        val store = ItemChoiceStore(
+        val store = UserItemChoiceStore(
             data, "explicit_audio_choices_v1", "channel", "choice", AudioTrackChoice.serializer(), maxEntries = 64,
         )
+        val connection = UserConnection("test-user", ServerProfileId.generate())
         try {
-            data.edit { it[stringPreferencesKey("activeServerProfileId")] = "profile" }
+            data.edit {
+                it[stringPreferencesKey("activeUserProfileId")] = connection.userId
+                it[stringPreferencesKey("userProfiles")] = kotlinx.serialization.json.Json.encodeToString(
+                    listOf(UserProfile(connection.userId, "Test", UserProfileMode.FULL,
+                        listOf(connection.connectionId.value), connection.connectionId.value)),
+                )
+            }
             val fixture = Fixture()
             suspend fun choose(id: Long) {
                 fixture.tune(id)
                 selectAudioTrack(fixture.player, collectTracks(fixture.tracks, C.TRACK_TYPE_AUDIO).last())
                 val selected = checkNotNull(fixture.owner.rememberExplicitChoice(fixture.player))
-                store.set("profile", (selected.first as AppPlaybackTarget.Live).channelId.value, selected.second)
+                store.set(connection, (selected.first as AppPlaybackTarget.Live).channelId.value, selected.second)
             }
             for (id in 1L..64L) choose(id)
             fixture.tune(1)
@@ -62,11 +73,11 @@ class SessionAudioSelectionTest {
                 .setPreferredTextLanguage("fr").build()
             // Same callback used by the runtime, including deferred restore notifications.
             fixture.owner.rememberExplicitChoice(fixture.player)?.let {
-                store.set("profile", (it.first as AppPlaybackTarget.Live).channelId.value, it.second)
+                store.set(connection, (it.first as AppPlaybackTarget.Live).channelId.value, it.second)
             }
             choose(65)
-            assertNull(store.read("profile", 1))
-            assertEquals("en", store.read("profile", 2)?.language)
+            assertNull(store.read(connection, 1))
+            assertEquals("en", store.read(connection, 2)?.language)
         } finally {
             job.cancelAndJoin()
             file.delete()

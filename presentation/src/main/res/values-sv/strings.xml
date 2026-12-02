@@ -511,6 +511,7 @@
     <string name="simple_mode_leave_question">Vill du lämna det enkla läget?</string>
     <string name="simple_mode_leave_description">Uppspelningen av direktsänd tv stoppas, det enkla läget stängs av och startsidan öppnas.</string>
     <string name="simple_mode_retrying">Tv:n fortsätter att försöka.</string>
+    <string name="default_user_profile_name">Standard</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Läser in uppspelningsspår…</string>
     <string name="playback_options_previous_category">Föregående alternativkategori</string>

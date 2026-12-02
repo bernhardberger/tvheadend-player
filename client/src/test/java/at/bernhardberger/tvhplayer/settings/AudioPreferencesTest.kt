@@ -23,7 +23,7 @@ class AudioPreferencesTest {
     }
 
     @Test fun settersPersistAndSubtitleCanReturnToSystem() = runTest {
-        val data = InMemoryPreferencesDataStore()
+        val data = InMemoryPreferencesDataStore(emptyPreferences().withTestUser())
         val store = PlayerSettingsStore(data)
         store.setAudioLanguages(listOf("deu", "eng", "de"))
         store.setAudioFormat(AudioFormatPreference.PREFER_DOLBY)

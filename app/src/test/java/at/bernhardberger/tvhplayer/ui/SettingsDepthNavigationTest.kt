@@ -47,6 +47,7 @@ import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
 import at.bernhardberger.tvhplayer.settings.ClockFormat
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -279,7 +280,7 @@ class SettingsDepthNavigationTest {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Test fun channelNumbersAreReachableAccessibleAndPersistAfterReopeningGeneral() {
-        val data = at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore()
+        val data = at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(testUserPreferences())
         var store by mutableStateOf(UiSettingsStore(data))
         compose.setContent {
             TVHeadendPlayerTheme {
@@ -1024,8 +1025,9 @@ class SettingsDepthNavigationTest {
     }
 
     @Test fun playerAutoplayPersistsAndRestoresFocus() {
-        val store = UiSettingsStore(RuntimeEnvironment.getApplication())
-        runBlocking { store.setAutoStartPlayback(false) }
+        val store = UiSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(
+            at.bernhardberger.tvhplayer.settings.testUserPreferences(),
+        ))
         compose.setContent {
             TVHeadendPlayerTheme {
                 val settings by store.settings.collectAsState(initial = UiSettings())

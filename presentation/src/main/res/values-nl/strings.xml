@@ -511,6 +511,7 @@
     <string name="simple_mode_leave_question">Eenvoudige modus verlaten?</string>
     <string name="simple_mode_leave_description">Het afspelen van live-tv stopt, de eenvoudige modus gaat uit en de startpagina wordt geopend.</string>
     <string name="simple_mode_retrying">De tv blijft het proberen.</string>
+    <string name="default_user_profile_name">Standaard</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Afspeelsporen laden…</string>
     <string name="playback_options_previous_category">Vorige optiecategorie</string>

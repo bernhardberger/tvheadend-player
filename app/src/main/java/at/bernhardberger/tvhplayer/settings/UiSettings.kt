@@ -36,12 +36,11 @@ fun resolvePlaybackAutoStart(storedValue: Boolean?): Boolean = storedValue ?: fa
 class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)
     companion object {
-        internal fun simpleMode(preferences: Preferences): Boolean = preferences[Keys.SIMPLE_MODE] ?: false
+        internal fun simpleMode(preferences: Preferences): Boolean = preferences.userProfileMode() == UserProfileMode.SIMPLE
     }
 
     private object Keys {
         val AUTO_START_PLAYBACK = booleanPreferencesKey("autoStartPlayback")
-        val SIMPLE_MODE = booleanPreferencesKey("simpleMode")
         val WHATS_NEW_SEEN_VERSION = intPreferencesKey("whatsNewSeenVersion")
         val CLOCK_FORMAT = stringPreferencesKey("clockFormat")
         val DISPLAY_REFRESH_RATE = stringPreferencesKey("displayRefreshRate")
@@ -65,29 +64,30 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
         UiSettings(
             whatsNewSeenVersion = preferences[Keys.WHATS_NEW_SEEN_VERSION],
             recordingsView = DvrArchiveView(
-                grouping = DvrArchiveGrouping.entries.firstOrNull { it.name == preferences[Keys.RECORDINGS_GROUPING] }
+                grouping = DvrArchiveGrouping.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_GROUPING) }
                     ?: DvrArchiveGrouping.FLAT,
-                sort = DvrArchiveSort.entries.firstOrNull { it.name == preferences[Keys.RECORDINGS_SORT] }
+                sort = DvrArchiveSort.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SORT) }
                     ?: DvrArchiveSort.NEWEST,
-                show = DvrArchiveShow.entries.firstOrNull { it.name == preferences[Keys.RECORDINGS_SHOW] }
+                show = DvrArchiveShow.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SHOW) }
                     ?: DvrArchiveShow.ALL,
-                recordingNowFolder = preferences[Keys.RECORDINGS_RECORDING_NOW] ?: true,
+                recordingNowFolder = preferences.userPreference(Keys.RECORDINGS_RECORDING_NOW) ?: true,
             ),
-            autoStartPlayback = resolvePlaybackAutoStart(preferences[Keys.AUTO_START_PLAYBACK]),
+            autoStartPlayback = resolvePlaybackAutoStart(preferences.userPreference(Keys.AUTO_START_PLAYBACK)),
             simpleMode = simpleMode(preferences),
             clockFormat = resolveClockFormat(preferences[Keys.CLOCK_FORMAT]),
             displayRefreshRate = preferences[Keys.DISPLAY_REFRESH_RATE]?.toFloatOrNull()
                 ?.takeIf { it.isFinite() && it > 0f },
-            showChannelNumbers = preferences[Keys.SHOW_CHANNEL_NUMBERS] ?: true,
+            showChannelNumbers = preferences.userPreference(Keys.SHOW_CHANNEL_NUMBERS) ?: true,
             hiddenHomeSections = HomeSectionKind.entries.filterTo(mutableSetOf()) {
-                preferences[Keys.homeSection(it)] == false
+                preferences.userPreference(Keys.homeSection(it)) == false
             },
             recordingProfileId = preferences[Keys.RECORDING_PROFILE]?.takeIf(String::isNotBlank)?.let(::DvrConfigId),
             channelsView = resolveChannelsView(
-                preferences[Keys.CHANNELS_LAYOUT], { preferences[Keys.channelsChannelNames(it)] },
-            ) { preferences[Keys.channelsProgramArt(it)] },
+                preferences.userPreference(Keys.CHANNELS_LAYOUT), { preferences.userPreference(Keys.channelsChannelNames(it)) },
+            ) { preferences.userPreference(Keys.channelsProgramArt(it)) },
             guideView = resolveGuideView(
-                preferences[Keys.GUIDE_ROWS], preferences[Keys.GUIDE_HEADLINE], preferences[Keys.GUIDE_GENRE_COLORS],
+                preferences.userPreference(Keys.GUIDE_ROWS), preferences.userPreference(Keys.GUIDE_HEADLINE),
+                preferences.userPreference(Keys.GUIDE_GENRE_COLORS),
             ),
         )
     }
@@ -113,37 +113,37 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setRecordingsView(view: DvrArchiveView) {
         dataStore.edit {
-            it[Keys.RECORDINGS_GROUPING] = view.grouping.name
-            it[Keys.RECORDINGS_SORT] = view.sort.name
-            it[Keys.RECORDINGS_SHOW] = view.show.name
-            it[Keys.RECORDINGS_RECORDING_NOW] = view.recordingNowFolder
+            it.setUserPreference(Keys.RECORDINGS_GROUPING, view.grouping.name)
+            it.setUserPreference(Keys.RECORDINGS_SORT, view.sort.name)
+            it.setUserPreference(Keys.RECORDINGS_SHOW, view.show.name)
+            it.setUserPreference(Keys.RECORDINGS_RECORDING_NOW, view.recordingNowFolder)
         }
     }
 
     suspend fun setShowChannelNumbers(show: Boolean) {
-        dataStore.edit { it[Keys.SHOW_CHANNEL_NUMBERS] = show }
+        dataStore.edit { it.setUserPreference(Keys.SHOW_CHANNEL_NUMBERS, show) }
     }
 
     suspend fun setHomeSectionVisible(section: HomeSectionKind, visible: Boolean) {
-        dataStore.edit { it[Keys.homeSection(section)] = visible }
+        dataStore.edit { it.setUserPreference(Keys.homeSection(section), visible) }
     }
 
     suspend fun setChannelsView(view: ChannelsView) {
         dataStore.edit { preferences ->
-            preferences[Keys.CHANNELS_LAYOUT] = view.layout.name
+            preferences.setUserPreference(Keys.CHANNELS_LAYOUT, view.layout.name)
             ChannelsLayout.entries.filter { it.hasArtSwitch }
                 .forEach {
-                    preferences[Keys.channelsProgramArt(it)] = it in view.programArt
-                    preferences[Keys.channelsChannelNames(it)] = it in view.channelNames
+                    preferences.setUserPreference(Keys.channelsProgramArt(it), it in view.programArt)
+                    preferences.setUserPreference(Keys.channelsChannelNames(it), it in view.channelNames)
                 }
         }
     }
 
     suspend fun setGuideView(view: GuideView) {
         dataStore.edit { preferences ->
-            preferences[Keys.GUIDE_ROWS] = view.rows.name
-            preferences[Keys.GUIDE_HEADLINE] = view.headline
-            preferences[Keys.GUIDE_GENRE_COLORS] = view.genreColors
+            preferences.setUserPreference(Keys.GUIDE_ROWS, view.rows.name)
+            preferences.setUserPreference(Keys.GUIDE_HEADLINE, view.headline)
+            preferences.setUserPreference(Keys.GUIDE_GENRE_COLORS, view.genreColors)
         }
     }
 
@@ -155,12 +155,12 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setAutoStartPlayback(enabled: Boolean) {
         dataStore.edit { preferences ->
-            preferences[Keys.AUTO_START_PLAYBACK] = enabled
+            preferences.setUserPreference(Keys.AUTO_START_PLAYBACK, enabled)
         }
     }
 
     suspend fun setSimpleMode(enabled: Boolean) {
-        dataStore.edit { it[Keys.SIMPLE_MODE] = enabled }
+        dataStore.edit { it.setUserProfileMode(if (enabled) UserProfileMode.SIMPLE else UserProfileMode.FULL) }
     }
 
     suspend fun setRecordingProfile(id: DvrConfigId) {

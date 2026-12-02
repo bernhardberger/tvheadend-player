@@ -2,11 +2,11 @@ package at.bernhardberger.tvhplayer.stores
 
 import android.app.Application
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvhplayer.settings.dataStore
+import at.bernhardberger.tvhplayer.settings.setTestUser
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,6 +44,6 @@ class LastPlayedChannelStoreTest {
     }
 
     private suspend fun useConnection(id: ServerProfileId) {
-        context.dataStore.edit { it[stringPreferencesKey("activeServerProfileId")] = id.value }
+        context.dataStore.edit { it.setTestUser(id) }
     }
 }

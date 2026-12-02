@@ -14,11 +14,10 @@ import at.bernhardberger.tvhplayer.testutil.holdBack
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.AudioChoice
 import at.bernhardberger.tvhplayer.settings.AudioTrackChoice
-import at.bernhardberger.tvhplayer.settings.ItemChoiceStore
+import at.bernhardberger.tvhplayer.settings.UserItemChoiceStore
 
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
-import at.bernhardberger.tvhplayer.settings.dataStore
+import at.bernhardberger.tvhplayer.settings.setTestUser
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
 import android.app.Application
@@ -155,7 +154,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.compose.KoinApplication
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
@@ -386,22 +386,33 @@ class RecordingPlayerChromeScreenTest {
     }
 
     @Test fun recordsRecentPlaybackOnlyAfterTheRecordingPlays() {
-        val store = LastPlayedChannelStore(context)
-        runBlocking { useConnection(ServerProfileId.generate()); store.clear() }
-        screen()
+        val store = LastPlayedChannelStore(trackChoiceData)
+        screen(connectedProfile = trackChoiceProfile)
+        val installingPair = checkNotNull(runBlocking { store.currentUserConnection() })
+        val selection = checkNotNull(runtime.recordingSelection.value)
+        assertEquals(installingPair, runtime.recordingTargetUserConnection(selection))
         assertEquals(emptyList<DvrEntryId>(), runBlocking { store.recentRecordingIds.first() })
         playing()
         settle()
-        // LastPlayedChannelStore writes on the real DataStore IO thread.
-        compose.waitUntil(10_000) {
-            runBlocking { store.recentRecordingIds.first() } == listOf(DvrEntryId(7))
-        }
+        assertEquals(listOf(DvrEntryId(7)), runBlocking { store.recentRecordingIds.first() })
         // Buffering or a pause must not push the same viewing session a second time.
         runBlocking { store.pushRecentRecordingId(DvrEntryId(8)) }
         key(Key.DirectionCenter)
         key(Key.DirectionCenter)
         settle()
         assertEquals(listOf(DvrEntryId(8), DvrEntryId(7)), runBlocking { store.recentRecordingIds.first() })
+
+        compose.runOnIdle { playerVisible = false }
+        settle()
+        // A still-installed recording must not be written to a newly selected pair.
+        runBlocking { trackChoiceData.edit { it.setTestUser(ServerProfileId.generate()) } }
+        compose.runOnIdle {
+            playerVisible = true
+            player.play()
+        }
+        playing()
+        settle()
+        assertEquals(emptyList<DvrEntryId>(), runBlocking { store.recentRecordingIds.first() })
     }
 
     @Test fun entersWithAPassiveBannerAndDownLandsOnPause() {
@@ -1070,18 +1081,19 @@ class RecordingPlayerChromeScreenTest {
         publishTracks(tracks)
         val inheritedGroup = tracks.groups.first().mediaTrackGroup
         assertEquals(inheritedGroup, player.trackSelectionParameters.overrides.values.single().mediaTrackGroup)
-        val recordingChoices = ItemChoiceStore(
+        val recordingChoices = UserItemChoiceStore(
             trackChoiceData, "recording_audio_choices_v1", "recording", "choice", AudioChoice.serializer(), 256,
         )
         val recordingId = (runtime.activeTarget.value as AppPlaybackTarget.Recording).recordingId.value
-        assertEquals(null, runBlocking { recordingChoices.read(trackChoiceProfile.value, recordingId) })
+        val userConnection = runBlocking { requireNotNull(LastPlayedChannelStore(trackChoiceData).currentUserConnection()) }
+        assertEquals(null, runBlocking { recordingChoices.read(userConnection, recordingId) })
         key(Key.Menu)
         compose.onNodeWithTag("playback-options-audio").performSemanticsAction(SemanticsActions.RequestFocus)
         key(Key.DirectionCenter)
         compose.onNodeWithTag("playback-options-track-1:${inheritedGroup.id}:a1")
             .performSemanticsAction(SemanticsActions.RequestFocus)
         key(Key.DirectionCenter)
-        assertEquals(inherited, runBlocking { recordingChoices.read(trackChoiceProfile.value, recordingId) })
+        assertEquals(inherited, runBlocking { recordingChoices.read(userConnection, recordingId) })
     }
 
     @Test fun statsStayShownUnderOptionsAndBackClosesWithoutDisablingThem() {
@@ -1507,6 +1519,7 @@ class RecordingPlayerChromeScreenTest {
         title: String = "Zeit im Bild",
         configuredLeadIn: Duration = 2.minutes,
         observedLeadIn: Duration? = null,
+        connectedProfile: ServerProfileId? = trackChoiceProfile.takeIf { inheritedAudio != null },
     ): FakeTvheadendSession {
         val recording = DvrEntryId(7)
         val programmeStart = Instant.fromEpochSeconds(1_800)
@@ -1526,9 +1539,9 @@ class RecordingPlayerChromeScreenTest {
         )).apply { scriptRecordingPlaybackSuccess() }
         val playbackSession = if (adBreak) sessionWithAdBreak(session) else session
         val settings = PlayerSettingsStore(trackChoiceData)
-        val profile = inheritedAudio?.let {
+        val profile = connectedProfile?.let {
             ServerProfileReadResult.anonymous(
-                trackChoiceProfile, java.net.InetAddress.getLoopbackAddress().hostAddress, 9982,
+                it, java.net.InetAddress.getLoopbackAddress().hostAddress, 9982,
             )
         } ?: ServerProfileReadResult.Missing
         val profiles = AppProfileOwner(session, FakeServerProfileStore(profile), settings, Dispatchers.IO,
@@ -1582,12 +1595,12 @@ class RecordingPlayerChromeScreenTest {
         if (listed) {
             // The recordings screen starts the recording before the player opens.
             val install = scope.async {
+                if (connectedProfile != null) profiles.serverProfile.first { it != null }
                 if (inheritedAudio != null) {
-                    profiles.serverProfile.first { it != null }
-                    ItemChoiceStore(
+                    UserItemChoiceStore(
                         trackChoiceData, "explicit_audio_choices_v1", "channel", "choice",
                         AudioTrackChoice.serializer(), 64,
-                    ).set(trackChoiceProfile.value, 1, inheritedAudio)
+                    ).set(requireNotNull(LastPlayedChannelStore(trackChoiceData).currentUserConnection()), 1, inheritedAudio)
                 }
                 runtime.playRecording(requireNotNull(currentRecordingPlaybackSelection(session.observation.value, recording)),
                     RecordingPlaybackStart.START_OVER)
@@ -1597,15 +1610,16 @@ class RecordingPlayerChromeScreenTest {
             if (refusedEntry == null) assertEquals(AppPlaybackTarget.Recording(recording), runtime.activeTarget.value)
         }
         val noticeModule = module {
-            single { LastPlayedChannelStore(context) }
+            single { LastPlayedChannelStore(trackChoiceData) }
             single { settings }
             single { NoticeCenter({ 0L }) { NoticeContext(0, session.observation.value.currentSession?.generationIdentity) } }
         }
+        val dependencies = koinApplication { modules(noticeModule) }
         if (!settleEntry) compose.mainClock.autoAdvance = false
         compose.setContent {
             rootView = LocalView.current
             focusManager = LocalFocusManager.current
-            KoinApplication(application = { modules(noticeModule) }) {
+            KoinIsolatedContext(dependencies) {
             val target by runtime.activeTarget.collectAsState()
             val selection by runtime.recordingSelection.collectAsState()
             CompositionLocalProvider(LocalLifecycleOwner provides owner,
@@ -1645,7 +1659,4 @@ class RecordingPlayerChromeScreenTest {
         }
     }.createMediaSource(item)
 
-    private suspend fun useConnection(id: ServerProfileId) {
-        context.dataStore.edit { it[stringPreferencesKey("activeServerProfileId")] = id.value }
-    }
 }

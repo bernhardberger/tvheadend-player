@@ -511,6 +511,7 @@
     <string name="simple_mode_leave_question">Vil du forlade enkel tilstand?</string>
     <string name="simple_mode_leave_description">Det stopper afspilningen af live-tv, slår enkel tilstand fra og åbner forsiden.</string>
     <string name="simple_mode_retrying">Tv’et bliver ved med at prøve.</string>
+    <string name="default_user_profile_name">Standard</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Indlæser afspilningsspor…</string>
     <string name="playback_options_previous_category">Forrige kategori af muligheder</string>

@@ -103,7 +103,7 @@ class JourneyProfileActivity : AppCompatActivity() {
             val settings = PlayerSettingsStore(this@JourneyProfileActivity)
             val tags = ChannelTagSettingsStore(this@JourneyProfileActivity)
             tags.save(at.bernhardberger.tvhplayer.settings.ChannelTagPreferences(
-                profileId = tags.settings.first().profileId,
+                userConnection = tags.settings.first().userConnection,
             ))
             val profileStore = TvheadendServerProfileStore(this@JourneyProfileActivity)
             // Only the isolated .profile UID sees this anonymous fixture identity.

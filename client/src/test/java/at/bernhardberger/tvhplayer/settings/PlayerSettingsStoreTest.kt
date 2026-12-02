@@ -24,7 +24,7 @@ import org.junit.Test
 class PlayerSettingsStoreTest {
     @Test
     fun recordingSkipDefaultsAndEveryChoicePersist() = runTest {
-        val dataStore = InMemoryPreferencesDataStore()
+        val dataStore = InMemoryPreferencesDataStore(preferencesOf().withTestUser())
         val store = PlayerSettingsStore(dataStore)
         val defaults = store.playerSettings.first()
         assertEquals(AdBreakMode.ASK, defaults.adBreakMode)
@@ -50,16 +50,16 @@ class PlayerSettingsStoreTest {
     @Test
     fun invalidRecordingSkipEnumsUseDefaults() = runTest {
         val store = PlayerSettingsStore(InMemoryPreferencesDataStore(preferencesOf(
-            stringPreferencesKey("adBreakMode") to "unknown",
-            stringPreferencesKey("skipLanding") to "unknown",
-        )))
+            stringPreferencesKey("user:$TEST_USER_ID:adBreakMode") to "unknown",
+            stringPreferencesKey("user:$TEST_USER_ID:skipLanding") to "unknown",
+        ).withTestUser()))
         assertEquals(AdBreakMode.ASK, store.playerSettings.first().adBreakMode)
         assertEquals(SkipLanding.END, store.playerSettings.first().skipLanding)
     }
 
     @Test
     fun continueAutomaticallyDefaultsOffAndPersists() = runTest {
-        val dataStore = InMemoryPreferencesDataStore()
+        val dataStore = InMemoryPreferencesDataStore(preferencesOf().withTestUser())
         val store = PlayerSettingsStore(dataStore)
         assertEquals(false, store.playerSettings.first().continueAutomatically)
         for (enabled in listOf(true, false)) {
@@ -81,17 +81,16 @@ class PlayerSettingsStoreTest {
 
     @Test
     fun simpleModeMasksTimeshiftWithoutRewritingTheFullPreference() = runTest {
-        val simpleMode = booleanPreferencesKey("simpleMode")
-        val dataStore = InMemoryPreferencesDataStore()
-        val store = PlayerSettingsStore(dataStore) { it[simpleMode] != true }
+        val dataStore = InMemoryPreferencesDataStore(preferencesOf().withTestUser())
+        val store = PlayerSettingsStore(dataStore) { it.userProfileMode() != UserProfileMode.SIMPLE }
         store.setTimeshiftEnabled(true)
         assertTrue(store.playerSettings.first().timeshiftEnabled)
 
-        dataStore.edit { it[simpleMode] = true }
+        dataStore.edit { it.setUserProfileMode(UserProfileMode.SIMPLE) }
         assertFalse(store.playerSettings.first().timeshiftEnabled)
-        assertTrue(dataStore.data.first()[booleanPreferencesKey("timeshiftEnabled")] == true)
+        assertTrue(dataStore.data.first().userPreference(booleanPreferencesKey("timeshiftEnabled")) == true)
 
-        dataStore.edit { it[simpleMode] = false }
+        dataStore.edit { it.setUserProfileMode(UserProfileMode.FULL) }
         assertTrue(store.playerSettings.first().timeshiftEnabled)
     }
 
@@ -105,7 +104,7 @@ class PlayerSettingsStoreTest {
 
     @Test
     fun keepChannelDefaultsToTwentyAndPersistsEveryChoice() = runTest {
-        val dataStore = InMemoryPreferencesDataStore()
+        val dataStore = InMemoryPreferencesDataStore(preferencesOf().withTestUser())
         val store = PlayerSettingsStore(dataStore)
         assertEquals(20, store.playerSettings.first().keepChannelMinutes)
         for (minutes in listOf(0, 10, 20, 30, 60)) {
@@ -117,8 +116,8 @@ class PlayerSettingsStoreTest {
     @Test
     fun invalidKeepChannelValueUsesDefault() = runTest {
         val store = PlayerSettingsStore(InMemoryPreferencesDataStore(preferencesOf(
-            androidx.datastore.preferences.core.intPreferencesKey("keepChannelMinutes") to -1,
-        )))
+            intPreferencesKey("user:$TEST_USER_ID:keepChannelMinutes") to -1,
+        ).withTestUser()))
         assertEquals(20, store.playerSettings.first().keepChannelMinutes)
     }
 
@@ -229,7 +228,7 @@ class PlayerSettingsStoreTest {
     @Test
     fun resolvingThePersistedSelectionIsReadOnly() = runTest {
         val dataStore = InMemoryPreferencesDataStore(
-            initial = preferencesOf(activeProfileKey to serverId.value, profileUuidKey to passId.value),
+            initial = preferencesOf(profileUuidKey to passId.value).withTestUser(serverId),
             beforeUpdate = { error("Discovery must not rewrite preferences") },
         )
         assertEquals(
@@ -241,7 +240,7 @@ class PlayerSettingsStoreTest {
     @Test
     fun expiredObservationCannotReturnSelectionAfterARead() = runTest {
         var current = true
-        val base = InMemoryPreferencesDataStore(preferencesOf(activeProfileKey to serverId.value, profileUuidKey to passId.value))
+        val base = InMemoryPreferencesDataStore(preferencesOf(profileUuidKey to passId.value).withTestUser(serverId))
         val data = object : DataStore<Preferences> by base {
             override val data = flow {
                 current = false
@@ -255,9 +254,8 @@ class PlayerSettingsStoreTest {
     fun stalePersistedUuidRemainsDurableButInactiveUntilRediscovered() = runTest {
         val dataStore = InMemoryPreferencesDataStore(
             preferencesOf(
-                activeProfileKey to serverId.value,
                 profileUuidKey to staleId.value,
-            ),
+            ).withTestUser(serverId),
         )
         val store = PlayerSettingsStore(dataStore)
 

@@ -492,6 +492,7 @@
     <string name="simple_mode_leave_question">간편 모드를 종료할까요?</string>
     <string name="simple_mode_leave_description">실시간 TV 재생을 중지하고 간편 모드를 끈 뒤 홈을 엽니다.</string>
     <string name="simple_mode_retrying">TV에서 계속 다시 시도합니다.</string>
+    <string name="default_user_profile_name">기본</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">재생 트랙 불러오는 중…</string>
     <string name="playback_options_previous_category">이전 옵션 카테고리</string>

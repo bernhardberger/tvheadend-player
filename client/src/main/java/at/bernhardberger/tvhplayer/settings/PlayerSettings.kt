@@ -157,19 +157,19 @@ class PlayerSettingsStore(
     constructor(context: Context, timeshiftAllowed: (Preferences) -> Boolean = { true }) :
         this(context.dataStore, timeshiftAllowed)
 
-    internal val audioChoices = ItemChoiceStore(
+    internal val audioChoices = UserItemChoiceStore(
         dataStore, "explicit_audio_choices_v1", "channel", "choice",
         AudioTrackChoice.serializer(), CHANNEL_TRACK_CHOICE_LIMIT,
     )
-    internal val subtitleChoices = ItemChoiceStore(
+    internal val subtitleChoices = UserItemChoiceStore(
         dataStore, "channel_subtitle_choices_v1", "channel", "choice",
         SubtitleChoice.serializer(), CHANNEL_TRACK_CHOICE_LIMIT,
     )
-    internal val recordingAudioChoices = ItemChoiceStore(
+    internal val recordingAudioChoices = UserItemChoiceStore(
         dataStore, "recording_audio_choices_v1", "recording", "choice",
         AudioChoice.serializer(), RECORDING_TRACK_CHOICE_LIMIT,
     )
-    internal val recordingSubtitleChoices = ItemChoiceStore(
+    internal val recordingSubtitleChoices = UserItemChoiceStore(
         dataStore, "recording_subtitle_choices_v1", "recording", "choice",
         SubtitleChoice.serializer(), RECORDING_TRACK_CHOICE_LIMIT,
     )
@@ -185,21 +185,10 @@ class PlayerSettingsStore(
         dataStore, "recording_ad_break_modes_v1", "recording", "mode", AdBreakMode.serializer(), maxEntries = 256,
     )
 
-    internal suspend fun useProfile(id: ServerProfileId?) {
-        dataStore.edit { if (id == null) it.remove(activeProfileKey) else it[activeProfileKey] = id.value }
-    }
-
-    internal suspend fun removeProfile(id: ServerProfileId) {
-        audioChoices.removeProfile(id.value)
-        subtitleChoices.removeProfile(id.value)
-        recordingAudioChoices.removeProfile(id.value)
-        recordingSubtitleChoices.removeProfile(id.value)
-        channelAspects.removeProfile(id.value)
-        channelStreamProfiles.removeProfile(id.value)
-        recordingAdBreaks.removeProfile(id.value)
-        dataStore.edit { p ->
-            p.asMap().keys.filter { it.name.startsWith(profilePreferencePrefix(id)) }.forEach { p.remove(it) }
-        }
+    internal val userProfiles = UserProfileStore(dataStore) { preferences, ids ->
+        channelAspects.removeProfiles(preferences, ids)
+        channelStreamProfiles.removeProfiles(preferences, ids)
+        recordingAdBreaks.removeProfiles(preferences, ids)
     }
 
     private object Keys {
@@ -232,34 +221,34 @@ class PlayerSettingsStore(
     }
 
     suspend fun setAdBreakMode(mode: AdBreakMode) {
-        dataStore.edit { it[Keys.AD_BREAK_MODE] = mode.name }
+        dataStore.edit { it.setUserPreference(Keys.AD_BREAK_MODE, mode.name) }
     }
 
     suspend fun setSkipCuts(enabled: Boolean) {
-        dataStore.edit { it[Keys.SKIP_CUTS] = enabled }
+        dataStore.edit { it.setUserPreference(Keys.SKIP_CUTS, enabled) }
     }
 
     suspend fun setOfferProgramStart(enabled: Boolean) {
-        dataStore.edit { it[Keys.OFFER_PROGRAM_START] = enabled }
+        dataStore.edit { it.setUserPreference(Keys.OFFER_PROGRAM_START, enabled) }
     }
 
     suspend fun setContinueAutomatically(enabled: Boolean) {
-        dataStore.edit { it[Keys.CONTINUE_AUTOMATICALLY] = enabled }
+        dataStore.edit { it.setUserPreference(Keys.CONTINUE_AUTOMATICALLY, enabled) }
     }
 
     suspend fun setSkipLanding(landing: SkipLanding) {
-        dataStore.edit { it[Keys.SKIP_LANDING] = landing.name }
+        dataStore.edit { it.setUserPreference(Keys.SKIP_LANDING, landing.name) }
     }
 
     suspend fun setAudioLanguages(languages: List<String>) {
-        dataStore.edit { it[Keys.AUDIO_LANGUAGES] = normalizeAudioLanguages(languages).joinToString(",") }
+        dataStore.edit { it.setUserPreference(Keys.AUDIO_LANGUAGES, normalizeAudioLanguages(languages).joinToString(",")) }
     }
 
     suspend fun setAudioLanguageSlot(slot: Int, language: String?) {
         dataStore.edit {
-            it[Keys.AUDIO_LANGUAGES] = audioLanguagesWithSlot(
+            it.setUserPreference(Keys.AUDIO_LANGUAGES, audioLanguagesWithSlot(
                 decodePlayerSettings(it).audioLanguages, slot, language,
-            ).joinToString(",")
+            ).joinToString(","))
         }
     }
 
@@ -268,14 +257,13 @@ class PlayerSettingsStore(
     }
 
     suspend fun setAudioDescription(enabled: Boolean) {
-        dataStore.edit { it[Keys.AUDIO_DESCRIPTION] = enabled }
+        dataStore.edit { it.setUserPreference(Keys.AUDIO_DESCRIPTION, enabled) }
     }
 
     suspend fun setSubtitleLanguage(language: String?) {
         dataStore.edit {
             val normalized = language?.let(::normalizePreferenceLanguage)
-            if (normalized == null) it.remove(Keys.SUBTITLE_LANGUAGE)
-            else it[Keys.SUBTITLE_LANGUAGE] = normalized
+            it.setUserPreference(Keys.SUBTITLE_LANGUAGE, normalized)
         }
     }
 
@@ -315,9 +303,7 @@ class PlayerSettingsStore(
     }
 
     suspend fun setTimeshiftEnabled(enabled: Boolean) {
-        dataStore.edit { p ->
-            p[Keys.TIMESHIFT_ENABLED] = enabled
-        }
+        dataStore.edit { it.setUserPreference(Keys.TIMESHIFT_ENABLED, enabled) }
     }
 
     suspend fun setFrameRateSwitching(switching: FrameRateSwitching) {
@@ -334,7 +320,7 @@ class PlayerSettingsStore(
 
     suspend fun setKeepChannelMinutes(minutes: Int) {
         require(minutes in keepChannelMinuteChoices)
-        dataStore.edit { it[Keys.KEEP_CHANNEL_MINUTES] = minutes }
+        dataStore.edit { it.setUserPreference(Keys.KEEP_CHANNEL_MINUTES, minutes) }
     }
 
     suspend fun setWarmPlaybackMode(mode: WarmPlaybackMode) {
@@ -405,21 +391,21 @@ class PlayerSettingsStore(
 
         fun decodePlayerSettings(p: Preferences): PlayerSettings {
             return PlayerSettings(
-                adBreakMode = AdBreakMode.entries.firstOrNull { it.name == p[Keys.AD_BREAK_MODE] } ?: AdBreakMode.ASK,
-                skipCuts = p[Keys.SKIP_CUTS] ?: true,
-                offerProgramStart = p[Keys.OFFER_PROGRAM_START] ?: true,
-                continueAutomatically = p[Keys.CONTINUE_AUTOMATICALLY] == true,
-                skipLanding = SkipLanding.entries.firstOrNull { it.name == p[Keys.SKIP_LANDING] } ?: SkipLanding.END,
-                audioLanguages = normalizeAudioLanguages(p[Keys.AUDIO_LANGUAGES]?.split(',').orEmpty()),
+                adBreakMode = AdBreakMode.entries.firstOrNull { it.name == p.userPreference(Keys.AD_BREAK_MODE) } ?: AdBreakMode.ASK,
+                skipCuts = p.userPreference(Keys.SKIP_CUTS) ?: true,
+                offerProgramStart = p.userPreference(Keys.OFFER_PROGRAM_START) ?: true,
+                continueAutomatically = p.userPreference(Keys.CONTINUE_AUTOMATICALLY) == true,
+                skipLanding = SkipLanding.entries.firstOrNull { it.name == p.userPreference(Keys.SKIP_LANDING) } ?: SkipLanding.END,
+                audioLanguages = normalizeAudioLanguages(p.userPreference(Keys.AUDIO_LANGUAGES)?.split(',').orEmpty()),
                 audioFormat = runCatching { p[Keys.AUDIO_FORMAT]?.let(AudioFormatPreference::valueOf) }
                     .getOrNull() ?: AudioFormatPreference.AUTOMATIC,
-                audioDescription = p[Keys.AUDIO_DESCRIPTION] ?: false,
-                subtitleLanguage = p[Keys.SUBTITLE_LANGUAGE]?.let(::normalizePreferenceLanguage),
-                timeshiftEnabled = p[Keys.TIMESHIFT_ENABLED] ?: true,
+                audioDescription = p.userPreference(Keys.AUDIO_DESCRIPTION) ?: false,
+                subtitleLanguage = p.userPreference(Keys.SUBTITLE_LANGUAGE)?.let(::normalizePreferenceLanguage),
+                timeshiftEnabled = p.userPreference(Keys.TIMESHIFT_ENABLED) ?: true,
                 frameRateSwitching = resolveFrameRateSwitching(p[Keys.FRAME_RATE_SWITCHING]),
                 tunnelingEnabled = p[Keys.TUNNELING_ENABLED] ?: false,
                 audioPassthroughEnabled = p[Keys.AUDIO_PASSTHROUGH_ENABLED] ?: true,
-                keepChannelMinutes = p[Keys.KEEP_CHANNEL_MINUTES]?.takeIf { it in keepChannelMinuteChoices } ?: 20,
+                keepChannelMinutes = p.userPreference(Keys.KEEP_CHANNEL_MINUTES)?.takeIf { it in keepChannelMinuteChoices } ?: 20,
                 warmPlaybackMode = WarmPlaybackMode.entries.firstOrNull { it.name == p[Keys.WARM_PLAYBACK_MODE] }
                     ?: WarmPlaybackMode.ON,
                 startupBufferMillis = p[Keys.STARTUP_BUFFER_MILLIS]

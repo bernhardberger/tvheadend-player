@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import java.io.IOException
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
+import at.bernhardberger.tvhplayer.settings.setTestUser
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,10 +25,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChannelScopeIntentTest {
     private val profileId = ServerProfileId.generate()
-    private val profilePreferences = androidx.datastore.preferences.core.preferencesOf(
-        androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId") to
-            profileId.value,
-    )
+    private val profilePreferences = testUserPreferences(profileId)
     private val models = ViewModelStore()
     private val a = ChannelTag.create(ChannelTagId(1), name = "A")
     private val b = ChannelTag.create(ChannelTagId(2), name = "B")
@@ -48,7 +47,7 @@ class ChannelScopeIntentTest {
         val data = InMemoryPreferencesDataStore()
         suspend fun selectProfile(id: ServerProfileId) {
             data.updateData { current -> current.toMutablePreferences().apply {
-                this[androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")] = id.value
+                setTestUser(id)
             } }
         }
         val settings = ChannelTagSettingsStore(data)
@@ -110,8 +109,7 @@ class ChannelScopeIntentTest {
     @Test fun retryAfterCollectorFailureRestoresProfileTracking() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val base = InMemoryPreferencesDataStore(profilePreferences)
-        val first = ServerProfileId.from(requireNotNull(profilePreferences[
-            androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")]))
+        val first = profileId
         val second = ServerProfileId.generate()
         val seed = ChannelTagSettingsStore(base)
         seed.save(seed.settings.first().copy(activeTagId = a.id))
@@ -138,7 +136,7 @@ class ChannelScopeIntentTest {
         runCurrent()
         assertFalse(model.settingsFailure.value)
         base.updateData { current -> current.toMutablePreferences().apply {
-            this[androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")] = second.value
+            setTestUser(second)
         } }
         seed.save(seed.settings.first().copy(activeTagId = b.id))
         runCurrent()

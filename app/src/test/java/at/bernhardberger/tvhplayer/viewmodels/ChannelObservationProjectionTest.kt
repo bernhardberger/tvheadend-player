@@ -31,6 +31,7 @@ import at.bernhardberger.tvhplayer.settings.ChannelTagPreferences
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.dataStore
+import at.bernhardberger.tvhplayer.settings.setTestUser
 import java.io.File
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -147,8 +148,7 @@ class ChannelObservationProjectionTest {
         // The Context DataStore delegate is process-wide, including across JVM test classes.
         context.dataStore.edit {
             it.clear()
-            it[androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId")] =
-                at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate().value
+            it.setTestUser(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate())
         }
         val settings = ChannelTagSettingsStore(context)
         settings.save(settings.settings.first().copy(activeTagId = firstTag.id))

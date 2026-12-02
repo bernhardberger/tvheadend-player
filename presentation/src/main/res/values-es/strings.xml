@@ -530,6 +530,7 @@
     <string name="simple_mode_leave_question">¿Salir del modo sencillo?</string>
     <string name="simple_mode_leave_description">Se detendrá la reproducción de la TV en directo, se desactivará el modo sencillo y se abrirá Inicio.</string>
     <string name="simple_mode_retrying">El televisor seguirá intentándolo.</string>
+    <string name="default_user_profile_name">Predeterminado</string>
     <string name="simple_mode_cause_and_retry">%1$s %2$s</string>
     <string name="playback_tracks_loading">Cargando pistas de reproducción…</string>
     <string name="playback_options_previous_category">Categoría de opciones anterior</string>

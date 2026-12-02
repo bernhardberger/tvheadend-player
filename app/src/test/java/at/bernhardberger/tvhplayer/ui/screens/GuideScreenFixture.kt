@@ -81,6 +81,7 @@ import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.GuidePosition
@@ -588,10 +589,7 @@ abstract class GuideScreenFixture {
     fun title(channel: Int, offset: Int) = if (channel == 2 && offset == 0)
         "Wunder der Natur: Eine außergewöhnliche Reise durch die nördlichen Landschaften" else "Channel $channel • Programme $offset"
     fun preferences() = object : DataStore<Preferences> {
-        override val data = MutableStateFlow(androidx.datastore.preferences.core.preferencesOf(
-            androidx.datastore.preferences.core.stringPreferencesKey("activeServerProfileId") to
-                at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate().value,
-        ))
+        override val data = MutableStateFlow(testUserPreferences(at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()))
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(data.value).also { data.value = it }
     }
     fun context(): Application = ApplicationProvider.getApplicationContext()
