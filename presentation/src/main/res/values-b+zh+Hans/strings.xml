@@ -1136,13 +1136,16 @@
     <string name="phone_setup_page_no_permission">此账号没有访问服务器的权限。</string>
     <string name="phone_setup_page_failed">电视无法建立连接。请检查连接信息并重试。</string>
     <string name="phone_setup_tv">在电视上设置</string>
+    <string name="phone_setup_tv_details">用遥控器输入连接详情</string>
+    <string name="phone_setup_tv_password">用遥控器输入密码</string>
     <string name="phone_setup_phone">用手机设置</string>
     <string name="phone_setup_scan">扫码设置服务器</string>
     <string name="phone_setup_details_instruction">用手机相机扫描二维码，然后在手机上输入服务器信息。</string>
     <string name="phone_setup_password_instruction">用手机相机扫描二维码，然后在手机上输入服务器密码。</string>
-    <string name="phone_setup_network">请将手机连接到与这台电视相同的网络。</string>
+    <string name="phone_setup_network">手机和电视必须连接到同一网络。</string>
     <string name="phone_setup_qr_description">手机设置二维码，地址为%1$s</string>
     <string name="phone_setup_opened">设置页面已发送至手机。请在手机上输入连接信息。</string>
+    <string name="phone_setup_waiting">正在等待手机…</string>
     <string name="phone_setup_starting">正在生成手机设置二维码…</string>
     <string name="phone_setup_new_code">已生成新的二维码。请用手机相机扫描。</string>
     <string name="phone_setup_unavailable">无法用手机设置。仍可在电视上设置。</string>

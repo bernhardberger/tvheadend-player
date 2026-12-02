@@ -1268,13 +1268,16 @@
     <string name="phone_setup_page_no_permission">Questo account non ha il permesso di accedere al server.</string>
     <string name="phone_setup_page_failed">La TV non è riuscita a connettersi. Controlla i dati di connessione e riprova.</string>
     <string name="phone_setup_tv">Configura sulla TV</string>
+    <string name="phone_setup_tv_details">Inserisci i dati con il telecomando</string>
+    <string name="phone_setup_tv_password">Inserisci la password con il telecomando</string>
     <string name="phone_setup_phone">Configura con il telefono</string>
     <string name="phone_setup_scan">Scansiona il codice per configurare il tuo server</string>
     <string name="phone_setup_details_instruction">Scansiona il codice con la fotocamera del telefono, poi inserisci i dati del tuo server sul telefono.</string>
     <string name="phone_setup_password_instruction">Scansiona il codice con la fotocamera del telefono, poi inserisci la password del tuo server sul telefono.</string>
-    <string name="phone_setup_network">Collega il telefono alla stessa rete di questa TV.</string>
+    <string name="phone_setup_network">Il telefono e la TV devono essere sulla stessa rete.</string>
     <string name="phone_setup_qr_description">Codice QR per la configurazione con il telefono all’indirizzo %1$s</string>
     <string name="phone_setup_opened">Pagina di configurazione inviata al telefono. Inserisci i dati sul telefono.</string>
+    <string name="phone_setup_waiting">In attesa del telefono…</string>
     <string name="phone_setup_starting">Preparazione del codice per la configurazione con il telefono…</string>
     <string name="phone_setup_new_code">Nuovo codice. Scansionalo con la fotocamera del telefono.</string>
     <string name="phone_setup_unavailable">La configurazione con il telefono non è disponibile. Puoi comunque configurare la connessione sulla TV.</string>

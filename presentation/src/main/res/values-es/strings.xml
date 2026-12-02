@@ -1268,13 +1268,16 @@
     <string name="phone_setup_page_no_permission">Esta cuenta no tiene permiso de acceso al servidor.</string>
     <string name="phone_setup_page_failed">El televisor no ha podido conectarse. Comprueba los datos de conexión y vuelve a intentarlo.</string>
     <string name="phone_setup_tv">Configurar en el televisor</string>
+    <string name="phone_setup_tv_details">Introduce los datos con el mando</string>
+    <string name="phone_setup_tv_password">Introduce la contraseña con el mando</string>
     <string name="phone_setup_phone">Configurar con el móvil</string>
     <string name="phone_setup_scan">Escanea el código para configurar tu servidor</string>
     <string name="phone_setup_details_instruction">Escanea el código con la cámara del móvil y luego introduce los datos de tu servidor en el móvil.</string>
     <string name="phone_setup_password_instruction">Escanea el código con la cámara del móvil y luego introduce la contraseña de tu servidor en el móvil.</string>
-    <string name="phone_setup_network">Conecta tu móvil a la misma red que este televisor.</string>
+    <string name="phone_setup_network">El móvil y el televisor deben estar en la misma red.</string>
     <string name="phone_setup_qr_description">Código QR de configuración con el móvil en %1$s</string>
     <string name="phone_setup_opened">Página de configuración enviada al móvil. Introduce los datos en el móvil.</string>
+    <string name="phone_setup_waiting">Esperando tu móvil…</string>
     <string name="phone_setup_starting">Preparando un código para configurar con el móvil…</string>
     <string name="phone_setup_new_code">Código nuevo. Escanéalo con la cámara del móvil.</string>
     <string name="phone_setup_unavailable">La configuración con el móvil no está disponible. Aún puedes configurar la conexión en el televisor.</string>

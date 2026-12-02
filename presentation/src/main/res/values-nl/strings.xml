@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Dit account heeft geen toegang tot de server.</string>
     <string name="phone_setup_page_failed">De tv kon geen verbinding maken. Controleer de verbindingsgegevens en probeer het opnieuw.</string>
     <string name="phone_setup_tv">Instellen op de tv</string>
+    <string name="phone_setup_tv_details">Vul de gegevens in met de afstandsbediening</string>
+    <string name="phone_setup_tv_password">Voer het wachtwoord in met de afstandsbediening</string>
     <string name="phone_setup_phone">Instellen met je telefoon</string>
     <string name="phone_setup_scan">Scan de code om je server in te stellen</string>
     <string name="phone_setup_details_instruction">Scan de code met de camera van je telefoon en voer daarna de servergegevens in op je telefoon.</string>
     <string name="phone_setup_password_instruction">Scan de code met de camera van je telefoon en voer daarna het wachtwoord van je server in op je telefoon.</string>
-    <string name="phone_setup_network">Verbind je telefoon met hetzelfde netwerk als deze tv.</string>
+    <string name="phone_setup_network">Je telefoon en tv moeten op hetzelfde netwerk zitten.</string>
     <string name="phone_setup_qr_description">QR-code voor instellen met je telefoon op %1$s</string>
     <string name="phone_setup_opened">De instelpagina is naar je telefoon verstuurd. Vul de gegevens in op je telefoon.</string>
+    <string name="phone_setup_waiting">Wachten op je telefoon…</string>
     <string name="phone_setup_starting">Code voor instellen met je telefoon voorbereiden…</string>
     <string name="phone_setup_new_code">Nieuwe code. Scan deze met de camera van je telefoon.</string>
     <string name="phone_setup_unavailable">Instellen met je telefoon is niet beschikbaar. Je kunt de verbinding nog wel op de tv instellen.</string>

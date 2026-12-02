@@ -1269,13 +1269,16 @@
     <string name="phone_setup_page_no_permission">Ce compte n’a pas l’autorisation d’accéder au serveur.</string>
     <string name="phone_setup_page_failed">Le téléviseur n’a pas pu se connecter. Vérifie les informations de connexion et réessaie.</string>
     <string name="phone_setup_tv">Configurer sur le téléviseur</string>
+    <string name="phone_setup_tv_details">Saisis les informations avec la télécommande</string>
+    <string name="phone_setup_tv_password">Saisis le mot de passe avec la télécommande</string>
     <string name="phone_setup_phone">Configurer avec ton téléphone</string>
     <string name="phone_setup_scan">Scanne le code pour configurer ton serveur</string>
     <string name="phone_setup_details_instruction">Scanne le code avec l’appareil photo de ton téléphone, puis saisis les informations de ton serveur sur le téléphone.</string>
     <string name="phone_setup_password_instruction">Scanne le code avec l’appareil photo de ton téléphone, puis saisis le mot de passe de ton serveur sur le téléphone.</string>
-    <string name="phone_setup_network">Connecte ton téléphone au même réseau que ce téléviseur.</string>
+    <string name="phone_setup_network">Le téléphone et le téléviseur doivent être sur le même réseau.</string>
     <string name="phone_setup_qr_description">Code QR de configuration avec ton téléphone à l’adresse %1$s</string>
     <string name="phone_setup_opened">Page de configuration envoyée au téléphone. Saisis les informations sur ton téléphone.</string>
+    <string name="phone_setup_waiting">En attente de ton téléphone…</string>
     <string name="phone_setup_starting">Préparation d’un code pour la configuration avec ton téléphone…</string>
     <string name="phone_setup_new_code">Nouveau code. Scanne-le avec l’appareil photo de ton téléphone.</string>
     <string name="phone_setup_unavailable">La configuration avec ton téléphone n’est pas disponible. Tu peux toujours configurer la connexion sur le téléviseur.</string>

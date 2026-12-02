@@ -1314,13 +1314,16 @@
     <string name="phone_setup_page_no_permission">To konto nie ma uprawnień dostępu do serwera.</string>
     <string name="phone_setup_page_failed">Telewizor nie mógł się połączyć. Sprawdź dane połączenia i spróbuj ponownie.</string>
     <string name="phone_setup_tv">Skonfiguruj na telewizorze</string>
+    <string name="phone_setup_tv_details">Wpisz dane pilotem</string>
+    <string name="phone_setup_tv_password">Wpisz hasło pilotem</string>
     <string name="phone_setup_phone">Skonfiguruj przez telefon</string>
     <string name="phone_setup_scan">Zeskanuj kod, aby skonfigurować serwer</string>
     <string name="phone_setup_details_instruction">Zeskanuj kod aparatem telefonu, a następnie wpisz dane serwera na telefonie.</string>
     <string name="phone_setup_password_instruction">Zeskanuj kod aparatem telefonu, a następnie wpisz hasło do serwera na telefonie.</string>
-    <string name="phone_setup_network">Połącz telefon z tą samą siecią co ten telewizor.</string>
+    <string name="phone_setup_network">Telefon i telewizor muszą być w tej samej sieci.</string>
     <string name="phone_setup_qr_description">Kod QR do konfiguracji przez telefon pod adresem %1$s</string>
     <string name="phone_setup_opened">Strona konfiguracji została wysłana na telefon. Wpisz dane na telefonie.</string>
+    <string name="phone_setup_waiting">Oczekiwanie na telefon…</string>
     <string name="phone_setup_starting">Przygotowywanie kodu do konfiguracji przez telefon…</string>
     <string name="phone_setup_new_code">Nowy kod. Zeskanuj go aparatem telefonu.</string>
     <string name="phone_setup_unavailable">Konfiguracja przez telefon jest niedostępna. Nadal możesz ją przeprowadzić na telewizorze.</string>

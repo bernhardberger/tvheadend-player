@@ -1189,13 +1189,16 @@
     <string name="phone_setup_page_no_permission">Esta conta não tem permissão para acessar o servidor.</string>
     <string name="phone_setup_page_failed">A TV não conseguiu se conectar. Verifique os dados da conexão e tente novamente.</string>
     <string name="phone_setup_tv">Configurar na TV</string>
+    <string name="phone_setup_tv_details">Digite os dados com o controle remoto</string>
+    <string name="phone_setup_tv_password">Digite a senha com o controle remoto</string>
     <string name="phone_setup_phone">Configurar com o celular</string>
     <string name="phone_setup_scan">Escaneie o código para configurar seu servidor</string>
     <string name="phone_setup_details_instruction">Escaneie o código com a câmera do celular e depois digite os dados do servidor no celular.</string>
     <string name="phone_setup_password_instruction">Escaneie o código com a câmera do celular e depois digite a senha do servidor no celular.</string>
-    <string name="phone_setup_network">Conecte o celular à mesma rede desta TV.</string>
+    <string name="phone_setup_network">O celular e a TV precisam estar na mesma rede.</string>
     <string name="phone_setup_qr_description">Código QR de configuração pelo celular no endereço %1$s</string>
     <string name="phone_setup_opened">Página de configuração enviada ao celular. Digite os dados no celular.</string>
+    <string name="phone_setup_waiting">Aguardando o celular…</string>
     <string name="phone_setup_starting">Preparando um código para configurar com o celular…</string>
     <string name="phone_setup_new_code">Novo código. Escaneie com a câmera do celular.</string>
     <string name="phone_setup_unavailable">A configuração pelo celular não está disponível. Você ainda pode configurar pela TV.</string>

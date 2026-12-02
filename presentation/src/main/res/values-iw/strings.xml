@@ -1268,13 +1268,16 @@
     <string name="phone_setup_page_no_permission">לחשבון זה אין הרשאת גישה לשרת.</string>
     <string name="phone_setup_page_failed">הטלוויזיה לא הצליחה להתחבר. יש לבדוק את פרטי החיבור ולנסות שוב.</string>
     <string name="phone_setup_tv">הגדרה בטלוויזיה</string>
+    <string name="phone_setup_tv_details">הזנת הפרטים באמצעות השלט</string>
+    <string name="phone_setup_tv_password">הזנת הסיסמה באמצעות השלט</string>
     <string name="phone_setup_phone">הגדרה באמצעות הטלפון</string>
     <string name="phone_setup_scan">סריקת הקוד להגדרת השרת</string>
     <string name="phone_setup_details_instruction">יש לסרוק את הקוד באמצעות מצלמת הטלפון, ואז להזין את פרטי השרת בטלפון.</string>
     <string name="phone_setup_password_instruction">יש לסרוק את הקוד באמצעות מצלמת הטלפון, ואז להזין את סיסמת השרת בטלפון.</string>
-    <string name="phone_setup_network">יש לחבר את הטלפון לאותה רשת שאליה מחוברת הטלוויזיה.</string>
+    <string name="phone_setup_network">הטלפון והטלוויזיה צריכים להיות מחוברים לאותה רשת.</string>
     <string name="phone_setup_qr_description">קוד QR להגדרה באמצעות הטלפון, בכתובת %1$s</string>
     <string name="phone_setup_opened">דף ההגדרה נשלח לטלפון. יש להזין את הפרטים בטלפון.</string>
+    <string name="phone_setup_waiting">בהמתנה לטלפון…</string>
     <string name="phone_setup_starting">מתבצעת הכנה של קוד להגדרה באמצעות הטלפון…</string>
     <string name="phone_setup_new_code">קוד חדש. אפשר לסרוק אותו באמצעות מצלמת הטלפון.</string>
     <string name="phone_setup_unavailable">הגדרה באמצעות הטלפון אינה זמינה. עדיין אפשר להגדיר את החיבור בטלוויזיה.</string>

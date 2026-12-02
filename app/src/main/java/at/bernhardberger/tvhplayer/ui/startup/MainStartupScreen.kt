@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -80,6 +83,8 @@ import at.bernhardberger.tvhplayer.core.MainStartupMessageKind
 import at.bernhardberger.tvhplayer.core.MainStartupLoadingFeedback
 import at.bernhardberger.tvhplayer.core.MainStartupPresentation
 import at.bernhardberger.tvhplayer.ui.components.AppErrorAlert
+import at.bernhardberger.tvhplayer.ui.TvBrowseColumnGap
+import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 
 private val MainStartupContentMaxWidth = 560.dp
 internal val MainStartupMarkSize = 80.dp
@@ -369,7 +374,8 @@ internal fun MainStartupFrame(
     brandingVisible: Boolean = true,
     // Hidden through the brief wait, so a fast start shows no logo; the layout stays.
     brandShown: Boolean = true,
-    contentWidthFraction: Float = 1f,
+    centeredAside: (@Composable () -> Unit)? = null,
+    centeredBrandModifier: Modifier = Modifier,
     bodyContent: (@Composable () -> Unit)? = null,
 ) {
     Box(
@@ -394,14 +400,7 @@ internal fun MainStartupFrame(
                 .coerceAtLeast(0.dp)
             // A brand-free return retains the player-aligned indicator.
             val ringTop = maxHeight / 2 - 22.dp
-            Column(
-                modifier = Modifier
-                    .align(if (contentWidthFraction == 1f) Alignment.TopCenter else Alignment.TopStart)
-                    .padding(top = passiveTop)
-                    .then(if (contentWidthFraction == 1f) Modifier.widthIn(max = MainStartupContentMaxWidth).fillMaxWidth()
-                        else Modifier.fillMaxWidth(contentWidthFraction)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            val brand: @Composable () -> Unit = {
                 if (brandingVisible) {
                     Image(
                         painter = painterResource(AppR.drawable.startup_brand_symbol),
@@ -422,6 +421,25 @@ internal fun MainStartupFrame(
                 }
                 if (bodyContent != null && brandingVisible) {
                     bodyContent()
+                }
+            }
+            if (centeredAside == null) {
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = passiveTop)
+                        .widthIn(max = MainStartupContentMaxWidth).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) { brand() }
+            } else {
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(TvBrowseColumnGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.width(TvBrowseColumnWidth).then(centeredBrandModifier),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { brand() }
+                    Box(Modifier.width(TvBrowseColumnWidth)) { centeredAside() }
                 }
             }
             if (!brandingVisible && bodyContent != null) {

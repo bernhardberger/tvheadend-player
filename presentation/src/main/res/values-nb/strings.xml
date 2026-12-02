@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Denne kontoen har ikke tilgang til serveren.</string>
     <string name="phone_setup_page_failed">TV-en kunne ikke koble til. Kontroller tilkoblingsopplysningene, og prøv igjen.</string>
     <string name="phone_setup_tv">Konfigurer på TV-en</string>
+    <string name="phone_setup_tv_details">Skriv inn opplysningene med fjernkontrollen</string>
+    <string name="phone_setup_tv_password">Skriv inn passordet med fjernkontrollen</string>
     <string name="phone_setup_phone">Konfigurer med telefonen</string>
     <string name="phone_setup_scan">Skann koden for å konfigurere serveren din</string>
     <string name="phone_setup_details_instruction">Skann koden med kameraet på telefonen, og skriv deretter inn serveropplysningene på telefonen.</string>
     <string name="phone_setup_password_instruction">Skann koden med kameraet på telefonen, og skriv deretter inn passordet til serveren på telefonen.</string>
-    <string name="phone_setup_network">Koble telefonen til det samme nettverket som denne TV-en.</string>
+    <string name="phone_setup_network">Telefonen og TV-en må være på samme nettverk.</string>
     <string name="phone_setup_qr_description">QR-kode for telefonoppsett på adressen %1$s</string>
     <string name="phone_setup_opened">Oppsettssiden er sendt til telefonen. Skriv inn opplysningene på telefonen.</string>
+    <string name="phone_setup_waiting">Venter på telefonen din…</string>
     <string name="phone_setup_starting">Klargjør en kode for oppsett med telefonen…</string>
     <string name="phone_setup_new_code">Ny kode. Skann den med kameraet på telefonen.</string>
     <string name="phone_setup_unavailable">Oppsett med telefonen er ikke tilgjengelig. Du kan fortsatt konfigurere tilkoblingen på TV-en.</string>

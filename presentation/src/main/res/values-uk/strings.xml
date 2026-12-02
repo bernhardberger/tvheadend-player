@@ -1315,13 +1315,16 @@
     <string name="phone_setup_page_no_permission">Цей обліковий запис не має дозволу на доступ до сервера.</string>
     <string name="phone_setup_page_failed">Телевізору не вдалося підключитися. Перевірте дані підключення та спробуйте ще раз.</string>
     <string name="phone_setup_tv">Налаштувати на телевізорі</string>
+    <string name="phone_setup_tv_details">Введіть дані за допомогою пульта</string>
+    <string name="phone_setup_tv_password">Введіть пароль за допомогою пульта</string>
     <string name="phone_setup_phone">Налаштувати через телефон</string>
     <string name="phone_setup_scan">Відскануйте код, щоб налаштувати сервер</string>
     <string name="phone_setup_details_instruction">Відскануйте код камерою телефона, а потім введіть дані сервера на телефоні.</string>
     <string name="phone_setup_password_instruction">Відскануйте код камерою телефона, а потім введіть пароль до сервера на телефоні.</string>
-    <string name="phone_setup_network">Підключіть телефон до тієї самої мережі, що й цей телевізор.</string>
+    <string name="phone_setup_network">Телефон і телевізор мають бути в одній мережі.</string>
     <string name="phone_setup_qr_description">QR-код для налаштування через телефон за адресою %1$s</string>
     <string name="phone_setup_opened">Сторінку налаштування надіслано на телефон. Введіть дані на телефоні.</string>
+    <string name="phone_setup_waiting">Очікування телефона…</string>
     <string name="phone_setup_starting">Підготовка коду для налаштування через телефон…</string>
     <string name="phone_setup_new_code">Новий код. Відскануйте його камерою телефона.</string>
     <string name="phone_setup_unavailable">Налаштування через телефон недоступне. Підключення все ще можна налаштувати на телевізорі.</string>

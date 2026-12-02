@@ -1268,13 +1268,16 @@
     <string name="phone_setup_page_no_permission">Acest cont nu are permisiunea de a accesa serverul.</string>
     <string name="phone_setup_page_failed">Televizorul nu s-a putut conecta. Verifică detaliile conexiunii și încearcă din nou.</string>
     <string name="phone_setup_tv">Configurează pe televizor</string>
+    <string name="phone_setup_tv_details">Introdu datele cu telecomanda</string>
+    <string name="phone_setup_tv_password">Introdu parola cu telecomanda</string>
     <string name="phone_setup_phone">Configurează cu telefonul</string>
     <string name="phone_setup_scan">Scanează codul ca să configurezi serverul</string>
     <string name="phone_setup_details_instruction">Scanează codul cu camera telefonului, apoi introdu datele serverului pe telefon.</string>
     <string name="phone_setup_password_instruction">Scanează codul cu camera telefonului, apoi introdu parola serverului pe telefon.</string>
-    <string name="phone_setup_network">Conectează telefonul la aceeași rețea ca acest televizor.</string>
+    <string name="phone_setup_network">Telefonul și televizorul trebuie să fie în aceeași rețea.</string>
     <string name="phone_setup_qr_description">Cod QR pentru configurarea cu telefonul, la adresa %1$s</string>
     <string name="phone_setup_opened">Pagina de configurare a fost trimisă pe telefon. Introdu datele pe telefon.</string>
+    <string name="phone_setup_waiting">Se așteaptă telefonul…</string>
     <string name="phone_setup_starting">Se pregătește un cod pentru configurarea cu telefonul…</string>
     <string name="phone_setup_new_code">Cod nou. Scanează-l cu camera telefonului.</string>
     <string name="phone_setup_unavailable">Configurarea cu telefonul nu este disponibilă. Poți configura în continuare conexiunea pe televizor.</string>

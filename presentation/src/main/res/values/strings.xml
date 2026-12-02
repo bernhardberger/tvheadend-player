@@ -557,13 +557,16 @@
     <string name="phone_setup_page_no_permission">This account doesn’t have permission on the server.</string>
     <string name="phone_setup_page_failed">The TV couldn’t connect. Check the connection details and try again.</string>
     <string name="phone_setup_tv">Set up on the TV</string>
+    <string name="phone_setup_tv_details">Type the details with the remote</string>
+    <string name="phone_setup_tv_password">Type the password with the remote</string>
     <string name="phone_setup_phone">Set up with your phone</string>
     <string name="phone_setup_scan">Scan to set up your server</string>
     <string name="phone_setup_details_instruction">Scan the code with your phone’s camera, then enter your server details on the phone.</string>
     <string name="phone_setup_password_instruction">Scan the code with your phone’s camera, then enter your server password on the phone.</string>
-    <string name="phone_setup_network">Connect your phone to the same network as this TV.</string>
+    <string name="phone_setup_network">Phone and TV must be on the same network.</string>
     <string name="phone_setup_qr_description">Phone setup QR code at %1$s</string>
     <string name="phone_setup_opened">Phone page sent. Enter your details on your phone.</string>
+    <string name="phone_setup_waiting">Waiting for your phone…</string>
     <string name="phone_setup_starting">Preparing a phone setup code…</string>
     <string name="phone_setup_new_code">New code. Scan it with your phone’s camera.</string>
     <string name="phone_setup_unavailable">Phone setup is unavailable. You can still set up on the TV.</string>

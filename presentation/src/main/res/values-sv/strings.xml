@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Det här kontot har inte behörighet att använda servern.</string>
     <string name="phone_setup_page_failed">Tv:n kunde inte ansluta. Kontrollera anslutningsuppgifterna och försök igen.</string>
     <string name="phone_setup_tv">Konfigurera på tv:n</string>
+    <string name="phone_setup_tv_details">Ange uppgifterna med fjärrkontrollen</string>
+    <string name="phone_setup_tv_password">Ange lösenordet med fjärrkontrollen</string>
     <string name="phone_setup_phone">Konfigurera med telefonen</string>
     <string name="phone_setup_scan">Skanna koden för att konfigurera din server</string>
     <string name="phone_setup_details_instruction">Skanna koden med kameran på din telefon och ange sedan serveruppgifterna på telefonen.</string>
     <string name="phone_setup_password_instruction">Skanna koden med kameran på din telefon och ange sedan serverns lösenord på telefonen.</string>
-    <string name="phone_setup_network">Anslut telefonen till samma nätverk som den här tv:n.</string>
+    <string name="phone_setup_network">Telefonen och tv:n måste vara på samma nätverk.</string>
     <string name="phone_setup_qr_description">QR-kod för konfiguration med telefonen på adressen %1$s</string>
     <string name="phone_setup_opened">Konfigurationssidan har skickats till telefonen. Ange uppgifterna på telefonen.</string>
+    <string name="phone_setup_waiting">Väntar på din telefon…</string>
     <string name="phone_setup_starting">Förbereder en kod för konfiguration med telefonen…</string>
     <string name="phone_setup_new_code">Ny kod. Skanna den med kameran på din telefon.</string>
     <string name="phone_setup_unavailable">Konfiguration med telefonen är inte tillgänglig. Du kan fortfarande konfigurera anslutningen på tv:n.</string>

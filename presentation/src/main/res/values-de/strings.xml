@@ -1238,13 +1238,16 @@
     <string name="phone_setup_page_no_permission">Dieses Konto hat keine Zugriffsberechtigung für den Server.</string>
     <string name="phone_setup_page_failed">Der Fernseher konnte keine Verbindung herstellen. Prüfe die Verbindungsdaten und versuche es erneut.</string>
     <string name="phone_setup_tv">Am Fernseher einrichten</string>
+    <string name="phone_setup_tv_details">Daten mit der Fernbedienung eingeben</string>
+    <string name="phone_setup_tv_password">Passwort mit der Fernbedienung eingeben</string>
     <string name="phone_setup_phone">Mit dem Handy einrichten</string>
     <string name="phone_setup_scan">Code scannen und deinen Server einrichten</string>
     <string name="phone_setup_details_instruction">Scanne den Code mit deiner Handykamera und gib dann die Serverdaten am Handy ein.</string>
     <string name="phone_setup_password_instruction">Scanne den Code mit deiner Handykamera und gib dann das Passwort für den Server am Handy ein.</string>
-    <string name="phone_setup_network">Verbinde dein Handy mit demselben Netzwerk wie diesen Fernseher.</string>
+    <string name="phone_setup_network">Handy und Fernseher müssen im selben Netzwerk sein.</string>
     <string name="phone_setup_qr_description">QR-Code für die Einrichtung per Handy unter %1$s</string>
     <string name="phone_setup_opened">Einrichtungsseite ans Handy gesendet. Gib dort die Daten ein.</string>
+    <string name="phone_setup_waiting">Warten auf dein Handy…</string>
     <string name="phone_setup_starting">Einrichtungscode fürs Handy wird vorbereitet…</string>
     <string name="phone_setup_new_code">Neuer Code. Scanne ihn mit deiner Handykamera.</string>
     <string name="phone_setup_unavailable">Die Einrichtung per Handy ist nicht verfügbar. Du kannst die Einrichtung weiterhin am Fernseher vornehmen.</string>

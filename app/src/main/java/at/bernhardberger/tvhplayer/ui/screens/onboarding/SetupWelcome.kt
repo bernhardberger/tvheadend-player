@@ -17,11 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,12 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -110,7 +113,11 @@ internal fun SetupWelcome(
     }
     var skipKey by remember { mutableStateOf<Key?>(null) }
     val tvFocus = remember { FocusRequester() }
-    val showPhone = phoneCode != null || state.phoneAvailable == true
+    // Closing the listener clears the code before the exit animation. Keep the mark's origin.
+    var lastWelcomeHadPhone by remember { mutableStateOf(false) }
+    val showPhone = if (onWelcome) phoneCode != null || state.phoneAvailable == true else lastWelcomeHadPhone
+    SideEffect { if (onWelcome) lastWelcomeHadPhone = showPhone }
+    var pairedBrandHeightPx by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(
         Modifier
@@ -136,23 +143,35 @@ internal fun SetupWelcome(
             .then(if (onWelcome) Modifier else Modifier.clearAndSetSemantics {}),
     ) {
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        val shift = if (showPhone) (maxWidth - TvFullScreenPadding.calculateLeftPadding(LayoutDirection.Ltr) -
-            TvFullScreenPadding.calculateRightPadding(LayoutDirection.Ltr)) / 4 else 0.dp
-        val toMarkerX = (SignatureMarkSize - TvBrowseColumnWidth * 2 - TvBrowseColumnGap) / 2 + shift
-        val toMarkerY = (maxHeight - SignatureBottom - SignatureMarkSize / 2) - (maxHeight / 2 - StartupMarkCenterAboveMiddle)
+        val toMarkerX = if (showPhone) (SignatureMarkSize - TvBrowseColumnWidth) / 2
+            else (SignatureMarkSize - TvBrowseColumnWidth * 2 - TvBrowseColumnGap) / 2
+        val markerY = maxHeight - SignatureBottom - SignatureMarkSize / 2
         val markerScale = SignatureMarkSize / MainStartupMarkSize
         MainStartupFrame(
             contentPadding = TvFullScreenPadding,
             modifier = Modifier.fillMaxSize(),
             markModifier = Modifier.graphicsLayer {
                 translationX = toMarkerX.toPx() * direction * morph.value
-                translationY = toMarkerY.toPx() * morph.value
+                val originY = if (showPhone && pairedBrandHeightPx > 0) {
+                    (maxHeight.toPx() - pairedBrandHeightPx + MainStartupMarkSize.toPx()) / 2
+                } else (maxHeight / 2 - StartupMarkCenterAboveMiddle).toPx()
+                translationY = (markerY.toPx() - originY) * morph.value
                 val scale = 1f + (markerScale - 1f) * morph.value
                 scaleX = scale
                 scaleY = scale
             },
             backgroundMotionEnabled = motionEnabled,
-            contentWidthFraction = if (showPhone) 0.5f else 1f,
+            centeredBrandModifier = Modifier.onSizeChanged { pairedBrandHeightPx = it.height },
+            centeredAside = if (showPhone) ({
+                if (onWelcome) PhoneSetupPanel(
+                    phoneCode, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
+                    modifier = Modifier.fillMaxWidth()
+                        .graphicsLayer { alpha = reveal.value }
+                        .then(if (revealed) Modifier else Modifier.clearAndSetSemantics {}),
+                    renewed = state.phoneCodeRenewed,
+                    welcome = true,
+                )
+            }) else null,
             bodyContent = {
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -162,40 +181,30 @@ internal fun SetupWelcome(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = reveal.value },
                 )
+                if (showPhone) {
+                    Spacer(Modifier.height(TvSpacing32))
+                    WelcomeContinue(
+                        state, Modifier.graphicsLayer { alpha = if (onWelcome) reveal.value else 0f },
+                        hasPhone = true, focus = tvFocus, enabled = onWelcome,
+                    )
+                    if (state.phoneStartFailed && revealed) {
+                        Spacer(Modifier.height(TvSpacing16))
+                        GuidedStepPill(
+                            text = stringResource(R.string.phone_setup_retry),
+                            modifier = Modifier.focusProperties { canFocus = onWelcome }
+                                .graphicsLayer { alpha = if (onWelcome) 1f else 0f },
+                            onClick = {
+                                tvFocus.requestFocus()
+                                state.retryPhoneSetup()
+                            },
+                        )
+                    }
+                }
             },
         )
-        if (onWelcome) {
-            Row(
-                modifier = Modifier.align(Alignment.BottomCenter).then(
-                    if (showPhone) Modifier.fillMaxWidth().padding(TvFullScreenPadding).padding(bottom = TvSpacing32)
-                    else Modifier.padding(bottom = WelcomeActionBottom),
-                ),
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing16),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                if (showPhone) Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing16)) {
-                    WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, showPhone, tvFocus)
-                    if (state.phoneStartFailed && revealed) GuidedStepPill(
-                        text = stringResource(R.string.phone_setup_retry),
-                        onClick = {
-                            tvFocus.requestFocus()
-                            state.retryPhoneSetup()
-                        },
-                    )
-                }
-                if (showPhone) Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
-                    PhoneSetupPanel(
-                        phoneCode, state.phoneOpened, state.phoneAvailable, state.phoneStartFailed,
-                        modifier = Modifier
-                            .widthIn(max = TvBrowseColumnWidth)
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = reveal.value }
-                            .then(if (revealed) Modifier else Modifier.clearAndSetSemantics {}),
-                        renewed = state.phoneCodeRenewed,
-                        welcome = true,
-                    )
-                }
+        if (onWelcome && !showPhone) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = WelcomeActionBottom)) {
+                WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, hasPhone = false, focus = tvFocus)
             }
         }
     }
@@ -204,10 +213,13 @@ internal fun SetupWelcome(
 private val WelcomeActionBottom = 64.dp
 
 @Composable
-private fun WelcomeContinue(state: ConnectionSetupState, modifier: Modifier, hasPhone: Boolean, focus: FocusRequester) {
+private fun WelcomeContinue(
+    state: ConnectionSetupState, modifier: Modifier, hasPhone: Boolean, focus: FocusRequester, enabled: Boolean = true,
+) {
     Button(
         onClick = state::useTvSetup,
-        modifier = modifier.then(arrivalFocus(focus)).testTag("setup-welcome-continue"),
+        modifier = modifier.then(if (enabled) arrivalFocus(focus) else Modifier).testTag("setup-welcome-continue"),
+        enabled = enabled,
         colors = ButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

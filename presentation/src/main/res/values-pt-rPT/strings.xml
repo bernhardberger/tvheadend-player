@@ -1189,13 +1189,16 @@
     <string name="phone_setup_page_no_permission">Esta conta não tem permissão para aceder ao servidor.</string>
     <string name="phone_setup_page_failed">A TV não conseguiu estabelecer ligação. Verifica os dados da ligação e tenta novamente.</string>
     <string name="phone_setup_tv">Configurar na TV</string>
+    <string name="phone_setup_tv_details">Introduz os dados com o comando</string>
+    <string name="phone_setup_tv_password">Introduz a palavra-passe com o comando</string>
     <string name="phone_setup_phone">Configurar com o telemóvel</string>
     <string name="phone_setup_scan">Lê o código para configurar o teu servidor</string>
     <string name="phone_setup_details_instruction">Lê o código com a câmara do telemóvel e depois introduz os dados do servidor no telemóvel.</string>
     <string name="phone_setup_password_instruction">Lê o código com a câmara do telemóvel e depois introduz a palavra-passe do servidor no telemóvel.</string>
-    <string name="phone_setup_network">Liga o telemóvel à mesma rede que esta TV.</string>
+    <string name="phone_setup_network">O telemóvel e a TV têm de estar na mesma rede.</string>
     <string name="phone_setup_qr_description">Código QR para configurar com o telemóvel, no endereço %1$s</string>
     <string name="phone_setup_opened">A página de configuração foi enviada para o telemóvel. Introduz os dados no telemóvel.</string>
+    <string name="phone_setup_waiting">À espera do telemóvel…</string>
     <string name="phone_setup_starting">A preparar um código para configurar com o telemóvel…</string>
     <string name="phone_setup_new_code">Novo código. Lê-o com a câmara do telemóvel.</string>
     <string name="phone_setup_unavailable">A configuração com o telemóvel não está disponível. Ainda podes configurar a ligação na TV.</string>

@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Bu hesabın sunucuya erişim izni yok.</string>
     <string name="phone_setup_page_failed">TV bağlanamadı. Bağlantı bilgilerini kontrol edip yeniden deneyin.</string>
     <string name="phone_setup_tv">TV’de kur</string>
+    <string name="phone_setup_tv_details">Bilgileri kumandayla girin</string>
+    <string name="phone_setup_tv_password">Parolayı kumandayla girin</string>
     <string name="phone_setup_phone">Telefonla kur</string>
     <string name="phone_setup_scan">Sunucunuzu kurmak için kodu tarayın</string>
     <string name="phone_setup_details_instruction">Kodu telefonunuzun kamerasıyla tarayın, ardından sunucu bilgilerini telefonunuzda girin.</string>
     <string name="phone_setup_password_instruction">Kodu telefonunuzun kamerasıyla tarayın, ardından sunucu parolasını telefonunuzda girin.</string>
-    <string name="phone_setup_network">Telefonunuzu bu TV’nin bağlı olduğu ağa bağlayın.</string>
+    <string name="phone_setup_network">Telefon ve TV aynı ağa bağlı olmalıdır.</string>
     <string name="phone_setup_qr_description">Telefonla kurulum için QR kodu, adres: %1$s</string>
     <string name="phone_setup_opened">Kurulum sayfası telefona gönderildi. Bilgileri telefonunuzda girin.</string>
+    <string name="phone_setup_waiting">Telefonunuz bekleniyor…</string>
     <string name="phone_setup_starting">Telefonla kurulum için kod hazırlanıyor…</string>
     <string name="phone_setup_new_code">Yeni kod. Telefonunuzun kamerasıyla tarayın.</string>
     <string name="phone_setup_unavailable">Telefonla kurulum kullanılamıyor. Kurulumu yine de TV’de yapabilirsiniz.</string>

@@ -1269,13 +1269,16 @@
     <string name="phone_setup_page_no_permission">Ovaj račun nema dopuštenje za pristup poslužitelju.</string>
     <string name="phone_setup_page_failed">Televizor se nije mogao povezati. Provjeri podatke o vezi pa pokušaj ponovno.</string>
     <string name="phone_setup_tv">Postavi na televizoru</string>
+    <string name="phone_setup_tv_details">Unesi podatke daljinskim upravljačem</string>
+    <string name="phone_setup_tv_password">Unesi lozinku daljinskim upravljačem</string>
     <string name="phone_setup_phone">Postavi mobitelom</string>
     <string name="phone_setup_scan">Skeniraj kôd za postavljanje poslužitelja</string>
     <string name="phone_setup_details_instruction">Skeniraj kôd kamerom mobitela, a zatim na mobitelu unesi podatke o poslužitelju.</string>
     <string name="phone_setup_password_instruction">Skeniraj kôd kamerom mobitela, a zatim na mobitelu unesi lozinku za poslužitelj.</string>
-    <string name="phone_setup_network">Poveži mobitel s istom mrežom na koju je povezan ovaj televizor.</string>
+    <string name="phone_setup_network">Mobitel i televizor moraju biti na istoj mreži.</string>
     <string name="phone_setup_qr_description">QR kôd za postavljanje mobitelom na adresi %1$s</string>
     <string name="phone_setup_opened">Stranica za postavljanje poslana je na mobitel. Unesi podatke na mobitelu.</string>
+    <string name="phone_setup_waiting">Čekanje na mobitel…</string>
     <string name="phone_setup_starting">Priprema se kôd za postavljanje mobitelom…</string>
     <string name="phone_setup_new_code">Novi kôd. Skeniraj ga kamerom mobitela.</string>
     <string name="phone_setup_unavailable">Postavljanje mobitelom nije dostupno. I dalje možeš postaviti vezu na televizoru.</string>

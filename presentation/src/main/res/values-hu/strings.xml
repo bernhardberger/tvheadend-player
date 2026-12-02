@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Ennek a fióknak nincs hozzáférési jogosultsága a szerverhez.</string>
     <string name="phone_setup_page_failed">A tévé nem tudott csatlakozni. Ellenőrizd a kapcsolat adatait, majd próbáld újra.</string>
     <string name="phone_setup_tv">Beállítás a tévén</string>
+    <string name="phone_setup_tv_details">Add meg az adatokat a távirányítóval</string>
+    <string name="phone_setup_tv_password">Add meg a jelszót a távirányítóval</string>
     <string name="phone_setup_phone">Beállítás telefonnal</string>
     <string name="phone_setup_scan">Olvasd be a kódot a szerver beállításához</string>
     <string name="phone_setup_details_instruction">Olvasd be a kódot a telefonod kamerájával, majd add meg a szerver adatait a telefonodon.</string>
     <string name="phone_setup_password_instruction">Olvasd be a kódot a telefonod kamerájával, majd add meg a szerver jelszavát a telefonodon.</string>
-    <string name="phone_setup_network">Csatlakoztasd a telefonod ugyanahhoz a hálózathoz, mint amelyhez ez a tévé csatlakozik.</string>
+    <string name="phone_setup_network">A telefonnak és a tévének ugyanazon a hálózaton kell lennie.</string>
     <string name="phone_setup_qr_description">A telefonos beállítás QR-kódja, cím: %1$s</string>
     <string name="phone_setup_opened">A beállítási oldal el lett küldve a telefonra. Add meg az adatokat a telefonodon.</string>
+    <string name="phone_setup_waiting">Várakozás a telefonodra…</string>
     <string name="phone_setup_starting">A telefonos beállítás kódjának előkészítése…</string>
     <string name="phone_setup_new_code">Új kód. Olvasd be a telefonod kamerájával.</string>
     <string name="phone_setup_unavailable">A telefonos beállítás nem érhető el. A beállítást a tévén továbbra is elvégezheted.</string>

@@ -1222,13 +1222,16 @@
     <string name="phone_setup_page_no_permission">Αυτός ο λογαριασμός δεν έχει δικαίωμα πρόσβασης στον διακομιστή.</string>
     <string name="phone_setup_page_failed">Η τηλεόραση δεν μπόρεσε να συνδεθεί. Έλεγξε τα στοιχεία σύνδεσης και δοκίμασε ξανά.</string>
     <string name="phone_setup_tv">Ρύθμιση στην τηλεόραση</string>
+    <string name="phone_setup_tv_details">Πληκτρολόγησε τα στοιχεία με το τηλεχειριστήριο</string>
+    <string name="phone_setup_tv_password">Πληκτρολόγησε τον κωδικό με το τηλεχειριστήριο</string>
     <string name="phone_setup_phone">Ρύθμιση με το κινητό</string>
     <string name="phone_setup_scan">Σάρωσε τον κωδικό για να ρυθμίσεις τον διακομιστή σου</string>
     <string name="phone_setup_details_instruction">Σάρωσε τον κωδικό με την κάμερα του κινητού σου και μετά συμπλήρωσε τα στοιχεία του διακομιστή στο κινητό.</string>
     <string name="phone_setup_password_instruction">Σάρωσε τον κωδικό με την κάμερα του κινητού σου και μετά πληκτρολόγησε τον κωδικό πρόσβασης του διακομιστή στο κινητό.</string>
-    <string name="phone_setup_network">Σύνδεσε το κινητό σου στο ίδιο δίκτυο με την τηλεόραση.</string>
+    <string name="phone_setup_network">Το κινητό και η τηλεόραση πρέπει να είναι στο ίδιο δίκτυο.</string>
     <string name="phone_setup_qr_description">Κωδικός QR για ρύθμιση με κινητό στη διεύθυνση %1$s</string>
     <string name="phone_setup_opened">Η σελίδα ρύθμισης στάλθηκε στο κινητό. Συμπλήρωσε τα στοιχεία στο κινητό σου.</string>
+    <string name="phone_setup_waiting">Αναμονή για το κινητό σου…</string>
     <string name="phone_setup_starting">Προετοιμασία κωδικού για ρύθμιση με κινητό…</string>
     <string name="phone_setup_new_code">Νέος κωδικός. Σάρωσέ τον με την κάμερα του κινητού σου.</string>
     <string name="phone_setup_unavailable">Η ρύθμιση με κινητό δεν είναι διαθέσιμη. Μπορείς ακόμα να κάνεις τη ρύθμιση στην τηλεόραση.</string>

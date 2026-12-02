@@ -1176,13 +1176,16 @@
     <string name="phone_setup_page_no_permission">このアカウントにはサーバーへのアクセス権限がありません。</string>
     <string name="phone_setup_page_failed">テレビが接続できませんでした。接続情報を確認して、もう一度お試しください。</string>
     <string name="phone_setup_tv">テレビで設定</string>
+    <string name="phone_setup_tv_details">リモコンで接続情報を入力</string>
+    <string name="phone_setup_tv_password">リモコンでパスワードを入力</string>
     <string name="phone_setup_phone">スマートフォンで設定</string>
     <string name="phone_setup_scan">コードを読み取ってサーバーを設定</string>
     <string name="phone_setup_details_instruction">スマートフォンのカメラでコードを読み取り、スマートフォンでサーバー情報を入力してください。</string>
     <string name="phone_setup_password_instruction">スマートフォンのカメラでコードを読み取り、スマートフォンでサーバーのパスワードを入力してください。</string>
-    <string name="phone_setup_network">スマートフォンをこのテレビと同じネットワークに接続してください。</string>
+    <string name="phone_setup_network">スマートフォンとテレビは同じネットワークに接続する必要があります。</string>
     <string name="phone_setup_qr_description">スマートフォンでの設定用QRコード、アドレスは%1$s</string>
     <string name="phone_setup_opened">設定ページをスマートフォンに送信しました。スマートフォンで情報を入力してください。</string>
+    <string name="phone_setup_waiting">スマートフォンを待っています…</string>
     <string name="phone_setup_starting">スマートフォンでの設定用コードを準備しています…</string>
     <string name="phone_setup_new_code">新しいコードです。スマートフォンのカメラで読み取ってください。</string>
     <string name="phone_setup_unavailable">スマートフォンでの設定は利用できません。テレビでは引き続き設定できます。</string>

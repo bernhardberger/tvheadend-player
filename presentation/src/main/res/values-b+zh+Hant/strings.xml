@@ -1136,13 +1136,16 @@
     <string name="phone_setup_page_no_permission">這個帳號沒有存取伺服器的權限。</string>
     <string name="phone_setup_page_failed">電視無法建立連線。請檢查連線資料後再試一次。</string>
     <string name="phone_setup_tv">在電視上設定</string>
+    <string name="phone_setup_tv_details">用遙控器輸入連線資料</string>
+    <string name="phone_setup_tv_password">用遙控器輸入密碼</string>
     <string name="phone_setup_phone">使用手機設定</string>
     <string name="phone_setup_scan">掃描 QR 碼以設定伺服器</string>
     <string name="phone_setup_details_instruction">用手機相機掃描 QR 碼，再在手機上輸入伺服器資料。</string>
     <string name="phone_setup_password_instruction">用手機相機掃描 QR 碼，再在手機上輸入伺服器密碼。</string>
-    <string name="phone_setup_network">請將手機連上與這台電視相同的網路。</string>
+    <string name="phone_setup_network">手機和電視必須連上同一個網路。</string>
     <string name="phone_setup_qr_description">手機設定用的 QR 碼，位址為%1$s</string>
     <string name="phone_setup_opened">設定網頁已傳送到手機。請在手機上輸入連線資料。</string>
+    <string name="phone_setup_waiting">正在等待手機…</string>
     <string name="phone_setup_starting">正在準備手機設定用的 QR 碼…</string>
     <string name="phone_setup_new_code">已產生新的 QR 碼。請用手機相機掃描。</string>
     <string name="phone_setup_unavailable">無法使用手機設定。仍可在電視上設定。</string>

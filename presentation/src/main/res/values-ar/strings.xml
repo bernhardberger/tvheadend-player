@@ -1406,13 +1406,16 @@
     <string name="phone_setup_page_no_permission">لا يملك هذا الحساب صلاحية الوصول إلى الخادم.</string>
     <string name="phone_setup_page_failed">تعذّر على التلفزيون الاتصال. يلزم التحقق من تفاصيل الاتصال ثم إعادة المحاولة.</string>
     <string name="phone_setup_tv">الإعداد على التلفزيون</string>
+    <string name="phone_setup_tv_details">إدخال التفاصيل بجهاز التحكم</string>
+    <string name="phone_setup_tv_password">إدخال كلمة المرور بجهاز التحكم</string>
     <string name="phone_setup_phone">الإعداد باستخدام الهاتف</string>
     <string name="phone_setup_scan">مسح الرمز لإعداد الخادم</string>
     <string name="phone_setup_details_instruction">يلزم مسح الرمز بكاميرا الهاتف، ثم إدخال بيانات الخادم على الهاتف.</string>
     <string name="phone_setup_password_instruction">يلزم مسح الرمز بكاميرا الهاتف، ثم إدخال كلمة مرور الخادم على الهاتف.</string>
-    <string name="phone_setup_network">يلزم توصيل الهاتف بالشبكة نفسها التي يتصل بها هذا التلفزيون.</string>
+    <string name="phone_setup_network">يجب أن يكون الهاتف والتلفزيون على الشبكة نفسها.</string>
     <string name="phone_setup_qr_description">رمز QR للإعداد باستخدام الهاتف، على العنوان %1$s</string>
     <string name="phone_setup_opened">أُرسلت صفحة الإعداد إلى الهاتف. يلزم إدخال التفاصيل على الهاتف.</string>
+    <string name="phone_setup_waiting">بانتظار الهاتف…</string>
     <string name="phone_setup_starting">جارٍ تجهيز رمز الإعداد باستخدام الهاتف…</string>
     <string name="phone_setup_new_code">رمز جديد. يمكن مسحه بكاميرا الهاتف.</string>
     <string name="phone_setup_unavailable">الإعداد باستخدام الهاتف غير متاح. لا يزال الإعداد ممكنًا على التلفزيون.</string>

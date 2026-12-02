@@ -1314,13 +1314,16 @@
     <string name="phone_setup_page_no_permission">Tento účet nemá oprávnění k přístupu na server.</string>
     <string name="phone_setup_page_failed">Televizi se nepodařilo připojit. Zkontroluj údaje o připojení a zkus to znovu.</string>
     <string name="phone_setup_tv">Nastavit na televizi</string>
+    <string name="phone_setup_tv_details">Zadej údaje ovladačem</string>
+    <string name="phone_setup_tv_password">Zadej heslo ovladačem</string>
     <string name="phone_setup_phone">Nastavit pomocí telefonu</string>
     <string name="phone_setup_scan">Naskenuj kód a nastav svůj server</string>
     <string name="phone_setup_details_instruction">Naskenuj kód fotoaparátem telefonu a potom v telefonu zadej údaje o serveru.</string>
     <string name="phone_setup_password_instruction">Naskenuj kód fotoaparátem telefonu a potom v telefonu zadej heslo k serveru.</string>
-    <string name="phone_setup_network">Připoj telefon ke stejné síti jako tuto televizi.</string>
+    <string name="phone_setup_network">Telefon a televize musí být ve stejné síti.</string>
     <string name="phone_setup_qr_description">QR kód pro nastavení pomocí telefonu na adrese %1$s</string>
     <string name="phone_setup_opened">Stránka s nastavením byla odeslána do telefonu. Zadej v telefonu údaje.</string>
+    <string name="phone_setup_waiting">Čeká se na telefon…</string>
     <string name="phone_setup_starting">Připravuje se kód pro nastavení pomocí telefonu…</string>
     <string name="phone_setup_new_code">Nový kód. Naskenuj ho fotoaparátem telefonu.</string>
     <string name="phone_setup_unavailable">Nastavení pomocí telefonu není dostupné. Nastavení můžeš i tak dokončit na televizi.</string>

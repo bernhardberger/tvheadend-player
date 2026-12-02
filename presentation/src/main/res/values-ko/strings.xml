@@ -1176,13 +1176,16 @@
     <string name="phone_setup_page_no_permission">이 계정에는 서버에 접근할 권한이 없습니다.</string>
     <string name="phone_setup_page_failed">TV에서 연결하지 못했습니다. 연결 정보를 확인한 뒤 다시 시도해 주세요.</string>
     <string name="phone_setup_tv">TV에서 설정</string>
+    <string name="phone_setup_tv_details">리모컨으로 연결 정보 입력</string>
+    <string name="phone_setup_tv_password">리모컨으로 비밀번호 입력</string>
     <string name="phone_setup_phone">휴대전화로 설정</string>
     <string name="phone_setup_scan">코드를 스캔해 서버를 설정해 주세요</string>
     <string name="phone_setup_details_instruction">휴대전화 카메라로 코드를 스캔한 뒤 휴대전화에서 서버 정보를 입력해 주세요.</string>
     <string name="phone_setup_password_instruction">휴대전화 카메라로 코드를 스캔한 뒤 휴대전화에서 서버 비밀번호를 입력해 주세요.</string>
-    <string name="phone_setup_network">휴대전화를 이 TV와 같은 네트워크에 연결해 주세요.</string>
+    <string name="phone_setup_network">휴대전화와 TV는 같은 네트워크에 연결되어 있어야 합니다.</string>
     <string name="phone_setup_qr_description">휴대전화 설정용 QR 코드, 주소 %1$s</string>
     <string name="phone_setup_opened">설정 페이지를 휴대전화로 보냈습니다. 휴대전화에서 정보를 입력해 주세요.</string>
+    <string name="phone_setup_waiting">휴대전화 연결 대기 중…</string>
     <string name="phone_setup_starting">휴대전화 설정용 코드를 준비하는 중…</string>
     <string name="phone_setup_new_code">새 코드입니다. 휴대전화 카메라로 스캔해 주세요.</string>
     <string name="phone_setup_unavailable">휴대전화로 설정할 수 없습니다. TV에서는 계속 설정할 수 있습니다.</string>

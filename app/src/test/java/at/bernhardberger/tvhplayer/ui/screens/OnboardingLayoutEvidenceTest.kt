@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -29,12 +30,14 @@ import at.bernhardberger.tvhplayer.ui.components.GuidedStepper
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
+import at.bernhardberger.tvhplayer.presentation.R as PresentationR
 import at.bernhardberger.tvheadend.sdk.android.DiscoveredTvheadendServer
 import at.bernhardberger.tvheadend.sdk.core.*
 import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
 import at.bernhardberger.tvhplayer.settings.*
 import at.bernhardberger.tvhplayer.testutil.VisualCapture
+import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import at.bernhardberger.tvhplayer.ui.screens.onboarding.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -517,13 +520,18 @@ class OnboardingLayoutEvidenceTest {
         capture("phone-welcome")
         compose.onNodeWithTag("setup-welcome-continue").assertIsFocused()
         assertOfflineQr()
+        compose.onAllNodes(isFocusable()).assertCountEquals(1)
+        compose.pressKey(Key.DirectionCenter)
+        compose.onNodeWithTag("setup-find-server").assertIsFocused()
+        back()
+        compose.onNodeWithTag("setup-welcome-continue").assertIsFocused()
     }
 
     @Test @Category(VisualCapture::class)
     fun capturePhoneAdd() {
         show(SetupStep.PHONE, mode = SetupMode.ADD, phoneCode = PHONE_CODE)
         capture("phone-add")
-        compose.onNodeWithTag("setup-phone-tv").assertIsFocused()
+        assertPhoneTvActionWithSubtitle(PresentationR.string.phone_setup_tv_details)
         assertOfflineQr()
         back()
         assertEquals(SetupStep.ADDRESS, state.step)
@@ -535,7 +543,7 @@ class OnboardingLayoutEvidenceTest {
         val heading = compose.activity.getString(at.bernhardberger.tvhplayer.presentation.R.string.server_password_title)
         compose.onNodeWithText(heading).assertIsDisplayed()
         capture("phone-password")
-        compose.onNodeWithTag("setup-phone-tv").assertIsFocused()
+        assertPhoneTvActionWithSubtitle(PresentationR.string.phone_setup_tv_password)
         assertOfflineQr()
         back()
         assertEquals(SetupStep.SIGN_IN, state.step)
@@ -549,11 +557,35 @@ class OnboardingLayoutEvidenceTest {
         compose.onNodeWithTag("setup-welcome-continue").assertIsFocused()
     }
 
+    @Test fun phoneStatusKeepsItsSlotWhenThePageOpens() {
+        var opened by mutableStateOf(false)
+        compose.setContent {
+            TVHeadendPlayerTheme {
+                PhoneSetupPanel(PHONE_CODE, opened, available = true, failed = false,
+                    modifier = Modifier.width(TvBrowseColumnWidth).testTag("phone-panel"))
+            }
+        }
+        val panel = compose.onNodeWithTag("phone-panel")
+        val waitingHeight = panel.fetchSemanticsNode().boundsInRoot.height
+        compose.runOnIdle { opened = true }
+        assertEquals(waitingHeight, panel.fetchSemanticsNode().boundsInRoot.height)
+    }
+
     private fun assertOfflineQr() {
         val description = compose.activity.getString(
             at.bernhardberger.tvhplayer.presentation.R.string.phone_setup_qr_description, PHONE_CODE.authority,
         )
         compose.onNodeWithContentDescription(description).assertIsDisplayed().assert(!isFocusable())
+        compose.onNodeWithText(PHONE_CODE.authority).assertDoesNotExist()
+    }
+
+    private fun assertPhoneTvActionWithSubtitle(subtitleRes: Int) {
+        compose.onNodeWithTag("setup-phone-tv").assertIsFocused().assertIsDisplayed()
+        compose.onNode(
+            hasAnyAncestor(hasTestTag("setup-phone-tv")) and hasText(compose.activity.getString(subtitleRes)),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        compose.onAllNodes(isFocusable()).assertCountEquals(1)
     }
 
     @Test fun theSuccessActionLooksFocusedWhenTheTestPasses() {
