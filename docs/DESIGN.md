@@ -357,6 +357,7 @@ Paths below are relative to `app/src/main/java/at/bernhardberger/tvhplayer/ui/`.
 | Two-column dialog | `components/TwoColumnDialog.kt` |
 | Modal shell | `components/CentredDialogShell.kt` |
 | Confirmation card | `components/ConfirmationDialog.kt` |
+| Profile chooser | `screens/ProfileChooserScreen.kt` reuses `components/ServerAvatar.kt` with the shared colour palette. Its focus is a larger avatar and a bright circular outline inside a fixed-size slot, not a row fill or a zoom of the whole button. The use status stays with the profile it names, independent of focus. |
 | Playback choice card | `components/PlaybackChoiceCard.kt` |
 | Guided step (setup flows) | `brand/.../ui/components/GuidedStep.kt` (shared with the appliance companion; `GuidedStepper` stays in `app/.../ui/components/GuidedStepper.kt`) — full-screen guidance and step line left, fields or choices right, both a browse column wide with independent scrolling. The actions column runs the full screen height with no fade: only the screen's edges cut it, and focus scrolling keeps the focused action, with its scale, between the 80 dp top line and 35 dp above the bottom. Settings uses the same full-screen viewport. First run adds a non-focusable signature (mark, name, version) at the foot of the guidance column; the guidance column's content stops 64 dp above the bottom so it never meets it. `GuidedStepAction` is the Wide button's look on a clickable `Surface`, because TV Material 1.1's `WideButton` cannot grow to a wrapped or translated subtitle. An optional `trailingContent` slot holds a status word, badge or switch before the chevron; a switch row sets `Role.Switch` and `toggleableState` and clears the switch's own semantics. Busy actions retain native disabled focus, dim their content and replace the icon with a spinner; they do not use the enabled focused fill. Guided steps carry no Cancel or Back row; the remote's Back leaves the step, and a step with unsaved changes answers Back with its leave card. A step's main action is dimmed only while its request runs; pressed with something missing it sends nothing and moves focus to the row that needs it. |
 | Details page | `components/ProgrammeDetailsPage.kt` |
@@ -639,8 +640,8 @@ Accepted 2026-09-15; static design in Penpot page
 - Row titles wrap to a second line before they ellipsize. A choice is a row
   that opens its own level, with the current value as its second line; help for
   each option is that option's second line, and a switch's explanation is its
-  own second line. On the root, only Connection shows a value: the first line of
-  its overview status. A choice that cannot apply yet stays focusable but
+  own second line. On the root, Profiles shows the active profile name and
+  Connection shows the first line of its overview status. A choice that cannot apply yet stays focusable but
   disabled, never opens, and says why as its second line (revised 2026-10-26).
 - Up/Down browse; Right/OK enter a level; Left/Back return one level and restore
   the parent's item and viewport. Holding Left repeats that one level per key
@@ -655,6 +656,11 @@ Accepted 2026-09-15; static design in Penpot page
   place. A row that is gone gives way to its nearest neighbour. The 64 most
   recently left levels are remembered while the app runs, across switches to
   other screens, but not over a restart. Choice levels always open on their current choice (accepted 2026-10-24).
+- The profile chooser is separate from the edit list. It opens from Switch
+  profile above Settings in the Full-mode drawer, or before Home/autoplay when
+  the device is set to Ask at startup. The active avatar takes initial focus;
+  the row scrolls when needed. Back restores the originating page or starts the
+  last used profile at startup. Add profile reuses the guided name editor.
 - **Connection** enters a normal overview (Status, Server, HTSP port, `Edit
   connection` with an edit icon). The edit action opens the existing secure
   editor as a dedicated flow; no inline text inputs, per-field rows or

@@ -6,18 +6,24 @@ package at.bernhardberger.tvhplayer.ui
 import androidx.compose.ui.input.key.nativeKeyCode
 import org.junit.Assert.assertFalse
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import android.app.Application
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -31,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import at.bernhardberger.tvhplayer.settings.setUserProfileMode
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
@@ -46,6 +53,7 @@ import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileWriteResult
 import at.bernhardberger.tvheadend.sdk.core.SessionFailure
@@ -76,6 +84,9 @@ import at.bernhardberger.tvhplayer.settings.ChannelsView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.ServerSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.UserProfile
+import at.bernhardberger.tvhplayer.settings.UserProfileMode
+import at.bernhardberger.tvhplayer.settings.TEST_USER_ID
 import at.bernhardberger.tvhplayer.settings.testUserPreferences
 import at.bernhardberger.tvhplayer.settings.userPreference
 import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
@@ -83,9 +94,11 @@ import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.testutil.awaitScheduledWork
-import at.bernhardberger.tvhplayer.testutil.setContentWithBrowsePreparation
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.player.LivePlayerServerWaitTag
+import at.bernhardberger.tvhplayer.ui.components.LocalBrowsePreparationContext
+import at.bernhardberger.tvhplayer.ui.screens.settings.userProfileRowId
+import kotlinx.serialization.json.Json
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionViewModel
 import at.bernhardberger.tvhplayer.viewmodels.ChannelsViewModel
 import at.bernhardberger.tvhplayer.viewmodels.SettingsPlayerViewModel
@@ -99,7 +112,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -122,6 +134,7 @@ import at.bernhardberger.tvheadend.sdk.playback.SubscriptionOpener
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionChannelId
 import kotlinx.coroutines.awaitCancellation
 import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Startup and play before the session is ready. OK on a saved channel row opens the player for
@@ -132,7 +145,8 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w960dp-h540dp-land-mdpi")
 class StartupOfflineTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var fixtureContent: @Composable () -> Unit
     private val startupKeys = MainStartupActivityKeyDispatcher(
         at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyCycleOwner())
     private var startupKeyContract = MainStartupActivityKeyContract(
@@ -146,6 +160,7 @@ class StartupOfflineTest {
     private lateinit var runtime: AppPlaybackRuntime
     private lateinit var profileOwner: AppProfileOwner
     private lateinit var playerData: InMemoryData
+    private lateinit var uiData: InMemoryData
     private lateinit var uiStore: UiSettingsStore
     private lateinit var launchRequests: ApplianceLaunchRequests
     private val activeSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet<SubscriptionChannelId>()
@@ -465,7 +480,7 @@ class StartupOfflineTest {
         advance(1_000)
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
         val before = session.calls.count { it == FakeSessionCall.CONNECT }
-        runBlocking { uiStore.setSimpleMode(false) }
+        setFixtureMode(at.bernhardberger.tvhplayer.settings.UserProfileMode.FULL)
         advance(6_000)
         assertEquals(before, session.calls.count { it == FakeSessionCall.CONNECT })
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Connection settings")).assertIsFocused()
@@ -541,7 +556,7 @@ class StartupOfflineTest {
             assertEquals("Full Live adopted the warm subscription", 1, binds())
         }
         compose.runOnIdle {
-            runBlocking { uiStore.setSimpleMode(true) }
+            setFixtureMode(at.bernhardberger.tvhplayer.settings.UserProfileMode.SIMPLE)
             if (stage == WarmEntryStage.PENDING) launchRequests.requestEntry(entry, false)
         }
         settle()
@@ -620,9 +635,344 @@ class StartupOfflineTest {
         compose.onNodeWithTag("home-header").assertDoesNotExist()
     }
 
-    @Test fun confirmingSimpleLeaveWithTheRemoteStopsPlaybackAndReturnsToHome() {
+    @Test fun confirmingSimpleLeaveWithTheRemoteReturnsToTheLastFullProfile() = confirmingSimpleLeave(true)
+
+    @Test fun backFromAPendingProfileSwitchPreventsLateSignInFromChangingTheViewer() {
+        backFromAPendingProfileSwitch(connectionless = false)
+    }
+
+    @Test fun backDuringDisconnectPreventsAConnectionlessSimpleProfileFromTakingOver() {
+        backFromAPendingProfileSwitch(connectionless = true)
+    }
+
+    private fun backFromAPendingProfileSwitch(connectionless: Boolean) {
+        val first = ServerProfileId.generate()
+        val source = ServerProfileReadResult.anonymous(first, "192.0.2.1", 9982)
+        val store = FakeServerProfileStore(source)
+        val next = if (connectionless) null else runBlocking {
+            (store.addAnonymous(java.net.InetAddress.getLoopbackAddress().hostAddress, port = 9983) as ServerProfileWriteResult.Applied).id
+        }
+        val other = UserProfile("viewer", "Other viewer",
+            if (connectionless) UserProfileMode.SIMPLE else UserProfileMode.FULL, listOfNotNull(next?.value), next?.value)
+        val disconnectStarted = CompletableDeferred<Unit>()
+        val allowDisconnect = CompletableDeferred<Unit>()
+        var holdDisconnect = false
+        app(ready(catalog), awaitRows = false, profile = source, profileStore = store,
+            savedUser = twoProfilePreferences(first, other), beforeDisconnect = {
+                if (holdDisconnect) {
+                    holdDisconnect = false
+                    disconnectStarted.complete(Unit)
+                    allowDisconnect.await()
+                }
+            })
+        openProfilePage(other.id)
+        holdDisconnect = connectionless
+        val autoAdvance = compose.mainClock.autoAdvance
+        try {
+            compose.pressKey(Key.DirectionCenter)
+            compose.awaitScheduledWork(profileDispatcher) {
+                if (connectionless) disconnectStarted.isCompleted else profileOwner.switchInProgress.value
+            }
+            if (connectionless) {
+                compose.mainClock.autoAdvance = false
+                val frameTime = compose.mainClock.currentTime
+                compose.runOnUiThread {
+                    // Send the whole native Back press and release the disconnect in one main-thread turn.
+                    val activity = compose.activity
+                    val back = android.view.KeyEvent.KEYCODE_BACK
+                    activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, back))
+                    activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, back))
+                    allowDisconnect.complete(Unit)
+                }
+                profileDispatcher.scheduler.runCurrent()
+                compose.waitForIdle()
+                assertEquals("Disconnect resumes before Compose advances a frame", frameTime, compose.mainClock.currentTime)
+            } else {
+                compose.pressKey(Key.Back)
+                settle()
+                compose.onNodeWithTag("settings-row-${userProfileRowId(other.id)}").assertIsFocused()
+                session.publish(ready(catalog))
+            }
+        } finally {
+            allowDisconnect.complete(Unit)
+            compose.mainClock.autoAdvance = autoAdvance
+        }
+        settle()
+        assertEquals(TEST_USER_ID, runBlocking { profileOwner.userProfiles.first().active?.id })
+        assertEquals(first, runBlocking { (store.profiles() as ServerProfileListResult.Available).activeId })
+        assertEquals(first, profileOwner.liveProfile.value)
+        compose.onNodeWithTag("setup-host").assertDoesNotExist()
+        compose.onNodeWithTag("settings-row-${userProfileRowId(other.id)}").assertIsFocused()
+    }
+
+    @Test fun simpleProfileWithNoConnectionOpensSetupOnColdStart() {
+        val prefs = testUserPreferences().toMutablePreferences()
+            .apply { setUserProfileMode(TEST_USER_ID, UserProfileMode.SIMPLE) }
+        app(awaitRows = false, simpleMode = true, serverInUse = false, savedUser = prefs,
+            profileStore = FakeServerProfileStore())
+        assertDisconnectedProfileHasSetup()
+    }
+
+    @Test fun turningAConnectionlessActiveProfileSimpleOpensSetup() {
+        app(awaitRows = false, serverInUse = false, savedUser = testUserPreferences(),
+            profileStore = FakeServerProfileStore())
+        settle()
+        setFixtureMode(UserProfileMode.SIMPLE)
+        assertDisconnectedProfileHasSetup()
+    }
+
+    @Test fun usingAConnectedProfileFromSettingsOpensHome() = useProfileFromSettings(connected = true)
+
+    @Test fun usingAConnectionlessProfileFromSettingsOpensConnectionSetup() = useProfileFromSettings(connected = false)
+
+    @Test fun usingAProfileOnAnotherConnectionFromSettingsWaitsForSignInThenOpensHome() =
+        useProfileFromSettings(connected = true, anotherConnection = true)
+
+    private fun useProfileFromSettings(connected: Boolean, anotherConnection: Boolean = false) {
+        val source = ServerProfileId.generate()
+        val server = ServerProfileReadResult.anonymous(source, "192.0.2.1", 9982)
+        val store = FakeServerProfileStore(server)
+        val targetConnection = when {
+            anotherConnection -> runBlocking {
+                (store.addAnonymous("192.0.2.2") as ServerProfileWriteResult.Applied).id
+            }
+            connected -> source
+            else -> null
+        }
+        val target = UserProfile("other", "Another viewer", UserProfileMode.FULL,
+            listOfNotNull(targetConnection?.value), targetConnection?.value)
+        app(ready(catalog), awaitRows = false, profile = server, profileStore = store,
+            savedUser = twoProfilePreferences(source, target))
+        openProfilePage(target.id)
+        val connects = session.calls.count { it == FakeSessionCall.CONNECT }
+        compose.pressKey(Key.DirectionCenter)
+        if (anotherConnection) {
+            compose.awaitScheduledWork(profileDispatcher) { session.calls.count { it == FakeSessionCall.CONNECT } > connects }
+            assertEquals(TEST_USER_ID, runBlocking { profileOwner.userProfiles.first().active?.id })
+            assertEquals(source, runBlocking { (store.profiles() as ServerProfileListResult.Available).activeId })
+            // The fake does not necessarily move away from the previous Ready observation.
+            // Publish the trial's Connecting state before delivering the new sign-in.
+            session.publish(connecting(catalog))
+            compose.waitForIdle()
+            session.publish(ready(catalog))
+            compose.awaitScheduledWork(profileDispatcher) { profileOwner.liveProfile.value == targetConnection }
+        }
+        if (connected) {
+            settle()
+            compose.onNodeWithTag("home-header").assertExists()
+            assertEquals(targetConnection, profileOwner.liveProfile.value)
+        } else {
+            assertDisconnectedProfileHasSetup()
+        }
+        assertEquals(target.id, runBlocking { profileOwner.userProfiles.first().active?.id })
+    }
+
+    @Test fun askingAtStartupTakesFocusBeforeAutoplayAndBackKeepsTheLastViewer() {
+        val id = ServerProfileId.generate()
+        val source = ServerProfileReadResult.anonymous(id, "offline.invalid", 9982)
+        val other = UserProfile("other", "Other viewer", UserProfileMode.SIMPLE, listOf(id.value), id.value)
+        val prefs = twoProfilePreferences(id, other).toMutablePreferences().apply {
+            this[androidx.datastore.preferences.core.booleanPreferencesKey("askForUserProfileAtStartup")] = true
+        }
+        app(ready(catalog), awaitRows = false, holdLive = true, profile = source, savedUser = prefs,
+            bootstrapHandle = androidx.lifecycle.SavedStateHandle(), bootstrapAutoplay = true)
+        settle()
+        compose.onNodeWithTag("profile-chooser-$TEST_USER_ID").assertIsFocused()
+        compose.onNodeWithTag("home-header").assertDoesNotExist()
+        compose.onNodeWithTag("nav-settings").assertDoesNotExist()
+        assertEquals(0, binds())
+        for (shortcut in listOf(Key.Guide, Key(android.view.KeyEvent.KEYCODE_DVR), Key(android.view.KeyEvent.KEYCODE_TV))) {
+            compose.pressKey(shortcut)
+            settle()
+            compose.onNodeWithTag("profile-chooser-$TEST_USER_ID").assertIsFocused()
+            assertEquals(at.bernhardberger.tvhplayer.core.ApplianceLaunchState.Idle,
+                bootstrapOwner.applianceLaunchRequests.state.value)
+            assertEquals(0, binds())
+        }
+        compose.pressKey(Key.Back)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        assertEquals(TEST_USER_ID, runBlocking { profileOwner.userProfiles.first().active?.id })
+        compose.onNodeWithTag("profile-chooser").assertDoesNotExist()
+    }
+
+    @Test fun startupChooserKeepsTheGuideEntryWhenSwitchingFromSimpleToFull() =
+        startupChooserBrowseEntry(ApplianceEntryDestination.GUIDE, "epg-screen", recreateAroundHandoff = true)
+
+    @Test fun startupChooserKeepsTheRecordingsEntryWhenSwitchingFromSimpleToFull() =
+        startupChooserBrowseEntry(ApplianceEntryDestination.RECORDINGS, "recordings-header")
+
+    @Test fun startupChooserStartsLiveInsteadOfTheRequestedGuideWhenKeepingSimple() =
+        startupChooserBrowseEntry(ApplianceEntryDestination.GUIDE, "epg-screen", chooseFull = false)
+
+    private fun startupChooserBrowseEntry(
+        entry: ApplianceEntryDestination,
+        screen: String,
+        chooseFull: Boolean = true,
+        recreateAroundHandoff: Boolean = false,
+    ) {
+        val id = ServerProfileId.generate()
+        val source = ServerProfileReadResult.anonymous(id, "192.0.2.1", 9982)
+        val full = UserProfile("full", "Full viewer", UserProfileMode.FULL, listOf(id.value), id.value)
+        val prefs = twoProfilePreferences(id.takeUnless { chooseFull }, full).toMutablePreferences().apply {
+            this[androidx.datastore.preferences.core.booleanPreferencesKey("askForUserProfileAtStartup")] = true
+        }
+        app(if (chooseFull) connecting(catalog) else ready(catalog),
+            awaitRows = false, holdLive = true, simpleMode = true, profile = source,
+            savedUser = prefs, bootstrapHandle = androidx.lifecycle.SavedStateHandle(), earlyBootstrapEntry = entry)
+        settle()
+        if (chooseFull) compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("profile-chooser-${if (chooseFull) full.id else TEST_USER_ID}").assertIsFocused()
+        compose.onNodeWithTag(screen).assertDoesNotExist()
+        if (chooseFull) {
+            val releaseUi = CompletableDeferred<Unit>()
+            val releaseHandoff = CompletableDeferred<Unit>()
+            val releasePending = CompletableDeferred<Unit>()
+            val retainedOwner = bootstrapOwner
+            val launch = retainedOwner.applianceLaunchRequests.state
+            val originalRequest = (launch.value as ApplianceLaunchState.Pending).request
+            compose.runOnIdle {
+                playerData.updateGate = releaseUi
+                uiData.updateGate = releaseUi
+                if (recreateAroundHandoff) uiData.readGate = releaseHandoff
+            }
+            fun recreate() {
+                compose.activityRule.scenario.recreate()
+                compose.activityRule.scenario.onActivity { it.setContent(content = fixtureContent) }
+            }
+            try {
+                assertEquals(null, runBlocking { profileOwner.userProfiles.first().active?.currentConnectionId })
+                val connects = session.calls.count { it == FakeSessionCall.CONNECT }
+                compose.pressKey(Key.DirectionCenter)
+                compose.awaitScheduledWork(profileDispatcher) { session.calls.count { it == FakeSessionCall.CONNECT } > connects }
+                session.publish(ready(catalog))
+                compose.awaitScheduledWork(profileDispatcher) {
+                    if (recreateAroundHandoff) {
+                        profileOwner.liveProfile.value == id && launch.value == ApplianceLaunchState.Idle
+                    } else {
+                        val pending = launch.value as? ApplianceLaunchState.Pending
+                        pending?.request?.let { it.id != originalRequest.id && it.destination == entry } == true
+                    }
+                }
+                assertEquals(full.id, runBlocking { profileOwner.userProfiles.first().active?.id })
+                if (recreateAroundHandoff) {
+                    // Sign-in committed and retired the original request, but the chooser cannot
+                    // reissue it until the selected profile's settings read completes.
+                    compose.onNodeWithTag("profile-chooser").assertExists()
+                    assertEquals(ApplianceLaunchState.Idle, launch.value)
+                    compose.runOnIdle { playerData.readGate = releaseHandoff }
+                    recreate()
+                    settle()
+                    org.junit.Assert.assertSame(retainedOwner, bootstrapOwner)
+                    // Already-Ready startup renders the chooser without waiting for a fresh read.
+                    compose.onNodeWithTag("profile-chooser").assertExists()
+                    compose.runOnIdle { releaseHandoff.complete(Unit) }
+                    // Drain the handoff without advancing a frame that could consume the request.
+                    assertEquals(entry, (launch.value as? ApplianceLaunchState.Pending)?.request?.destination)
+                    val reissued = launch.value as ApplianceLaunchState.Pending
+                    assertTrue(reissued.request.id != originalRequest.id)
+                    // A recreated Activity cannot consume the pending entry until its routing
+                    // guard confirms the committed profile. Keep that read held across recreation.
+                    compose.runOnIdle { playerData.readGate = releasePending }
+                    recreate()
+                    assertEquals(reissued, launch.value)
+                    settle()
+                    assertEquals(reissued, launch.value)
+                    compose.onNodeWithTag("profile-chooser").assertDoesNotExist()
+                    releasePending.complete(Unit)
+                }
+                settle()
+                compose.onNodeWithTag("profile-chooser").assertDoesNotExist()
+                compose.onNodeWithTag("setup-host").assertDoesNotExist()
+                compose.onNodeWithTag(screen).assertExists()
+                if (!recreateAroundHandoff) {
+                    // Keep the before-recreation assertion above with both original observers held.
+                    compose.runOnIdle { uiData.readGate = releaseUi }
+                    recreate()
+                    settle()
+                }
+                org.junit.Assert.assertSame(retainedOwner, bootstrapOwner)
+                compose.onNodeWithTag(screen).assertExists()
+                assertEquals(0, binds())
+            } finally {
+                releaseHandoff.complete(Unit)
+                releasePending.complete(Unit)
+                releaseUi.complete(Unit)
+            }
+            settle()
+            compose.onNodeWithTag(screen).assertExists()
+            assertEquals(0, binds())
+        } else {
+            compose.pressKey(Key.DirectionCenter)
+            compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+            compose.onNodeWithTag(screen).assertDoesNotExist()
+            assertEquals(TEST_USER_ID, runBlocking { profileOwner.userProfiles.first().active?.id })
+        }
+    }
+
+    @Test fun sideMenuChooserBackReturnsToTheOriginAndSelectingUsesTheProfile() {
+        val id = ServerProfileId.generate()
+        val source = ServerProfileReadResult.anonymous(id, "offline.invalid", 9982)
+        val other = UserProfile("other", "Other viewer", UserProfileMode.SIMPLE, listOf(id.value), id.value)
+        app(ready(catalog), awaitRows = false, holdLive = true, profile = source,
+            savedUser = twoProfilePreferences(id, other))
+        fun open() {
+            compose.onNodeWithTag("nav-switch-profile").performSemanticsAction(SemanticsActions.OnClick)
+            settle()
+            compose.onNodeWithTag("profile-chooser-$TEST_USER_ID").assertIsFocused()
+        }
+        settle()
+        compose.onNodeWithTag("nav-channels").performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        open()
+        compose.pressKey(Key.Back)
+        settle()
+        compose.onNodeWithTag("profile-chooser").assertDoesNotExist()
+        compose.onNodeWithTag("nav-channels").assertIsSelected()
+        open()
+        compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("profile-chooser-${other.id}").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        assertEquals(other.id, runBlocking { profileOwner.userProfiles.first().active?.id })
+    }
+
+    private fun assertDisconnectedProfileHasSetup() {
+        settle()
+        compose.onNodeWithTag("setup-host").assertExists()
+        compose.onNodeWithTag("nav-settings", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("home-header").assertDoesNotExist()
+    }
+
+    private fun openProfilePage(id: String) {
+        settle()
+        compose.onNodeWithTag("nav-settings").performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        val step: (Key) -> Unit = { compose.pressKey(it); advance(180) }
+        compose.pressUntilFocused(hasTestTag("settings-row-PROFILES"), press = step)
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        compose.pressUntilFocused(hasTestTag("settings-row-${userProfileRowId(id)}"), press = step)
+        compose.pressKey(Key.DirectionCenter)
+        settle()
+        compose.onNodeWithTag("settings-row-use-profile").assertIsFocused()
+    }
+
+    private fun twoProfilePreferences(connection: ServerProfileId?, vararg others: UserProfile): Preferences =
+        testUserPreferences(connection).toMutablePreferences().apply {
+            this[androidx.datastore.preferences.core.stringPreferencesKey("userProfiles")] =
+                Json.encodeToString(listOf(UserProfile(TEST_USER_ID, "Test", UserProfileMode.FULL,
+                    listOfNotNull(connection?.value), connection?.value)) + others)
+        }
+
+    @Test fun confirmingSimpleLeaveAutoplaysTheLastFullProfilesOwnChannel() =
+        confirmingSimpleLeave(true, fullChannel = ChannelId(2))
+
+    @Test fun confirmingSimpleLeaveWithoutAFullProfileOpensProfilesWithoutChangingMode() = confirmingSimpleLeave(false)
+
+    private fun confirmingSimpleLeave(hasFullProfile: Boolean, fullChannel: ChannelId? = null) {
         var exits = 0
-        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true, onRequestExit = { exits++ })
+        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true, onRequestExit = { exits++ },
+            keepFullProfile = hasFullProfile, fullProfileAutoplayChannel = fullChannel)
         settle()
         presentFirstFrame(SubscriptionChannelId(1))
         assertEquals(0, startupScreens())
@@ -630,8 +980,10 @@ class StartupOfflineTest {
         advance(100)
         compose.onNodeWithTag("player-info").assertIsFocused()
         listOf("player-pause", "player-stop", "player-record").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
-        repeat(3) { compose.pressKey(Key.DirectionRight); advance(50) }
-        compose.onNodeWithTag("player-leave").assertIsFocused()
+        compose.pressUntilFocused(hasTestTag("player-leave"), direction = Key.DirectionRight) {
+            compose.pressKey(it)
+            advance(50)
+        }
         compose.pressKey(Key.DirectionCenter)
         advance(300)
         compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
@@ -645,10 +997,26 @@ class StartupOfflineTest {
         compose.pressKey(Key.DirectionRight)
         compose.pressKey(Key.DirectionCenter)
         advance(800)
-        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == null && activeSubscriptions.isEmpty() }
-        assertFalse(runBlocking { uiStore.settings.first().simpleMode })
-        compose.onNodeWithTag("home-header").assertExists()
+        val expected = fullChannel?.let { AppPlaybackTarget.Live(it) }
+        compose.awaitScheduledWork(profileDispatcher) {
+            runtime.activeTarget.value == expected &&
+                activeSubscriptions == fullChannel?.let { setOf(SubscriptionChannelId(it.value)) }.orEmpty()
+        }
+        val selected = runBlocking { profileOwner.userProfiles.first().active!! }
+        assertEquals(!hasFullProfile, runBlocking { uiStore.settings.first().simpleMode })
+        if (hasFullProfile) {
+            if (fullChannel == null) compose.onNodeWithTag("home-header").assertExists()
+            assertEquals("Default", selected.name)
+        } else {
+            compose.onNodeWithTag("settings-row-${at.bernhardberger.tvhplayer.ui.screens.settings.userProfileRowId(selected.id)}")
+                .assertIsFocused()
+        }
         assertEquals(0, exits)
+    }
+
+    private fun setFixtureMode(mode: at.bernhardberger.tvhplayer.settings.UserProfileMode) = runBlocking {
+        val active = profileOwner.userProfiles.first().active!!
+        playerData.edit { it.setUserProfileMode(active.id, mode) }
     }
 
     private fun presentFirstFrame(channelId: SubscriptionChannelId) {
@@ -751,7 +1119,7 @@ class StartupOfflineTest {
     @Test fun coldInitialLiveIntentKeepsGlowWhenBootstrapCoalesces() {
         val gate = CompletableDeferred<Unit>()
         app(awaitRows = false, bootstrapHandle = androidx.lifecycle.SavedStateHandle(),
-            bootstrapReadGate = gate, earlyBootstrapLive = true, bootstrapAutoplay = true)
+            bootstrapReadGate = gate, earlyBootstrapEntry = ApplianceEntryDestination.LIVE, bootstrapAutoplay = true)
         settle()
         assertEquals("the read gate keeps bootstrap unfinished when LIVE arrives",
             MainStartupState.ResolvingLocal, bootstrapOwner.state.value)
@@ -1074,9 +1442,11 @@ class StartupOfflineTest {
         initialReadGate: CompletableDeferred<Unit>? = null,
         bootstrapHandle: androidx.lifecycle.SavedStateHandle? = null,
         bootstrapReadGate: CompletableDeferred<Unit>? = null,
-        earlyBootstrapLive: Boolean = false,
+        earlyBootstrapEntry: ApplianceEntryDestination? = null,
         bootstrapAutoplay: Boolean = false,
         simpleMode: Boolean = false,
+        keepFullProfile: Boolean = false,
+        fullProfileAutoplayChannel: ChannelId? = null,
         onRequestExit: () -> Unit = {},
         serverInUse: Boolean = true,
         profileStore: FakeServerProfileStore = FakeServerProfileStore(profile),
@@ -1111,6 +1481,20 @@ class StartupOfflineTest {
         scope.launch { profiles.run() }
         // Establish the active profile before setChannelId; without it the store does not write.
         profileDispatcher.scheduler.runCurrent()
+        if (keepFullProfile) {
+            if (fullProfileAutoplayChannel != null) runBlocking {
+                UiSettingsStore(data).setAutoStartPlayback(true)
+                LastPlayedChannelStore(data).setChannelId(fullProfileAutoplayChannel)
+            }
+            scope.launch {
+                val simple = checkNotNull(profiles.addUserProfile("Viewer"))
+                profiles.setUserProfileMode(simple.id, at.bernhardberger.tvhplayer.settings.UserProfileMode.SIMPLE)
+                profiles.useUserProfile(simple.id) {}
+            }
+            profileDispatcher.scheduler.runCurrent()
+        } else if (simpleMode) {
+            setFixtureMode(at.bernhardberger.tvhplayer.settings.UserProfileMode.SIMPLE)
+        }
         // Fault-injected tag reads have their own gate, not a separate profile.
         tagData?.state?.value = data.state.value
         val lastPlayed = LastPlayedChannelStore(data)
@@ -1129,11 +1513,10 @@ class StartupOfflineTest {
         val notices = NoticeCenter(android.os.SystemClock::elapsedRealtime) {
             NoticeContext(profiles.configurationGeneration.value, session.observation.value.currentSession?.generationIdentity)
         }
-        val uiData = InMemoryData(data.state)
+        uiData = InMemoryData(data.state)
         uiStore = UiSettingsStore(uiData).apply {
             runBlocking { setChannelsView(ChannelsView(ChannelsLayout.LIST)) }
             runBlocking { setAutoStartPlayback(bootstrapAutoplay) }
-            if (simpleMode) runBlocking { setSimpleMode(true) }
         }
         uiData.readGate = bootstrapReadGate
         val dependencies = module {
@@ -1148,7 +1531,7 @@ class StartupOfflineTest {
             single { uiStore }
             viewModel {
                 at.bernhardberger.tvhplayer.viewmodels.MainStartupViewModel(
-                    get(), get(), bootstrapHandle ?: androidx.lifecycle.SavedStateHandle())
+                    get(), get(), bootstrapHandle ?: androidx.lifecycle.SavedStateHandle(), runtime::notePlaybackIntent)
             }
             single { lastPlayed }
             single { ChannelSelectionStore() }
@@ -1162,11 +1545,13 @@ class StartupOfflineTest {
             viewModel { SettingsPlayerViewModel(get(), get(), get(), get(), get()) }
         }
         val server = if (serverInUse) ServerSettings(host = "offline.invalid") else ServerSettings()
-        launchRequests = ApplianceLaunchRequests().apply { requestStartup(autoplay || simpleMode) }
+        launchRequests = ApplianceLaunchRequests(onLaunchRequested = runtime::notePlaybackIntent).apply {
+            requestStartup(autoplay || simpleMode)
+        }
         val fixtureFreshStart = androidx.compose.runtime.mutableStateOf(true)
         // Startup timing is checked against the frame and Handler clocks.
         if (!awaitRows) compose.mainClock.autoAdvance = false
-        compose.setContentWithBrowsePreparation {
+        val fixture: @Composable () -> Unit = {
             KoinIsolatedContext(koinApplication { modules(dependencies) }) {
                 TVHeadendPlayerTheme {
                     val bootstrap = if (bootstrapHandle != null)
@@ -1175,9 +1560,10 @@ class StartupOfflineTest {
                         else null
                     androidx.compose.runtime.LaunchedEffect(bootstrap) {
                         if (bootstrap != null) {
+                            if (!::bootstrapOwner.isInitialized) {
+                                earlyBootstrapEntry?.let { bootstrap.applianceLaunchRequests.requestEntry(it, false) }
+                            }
                             bootstrapOwner = bootstrap
-                            if (earlyBootstrapLive) bootstrap.applianceLaunchRequests.requestEntry(
-                                at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.LIVE, false)
                         }
                     }
                     AppRoot(
@@ -1203,6 +1589,10 @@ class StartupOfflineTest {
                 }
             }
         }
+        fixtureContent = {
+            CompositionLocalProvider(LocalBrowsePreparationContext provides EmptyCoroutineContext, content = fixture)
+        }
+        compose.setContent(fixtureContent)
         if (!awaitRows) return
         openChannels()
         compose.waitUntil(15_000) {
@@ -1223,6 +1613,8 @@ class StartupOfflineTest {
         DataStore<Preferences> {
         /** Holds every read that starts while set, as a slow store would. */
         var readGate: CompletableDeferred<Unit>? = null
+        /** Existing observers lag, but a fresh snapshot read still sees the committed value. */
+        var updateGate: CompletableDeferred<Unit>? = null
         var failNextRead = false
         override val data: Flow<Preferences> get() = flow {
             readGate?.await()
@@ -1230,7 +1622,12 @@ class StartupOfflineTest {
                 failNextRead = false
                 throw IOException("Settings read failed")
             }
-            emitAll(state)
+            var first = true
+            state.collect { preferences ->
+                if (!first) updateGate?.await()
+                first = false
+                emit(preferences)
+            }
         }
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
             transform(state.value).also { state.value = it }

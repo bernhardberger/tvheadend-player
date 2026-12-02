@@ -10,6 +10,8 @@ import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
 import java.util.UUID
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -28,12 +30,23 @@ data class UserProfile(
     val currentConnectionId: String?,
 )
 
+data class UserProfiles(
+    val profiles: List<UserProfile> = emptyList(),
+    val active: UserProfile? = null,
+    val startWithId: String? = null,
+    val lastFull: UserProfile? = null,
+    val askAtStartup: Boolean = false,
+)
+
 data class UserConnection(val userId: String, val connectionId: ServerProfileId) {
     internal val preferencePrefix: String get() = "user:$userId:${profilePreferencePrefix(connectionId)}"
 }
 
 internal val userProfilesKey = stringPreferencesKey("userProfiles")
 internal val activeUserProfileKey = stringPreferencesKey("activeUserProfileId")
+private val startWithProfileKey = stringPreferencesKey("startWithUserProfileId")
+private val askAtStartupKey = booleanPreferencesKey("askForUserProfileAtStartup")
+private val fullProfileHistoryKey = stringPreferencesKey("fullUserProfileHistory")
 
 private fun Preferences.userProfiles(): List<UserProfile> =
     this[userProfilesKey]?.let { Json.decodeFromString<List<UserProfile>>(it) }.orEmpty()
@@ -48,8 +61,18 @@ internal fun Preferences.activeUserConnection(): UserConnection? =
 
 fun Preferences.userProfileMode(): UserProfileMode = activeUserProfile()?.mode ?: UserProfileMode.FULL
 
-fun MutablePreferences.setUserProfileMode(mode: UserProfileMode) {
-    updateActiveUserProfile { it.copy(mode = mode) }
+fun MutablePreferences.setUserProfileMode(id: String, mode: UserProfileMode) {
+    this[userProfilesKey] = Json.encodeToString(userProfiles().map {
+        if (it.id == id) it.copy(mode = mode) else it
+    })
+    if (this[activeUserProfileKey] == id && mode == UserProfileMode.FULL) recordFullProfile(id)
+}
+
+private fun Preferences.fullProfileHistory(): List<String> =
+    this[fullProfileHistoryKey]?.let { Json.decodeFromString<List<String>>(it) }.orEmpty()
+
+private fun MutablePreferences.recordFullProfile(id: String) {
+    this[fullProfileHistoryKey] = Json.encodeToString(listOf(id) + (fullProfileHistory() - id))
 }
 
 /** Preferences.Key's type is the value type; scoping changes only its name. */
@@ -76,7 +99,91 @@ internal class UserProfileStore(
     private val dataStore: DataStore<Preferences>,
     private val removeConnectionChoices: (MutablePreferences, Set<String>) -> Unit,
 ) {
+    val state = dataStore.data.map { preferences ->
+        val profiles = preferences.userProfiles()
+        UserProfiles(
+            profiles, preferences.activeUserProfile(), preferences[startWithProfileKey],
+            preferences.fullProfileHistory().firstNotNullOfOrNull { id ->
+                profiles.firstOrNull { it.id == id && it.mode == UserProfileMode.FULL }
+            },
+            preferences[askAtStartupKey] == true,
+        )
+    }.distinctUntilChanged()
+
     suspend fun active(): UserProfile? = dataStore.data.first().activeUserProfile()
+
+    suspend fun add(name: String): UserProfile? {
+        val id = UUID.randomUUID().toString()
+        return dataStore.edit { preferences ->
+            val profiles = preferences.userProfiles()
+            val connection = preferences.activeUserProfile()?.currentConnectionId ?: return@edit
+            val accepted = validName(name, profiles) ?: return@edit
+            preferences[userProfilesKey] = Json.encodeToString(profiles + UserProfile(
+                id, accepted, UserProfileMode.FULL, listOf(connection), connection,
+            ))
+        }.userProfiles().firstOrNull { it.id == id }
+    }
+
+    suspend fun rename(id: String, name: String): Boolean {
+        var accepted = false
+        dataStore.edit { preferences ->
+            val profiles = preferences.userProfiles()
+            val valid = validName(name, profiles.filterNot { it.id == id }) ?: return@edit
+            if (profiles.none { it.id == id }) return@edit
+            preferences[userProfilesKey] = Json.encodeToString(profiles.map {
+                if (it.id == id) it.copy(name = valid) else it
+            })
+            accepted = true
+        }
+        return accepted
+    }
+
+    suspend fun setMode(id: String, mode: UserProfileMode) {
+        dataStore.edit { it.setUserProfileMode(id, mode) }
+    }
+
+    suspend fun setStartWith(id: String?, askAtStartup: Boolean = false) {
+        dataStore.edit { preferences ->
+            if (id != null && preferences.userProfiles().none { it.id == id }) return@edit
+            if (askAtStartup) preferences[askAtStartupKey] = true else preferences.remove(askAtStartupKey)
+            if (id == null || askAtStartup) preferences.remove(startWithProfileKey)
+            else preferences[startWithProfileKey] = id
+        }
+    }
+
+    suspend fun select(id: String, checkOwnership: () -> Unit = {}): UserProfile =
+        checkNotNull(dataStore.edit { preferences ->
+            checkOwnership()
+            preferences.userProfiles().firstOrNull { it.id == id }?.let { preferences.activate(it) }
+        }.activeUserProfile()).also { check(it.id == id) }
+
+    suspend fun selectStartup(): UserProfile = checkNotNull(dataStore.edit { preferences ->
+        val profile = preferences.userProfiles().firstOrNull { it.id == preferences[startWithProfileKey] }
+            ?: checkNotNull(preferences.activeUserProfile())
+        preferences.activate(profile)
+    }.activeUserProfile())
+
+    suspend fun remove(id: String, unshared: Set<String>) {
+        dataStore.edit { preferences ->
+            val profiles = preferences.userProfiles()
+            check(profiles.size > 1 && preferences[activeUserProfileKey] != id)
+            preferences.removeConnectionData(emptyList(), unshared.map(ServerProfileId::from), unshared)
+            preferences.asMap().keys.filter { it.name.startsWith("user:$id:") }.forEach { preferences.remove(it) }
+            preferences[userProfilesKey] = Json.encodeToString(profiles.filterNot { it.id == id })
+            if (preferences[startWithProfileKey] == id) preferences.remove(startWithProfileKey)
+            preferences[fullProfileHistoryKey] = Json.encodeToString(preferences.fullProfileHistory() - id)
+        }
+    }
+
+    private fun validName(name: String, profiles: List<UserProfile>): String? =
+        name.trim().takeIf { candidate ->
+            candidate.isNotEmpty() && profiles.none { it.name.equals(candidate, ignoreCase = true) }
+        }
+
+    private fun MutablePreferences.activate(profile: UserProfile) {
+        this[activeUserProfileKey] = profile.id
+        if (profile.mode == UserProfileMode.FULL) recordFullProfile(profile.id)
+    }
 
     suspend fun initialize(connections: ServerProfileListResult.Available, name: String): UserProfile =
         checkNotNull(dataStore.edit { preferences ->
@@ -93,7 +200,7 @@ internal class UserProfileStore(
             )
             preferences.remove(simpleModeKey)
             preferences[userProfilesKey] = Json.encodeToString(listOf(profile))
-            preferences[activeUserProfileKey] = id
+            preferences.activate(profile)
             preferences.takeOver(profile)
         }.activeUserProfile())
 

@@ -115,6 +115,7 @@ import at.bernhardberger.tvhplayer.playback.currentLivePlaybackSelection
 import at.bernhardberger.tvhplayer.playback.currentRecordingPlaybackSelection
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.ui.startup.rememberColdStart
+import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
 import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
@@ -123,6 +124,9 @@ import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.ServerSettings
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.UserProfile
+import at.bernhardberger.tvhplayer.settings.UserProfileMode
+import at.bernhardberger.tvhplayer.settings.UserProfiles
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.ui.components.PrecomputeWallClockWidth
@@ -501,62 +505,108 @@ fun AppRoot(
     val startupLoadingTiming = remember { MainStartupLoadingTiming() }
     var savingFirstServer by remember { mutableStateOf(false) }
     var cancelBootstrapLaunchWhenReady by rememberSaveable { mutableStateOf(false) }
-    val serverSettings = when (startupState) {
-        MainStartupState.ResolvingLocal -> {
-            val expectedLaunchState = requestedLaunchState
-            val resolvingBack = remember(expectedLaunchState) {
-                {
-                    cancelBootstrapLaunchWhenReady = true
-                    if (expectedLaunchState != ApplianceLaunchState.Idle) {
-                        applianceLaunchRequests.cancel(expectedLaunchState)
-                    }
-                    Unit
-                }
-            }
-            MainStartupComposition(
-                state = MainStartupCompositionState(
-                    presentation = MainStartupPresentation.Passive(
-                        MainStartupMessageKind.PREPARING,
-                    ),
-                    navigationStartDestination = null,
-                    navigationAllowed = false,
-                    loadingFeedbackEnabled = !cancelBootstrapLaunchWhenReady,
-                    hideBranding = !freshStart,
-                ),
-                loadingTiming = startupLoadingTiming,
-                onBack = resolvingBack,
-                onAction = {},
-                registerActivityKeyContract = registerActivityKeyContract,
-            )
-            return
-        }
-        is MainStartupState.Ready ->
-            startupState.serverSettingsForRuntime(runtimeServerSettings)
+    val profileOwner: AppProfileOwner = koinInject()
+    val initialRoutingUsers = remember(applianceLaunchRequests) { applianceLaunchRequests.startupRoutingUsers }
+    val users by profileOwner.userProfiles.collectAsStateWithLifecycle(initialValue = initialRoutingUsers ?: UserProfiles())
+    val profileGeneration = profileOwner.configurationGeneration.collectAsStateWithLifecycle().value
+    val serverProfile by profileOwner.serverProfile.collectAsStateWithLifecycle()
+    val readyStartupState = startupState as? MainStartupState.Ready
+    // The UI's two settings collectors can lag independently. A profile emission
+    // invalidates this snapshot; it does not supply routing identity or mode.
+    var routingUsers by remember(applianceLaunchRequests) { mutableStateOf(initialRoutingUsers) }
+    fun updateRoutingUsers(committed: UserProfiles) {
+        applianceLaunchRequests.startupRoutingUsers = committed
+        routingUsers = committed
     }
-    val readyStartupState = startupState
+    LaunchedEffect(readyStartupState, users.active, users.profiles.size, profileGeneration) {
+        if (readyStartupState != null) {
+            val committed = profileOwner.userProfiles.first()
+            if (profileGeneration == profileOwner.configurationGeneration.value) updateRoutingUsers(committed)
+        }
+    }
+    val committedUsers = routingUsers
+    if (readyStartupState == null || committedUsers == null) {
+        val expectedLaunchState = requestedLaunchState
+        val resolvingBack = remember(expectedLaunchState) {
+            {
+                cancelBootstrapLaunchWhenReady = true
+                if (expectedLaunchState != ApplianceLaunchState.Idle) {
+                    applianceLaunchRequests.cancel(expectedLaunchState)
+                }
+                Unit
+            }
+        }
+        MainStartupComposition(
+            state = MainStartupCompositionState(
+                presentation = MainStartupPresentation.Passive(MainStartupMessageKind.PREPARING),
+                navigationStartDestination = null,
+                navigationAllowed = false,
+                loadingFeedbackEnabled = !cancelBootstrapLaunchWhenReady,
+                hideBranding = !freshStart,
+            ),
+            loadingTiming = startupLoadingTiming,
+            onBack = resolvingBack,
+            onAction = {},
+            registerActivityKeyContract = registerActivityKeyContract,
+        )
+        return
+    }
+    val activeUser = committedUsers.active
+    val routedServerProfile = serverProfile
+    // Read again before changing a request or route: a queued effect may predate
+    // the profile commit even when the current composition was internally consistent.
+    suspend fun routingIsCurrent(): Boolean =
+        (routedServerProfile !is ServerProfileReadResult.Available ||
+            routedServerProfile.id.value == activeUser?.currentConnectionId) &&
+            profileOwner.userProfiles.first().active == activeUser &&
+            profileGeneration == profileOwner.configurationGeneration.value &&
+            routedServerProfile === profileOwner.serverProfile.value
+
+    var startupChooserFinished by rememberSaveable { mutableStateOf(false) }
+    val startupChooser = readyStartupState.askForProfile && !startupChooserFinished
+    val interruptedStartupSelection = remember(applianceLaunchRequests) {
+        applianceLaunchRequests.startupChooserSelectedProfileId
+    }
+    SideEffect {
+        if (startupChooser && browseEntry != null) {
+            applianceLaunchRequests.startupChooserBrowseDestination = browseEntry.request.destination
+        }
+    }
     val uiSettingsStore: UiSettingsStore = koinInject()
     val uiSettings by uiSettingsStore.settings.collectAsStateWithLifecycle(
         initialValue = UiSettings(simpleMode = readyStartupState.simpleMode),
     )
-    val simpleMode = uiSettings.simpleMode
-    val noServerInUse = serversStored && serverSettings.host.isBlank()
-    val guideRequest = browseEntry.takeUnless { simpleMode && (serverSettings.host.isNotBlank() || noServerInUse) }
-    val redirectedBrowseEntry = browseEntry != null && guideRequest == null
-    val applianceLaunchState = if (redirectedBrowseEntry) ApplianceLaunchState.Idle else requestedLaunchState
+    var simpleSettings by rememberSaveable { mutableStateOf(false) }
+    var awaitingSimpleConnection by rememberSaveable { mutableStateOf(false) }
+    val simpleMode = activeUser?.mode == UserProfileMode.SIMPLE
+    val simpleNeedsSetup = simpleMode && activeUser?.currentConnectionId == null
+    val settingsOnly = simpleMode && (simpleSettings || simpleNeedsSetup || awaitingSimpleConnection)
+    val serverConfigured = routedServerProfile is ServerProfileReadResult.Available &&
+        routedServerProfile.id.value == activeUser?.currentConnectionId
+    val noServerInUse = !serverConfigured && (serversStored || committedUsers.profiles.size > 1 || settingsOnly)
+    val guideRequest = browseEntry?.takeUnless {
+        startupChooser || simpleMode && (serverConfigured || noServerInUse)
+    }
+    val redirectedBrowseEntry = !startupChooser && browseEntry != null && guideRequest == null
+    val applianceLaunchState =
+        if (redirectedBrowseEntry || settingsOnly || startupChooser) ApplianceLaunchState.Idle else requestedLaunchState
     val deferredBackAction = deferredResolvingBackAction(
         cancellationRequested = cancelBootstrapLaunchWhenReady,
     )
-    LaunchedEffect(simpleMode, noServerInUse) {
-        if (simpleMode && noServerInUse && applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) {
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile, noServerInUse, settingsOnly, startupChooser) {
+        if (simpleMode && !startupChooser && !settingsOnly && noServerInUse && routingIsCurrent() &&
+            applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) {
             applianceLaunchRequests.request()
         }
     }
-    if (serverSettings.host.isBlank()) {
-        LaunchedEffect(guideRequest) {
-            guideRequest?.let { applianceLaunchRequests.cancel(it) }
-        }
+    LaunchedEffect(guideRequest, activeUser, profileGeneration, routedServerProfile, serverConfigured) {
+        if (!serverConfigured && guideRequest != null && routingIsCurrent()) applianceLaunchRequests.cancel(guideRequest)
     }
-    if (savingFirstServer || (serverSettings.host.isBlank() && !serversStored)) {
+    // Keep an already configured browse surface while runtime settings settle. That fallback
+    // is only for onboarding visibility, never for a launch cancellation or redirect.
+    val onboardingNeeded = !serverConfigured && !noServerInUse &&
+        readyStartupState.serverSettingsForRuntime(runtimeServerSettings).host.isBlank()
+    if (!startupChooser && (savingFirstServer || onboardingNeeded)) {
         MainStartupComposition(
             state = MainStartupCompositionState(
                 presentation = MainStartupPresentation.Inactive,
@@ -577,7 +627,11 @@ fun AppRoot(
 
     var navigationStartDestination by remember {
         mutableStateOf<AppNavKey?>(
-            if (noServerInUse) {
+            if (settingsOnly) {
+                if (simpleNeedsSetup || awaitingSimpleConnection)
+                    SettingsKey(SettingsSection.CONNECTION, openConnectionSetup = true)
+                else SettingsKey(SettingsSection.PROFILES)
+            } else if (noServerInUse) {
                 if (simpleMode) null else SettingsKey(SettingsSection.CONNECTION)
             }
             else if (simpleMode && (redirectedBrowseEntry ||
@@ -609,18 +663,19 @@ fun AppRoot(
     val backStack = rememberAppNavBackStack(
         *listOfNotNull(navigationStartDestination).toTypedArray(),
     )
-    LaunchedEffect(navigationStartDestination) {
+    LaunchedEffect(navigationStartDestination, activeUser, profileGeneration, routedServerProfile) {
         val destination = navigationStartDestination
-        if (destination != null && backStack.isEmpty()) {
+        if (destination != null && backStack.isEmpty() && routingIsCurrent()) {
             backStack.add(destination)
         } else if (destination == null && backStack.isNotEmpty()) {
             navigationStartDestination = backStack.first()
         }
     }
-    LaunchedEffect(deferredBackAction, applianceLaunchState) {
+    LaunchedEffect(deferredBackAction, applianceLaunchState, activeUser, profileGeneration, routedServerProfile) {
         if (deferredBackAction == DeferredResolvingBackAction.NONE) {
             return@LaunchedEffect
         }
+        if (!routingIsCurrent()) return@LaunchedEffect
         val expectedState = applianceLaunchState
         if (simpleMode) {
             applianceLaunchRequests.cancel(expectedState)
@@ -716,8 +771,6 @@ fun AppRoot(
         lastUpdateTime = packageInfo.lastUpdateTime
     }
     ApplyUiPresentationSettings(uiSettings)
-    val profileOwner: AppProfileOwner = koinInject()
-    val profileGeneration by profileOwner.configurationGeneration.collectAsStateWithLifecycle()
     val browseFailure = at.bernhardberger.tvhplayer.ui.components.rememberBrowseConnectionFailure(
         connectionUiState, profileGeneration, appVm::reconnectNow)
     val browseConnectionFailure = browseFailure.failure
@@ -754,8 +807,12 @@ fun AppRoot(
 
     val currentDestination = backStack.lastOrNull()
     var playbackModePrepared by remember { mutableStateOf(simpleMode) }
-    val preparingSimplePlayback = simpleMode && !playbackModePrepared && !noServerInUse
-    LaunchedEffect(simpleMode, preparingSimplePlayback) {
+    var changingUser by remember { mutableStateOf(false) }
+    val preparingSimplePlayback = simpleMode && !startupChooser && !settingsOnly && !changingUser &&
+        !playbackModePrepared && !noServerInUse
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile, preparingSimplePlayback) {
+        if (simpleMode && !preparingSimplePlayback) return@LaunchedEffect
+        if (!routingIsCurrent()) return@LaunchedEffect
         if (!simpleMode) playbackModePrepared = false
         if (!preparingSimplePlayback) return@LaunchedEffect
         val fullPlayer = currentDestination as? LivePlayerKey
@@ -771,7 +828,10 @@ fun AppRoot(
         }
         if (fullPlayer != null) startupReveal = null
         // Retire the Full subscription without recording a user Stop against a pending launch.
-        if (fullTarget != null) playbackRuntime.stopAfterLoss()
+        if (fullTarget != null) {
+            playbackRuntime.stopAfterLoss()
+            if (!routingIsCurrent()) return@LaunchedEffect
+        }
         if (deferredBackAction == DeferredResolvingBackAction.NONE) {
             if (resumePlayer != null && backStack.lastOrNull() == fullPlayer) {
                 if (backStack.size > 1 || resumePlayer != fullPlayer) backStack.replaceRoot(resumePlayer)
@@ -781,8 +841,8 @@ fun AppRoot(
         }
         playbackModePrepared = true
     }
-    LaunchedEffect(browseEntry, redirectedBrowseEntry) {
-        if (redirectedBrowseEntry) {
+    LaunchedEffect(browseEntry, redirectedBrowseEntry, activeUser, profileGeneration, routedServerProfile) {
+        if (redirectedBrowseEntry && routingIsCurrent() && applianceLaunchRequests.state.value == browseEntry) {
             applianceLaunchRequests.redirectBrowseEntryToLive(isLivePlayerVisible = currentDestination is LivePlayerKey)
         }
     }
@@ -901,7 +961,7 @@ fun AppRoot(
     val enteringLaunchTarget =
         (applianceLaunchState as? ApplianceLaunchState.Entering)?.target
     val launchRequest = (applianceLaunchState as? ApplianceLaunchState.Pending)?.request ?: enteringLaunchTarget?.request
-    val enteringProfileGeneration = remember(launchRequest) { profileGeneration }
+    val enteringProfileGeneration = remember(launchRequest) { profileOwner.configurationGeneration.value }
     val visibleLivePlayer = currentDestination as? LivePlayerKey
     val visibleLivePlayerChannelId = visibleLivePlayer?.channelId?.let(::ChannelId)
     val visibleLivePlayerName = visibleLivePlayer?.channelName
@@ -916,13 +976,13 @@ fun AppRoot(
     var homeContentDrawn by remember(profileGeneration) { mutableStateOf(false) }
     val coldStart = rememberColdStart(
         // Nothing connects while no server is in use, so there is no connection to wait for.
-        launchIdle = applianceLaunchState == ApplianceLaunchState.Idle && !noServerInUse,
+        launchIdle = applianceLaunchState == ApplianceLaunchState.Idle && !noServerInUse && !settingsOnly,
         connectionState = connectionUiState,
         currentChannelReadiness = currentChannelReadiness,
         loadingTiming = startupLoadingTiming,
         landingContentDrawn = homeContentDrawn,
     )
-    val coldStartVisible = applianceLaunchState == ApplianceLaunchState.Idle &&
+    val coldStartVisible = !settingsOnly && !startupChooser && applianceLaunchState == ApplianceLaunchState.Idle &&
         coldStart.presentation != MainStartupPresentation.Inactive
     val actualStartupPresentation = if (coldStartVisible) coldStart.presentation else startupPresentation
     var pendingSimpleFailure by remember(simpleMode, profileGeneration, liveStartupRequest?.id) {
@@ -943,6 +1003,7 @@ fun AppRoot(
         inProgress = (connectionUiState == ConnectionUiState.Connecting && playbackObservation.sessionState != SessionState.Disconnected) ||
             connectionUiState == ConnectionUiState.SyncingChannels,
     ) { _, stillOwned ->
+        if (!routingIsCurrent()) return@rememberSimpleRetry
         appVm.retrySimpleConnection(profileGeneration) {
             stillOwned() && when (val launch = applianceLaunchRequests.state.value) {
                 is ApplianceLaunchState.Pending -> launch.request.id == liveStartupRequest?.id
@@ -981,8 +1042,9 @@ fun AppRoot(
             )
         }
     }
-    LaunchedEffect(applianceLaunchActive, navigationAllowed) {
-        if (!applianceLaunchActive && navigationAllowed) onStartupFinished()
+    LaunchedEffect(applianceLaunchActive, navigationAllowed, startupChooser, activeUser,
+        profileGeneration, routedServerProfile) {
+        if (!startupChooser && !applianceLaunchActive && navigationAllowed && routingIsCurrent()) onStartupFinished()
     }
     val selectRoot = remember(backStack) {
         { destination: AppNavKey ->
@@ -990,6 +1052,110 @@ fun AppRoot(
             if (backStack.isNotEmpty()) {
                 backStack.replaceRoot(destination)
             }
+        }
+    }
+
+    suspend fun startUser(selected: UserProfile, stillHere: () -> Boolean) {
+        val targetSettings = uiSettingsStore.settings.first()
+        val committed = profileOwner.userProfiles.first()
+        val current = committed.active?.takeIf { it.id == selected.id } ?: return
+        if (!stillHere()) return
+        val startSimple = current.mode == UserProfileMode.SIMPLE
+        val pendingBrowse = applianceLaunchRequests.startupChooserBrowseDestination
+            .takeIf { startupChooser && !startSimple }
+        applianceLaunchRequests.cancel(applianceLaunchRequests.state.value)
+        // Observe the committed connection before requesting its start; bootstrap observes it too.
+        profileOwner.serverProfile.value?.let(applianceLaunchRequests::observeProfile)
+        startupReveal = null
+        playbackModePrepared = startSimple
+        simpleSettings = false
+        awaitingSimpleConnection = startSimple && current.currentConnectionId == null
+        updateRoutingUsers(committed)
+        if (current.currentConnectionId == null) {
+            selectRoot(SettingsKey(SettingsSection.CONNECTION, openConnectionSetup = true))
+        } else {
+            selectRoot(HomeKey)
+            if (pendingBrowse != null) {
+                applianceLaunchRequests.request(pendingBrowse)
+            } else if (startSimple || targetSettings.autoStartPlayback) {
+                applianceLaunchRequests.request()
+            }
+        }
+        if (startupChooser) {
+            applianceLaunchRequests.startupChooserBrowseDestination = null
+            applianceLaunchRequests.startupChooserSelectedProfileId = null
+            startupChooserFinished = true
+        }
+    }
+
+    LaunchedEffect(startupChooser, interruptedStartupSelection) {
+        val id = interruptedStartupSelection ?: return@LaunchedEffect
+        if (!startupChooser) return@LaunchedEffect
+        // Never repeat sign-in after recreation. Continue only if the previous visit committed.
+        profileOwner.switchInProgress.first { !it }
+        val active = profileOwner.userProfiles.first().active
+        val stillHere = { !startupChooserFinished && applianceLaunchRequests.startupChooserSelectedProfileId == id }
+        if (!stillHere()) return@LaunchedEffect
+        if (active?.id == id) startUser(active, stillHere)
+        else applianceLaunchRequests.startupChooserSelectedProfileId = null
+    }
+
+    suspend fun changeUser(id: String?, leavingSimple: Boolean = false, stillHere: () -> Boolean = { true }) {
+        if (changingUser || !stillHere()) return
+        changingUser = true
+        try {
+                if (leavingSimple) {
+                    applianceLaunchRequests.cancel(applianceLaunchRequests.state.value)
+                    startupReveal = null
+                }
+                if (id == null) {
+                    // This is a settings visit, not a change to the profile's stored mode.
+                    simpleSettings = true
+                    awaitingSimpleConnection = false
+                    selectRoot(SettingsKey(SettingsSection.PROFILES))
+                    playbackRuntime.stop()
+                    return
+                }
+                val selected = profileOwner.useUserProfile(id, stillHere) {
+                    browseSteps.withdrawPending()
+                    browseSteps.joinStart()
+                    browseStop?.join()
+                    playbackRuntime.stop()
+                }
+                if (selected == null) {
+                    if (leavingSimple && playbackRuntime.activeTarget.value == null) {
+                        applianceLaunchRequests.request()
+                    }
+                    return
+                }
+                startUser(selected, stillHere)
+        } finally {
+            changingUser = false
+        }
+    }
+
+    LaunchedEffect(simpleNeedsSetup, startupChooser, activeUser, profileGeneration, routedServerProfile) {
+        if (simpleNeedsSetup && !startupChooser && routingIsCurrent()) {
+            awaitingSimpleConnection = true
+            applianceLaunchRequests.cancel(applianceLaunchRequests.state.value)
+            coldStart.settle()
+            selectRoot(SettingsKey(SettingsSection.CONNECTION, openConnectionSetup = true))
+        }
+    }
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile) {
+        if (!simpleMode && routingIsCurrent()) {
+            simpleSettings = false
+            awaitingSimpleConnection = false
+        }
+    }
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile, awaitingSimpleConnection, noServerInUse) {
+        if (simpleMode && awaitingSimpleConnection && activeUser?.currentConnectionId != null &&
+            !noServerInUse && routingIsCurrent()) {
+            awaitingSimpleConnection = false
+            simpleSettings = false
+            profileOwner.serverProfile.value?.let(applianceLaunchRequests::observeProfile)
+            selectRoot(HomeKey)
+            applianceLaunchRequests.request()
         }
     }
 
@@ -1004,11 +1170,13 @@ fun AppRoot(
         warm = backStack.isNotEmpty(),
         connectionSettingsVisible = currentDestination == SettingsKey(SettingsSection.CONNECTION),
     )
-    LaunchedEffect(guideRequest, guideEntryAction, currentDestination, guideInLivePlayer) {
+    LaunchedEffect(guideRequest, guideEntryAction, currentDestination, guideInLivePlayer, activeUser,
+        profileGeneration, routedServerProfile) {
         val pending = guideRequest ?: return@LaunchedEffect
         // The visible live player owns GUIDE, including its options/recovery no-op guards.
         if (guideInLivePlayer) return@LaunchedEffect
         if (guideEntryAction == ApplianceGuideEntryAction.WAIT) return@LaunchedEffect
+        if (!routingIsCurrent()) return@LaunchedEffect
         if (!applianceLaunchRequests.cancel(pending)) return@LaunchedEffect
         when (guideEntryAction) {
             ApplianceGuideEntryAction.OPEN_GUIDE -> {
@@ -1129,23 +1297,25 @@ fun AppRoot(
         ) startupReveal = null
     }
     LaunchedEffect(applianceLaunchState, profileGeneration) {
-        if (applianceLaunchState != ApplianceLaunchState.Idle && enteringProfileGeneration != profileGeneration) {
+        if (applianceLaunchState != ApplianceLaunchState.Idle &&
+            enteringProfileGeneration != profileOwner.configurationGeneration.value) {
             applianceLaunchRequests.cancel(applianceLaunchState)
         }
     }
 
     val enterDirective = (startupPresentation as? MainStartupPresentation.Enter).takeUnless { preparingSimplePlayback }
-    LaunchedEffect(applianceLaunchState, navigationStartDestination) {
+    LaunchedEffect(applianceLaunchState, navigationStartDestination, activeUser, profileGeneration, routedServerProfile) {
         if (applianceLaunchState == ApplianceLaunchState.Idle && navigationStartDestination == null) {
             if (backStack.isNotEmpty()) navigationStartDestination = backStack.first()
-            else if (!simpleMode) selectRoot(HomeKey)
+            else if (!simpleMode && routingIsCurrent()) selectRoot(HomeKey)
         }
     }
-    LaunchedEffect(enterDirective, currentChannelReadiness) {
+    LaunchedEffect(enterDirective, currentChannelReadiness, activeUser, profileGeneration, routedServerProfile) {
         val directive = enterDirective ?: return@LaunchedEffect
         val readiness = currentChannelReadiness as? CurrentChannelReadiness.Ready
             ?: return@LaunchedEffect
         val persistedId = lastPlayedChannelStore.channelId.catch { emit(null) }.first()
+        if (!routingIsCurrent()) return@LaunchedEffect
         val target = applianceLaunchRequests.resolve(
             request = directive.request,
             readiness = readiness,
@@ -1221,6 +1391,10 @@ fun AppRoot(
         }
         if (currentDestination == HomeKey && browseSteps.starting) {
             returnToWarmPlayer(backWithoutWarmPlayer)
+            return@rootBack
+        }
+        if (settingsOnly) {
+            onRequestExit()
             return@rootBack
         }
 
@@ -1515,6 +1689,24 @@ fun AppRoot(
                         )
                     }
 
+                    entry<ProfileChooserKey>(
+                        metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.SWITCH_PROFILE),
+                    ) {
+                        if (contentAllowed) at.bernhardberger.tvhplayer.ui.screens.ProfileChooserScreen(
+                            users, profileOwner,
+                            onChoose = { id, stillHere ->
+                                if (id == profileOwner.userProfiles.first().active?.id) {
+                                    if (backStack.lastOrNull() == ProfileChooserKey && stillHere()) backStack.popNavigation()
+                                } else changeUser(id) { backStack.lastOrNull() == ProfileChooserKey && stillHere() }
+                            },
+                            onBack = { if (backStack.lastOrNull() == ProfileChooserKey) backStack.popNavigation() },
+                            atStartup = false,
+                            initialFocusEnabled = !drawerActive && currentDestination == ProfileChooserKey,
+                            isCurrent = currentDestination == ProfileChooserKey,
+                            contentPadding = contentPadding,
+                        )
+                    }
+
                     entry<SettingsKey>(
                         metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.SETTINGS),
                     ) { destination ->
@@ -1528,7 +1720,11 @@ fun AppRoot(
                             initialFocusEnabled = !drawerActive && currentDestination == destination,
                             contentPadding = contentPadding,
                             backEnabled = !applianceLaunchActive,
-                            onGoHome = { navigateTopLevel(HomeKey) },
+                            onGoHome = { if (!settingsOnly) navigateTopLevel(HomeKey) },
+                            onUseUserProfile = { id, stillOnPage ->
+                                changeUser(id) { backStack.lastOrNull() == destination && stillOnPage() }
+                            },
+                            openConnectionSetup = destination.openConnectionSetup,
                         )
                     }
 
@@ -1538,14 +1734,7 @@ fun AppRoot(
                                 simpleMode = simpleMode,
                                 onLeaveSimpleMode = {
                                     settingsScope.launch {
-                                        uiSettingsStore.setSimpleMode(false)
-                                        enteringLaunchTarget?.let {
-                                            applianceLaunchRequests.cancel(ApplianceLaunchState.Entering(it))
-                                        }
-                                        startupReveal = null
-                                        // Show Home before stop can trigger the still-mounted player's close handler.
-                                        selectRoot(HomeKey)
-                                        playbackRuntime.stop()
+                                        changeUser(profileOwner.userProfiles.first().lastFull?.id, leavingSimple = true)
                                     }
                                 },
                                 guideEntryRequestId = guideRequest?.request?.id
@@ -1622,7 +1811,8 @@ fun AppRoot(
                                         completed
                                     }
                                 },
-                                onClose = {
+                                onClose = close@{
+                                    if (changingUser) return@close
                                     enteringLaunchTarget?.let {
                                         applianceLaunchRequests.cancel(ApplianceLaunchState.Entering(it))
                                     }
@@ -1699,8 +1889,9 @@ fun AppRoot(
     }
 
     // Full can open the server list; Simple remains on the retrying startup surface.
-    LaunchedEffect(simpleMode, noServerInUse, applianceLaunchState, selectRoot) {
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile, noServerInUse, applianceLaunchState, selectRoot) {
         if (simpleMode || !noServerInUse || applianceLaunchState == ApplianceLaunchState.Idle) return@LaunchedEffect
+        if (!routingIsCurrent()) return@LaunchedEffect
         cancelStartupAndSelectRoot(
             requests = applianceLaunchRequests,
             expectedState = applianceLaunchState,
@@ -1759,6 +1950,14 @@ fun AppRoot(
                     key.keyCode, key.action, key.repeatCount) ==
                 at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyDecision.CONSUME
             ) return@onPreviewKeyEvent true
+            if (startupChooser && when (key.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DVR, android.view.KeyEvent.KEYCODE_GUIDE,
+                    android.view.KeyEvent.KEYCODE_TV -> true
+                    else -> false
+                }) {
+                if (initialPress) (activityKeyCycles ?: endKeyCycles).consumeUntilUp(key.keyCode)
+                return@onPreviewKeyEvent true
+            }
             if (visibleRecordingEnd != null) {
                 if (key.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent false
                 if (initialPress) {
@@ -1804,9 +2003,9 @@ fun AppRoot(
             }
         },
         state = MainStartupCompositionState(
-            presentation = effectiveStartupPresentation,
-            navigationStartDestination = navigationStartDestination,
-            navigationAllowed = navigationAllowed,
+            presentation = if (startupChooser) MainStartupPresentation.Inactive else effectiveStartupPresentation,
+            navigationStartDestination = if (startupChooser) ProfileChooserKey else navigationStartDestination,
+            navigationAllowed = startupChooser || navigationAllowed,
             contentAllowed =
                 (applianceLaunchState == ApplianceLaunchState.Idle || guideRequest != null && backStack.isNotEmpty()) &&
                     effectiveStartupPresentation == MainStartupPresentation.Inactive &&
@@ -1874,7 +2073,36 @@ fun AppRoot(
                 )
             }
         },
-        navigation = { _, contentAllowed ->
+        navigation = navigation@{ _, contentAllowed ->
+            if (startupChooser) {
+                at.bernhardberger.tvhplayer.ui.screens.ProfileChooserScreen(users, profileOwner,
+                    onChoose = { id, stillHere ->
+                        applianceLaunchRequests.startupChooserSelectedProfileId = id
+                        val active = profileOwner.userProfiles.first().active
+                        if (active?.id == id) startUser(active, stillHere) else changeUser(id, stillHere = stillHere)
+                        if (applianceLaunchRequests.startupChooserSelectedProfileId == id) {
+                            applianceLaunchRequests.startupChooserSelectedProfileId = null
+                        }
+                    },
+                    onBack = {
+                        applianceLaunchRequests.startupChooserSelectedProfileId = null
+                        settingsScope.launch {
+                            profileOwner.switchInProgress.first { !it }
+                            val active = profileOwner.userProfiles.first().active ?: return@launch
+                            if (startupChooserFinished || applianceLaunchRequests.startupChooserSelectedProfileId != null) {
+                                return@launch
+                            }
+                            applianceLaunchRequests.startupChooserSelectedProfileId = active.id
+                            startUser(active) {
+                                !startupChooserFinished && applianceLaunchRequests.startupChooserSelectedProfileId == active.id
+                            }
+                        }
+                    },
+                    atStartup = true,
+                    contentPadding = TvFullScreenPadding,
+                )
+                return@navigation
+            }
             MainNavigationShell(
                 showRail = showRail,
                 // Use the browse role, not the live destination: the outgoing shell still covers video.
@@ -1906,18 +2134,25 @@ fun AppRoot(
                         // A fading rail keeps marking the page it fades with.
                         currentRoute = (railBackStack.lastOrNull() ?: currentDestination)?.destination,
                         connectionDegraded = connectionPresentation.degraded,
-                        rootRoute = AppDestination.HOME,
+                        rootRoute = if (settingsOnly) AppDestination.SETTINGS else AppDestination.HOME,
                         availableDestinations = buildSet {
-                            add(AppDestination.HOME)
-                            add(AppDestination.CHANNELS)
-                            add(AppDestination.GUIDE)
-                            add(AppDestination.RECORDINGS)
+                            if (!settingsOnly) {
+                                add(AppDestination.HOME)
+                                add(AppDestination.CHANNELS)
+                                add(AppDestination.GUIDE)
+                                add(AppDestination.RECORDINGS)
+                                if (!simpleMode && users.profiles.size > 1) add(AppDestination.SWITCH_PROFILE)
+                            }
                             add(AppDestination.SETTINGS)
                         },
                         rootBackPriority = applianceLaunchActive,
                         onRootBack = handleRootBack,
                         onBackHandlerChanged = { browseBackHandler.value = it },
-                        onNavigate = { destination ->
+                        onNavigate = navigate@{ destination ->
+                            if (destination == AppDestination.SWITCH_PROFILE && currentDestination != ProfileChooserKey) {
+                                backStack.pushTransient(ProfileChooserKey)
+                                return@navigate
+                            }
                             if (currentDestination?.destination == destination) {
                                 focusManager.moveFocus(FocusDirection.Right)
                             } else {
@@ -1932,6 +2167,7 @@ fun AppRoot(
                                 if (destination == AppDestination.RECORDINGS) {
                                     recordingsScreenState.open(at.bernhardberger.tvhplayer.core.DvrLibraryMode.ARCHIVE)
                                 }
+                                if (currentDestination == ProfileChooserKey) backStack.popNavigation()
                                 navigateTopLevel(
                                     destination.toTopLevelKey(
                                         settingsSection = backStack.lastSettingsSection(),
@@ -2007,6 +2243,7 @@ private fun AppDestination.toTopLevelKey(
     AppDestination.GUIDE -> GuideKey
     AppDestination.RECORDINGS -> RecordingsKey
     AppDestination.SETTINGS -> SettingsKey(settingsSection ?: SettingsSection.GENERAL)
+    AppDestination.SWITCH_PROFILE,
     AppDestination.LIVE_PLAYER,
     AppDestination.RECORDING_PLAYER -> error("Transient destination is not top-level")
 }

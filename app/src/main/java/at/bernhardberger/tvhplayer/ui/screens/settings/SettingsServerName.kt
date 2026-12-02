@@ -49,18 +49,38 @@ internal fun SettingsServerName(
     onSave: (String?) -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-    var name by rememberSaveable(profile.id.value) { mutableStateOf(profile.label.orEmpty()) }
-    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    val save = { onSave(name.trim().takeIf { it.isNotEmpty() }) }
     val fallback = serverProfileAddress(profile)
-    val fieldLabel = stringResource(R.string.server_name_field)
+    SettingsNameEditor(
+        initialName = profile.label.orEmpty(),
+        title = stringResource(R.string.server_name_title),
+        body = stringResource(R.string.server_name_body, fallback),
+        fieldLabel = stringResource(R.string.server_name_field),
+        fieldTag = SERVER_NAME_FIELD,
+        saveTag = SERVER_NAME_SAVE,
+        onSave = { onSave(it.ifEmpty { null }) },
+        onBack = onBack,
+    )
+}
+
+@Composable
+internal fun SettingsNameEditor(
+    initialName: String,
+    title: String,
+    body: String,
+    fieldLabel: String,
+    fieldTag: String,
+    saveTag: String,
+    onSave: (String) -> Unit,
+    onBack: () -> Unit,
+    error: String? = null,
+    onEdit: () -> Unit = {},
+) {
+    BackHandler(onBack = onBack)
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     SettingsSetupFrame {
         GuidedStepLayout(guidance = {
-            GuidedStepGuidance(
-                title = stringResource(R.string.server_name_title),
-                body = stringResource(R.string.server_name_body, fallback),
-            )
+            GuidedStepGuidance(title = title, body = body)
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -70,12 +90,13 @@ internal fun SettingsServerName(
                     modifier = Modifier.clearAndSetSemantics {},
                 )
                 TvOutlinedTextField(
-                    id = SERVER_NAME_FIELD,
+                    id = fieldTag,
                     editingId = editingId,
                     setEditingId = { editingId = it },
                     value = name,
                     onValueChange = { value ->
                         name = value.filterNot(Char::isISOControl).take(SERVER_NAME_MAX_LENGTH)
+                        onEdit()
                     },
                     label = null,
                     keyboardOptions = KeyboardOptions(
@@ -83,19 +104,20 @@ internal fun SettingsServerName(
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Done,
                     ),
-                    supportingText = { FieldText(stringResource(R.string.server_name_limit)) },
+                    supportingText = { FieldText(error ?: stringResource(R.string.server_name_limit)) },
+                    isError = error != null,
                     onImeAction = { editingId = null },
                     modifier = arrivalFocus()
                         .width(TvBrowseColumnWidth)
-                        .testTag(SERVER_NAME_FIELD)
+                        .testTag(fieldTag)
                         .semantics { contentDescription = fieldLabel },
                 )
             }
             GuidedStepAction(
                 title = stringResource(R.string.server_name_save),
                 icon = AppR.drawable.ic_check,
-                onClick = save,
-                modifier = Modifier.testTag(SERVER_NAME_SAVE),
+                onClick = { onSave(name.trim()) },
+                modifier = Modifier.testTag(saveTag),
             )
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.UserProfiles
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import androidx.compose.ui.Modifier
@@ -57,6 +58,8 @@ internal fun SettingsScreen(
     backEnabled: Boolean = true,
     isCurrent: Boolean = true,
     onGoHome: () -> Unit = {},
+    onUseUserProfile: suspend (String, () -> Boolean) -> Unit = { _, _ -> },
+    openConnectionSetup: Boolean = false,
     settingsStore: UiSettingsStore = koinInject(),
     profileOwner: AppProfileOwner = koinInject(),
     playbackInterruption: () -> PlaybackInterruption = rememberPlaybackInterruption(),
@@ -70,6 +73,14 @@ internal fun SettingsScreen(
     }
     val navigation = rememberDepthNavigationState(SETTINGS_ROOT, section.name)
     val servers = rememberServerSettingsState(navigation, profileOwner, playbackInterruption, stopPlayback)
+    val users by profileOwner.userProfiles.collectAsStateWithLifecycle(initialValue = UserProfiles())
+    var pendingSetup by rememberSaveable { mutableStateOf(openConnectionSetup) }
+    LaunchedEffect(pendingSetup, isCurrent) {
+        if (pendingSetup && isCurrent) {
+            servers.actions.onAdd()
+            pendingSetup = false
+        }
+    }
     val observation by channelsVm.observation.collectAsStateWithLifecycle()
     val profiles = observation.currentDvrConfigurations()
     val settings by settingsStore.settings.collectAsStateWithLifecycle(initialValue = UiSettings())
@@ -86,7 +97,8 @@ internal fun SettingsScreen(
     val connectionName = connectionScopeName(profileList)
     val levels = settingsGeneralLevels(navigation) + connectionLevels + settingsPlayerLevels(navigation) + listOf(
         settingsRootLevel(recordingLevels.isNotEmpty(),
-            connectionRootStatus(profileList, connectionOverviewStatus(connectionPresentation, profileOwner))),
+            connectionRootStatus(profileList, connectionOverviewStatus(connectionPresentation, profileOwner)),
+            users.active?.name),
         settingsKeepChannelLevel(navigation),
         settingsWarmPlaybackLevel(navigation),
         settingsStreamProfileLevel(navigation, connectionName = connectionName),
@@ -97,11 +109,25 @@ internal fun SettingsScreen(
     ) + recordingLevels + settingsAboutLevels(observation.sessionState, companionInstalled,
         onWhatsNewOpened = { scope.launch { settingsStore.markWhatsNewSeen(BuildConfig.VERSION_CODE) } }) +
         listOf(settingsApplianceLevel(companionInstalled))
-    SettingsScreenNavigation(navigation, levels, initialFocusEnabled, contentPadding, backEnabled, isCurrent,
-        setup = servers.setupContent(backEnabled && isCurrent && initialFocusEnabled, onGoHome),
-        onCloseSetup = servers::closeSetup,
-        dialog = servers.dialogContent(),
-        onCloseDialog = servers::closeDialogs)
+    var pendingProfiles by rememberSaveable { mutableStateOf(section == SettingsSection.PROFILES) }
+    val rootItems = levels.first { it.id == SETTINGS_ROOT }.rows.map { it.item }
+    LaunchedEffect(pendingProfiles, isCurrent, users.active?.id) {
+        if (pendingProfiles && isCurrent && users.active != null) {
+            val item = rootItems.first { it.id == SettingsSection.PROFILES.name }
+            if (navigation.stack.active.levelId == SETTINGS_ROOT) {
+                navigation.update(navigation.stack.focus(item.id, rootItems).enter(item, rootItems))
+            }
+            pendingProfiles = false
+        }
+    }
+    UserProfileSettings(navigation, users, profileOwner, onUseUserProfile, isCurrent) {
+            profileLevels, editor, closeEditor, dialog, closeDialog ->
+        SettingsScreenNavigation(navigation, levels + profileLevels, initialFocusEnabled, contentPadding, backEnabled, isCurrent,
+            setup = editor ?: servers.setupContent(backEnabled && isCurrent && initialFocusEnabled, onGoHome),
+            onCloseSetup = if (editor != null) closeEditor else servers::closeSetup,
+            dialog = dialog ?: servers.dialogContent(),
+            onCloseDialog = if (dialog != null) closeDialog else servers::closeDialogs)
+    }
 }
 
 /** Connection carries its status; About always names the installed version. */
@@ -109,6 +135,7 @@ internal fun SettingsScreen(
 internal fun settingsRootLevel(
     showRecordings: Boolean = false,
     connectionStatus: ConnectionOverviewStatus? = null,
+    activeUserName: String? = null,
 ): DepthLevel = settingsLevel(SETTINGS_ROOT, stringResource(R.string.nav_settings), buildList {
     add(
         settingsRow(
@@ -116,6 +143,8 @@ internal fun settingsRootLevel(
             child = SettingsSection.GENERAL.name, icon = AppR.drawable.ic_tune,
         ),
     )
+    add(settingsRow(SettingsSection.PROFILES.name, stringResource(R.string.settings_profiles), activeUserName,
+        child = SettingsSection.PROFILES.name, icon = AppR.drawable.ic_person))
     add(
         settingsRow(
             SettingsSection.CONNECTION.name, stringResource(R.string.settings_connection_nav), connectionStatus?.title,

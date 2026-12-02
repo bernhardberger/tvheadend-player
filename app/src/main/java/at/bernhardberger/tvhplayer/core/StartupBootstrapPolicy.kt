@@ -16,6 +16,7 @@ sealed interface MainStartupState {
         val server: ServerSettings,
         val autoStartPlayback: Boolean,
         val simpleMode: Boolean = false,
+        val askForProfile: Boolean = false,
     ) : MainStartupState
 }
 
@@ -31,6 +32,7 @@ internal class StartupBootstrapCoordinator(
     private val onStartupRequestCreationHandled: () -> Unit = {},
     private val startupState: MutableStateFlow<MainStartupState> =
         MutableStateFlow(MainStartupState.ResolvingLocal),
+    private val shouldAskForProfile: suspend () -> Boolean = { false },
 ) {
     private val bootstrapMutex = Mutex()
     val state = startupState.asStateFlow()
@@ -41,13 +43,14 @@ internal class StartupBootstrapCoordinator(
 
             val server = loadServerSettings()
             val uiSettings = loadUiSettings()
+            val askForProfile = shouldAskForProfile()
             currentCoroutineContext().ensureActive()
             val configured = server.host.isNotBlank()
             val autoStartPlayback = configured && (uiSettings.autoStartPlayback || uiSettings.simpleMode)
-            if (configured && uiSettings.simpleMode) {
+            if (configured && uiSettings.simpleMode && !askForProfile) {
                 applianceLaunchRequests.redirectBrowseEntryToLive(isLivePlayerVisible = false)
             }
-            if (createStartupRequest) {
+            if (createStartupRequest && !askForProfile) {
                 applianceLaunchRequests.requestStartup(
                     autoStartPlayback,
                 )
@@ -57,6 +60,7 @@ internal class StartupBootstrapCoordinator(
                 server = server,
                 autoStartPlayback = autoStartPlayback,
                 simpleMode = uiSettings.simpleMode,
+                askForProfile = askForProfile,
             )
         }
     }

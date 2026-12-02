@@ -254,6 +254,8 @@ internal fun SettingsRouteContent(
     backEnabled: Boolean,
     isCurrent: Boolean,
     onGoHome: () -> Unit,
+    onUseUserProfile: suspend (String, () -> Boolean) -> Unit,
+    openConnectionSetup: Boolean,
 ) {
     if (contentAllowed) {
         ContentContainer {
@@ -267,6 +269,8 @@ internal fun SettingsRouteContent(
                 backEnabled = backEnabled,
                 isCurrent = isCurrent,
                 onGoHome = onGoHome,
+                onUseUserProfile = onUseUserProfile,
+                openConnectionSetup = openConnectionSetup,
             )
         }
     }

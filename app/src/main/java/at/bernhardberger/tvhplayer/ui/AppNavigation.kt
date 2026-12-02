@@ -15,6 +15,7 @@ internal enum class AppDestination {
     CHANNELS,
     GUIDE,
     RECORDINGS,
+    SWITCH_PROFILE,
     SETTINGS,
     LIVE_PLAYER,
     RECORDING_PLAYER,
@@ -33,8 +34,12 @@ internal data object GuideKey : AppNavKey
 internal data object RecordingsKey : AppNavKey
 
 @Serializable
+internal data object ProfileChooserKey : AppNavKey
+
+@Serializable
 internal data class SettingsKey(
     val section: SettingsSection = SettingsSection.GENERAL,
+    val openConnectionSetup: Boolean = false,
 ) : AppNavKey
 
 @Serializable
@@ -60,6 +65,7 @@ internal data class RecordingPlayerKey(
 @Serializable
 internal enum class SettingsSection {
     GENERAL,
+    PROFILES,
     CHANNEL_TAGS,
     CONNECTION,
     PLAYER,
@@ -79,6 +85,7 @@ internal val AppNavKey.destination: AppDestination
         ChannelsKey -> AppDestination.CHANNELS
         GuideKey -> AppDestination.GUIDE
         RecordingsKey -> AppDestination.RECORDINGS
+        ProfileChooserKey -> AppDestination.SWITCH_PROFILE
         is SettingsKey -> AppDestination.SETTINGS
         is LivePlayerKey -> AppDestination.LIVE_PLAYER
         is RecordingPlayerKey -> AppDestination.RECORDING_PLAYER
@@ -135,6 +142,7 @@ internal fun List<AppNavKey>.hasTransientDestinationBelowTop(): Boolean =
     dropLast(1).any(AppNavKey::isTransientDestination)
 
 internal fun AppNavKey.isTransientDestination(): Boolean = when (this) {
+    ProfileChooserKey,
     is LivePlayerKey,
     is RecordingPlayerKey -> true
     HomeKey,

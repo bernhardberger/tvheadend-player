@@ -30,6 +30,183 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppProfileOwnerTest {
+    @Test fun selectingAUserStopsPlaybackAndChangesScopeWithoutReconnectingOnTheSameConnection() = runTest {
+        val store = FakeServerProfileStore()
+        val connection = (store.addAnonymous("192.0.2.1", activate = true) as ServerProfileWriteResult.Applied).id
+        val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+        val session = FakeTvheadendSession()
+        val owner = owner(session, store, settings)
+        val original = owner.userProfiles.first().active!!
+        assertNull(owner.addUserProfile("  "))
+        assertNull(owner.addUserProfile(" ${original.name.uppercase(java.util.Locale.ROOT)} "))
+        val next = owner.addUserProfile("  Second viewer  ")!!
+        assertEquals("Second viewer", next.name)
+        assertEquals(listOf(connection.value), next.connectionIds)
+        assertFalse(owner.renameUserProfile(next.id, " ${original.name} "))
+        val callsBefore = session.calls.toList()
+        var stopped = false
+        assertEquals(next, owner.useUserProfile(next.id) {
+            assertEquals(original.id, settings.userProfiles.active()?.id)
+            stopped = true
+        })
+        assertTrue(stopped)
+        assertEquals(callsBefore, session.calls)
+        assertEquals(UserConnection(next.id, connection), owner.playbackUserConnection)
+        assertEquals(next, owner.userProfiles.first().lastFull)
+        owner.setUserProfileMode(original.id, UserProfileMode.SIMPLE)
+        assertEquals(original.id, owner.useUserProfile(original.id) {}?.id)
+        assertEquals(next, owner.userProfiles.first().lastFull)
+        owner.setUserProfileMode(original.id, UserProfileMode.FULL)
+        owner.useUserProfile(next.id) {}
+        owner.setUserProfileMode(next.id, UserProfileMode.SIMPLE)
+        assertEquals(original.id, owner.userProfiles.first().lastFull?.id)
+    }
+
+    @Test fun selectingAUserOnAnotherConnectionCommitsOnlyAfterSuccessfulSignInAndPublication() {
+        for ((authenticated, failPublication, previousDetached) in listOf(
+            Triple(false, false, false), Triple(true, false, false),
+            Triple(true, true, false), Triple(true, true, true),
+        )) runTest {
+            val store = FakeServerProfileStore()
+            val first = (store.addAnonymous("192.0.2.1", activate = true) as ServerProfileWriteResult.Applied).id
+            val second = (store.addAnonymous("192.0.2.2") as ServerProfileWriteResult.Applied).id
+            val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+            val users = settings.userProfiles
+            val original = users.initialize(store.profiles() as ServerProfileListResult.Available, "Original")
+            val other = users.add("Second viewer")!!
+            users.select(other.id)
+            users.selectConnection(second)
+            users.select(original.id)
+            if (previousDetached) users.selectConnection(null)
+            val session = FakeTvheadendSession()
+            var readFailed = false
+            val owner = owner(session, object : ServerProfileStore by store {
+                override suspend fun loadActive(): ServerProfileReadResult =
+                    if (previousDetached) ServerProfileReadResult.Unavailable else store.loadActive()
+
+                override suspend fun profiles(): ServerProfileListResult {
+                    val result = store.profiles() as ServerProfileListResult.Available
+                    if (failPublication && !readFailed && result.activeId == second) {
+                        readFailed = true
+                        error("Readback failed")
+                    }
+                    return result
+                }
+            }, settings)
+            val before = users.state.first()
+            val baselineConnects = session.calls.count { it == FakeSessionCall.CONNECT }
+            val chosen = async { owner.useUserProfile(other.id) {} }
+            runCurrent()
+            assertEquals(before, users.state.first())
+            assertEquals(first, (store.profiles() as ServerProfileListResult.Available).activeId)
+            assertEquals(baselineConnects + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+            session.publish(if (authenticated) readyObservation() else
+                SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED)))
+            runCurrent()
+            if (authenticated && !failPublication) {
+                assertEquals(other.id, chosen.await()?.id)
+                assertEquals(second, (store.profiles() as ServerProfileListResult.Available).activeId)
+                assertEquals(other.id, users.state.first().lastFull?.id)
+                assertEquals(UserConnection(other.id, second), owner.playbackUserConnection)
+            } else {
+                assertNull(chosen.await())
+                assertEquals(first, (store.profiles() as ServerProfileListResult.Available).activeId)
+                assertEquals(before, users.state.first())
+                assertEquals(if (previousDetached) null else UserConnection(original.id, first), owner.playbackUserConnection)
+            }
+        }
+    }
+
+    @Test fun failedDisconnectKeepsThePreviousUserAndRestoresTheConnection() = runTest {
+        val store = FakeServerProfileStore()
+        val connection = (store.addAnonymous("192.0.2.1", activate = true) as ServerProfileWriteResult.Applied).id
+        val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+        val users = settings.userProfiles
+        val original = users.initialize(store.profiles() as ServerProfileListResult.Available, "Original")
+        val detached = users.add("Detached")!!
+        users.select(detached.id)
+        users.selectConnection(null)
+        users.select(original.id)
+        val fake = FakeTvheadendSession()
+        var failNextDisconnect = false
+        val session = object : TvheadendSession by fake {
+            override suspend fun disconnect() {
+                fake.disconnect()
+                if (failNextDisconnect) {
+                    failNextDisconnect = false
+                    error("Disconnect failed")
+                }
+            }
+        }
+        val owner = owner(session, store, settings)
+        val generation = owner.configurationGeneration.value
+        val connects = fake.calls.count { it == FakeSessionCall.CONNECT }
+        failNextDisconnect = true
+        assertNull(owner.useUserProfile(detached.id) {})
+        assertEquals(original.id, users.active()?.id)
+        assertEquals(connection, owner.liveProfile.value)
+        assertEquals(UserConnection(original.id, connection), owner.playbackUserConnection)
+        assertEquals(generation, owner.configurationGeneration.value)
+        assertEquals(connects + 1, fake.calls.count { it == FakeSessionCall.CONNECT })
+    }
+
+    @Test fun unavailableSdkSelectionAbortsADetachedUsersSwitchBeforeStoppingPlayback() = runTest {
+        val store = FakeServerProfileStore()
+        val previous = (store.addAnonymous("192.0.2.1", activate = true) as ServerProfileWriteResult.Applied).id
+        val settings = PlayerSettingsStore(InMemoryPreferencesDataStore())
+        val users = settings.userProfiles
+        val original = users.initialize(store.profiles() as ServerProfileListResult.Available, "Original")
+        val other = checkNotNull(users.add("Other viewer"))
+        users.selectConnection(null)
+        val session = FakeTvheadendSession()
+        var sdkListUnavailable = false
+        val owner = owner(session, object : ServerProfileStore by store {
+            override suspend fun profiles(): ServerProfileListResult =
+                if (sdkListUnavailable) ServerProfileListResult.Unavailable else store.profiles()
+        }, settings)
+        val callsBefore = session.calls.toList()
+        var stopped = false
+        sdkListUnavailable = true
+        val switching = backgroundScope.async { owner.useUserProfile(other.id) { stopped = true } }
+        runCurrent()
+        assertFalse("An unknown rollback selection must not stop playback", stopped)
+        assertEquals(callsBefore, session.calls)
+        assertNull(switching.await())
+        assertEquals(previous, (store.profiles() as ServerProfileListResult.Available).activeId)
+        assertEquals(original.id, users.active()?.id)
+    }
+
+    @Test fun startupUsesTheNamedProfileAndRemovingItResetsStartupWithoutDeletingSharedConnections() = runTest {
+        val store = FakeServerProfileStore()
+        val shared = (store.addAnonymous("192.0.2.1", activate = true) as ServerProfileWriteResult.Applied).id
+        val data = InMemoryPreferencesDataStore()
+        val settings = PlayerSettingsStore(data)
+        val users = settings.userProfiles
+        val original = users.initialize(store.profiles() as ServerProfileListResult.Available, "Original")
+        val other = users.add("Second viewer")!!
+        val unshared = (store.addAnonymous("192.0.2.2") as ServerProfileWriteResult.Applied).id
+        users.select(other.id)
+        users.selectConnection(unshared)
+        val scopedKey = stringPreferencesKey("fixtureChoice")
+        data.edit { it.setUserPreference(scopedKey, "value") }
+        users.select(original.id)
+        users.setStartWith(other.id)
+        val session = FakeTvheadendSession()
+        val owner = owner(session, store, settings)
+        assertEquals(other.id, users.active()?.id)
+        assertEquals(unshared, owner.liveProfile.value)
+        assertFalse(owner.removeUserProfile(other.id))
+        val switch = async { owner.useUserProfile(original.id) {} }
+        runCurrent()
+        session.publish(readyObservation())
+        assertEquals(original.id, switch.await()?.id)
+        assertTrue(owner.removeUserProfile(other.id))
+        assertEquals(listOf(original.id), users.state.first().profiles.map { it.id })
+        assertNull(users.state.first().startWithId)
+        assertEquals(listOf(shared), (store.profiles() as ServerProfileListResult.Available).profiles.map { it.id })
+        assertFalse(data.data.first().asMap().keys.any { it.name.startsWith("user:${other.id}:") })
+    }
+
     @Test fun startupRestoresThePersistedConnectionInsteadOfAdoptingAnInterruptedSwitch() {
         listOf(false, true).forEach { hadCurrent -> runTest {
         val store = FakeServerProfileStore()
@@ -928,6 +1105,10 @@ class AppProfileOwnerTest {
             assertEquals(43L, data.data.first()[sharedRecent])
             assertEquals(listOf(other.value), settings.userProfiles.active()?.connectionIds)
             assertNull(settings.userProfiles.active()?.currentConnectionId)
+            assertNull((owner.profiles.value as ServerProfileListResult.Available).activeId)
+            assertEquals(ServerProfileWriteResult.Applied(id), owner.setActive(id))
+            assertEquals(id.value, settings.userProfiles.active()?.currentConnectionId)
+            assertEquals(id, owner.liveProfile.value)
             return@runTest
         }
         assertTrue(events.indexOf("disconnect") < events.indexOf("profiles"))

@@ -23,7 +23,7 @@ import org.junit.Test
 
 class UiSettingsTest {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun simpleSwitchAndLeaveChangeOnlyTheCurrentUsersMode() = kotlinx.coroutines.test.runTest {
+    @Test fun modeChangesAffectOnlyTheNamedProfile() = kotlinx.coroutines.test.runTest {
         val data = InMemoryPreferencesDataStore(preferencesOf(
             booleanPreferencesKey("simpleMode") to true,
             booleanPreferencesKey("autoStartPlayback") to true,
@@ -67,16 +67,16 @@ class UiSettingsTest {
                 listOf(first, first.copy(id = "another-user", mode = UserProfileMode.FULL)),
             )
         }
-        store.setSimpleMode(false)
-        store.setSimpleMode(true)
+        data.edit { it.setUserProfileMode(firstUserId, UserProfileMode.FULL) }
+        data.edit { it.setUserProfileMode(firstUserId, UserProfileMode.SIMPLE) }
         assertEquals(UserProfileMode.SIMPLE, data.data.first().userProfileMode())
         store.setAutoStartPlayback(true)
         data.edit { it[active] = "another-user" }
         assertFalse(store.settings.first().simpleMode)
         assertFalse(store.settings.first().autoStartPlayback)
-        store.setSimpleMode(true)
+        data.edit { it.setUserProfileMode("another-user", UserProfileMode.SIMPLE) }
         data.edit { it[active] = firstUserId }
-        store.setSimpleMode(false)
+        data.edit { it.setUserProfileMode(firstUserId, UserProfileMode.FULL) }
         assertEquals(UserProfileMode.FULL, data.data.first().userProfileMode())
         assertTrue(store.settings.first().autoStartPlayback)
         data.edit { it[active] = "another-user" }

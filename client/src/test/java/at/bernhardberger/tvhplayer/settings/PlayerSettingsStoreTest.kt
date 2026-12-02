@@ -86,11 +86,11 @@ class PlayerSettingsStoreTest {
         store.setTimeshiftEnabled(true)
         assertTrue(store.playerSettings.first().timeshiftEnabled)
 
-        dataStore.edit { it.setUserProfileMode(UserProfileMode.SIMPLE) }
+        dataStore.edit { it.setUserProfileMode(checkNotNull(it[activeUserProfileKey]), UserProfileMode.SIMPLE) }
         assertFalse(store.playerSettings.first().timeshiftEnabled)
         assertTrue(dataStore.data.first().userPreference(booleanPreferencesKey("timeshiftEnabled")) == true)
 
-        dataStore.edit { it.setUserProfileMode(UserProfileMode.FULL) }
+        dataStore.edit { it.setUserProfileMode(checkNotNull(it[activeUserProfileKey]), UserProfileMode.FULL) }
         assertTrue(store.playerSettings.first().timeshiftEnabled)
     }
 

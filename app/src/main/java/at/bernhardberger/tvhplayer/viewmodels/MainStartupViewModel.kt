@@ -54,6 +54,14 @@ class MainStartupViewModel(
             markStartupRequestCreationHandled(savedStateHandle)
         },
         startupState = _state,
+        shouldAskForProfile = {
+            if (createStartupRequest) {
+                val users = profileOwner.userProfiles.first()
+                (users.askAtStartup && users.profiles.size > 1).also {
+                    if (it) savedStateHandle[STARTUP_PROFILE_CHOOSER_KEY] = true
+                }
+            } else savedStateHandle.get<Boolean>(STARTUP_PROFILE_CHOOSER_KEY) == true
+        },
     )
 
     init {
@@ -88,6 +96,7 @@ class MainStartupViewModel(
         private const val RETAINED_REQUEST_ID_KEY = "startup.retainedRequestId"
         private const val STARTUP_REQUEST_CREATION_HANDLED_KEY =
             "startup.requestCreationHandled"
+        private const val STARTUP_PROFILE_CHOOSER_KEY = "startup.profileChooser"
 
         internal fun createRetainedApplianceLaunchRequests(
             savedStateHandle: SavedStateHandle,

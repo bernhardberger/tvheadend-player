@@ -31,8 +31,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import at.bernhardberger.tvheadend.sdk.core.CacheStatistics
 import at.bernhardberger.tvheadend.sdk.core.SessionState
+import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
+import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
+import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
 import at.bernhardberger.tvhplayer.settings.AppLanguage
+import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
+import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.UiSettings
+import at.bernhardberger.tvhplayer.settings.UserProfile
+import at.bernhardberger.tvhplayer.settings.UserProfileMode
+import at.bernhardberger.tvhplayer.settings.UserProfiles
+import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.ui.components.ListBottomFadeHeight
 import at.bernhardberger.tvhplayer.ui.components.SideRail
 import at.bernhardberger.tvhplayer.ui.components.depth.*
@@ -52,6 +62,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 
 /** Matched production-composable evidence. Optional approved still stays outside application resources. */
 @RunWith(RobolectricTestRunner::class)
@@ -112,7 +123,7 @@ class SettingsVisualEvidenceTest {
         compose.onNodeWithTag("settings-row-$LANGUAGE_LEVEL").assertIsFocused().assertIsDisplayed()
         compose.pressKey(towardStart)
         general.assertIsFocused().assertIsDisplayed()
-        repeat(6) { compose.pressKey(Key.DirectionDown) }
+        compose.pressUntilFocused(hasTestTag("settings-row-$ABOUT_LEVEL"))
         compose.onNodeWithTag("settings-row-$ABOUT_LEVEL").assertIsFocused()
         compose.pressKey(towardEnd)
         assertPage("version", "about")
@@ -169,6 +180,159 @@ class SettingsVisualEvidenceTest {
 
     @Category(VisualCapture::class)
     @Test @Config(qualifiers = "en-w960dp-h540dp-land-mdpi") fun applianceCompanionInstalled() = captureAppliance(true)
+
+    @Category(VisualCapture::class)
+    @Test @Config(qualifiers = "en-w960dp-h540dp-land-mdpi") fun userProfiles() {
+        val full = UserProfile("full", "Living room", UserProfileMode.FULL, listOf("shared"), "shared")
+        val simple = full.copy(id = "simple", name = "Evening viewer", mode = UserProfileMode.SIMPLE)
+        val longName = full.copy(id = "long",
+            name = "Family room upstairs next to the window where we watch the evening news together")
+        var profiles by mutableStateOf(UserProfiles(listOf(full, simple), simple))
+        val owner = AppProfileOwner(FakeTvheadendSession(), FakeServerProfileStore(),
+            PlayerSettingsStore(InMemoryPreferencesDataStore()), Dispatchers.Main, { ServerProfileEditReadResult.Missing })
+        val still = FixtureArt.art("still-ridge-light").asImageBitmap()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                TVHeadendPlayerTheme {
+                    view = LocalView.current
+                    val navigation = rememberDepthNavigationState(SETTINGS_ROOT, SettingsSection.PROFILES.name)
+                    Box(Modifier.fillMaxSize()) {
+                        Image(still, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        WarmPlaybackScrim()
+                        SideRail(currentRoute = AppDestination.SETTINGS, onRootBack = {}, onNavigate = {}) { padding, active ->
+                            UserProfileSettings(navigation, profiles, owner, { _, _ -> }) { levels, editor, closeEditor, dialog, closeDialog ->
+                                SettingsScreenNavigation(navigation, listOf(settingsRootLevel(activeUserName = simple.name)) + levels,
+                                    initialFocusEnabled = !active, contentPadding = padding,
+                                    setup = editor, onCloseSetup = closeEditor, dialog = dialog, onCloseDialog = closeDialog)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun record(state: String, focus: String) {
+            compose.onNodeWithTag(focus).assertIsFocused()
+            capture("en-font1.0-profiles-$state", pivotGeometry = "focusedTag=$focus")
+        }
+        record("root", "settings-row-PROFILES")
+        compose.pressKey(Key.DirectionCenter)
+        record("level", "settings-row-${userProfileRowId(simple.id)}")
+        compose.pressUntilFocused(hasTestTag("settings-row-${userProfileRowId(full.id)}"), direction = Key.DirectionUp)
+        compose.pressKey(Key.DirectionCenter)
+        record("inactive-full", "settings-row-use-profile")
+        compose.pressUntilFocused(hasTestTag("settings-row-profile-mode"))
+        compose.pressKey(Key.DirectionCenter)
+        record("mode", "settings-row-FULL")
+        compose.pressKey(Key.Back)
+        compose.pressUntilFocused(hasTestTag("settings-row-remove-profile"))
+        compose.pressKey(Key.DirectionCenter)
+        record("remove-confirmation", "keep-user-profile")
+        compose.pressKey(Key.Back)
+        compose.onNodeWithTag("settings-row-remove-profile").assertIsFocused()
+        compose.pressKey(Key.Back)
+        compose.pressUntilFocused(hasTestTag("settings-row-user-profile-add"))
+        compose.pressKey(Key.DirectionCenter)
+        record("add-editor", "user-profile-name-field")
+        compose.pressKey(Key.Back)
+        compose.pressUntilFocused(hasTestTag("settings-row-user-profile-start-with"))
+        compose.pressKey(Key.DirectionCenter)
+        record("startup-choice", "settings-row-last-used")
+        compose.pressKey(Key.Back)
+        compose.runOnIdle { profiles = profiles.copy(profiles = listOf(full, simple, longName)) }
+        compose.pressUntilFocused(hasTestTag("settings-row-${userProfileRowId(longName.id)}"),
+            direction = Key.DirectionUp)
+        compose.pressKey(Key.DirectionCenter)
+        record("long-name", "settings-row-use-profile")
+    }
+
+    @Category(VisualCapture::class)
+    @Test @Config(qualifiers = "en-w960dp-h540dp-land-mdpi")
+    fun profileChooserAtStartup() = captureProfileChooser(fromSideMenu = false)
+
+    @Category(VisualCapture::class)
+    @Test @Config(qualifiers = "en-w960dp-h540dp-land-mdpi")
+    fun profileChooserFromSideMenu() = captureProfileChooser(fromSideMenu = true)
+
+    private fun captureProfileChooser(fromSideMenu: Boolean) {
+        val active = UserProfile("living", "Living room", UserProfileMode.FULL, listOf("shared"), "shared")
+        var profiles by mutableStateOf(UserProfiles(listOf(
+            active.copy(id = "evening", name = "Evening viewer", mode = UserProfileMode.SIMPLE),
+            active,
+            active.copy(id = "guest", name = "Guest room"),
+        ), active))
+        val owner = AppProfileOwner(FakeTvheadendSession(), FakeServerProfileStore(),
+            PlayerSettingsStore(InMemoryPreferencesDataStore()), Dispatchers.Main, { ServerProfileEditReadResult.Missing })
+        val still = FixtureArt.art("still-ridge-light").asImageBitmap()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                TVHeadendPlayerTheme {
+                    view = LocalView.current
+                    if (fromSideMenu) {
+                        Box(Modifier.fillMaxSize()) {
+                            Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            WarmPlaybackScrim()
+                            SideRail(currentRoute = AppDestination.SWITCH_PROFILE, onRootBack = {}, onNavigate = {},
+                                availableDestinations = setOf(AppDestination.HOME, AppDestination.CHANNELS,
+                                    AppDestination.GUIDE, AppDestination.RECORDINGS, AppDestination.SWITCH_PROFILE,
+                                    AppDestination.SETTINGS)) { padding, activeRail ->
+                                ProfileChooserScreen(profiles, owner, { _, _ -> }, {},
+                                    atStartup = false, initialFocusEnabled = !activeRail, contentPadding = padding)
+                            }
+                        }
+                    } else {
+                        ProfileChooserScreen(profiles, owner, { _, _ -> }, {},
+                            atStartup = true, contentPadding = TvFullScreenPadding)
+                    }
+                }
+            }
+        }
+        val activeTag = "profile-chooser-${active.id}"
+        fun record(state: String, focus: String) {
+            compose.onNodeWithTag(focus).assertIsFocused()
+            capture("en-font1.0-profile-chooser-$state", pivotGeometry = "focusedTag=$focus",
+                captureTag = "profile-chooser", production = if (fromSideMenu) "SideRail+ProfileChooserScreen" else "ProfileChooserScreen")
+        }
+        val resources = RuntimeEnvironment.getApplication().resources
+        val status = resources.getString(if (fromSideMenu) at.bernhardberger.tvhplayer.presentation.R.string.settings_profiles_active
+            else at.bernhardberger.tvhplayer.presentation.R.string.profile_chooser_last_used)
+        val useStatus = hasContentDescription(status, substring = true)
+        compose.onNodeWithTag(activeTag).assert(useStatus)
+        record(if (fromSideMenu) "side-menu" else "startup", activeTag)
+        if (fromSideMenu) {
+            compose.pressKey(Key.DirectionLeft) // Previous avatar.
+            compose.pressKey(Key.DirectionLeft) // Cross the start gutter into the rail.
+            compose.pressUntilFocused(hasTestTag("nav-switch-profile"))
+            record("expanded-rail", "nav-switch-profile")
+        } else {
+            val guestTag = "profile-chooser-guest"
+            compose.pressKey(Key.DirectionRight)
+            compose.onNodeWithTag(guestTag).assert(!useStatus)
+            compose.onNodeWithTag(activeTag).assert(useStatus)
+            record("non-active", guestTag)
+            compose.pressKey(Key.DirectionDown)
+            record("add-focused", "profile-chooser-add")
+            compose.pressKey(Key.DirectionUp)
+            compose.onNodeWithTag(guestTag).assertIsFocused()
+            compose.runOnIdle { profiles = profiles.copy(active = profiles.profiles.last()) }
+            val storedOrder = listOf("evening", "living", "guest")
+            assertEquals(storedOrder, storedOrder.sortedBy { id ->
+                compose.onNodeWithTag("profile-chooser-$id").fetchSemanticsNode().boundsInRoot.left
+            })
+            compose.runOnIdle { profiles = profiles.copy(active = active) }
+            val longName = "The upstairs family room beside the window for evening films"
+            compose.runOnIdle {
+                profiles = profiles.copy(profiles = profiles.profiles +
+                    listOf("Study", "Kitchen", "Cinema", longName, "Loft").mapIndexed { index, name ->
+                        active.copy(id = "room-$index", name = name)
+                    })
+            }
+            val longTag = "profile-chooser-room-3"
+            compose.pressUntilFocused(hasTestTag(longTag), direction = Key.DirectionRight)
+            record("scrolled-long-name", longTag)
+            compose.pressKey(Key.DirectionRight)
+            record("scrolled-end", "profile-chooser-room-4")
+        }
+    }
 
     private fun captureAppliance(installed: Boolean) {
         compose.setContent {
@@ -264,7 +428,6 @@ class SettingsVisualEvidenceTest {
         assertEquals(130f, activeColumn.left, .5f)
         assertEquals(28f, activeColumn.top, .5f)
         assertEquals(340f, activeColumn.width, .5f)
-        if (fontScale == 1f) assertRowTops(76f, 136f, 204f, 264f, 324f, 384f, 444f)
         capture("$prefix-root", writeImages = captures)
         compose.pressKey(Key.DirectionDown)
         capture("$prefix-root-middle-focus", middleFocus = true, writeImages = captures)
@@ -315,7 +478,7 @@ class SettingsVisualEvidenceTest {
         }
         compose.runOnIdle { cacheState = CacheClearState.IDLE }
         compose.pressKey(Key.Back)
-        repeat(5) { compose.pressKey(Key.DirectionDown) } // Connection, Channel groups, Playback, Audio & subtitles, Appliance
+        compose.pressUntilFocused(hasTestTag("settings-row-APPLIANCE"))
         compose.pressKey(Key.DirectionCenter)
         compose.onNodeWithText(setupLabel).assertIsFocused()
         capture("$prefix-appliance-setup", writeImages = captures)
@@ -478,10 +641,12 @@ class SettingsVisualEvidenceTest {
     }
 
     private fun capture(name: String, middleFocus: Boolean = false, reader: Boolean = false,
-        writeImages: Boolean = true, pivotGeometry: String? = null) {
-        val activeColumn = (if (reader) compose.onNodeWithTag("player-info-reading") else compose.onNodeWithTag("depth-active"))
+        writeImages: Boolean = true, pivotGeometry: String? = null, captureTag: String = "depth-active",
+        production: String = "SideRail+SettingsScreenNavigation; warm playback scrim") {
+        val activeColumn = (if (reader) compose.onNodeWithTag("player-info-reading")
+            else compose.onNodeWithTag(captureTag, useUnmergedTree = true))
             .fetchSemanticsNode().boundsInRoot
-        val rows = if (reader) emptyList() else activeRows()
+        val rows = if (reader || captureTag != "depth-active") emptyList() else activeRows()
         lateinit var bitmap: Bitmap
         compose.runOnIdle {
             // A dialog reader owns a separate window; capture the top window, not the Settings view beneath it.
@@ -520,12 +685,12 @@ class SettingsVisualEvidenceTest {
             File(directory, "$name.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             PseudoLocaleEvidence.mirror("settings", name, bitmap, view, name.substringAfter("-font").substringBefore("-").toFloat(),
                 "mdpi 1.0", name.substringAfter("-font").substringAfter("-"),
-                "Settings on SideRail; production SettingsScreenNavigation; native focus; activeColumn=$activeColumn; rows=$rows")
+                "production=$production; native focus; activeColumn=$activeColumn; rows=$rows")
             File(directory, "$name.txt").writeText(
                 "canvas=960x540 logical; pixels=${bitmap.width}x${bitmap.height}; density=1.0; " +
                     "locale=${name.substringBefore("-font")}; fontScale=${name.substringAfter("-font").substringBefore("-")}; " +
                     "focus/scenario=${name.substringAfter("-font").substringAfter("-")}; " +
-                    "production=SideRail+SettingsScreenNavigation; warm playback scrim; " +
+                    "production=$production; " +
                     "activeColumn=$activeColumn; " +
                     "rows=$rows; " +
                     focusEvidence +

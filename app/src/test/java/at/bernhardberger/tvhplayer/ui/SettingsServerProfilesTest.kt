@@ -48,6 +48,7 @@ import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.testutil.leaveTouchModeBeforeComposing
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.components.SERVER_AVATAR_IN_USE_TAG
 import at.bernhardberger.tvhplayer.ui.components.depth.DepthNavigationState
@@ -134,7 +135,7 @@ class SettingsServerProfilesTest {
     private var restorationGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     private var restoring = false
 
-    private fun settings(rail: Boolean = false, enter: Boolean = true) {
+    private fun settings(rail: Boolean = false, enter: Boolean = true, userProfiles: Boolean = false) {
         val connectedSession = object : TvheadendSession by session {
             override suspend fun disconnect() {
                 restorationGate?.let { restoring = true; it.await() }
@@ -189,7 +190,9 @@ class SettingsServerProfilesTest {
                                 Settings(padding, !drawerActive)
                             }
                         }
-                    } else if (settingsComposed) SettingsSetupFrame { Settings() }
+                    } else if (settingsComposed) SettingsSetupFrame {
+                        if (userProfiles) UserProfiles() else Settings()
+                    }
                     at.bernhardberger.tvhplayer.ui.notifications.AppShellNoticeHost(notices, owner, session)
                 }
             }
@@ -200,7 +203,8 @@ class SettingsServerProfilesTest {
             press(Key.DirectionDown)
             press(Key.DirectionUp)
         }
-        compose.onNodeWithTag("settings-row-${SettingsSection.CONNECTION.name}").assertIsFocused()
+        val section = if (userProfiles) SettingsSection.PROFILES else SettingsSection.CONNECTION
+        compose.onNodeWithTag("settings-row-${section.name}").assertIsFocused()
         if (enter) press(Key.DirectionCenter)
     }
 
@@ -221,6 +225,82 @@ class SettingsServerProfilesTest {
     }
 
     private val activeId get() = (owner.profiles.value as? ServerProfileListResult.Available)?.activeId
+
+    @Composable
+    private fun UserProfiles() {
+        navigation = rememberDepthNavigationState(SETTINGS_ROOT, SettingsSection.PROFILES.name)
+        val users by owner.userProfiles.collectAsStateWithLifecycle(
+            initialValue = at.bernhardberger.tvhplayer.settings.UserProfiles(),
+        )
+        UserProfileSettings(navigation, users, owner, { _, _ -> }) { levels, editor, closeEditor, dialog, closeDialog ->
+            SettingsScreenNavigation(navigation, listOf(settingsRootLevel(activeUserName = users.active?.name)) + levels,
+                setup = editor, onCloseSetup = closeEditor, dialog = dialog, onCloseDialog = closeDialog)
+        }
+    }
+
+    @Test fun profilesFocusTheActiveRowOnEntryAndRestoreTheVisitedRowsOnBack() {
+        stored()
+        settings(enter = false, userProfiles = true)
+        fun focus(tag: String, direction: Key = Key.DirectionDown) =
+            compose.pressUntilFocused(hasTestTag(tag), direction = direction, press = ::press)
+        fun focused(tag: String) = compose.onNodeWithTag(tag).assertIsFocused()
+        val active = runBlocking { owner.userProfiles.first().active!! }
+        val activeRow = "settings-row-${userProfileRowId(active.id)}"
+        val add = "settings-row-user-profile-add"
+        val field = "user-profile-name-field"
+        val save = "user-profile-name-save"
+        val validation = compose.activity.getString(at.bernhardberger.tvhplayer.presentation.R.string.settings_profiles_name_invalid)
+        focused("settings-row-PROFILES").assert(hasText(active.name))
+        press(Key.DirectionDown)
+        focused("settings-row-CONNECTION")
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        focused(activeRow)
+        focus(add)
+        press(Key.DirectionCenter)
+        focused(field)
+        focus(save)
+        press(Key.DirectionCenter)
+        compose.onNodeWithText(validation).assertExists()
+        type(field, "  ${active.name.uppercase(Locale.ROOT)}  ")
+        focus(save)
+        press(Key.DirectionCenter)
+        compose.onNodeWithText(validation).assertExists()
+        type(field, "Guest room")
+        focus(save)
+        press(Key.DirectionCenter)
+        val added = runBlocking { owner.userProfiles.first().profiles.single { it.id != active.id } }
+        focused("settings-row-use-profile")
+        focus("settings-row-profile-mode")
+        press(Key.DirectionCenter)
+        focused("settings-row-FULL").assertIsSelected()
+        press(Key.Back)
+        focused("settings-row-profile-mode")
+        focus("settings-row-profile-name", direction = Key.DirectionUp)
+        press(Key.DirectionCenter)
+        type(field, active.name)
+        focus(save)
+        press(Key.DirectionCenter)
+        compose.onNodeWithText(validation).assertExists()
+        press(Key.Back)
+        focused("settings-row-profile-name")
+        press(Key.Back)
+        focused("settings-row-${userProfileRowId(added.id)}")
+        press(Key.DirectionCenter)
+        focus("settings-row-remove-profile")
+        press(Key.DirectionCenter)
+        focused("keep-user-profile")
+        press(Key.Back)
+        focused("settings-row-remove-profile")
+        assertTrue(runBlocking { owner.userProfiles.first().profiles.any { it.id == added.id } })
+        press(Key.DirectionCenter)
+        focus("confirm-remove-user-profile", direction = Key.DirectionRight)
+        press(Key.DirectionCenter)
+        focused(activeRow)
+        assertEquals(listOf(active.id), runBlocking { owner.userProfiles.first().profiles.map { it.id } })
+        press(Key.Back)
+        focused("settings-row-PROFILES")
+    }
 
     @Test fun switchBusyStateSurvivesSettingsReentryButExplicitCancelClearsIt() = kotlinx.coroutines.test.runTest {
         val stored = FakeServerProfileStore()

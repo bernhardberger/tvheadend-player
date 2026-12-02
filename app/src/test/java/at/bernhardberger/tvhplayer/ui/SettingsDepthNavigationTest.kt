@@ -94,7 +94,8 @@ class SettingsDepthNavigationTest {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 TVHeadendPlayerTheme {
                     val levels = listOf("root", "child").associateWith { id ->
-                        settingsLevel(id, "عنوان الإعدادات", listOf(settingsRow("leaf", "اختيار")))
+                        val title = if (id == "child") "عنوان إعدادات طويل يعرض اسم الملف الشخصي لهذه الغرفة" else "عنوان الإعدادات"
+                        settingsLevel(id, title, listOf(settingsRow("leaf", "اختيار")))
                     }
                     DepthNavigation(navigation, levels, { error("Unexpected level") },
                         columnWidth = 340.dp, columnGap = 92.dp, contentPadding = PaddingValues(64.dp),
@@ -108,7 +109,7 @@ class SettingsDepthNavigationTest {
         val after = compose.onNodeWithTag("settings-level-child").fetchSemanticsNode().boundsInRoot
         val hint = compose.onNodeWithTag("depth-back-hint").fetchSemanticsNode().boundsInRoot
         assertEquals("RTL hint is beyond the logical start", after.right + 8, hint.left, 1f)
-        assertEquals("Hint is centered on the capitals", capitalCenter("settings-level-child"), hint.center.y, 1f)
+        assertEquals("Hint is centered on the first line", capitalCenter("settings-level-child", expectedLineCount = 2), hint.center.y, 1f)
         val pixels = compose.onNodeWithTag("depth-back-hint").captureToImage().toPixelMap()
         fun inkCenter(y: Int): Double = (0 until pixels.width).filter {
             kotlin.math.abs(pixels[it, y].luminance() - pixels[0, 0].luminance()) > 0.01f
@@ -165,11 +166,12 @@ class SettingsDepthNavigationTest {
         assertAccessibleSettings(SETTINGS_ROOT, "settings-row-PLAYER")
     }
 
-    private fun capitalCenter(tag: String): Float {
+    private fun capitalCenter(tag: String, expectedLineCount: Int = 1): Float {
         val node = compose.onNodeWithTag(tag)
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
+        assertEquals(expectedLineCount, layout.lineCount)
         val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
         val paint = android.graphics.Paint().apply { textSize = layout.layoutInput.style.fontSize.value * metrics.scaledDensity }
         val capitals = android.graphics.Rect()
@@ -640,7 +642,7 @@ class SettingsDepthNavigationTest {
                 assertTrue(spaceOnly.single().rows.map { it.item.id } == listOf(RECORDING_SPACE_ROW))
                 assertFalse(settingsRootLevel(showRecordings = false).rows.any { it.item.id == RECORDINGS_LEVEL })
                 assertTrue(settingsRootLevel(showRecordings = true).rows.any { it.item.id == RECORDINGS_LEVEL })
-                val sections = listOf(SettingsSection.GENERAL, SettingsSection.CONNECTION,
+                val sections = listOf(SettingsSection.GENERAL, SettingsSection.PROFILES, SettingsSection.CONNECTION,
                     SettingsSection.CHANNEL_TAGS, SettingsSection.PLAYER, SettingsSection.AUDIO).map { it.name }
                 assertEquals(sections + SettingsSection.APPLIANCE.name + ABOUT_LEVEL,
                     settingsRootLevel().rows.map { it.item.id })
@@ -902,7 +904,8 @@ class SettingsDepthNavigationTest {
                 }
             }
         }
-        val labels = mapOf(SettingsSection.GENERAL to "General", SettingsSection.CONNECTION to "Connection",
+        val labels = mapOf(SettingsSection.GENERAL to "General", SettingsSection.PROFILES to "Profiles",
+            SettingsSection.CONNECTION to "Connection",
             SettingsSection.CHANNEL_TAGS to "Channel groups", SettingsSection.PLAYER to "Playback",
             SettingsSection.AUDIO to "Audio & subtitles", SettingsSection.APPLIANCE to "Appliance")
         assertEquals(SettingsSection.entries.toSet(), labels.keys)

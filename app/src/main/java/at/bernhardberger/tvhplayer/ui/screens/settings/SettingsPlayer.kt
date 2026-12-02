@@ -301,8 +301,7 @@ internal fun settingsPlayerLevels(navigation: DepthNavigationState, vm: Settings
     val ui by vm.ui.collectAsStateWithLifecycle()
     return listOf(
         settingsPlayerLevel(ui, vm::onTimeshiftEnabledChanged, vm::onAutoStartPlaybackChanged, vm::onTunnelingEnabledChanged,
-            vm::onSkipCutsChanged, vm::onOfferProgramStartChanged, vm::onContinueAutomaticallyChanged,
-            onSimpleModeChanged = vm::onSimpleModeChanged),
+            vm::onSkipCutsChanged, vm::onOfferProgramStartChanged, vm::onContinueAutomaticallyChanged),
         settingsAudioLevel(ui, vm::onAudioPassthroughEnabledChanged, vm::onAudioDescriptionChanged),
         settingsAdBreaksLevel(ui.adBreakMode) { vm.onAdBreakModeChanged(it); navigation.pop() },
         settingsSkipLandingLevel(ui.skipLanding) { vm.onSkipLandingChanged(it); navigation.pop() },
@@ -321,15 +320,11 @@ internal fun settingsPlayerLevel(
     onSkipCutsChanged: (Boolean) -> Unit = {},
     onOfferProgramStartChanged: (Boolean) -> Unit = {},
     onContinueAutomaticallyChanged: (Boolean) -> Unit = {},
-    onSimpleModeChanged: (Boolean) -> Unit = {},
 ): DepthLevel {
     val profilesStatus = streamProfilesStatus(ui.profiles, ui.connected)
     return settingsLevel(SettingsSection.PLAYER.name, stringResource(R.string.settings_player), listOf(
         settingsRow("autoplay", stringResource(R.string.auto_start_playback), checked = ui.autoStartPlayback,
             onClick = { onAutoStartPlaybackChanged(!ui.autoStartPlayback) }),
-        settingsRow("simple-mode", stringResource(R.string.simple_mode),
-            supporting = stringResource(R.string.simple_mode_description), checked = ui.simpleMode,
-            onClick = { onSimpleModeChanged(!ui.simpleMode) }),
         settingsRow(WARM_PLAYBACK_LEVEL, stringResource(R.string.warm_playback_setting),
             warmPlaybackLabel(ui.warmPlaybackMode), child = WARM_PLAYBACK_LEVEL),
         settingsRow("timeshift", stringResource(R.string.timeshift_setting),

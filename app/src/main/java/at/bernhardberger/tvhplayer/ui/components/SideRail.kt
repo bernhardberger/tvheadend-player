@@ -282,6 +282,7 @@ internal fun SideRail(
     val channelsLabel = stringResource(R.string.nav_channels)
     val epgLabel = stringResource(R.string.nav_epg)
     val recordingsLabel = stringResource(R.string.nav_recordings)
+    val switchProfileLabel = stringResource(R.string.nav_switch_profile)
     val settingsLabel = stringResource(R.string.nav_settings)
     val settingsDescription = when {
         connectionDegraded -> stringResource(R.string.connection_problem_label)
@@ -335,9 +336,16 @@ internal fun SideRail(
     }
     val footerItems = remember(
         settingsLabel,
+        switchProfileLabel,
         availableDestinations,
     ) {
         buildList {
+            if (AppDestination.SWITCH_PROFILE in availableDestinations) {
+                add(RailItem(AppDestination.SWITCH_PROFILE, switchProfileLabel) {
+                    Icon(painterResource(AppR.drawable.ic_person), contentDescription = null,
+                        modifier = Modifier.size(24.dp))
+                })
+            }
             if (AppDestination.SETTINGS in availableDestinations) {
                 add(RailItem(AppDestination.SETTINGS, settingsLabel) {
                     Icon(
@@ -368,6 +376,7 @@ internal fun SideRail(
     }
     LaunchedEffect(currentRoute, pendingRoute) {
         if (currentRoute == pendingRoute) pendingRoute = null
+        if (pendingRoute == null && currentRoute != null) requestedRoute = currentRoute
     }
     val pendingDrawerRoute = pendingRoute?.takeIf(itemFocus::containsKey)
     val drawerRoute = requestedRoute?.takeIf(itemFocus::containsKey)
@@ -996,6 +1005,7 @@ private val AppDestination.testTag: String
         AppDestination.CHANNELS -> "nav-channels"
         AppDestination.GUIDE -> "nav-epg"
         AppDestination.RECORDINGS -> "nav-recordings"
+        AppDestination.SWITCH_PROFILE -> "nav-switch-profile"
         AppDestination.SETTINGS -> "nav-settings"
         AppDestination.LIVE_PLAYER -> "nav-player"
         AppDestination.RECORDING_PLAYER -> "nav-recording-player"

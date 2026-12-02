@@ -16,6 +16,7 @@ class AppNavigationTest {
             ChannelsKey,
             GuideKey,
             RecordingsKey,
+            ProfileChooserKey,
             SettingsKey(SettingsSection.GENERAL),
             LivePlayerKey(channelId = 42, channelName = "News"),
             RecordingPlayerKey(
@@ -27,6 +28,7 @@ class AppNavigationTest {
         assertEquals(
             setOf(
                 SettingsSection.GENERAL,
+                SettingsSection.PROFILES,
                 SettingsSection.CHANNEL_TAGS,
                 SettingsSection.CONNECTION,
                 SettingsSection.PLAYER,
@@ -56,7 +58,10 @@ class AppNavigationTest {
             ChannelsKey,
             GuideKey,
             RecordingsKey,
+            ProfileChooserKey,
             SettingsKey(SettingsSection.CONNECTION),
+            SettingsKey(SettingsSection.CONNECTION, openConnectionSetup = true),
+            SettingsKey(SettingsSection.PROFILES),
             SettingsKey(SettingsSection.PLAYER),
             LivePlayerKey(channelId = 42, channelName = "News / HD"),
             RecordingPlayerKey(recordingId = 7, start = RecordingStartMode.START_OVER),

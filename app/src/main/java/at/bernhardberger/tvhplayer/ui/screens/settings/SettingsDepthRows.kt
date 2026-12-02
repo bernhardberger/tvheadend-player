@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,7 +70,10 @@ internal fun settingsLevel(
                     val placeable = measurable.measure(constraints.copy(
                         minWidth = 0, maxWidth = (constraints.maxWidth / scale).roundToInt(),
                     ))
-                    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
+                    val baseline = placeable[FirstBaseline]
+                    val lines: Map<AlignmentLine, Int> = if (baseline == AlignmentLine.Unspecified) emptyMap()
+                        else mapOf(FirstBaseline to (baseline * scale).roundToInt())
+                    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt(), lines) {
                         placeable.placeRelativeWithLayer(0, 0) {
                             scaleX = scale
                             scaleY = scale
@@ -102,6 +107,7 @@ internal fun settingsRow(
     selected: Boolean? = null,
     enabled: Boolean = true,
     announcement: String? = null,
+    accessibilityLabel: String? = null,
     busy: Boolean = false,
     trailingIcon: Int? = null,
     newMarker: Boolean = false,
@@ -171,6 +177,7 @@ internal fun settingsRow(
                 if (!enabled) disabled()
                 // newMarker assumes a row without supporting text; this description replaces child text.
                 if (newMarker) contentDescription = "$title, $newLabel"
+                if (accessibilityLabel != null) contentDescription = accessibilityLabel
                 if (checked != null) { role = Role.Switch; toggleableState = ToggleableState(checked) }
                 if (selected != null) role = Role.RadioButton
                 if (announcement != null) {

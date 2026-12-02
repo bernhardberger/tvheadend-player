@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.core
 
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileReadResult
+import at.bernhardberger.tvhplayer.settings.UserProfiles
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,12 @@ class ApplianceLaunchRequests(
     )
     val state = _state.asStateFlow()
     private var profile: ServerProfileReadResult? = null
+
+    // AppRoot writes these on Main. Retain them across Activity recreation, not process death.
+    // A profile publication may retire a request before the startup chooser can hand it off.
+    internal var startupChooserBrowseDestination: ApplianceEntryDestination? = null
+    internal var startupChooserSelectedProfileId: String? = null
+    internal var startupRoutingUsers: UserProfiles? = null
 
     @Synchronized
     fun observeProfile(current: ServerProfileReadResult) {

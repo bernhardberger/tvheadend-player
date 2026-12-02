@@ -70,10 +70,10 @@ fun serverAvatarLook(profile: ServerProfileSummary): ServerAvatarLook = serverAv
 )
 
 /** The first letter or digit, upper-cased; a name without one falls back to its first character. */
-private fun String.firstLetter(): String? {
+internal fun String.firstLetter(locale: Locale = Locale.getDefault()): String? {
     val start = indexOfFirst(Char::isLetterOrDigit).takeIf { it >= 0 } ?: if (isEmpty()) return null else 0
     val codePoint = codePointAt(start)
-    return String(Character.toChars(codePoint)).uppercase(Locale.getDefault())
+    return String(Character.toChars(codePoint)).uppercase(locale)
 }
 
 /** What a [ServerAvatar] says about its connection with a ring or a badge. */

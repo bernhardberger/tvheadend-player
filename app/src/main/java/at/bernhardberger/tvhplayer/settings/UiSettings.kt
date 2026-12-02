@@ -159,10 +159,6 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setSimpleMode(enabled: Boolean) {
-        dataStore.edit { it.setUserProfileMode(if (enabled) UserProfileMode.SIMPLE else UserProfileMode.FULL) }
-    }
-
     suspend fun setRecordingProfile(id: DvrConfigId) {
         dataStore.edit { it[Keys.RECORDING_PROFILE] = id.value }
     }
