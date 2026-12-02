@@ -5,6 +5,9 @@
 package at.bernhardberger.tvhplayer.ui.player
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -30,13 +34,19 @@ import androidx.compose.ui.test.pressKey
 import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.testutil.pressBack
+import at.bernhardberger.tvhplayer.testutil.CaptureOutput
+import at.bernhardberger.tvhplayer.testutil.FixtureArt
+import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
+import at.bernhardberger.tvhplayer.testutil.VisualCapture
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.testutil.tagExists
 import androidx.media3.common.Tracks
+import at.bernhardberger.tvheadend.sdk.core.ArtworkId
 import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
 import at.bernhardberger.tvheadend.sdk.core.Channel
 import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
+import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
@@ -53,18 +63,91 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
 import at.bernhardberger.tvhplayer.playback.AppPlaybackState
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
+import java.io.File
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w960dp-h540dp-land-mdpi")
 class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
+    @get:Rule val images = ImageLoaderRule()
+
+    @Test
+    @Category(VisualCapture::class)
+    @Config(qualifiers = "en-w960dp-h540dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun simpleModePlayerEvidence() {
+        val now = System.currentTimeMillis() / 1_000
+        val still = FixtureArt.art("still-ridge-light")
+        val ridgeLogo = ArtworkId(101)
+        val harborLogo = ArtworkId(102)
+        val ridgeArt = ArtworkId(201)
+        val harborArt = ArtworkId(202)
+        images.install(FixtureArt.imageLoader(context, mapOf(
+            ridgeLogo to FixtureArt.picon("ridge-earth"), harborLogo to FixtureArt.picon("harbor-sport"),
+            ridgeArt to FixtureArt.art("ridge-light"), harborArt to FixtureArt.art("harbor-kickoff"),
+        )))
+        val start = Instant.fromEpochSeconds(now - 900)
+        val end = Instant.fromEpochSeconds(now + 2_700)
+        val initial = observation(now, listOf(
+            EpgEvent.create(EventId(11), ChannelId(1), start, end, title = "Ridge Light",
+                summary = "Seasonal light, forests and weather moving over a mountain ridge.", image = ridgeArt),
+            EpgEvent.create(EventId(21), ChannelId(2), start, end, title = "Harbor Kickoff",
+                summary = "Harbor FC meet Amber Town in a floodlit stadium.", image = harborArt),
+        ), channels = listOf(
+            Channel.create(ChannelId(1), name = "Ridge Earth", number = 1, icon = ChannelIcon.ImageCache(ridgeLogo)),
+            Channel.create(ChannelId(2), name = "Harbor Sport", number = 2, icon = ChannelIcon.ImageCache(harborLogo)),
+            Channel.create(ChannelId(3), name = "Kite Kids", number = 3),
+        ))
+        screen(simpleMode = true, initialObservation = initial)
+        publishTracks(Tracks(listOf(audioTrack("main", "en", true), audioTrack("alt", "de", false),
+            subtitleTrack("captions", "en"))))
+        fun capture(scene: String, focus: String) {
+            compose.settleFrames(1, frameMillis = 320)
+            compose.onNodeWithTag(focus).assertIsFocused()
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnIdle {
+                Canvas(bitmap).apply {
+                    drawBitmap(still, null, Rect(0, 0, width, height), null)
+                    view.draw(this)
+                }
+            }
+            CaptureOutput.writePng(File("../artifacts/player-chrome", "simple-$scene-en-font1.0.png"), bitmap)
+            bitmap.recycle()
+        }
+
+        key(Key.DirectionDown)
+        capture("details-focus", "player-info")
+        repeat(3) { key(Key.DirectionRight) }
+        capture("leave-focus", "player-leave")
+        key(Key.DirectionCenter)
+        capture("leave-confirmation", "simple-mode-stay")
+        key(Key.Back)
+        compose.settleFrames(1, frameMillis = 320)
+
+        key(Key.DirectionLeft)
+        key(Key.DirectionCenter)
+        capture("options", "playback-options-audio")
+        key(Key.Back)
+        compose.settleFrames(1, frameMillis = 320)
+        key(Key.DirectionDown)
+        key(Key.DirectionRight)
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(1_200) }
+        settle()
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        settle()
+        capture("channel-list-programme", "details-watch")
+    }
+
     @Test fun holdBackStopsWithNoLayer() = holdStops { key(Key.Back); assertFalse(exists("player-banner")) }
 
     @Test fun backDownRenewsQuickListUntilReleaseRestoresSelection() {
@@ -443,10 +526,16 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         compose.onNodeWithTag("player-pause").assertIsFocused()
     }
 
-    @Test fun guideFromControlsRestoresTheFocusedButton() {
-        screen()
+    @Test fun guideFromControlsRestoresTheFocusedButton() = guideRestoresAction(simpleMode = false)
+
+    @Test fun simpleGuideFromControlsRestoresLeave() = guideRestoresAction(simpleMode = true)
+
+    private fun guideRestoresAction(simpleMode: Boolean) {
+        screen(simpleMode = simpleMode)
         key(Key.DirectionDown)
-        for (button in listOf("player-pause", "player-info", "player-settings", "player-schedule")) {
+        val buttons = if (simpleMode) listOf("player-leave") else
+            listOf("player-pause", "player-info", "player-settings", "player-schedule")
+        for (button in buttons) {
             compose.onNodeWithTag(button).performSemanticsAction(SemanticsActions.RequestFocus)
             settleFrames()
             key(Key.Guide)
@@ -480,18 +569,28 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         assertEquals(target, runtime.activeTarget.value)
     }
 
-    @Test fun downFromTheActionRowOpensRowsAndUpFromTheTopOrBackReturnsToTheAction() {
-        screen()
+    @Test fun downFromTheActionRowOpensRowsAndUpFromTheTopOrBackReturnsToTheAction() =
+        channelRowsRestoreAction(simpleMode = false)
+
+    @Test fun simpleChannelRowsRestoreLeaveOnUpOrBack() = channelRowsRestoreAction(simpleMode = true)
+
+    private fun channelRowsRestoreAction(simpleMode: Boolean) {
+        screen(simpleMode = simpleMode)
+        if (simpleMode) publishRailProgrammes()
         key(Key.DirectionDown)
-        assertEquals(listOf("player-pause"), focused())
+        val first = if (simpleMode) "player-info" else "player-pause"
+        assertEquals(listOf(first), focused())
         fun firstCardContentId() =
             compose.onNodeWithTag("player-channel-1-picon", useUnmergedTree = true).fetchSemanticsNode().id
         val peekedCardContent = firstCardContentId()
-        for ((close, origin) in listOf(Key.DirectionUp to "player-settings", Key.Back to "player-record")) {
-            key(Key.DirectionRight)
-            key(Key.DirectionRight)
-            assertEquals(listOf("player-record"), focused())
-            if (origin == "player-settings") repeat(3) { key(Key.DirectionRight) }
+        for ((close, fullOrigin) in listOf(Key.DirectionUp to "player-settings", Key.Back to "player-record")) {
+            val origin = if (simpleMode) "player-leave" else fullOrigin
+            val horizontalSteps = when (origin) {
+                "player-record" -> 2
+                "player-leave" -> 3
+                else -> 5
+            }
+            repeat(horizontalSteps) { key(Key.DirectionRight) }
             assertEquals(listOf(origin), focused())
             key(Key.DirectionDown)
             assertEquals("browser opens on the playing channel", listOf("player-channel-card-1"), focused())
@@ -505,17 +604,25 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
                 key(Key.DirectionRight)
                 assertEquals("cards browse without tuning", listOf("player-channel-card-2"), focused())
                 assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+                if (simpleMode) {
+                    compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(1_200) }
+                    settle()
+                    compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+                    settle()
+                    compose.onNodeWithTag("details-watch").assertIsFocused()
+                    assertEquals(1, compose.onAllNodes(hasAnyAncestor(hasTestTag("details-actions")) and hasClickAction())
+                        .fetchSemanticsNodes().size)
+                    key(Key.Back)
+                    compose.onNodeWithTag("player-channel-card-2").assertIsFocused()
+                }
             }
             key(close)
             assertFalse(railOpen())
             assertEquals("closing retains the peeked card content", peekedCardContent, firstCardContentId())
             assertEquals(listOf(origin), focused())
-            if (origin == "player-settings") repeat(3) { key(Key.DirectionLeft) }
-            assertEquals(listOf("player-record"), focused())
-            key(Key.DirectionLeft)
-            key(Key.DirectionLeft)
+            repeat(horizontalSteps) { key(Key.DirectionLeft) }
         }
-        assertEquals(listOf("player-pause"), focused())
+        assertEquals(listOf(first), focused())
     }
 
     @Test fun holdOnACardOpensSharedDetailsAndBackRestoresTheRailCard() {

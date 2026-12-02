@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Steg %1$d av %2$d: %3$s</string>
     <string name="guided_step_all_done">Alla steg klara</string>
     <string name="settings_player">Uppspelning</string>
+    <string name="simple_mode">Enkelt läge</string>
+    <string name="simple_mode_description">Titta på direktsänd tv utan skärmar för att bläddra och utan knappar för inspelning och paus.</string>
     <string name="settings_connection_nav">Anslutning</string>
     <string name="language_follow_system">Följ systemet</string>
     <string name="settings_clock_format">Tidsformat</string>
@@ -504,6 +506,10 @@
     <string name="close">Stäng</string>
     <string name="stop_playback">Stoppa uppspelning</string>
     <string name="playback_options">Uppspelningsalternativ</string>
+    <string name="simple_mode_leave">Lämna</string>
+    <string name="simple_mode_stay">Stanna kvar</string>
+    <string name="simple_mode_leave_question">Vill du lämna det enkla läget?</string>
+    <string name="simple_mode_leave_description">Uppspelningen av direktsänd tv stoppas, det enkla läget stängs av och startsidan öppnas.</string>
     <string name="playback_tracks_loading">Läser in uppspelningsspår…</string>
     <string name="playback_options_previous_category">Föregående alternativkategori</string>
     <string name="playback_options_next_category">Nästa alternativkategori</string>

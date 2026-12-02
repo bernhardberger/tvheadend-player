@@ -471,6 +471,47 @@ class LivePlayerServerWaitTest {
         compose.onNodeWithTag("tv-recovery-secondary").assert(hasText("Connection settings"))
     }
 
+    @Test fun simpleWaitStaysPassiveUntilAConnectionFailureOffersExplicitRetry() {
+        screen(simpleMode = true)
+        session.publish(ready())
+        compose.settleFrames(10)
+        compose.pressKey(Key.DirectionCenter)
+        compose.settleFrames(3)
+        compose.runOnIdle {
+            session.publish(SessionObservation.create(sessionState = SessionState.Connecting,
+                channelState = ChannelRepositoryState.Stale(catalog)))
+            connection.value = ConnectionUiState.Error(ConnectionFailureKind.UNREACHABLE, SessionRecoveryDisposition.AUTOMATIC_BACKOFF)
+        }
+        compose.mainClock.advanceTimeBy(15_000L)
+        compose.settleFrames(2)
+        assertEquals(1, waits())
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        compose.pressKey(Key.DirectionCenter)
+        assertEquals(0, closes)
+
+        compose.runOnIdle {
+            connection.value = ConnectionUiState.Error(ConnectionFailureKind.UNREACHABLE, SessionRecoveryDisposition.EXPLICIT_RETRY)
+        }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assert(hasText("Retry")).assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+    }
+
+    @Test fun simpleWaitKeepsPermanentFailureVisibleAndCanClose() {
+        screen(simpleMode = true)
+        compose.runOnIdle {
+            connection.value = ConnectionUiState.Error(
+                ConnectionFailureKind.AUTHENTICATION, SessionRecoveryDisposition.PROFILE_CHANGE_REQUIRED,
+            )
+        }
+        compose.settleFrames(10)
+        compose.onNode(hasText(string(R.string.error_103_title))).assertExists()
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        compose.pressKey(Key.DirectionCenter)
+        assertEquals(1, closes)
+    }
+
     @Test fun standbyReturnWithNoConnectionWaitsInsteadOfShowingTheLiveAlert() {
         screen(initial = ready())
         assertMainSettled("the initial channel is installed") { runtime.activeTarget.value != null }
@@ -612,6 +653,7 @@ class LivePlayerServerWaitTest {
         startupOrigin: androidx.compose.runtime.State<Long?>? = null,
         appInitiated: Boolean = true,
         freshStart: Boolean = false,
+        simpleMode: Boolean = false,
     ) {
         // A pending first frame needs a held stream, not the fake's immediate end-of-input failure.
         session = FakeTvheadendSession(initial).apply {
@@ -656,6 +698,8 @@ class LivePlayerServerWaitTest {
                                 channels, session, ChannelId(1), "Name 1", {},
                                 { closes++ }, runtime, notices = notices, uiSettingsStore = UiSettingsStore(data),
                                 connectionUiState = connection.value, statsStore = statsStore,
+                                simpleMode = simpleMode,
+                                onOpenConnectionSettings = if (simpleMode) null else ({}),
                                 startupTarget = if (appInitiated) at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget(
                                     at.bernhardberger.tvhplayer.core.ApplianceLaunchRequest(1), ChannelId(1), "Name 1") else null,
                                 startupChannelStartAtMillis = startupOrigin?.value, freshStart = freshStart)

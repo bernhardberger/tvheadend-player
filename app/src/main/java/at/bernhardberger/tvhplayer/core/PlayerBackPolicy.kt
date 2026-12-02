@@ -27,7 +27,13 @@ enum class PlayerForegroundLayer {
 }
 
 /** Only watching layers turn a held Back into Stop; panels keep their normal Back. */
-fun playerBackHoldAllowed(layer: PlayerForegroundLayer): Boolean = when (layer) {
+fun playerBackHoldAllowed(
+    layer: PlayerForegroundLayer,
+    simpleMode: Boolean = false,
+    bannerVisible: Boolean = false,
+): Boolean = if (simpleMode) {
+    layer == PlayerForegroundLayer.NONE && !bannerVisible
+} else when (layer) {
     PlayerForegroundLayer.NONE,
     PlayerForegroundLayer.CONTROLS,
     PlayerForegroundLayer.SKIP_PROMPT,

@@ -29,6 +29,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
@@ -55,6 +56,8 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
 import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
 import at.bernhardberger.tvhplayer.core.ApplianceLaunchRequests
+import at.bernhardberger.tvhplayer.core.ApplianceLaunchState
+import at.bernhardberger.tvhplayer.core.ApplianceEntryDestination
 import at.bernhardberger.tvhplayer.core.MainStartupState
 import at.bernhardberger.tvhplayer.notices.ConnectionNoticeSource
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
@@ -89,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -136,8 +140,10 @@ class StartupOfflineTest {
     private lateinit var session: FakeTvheadendSession
     private lateinit var runtime: AppPlaybackRuntime
     private lateinit var playerData: InMemoryData
+    private lateinit var uiStore: UiSettingsStore
     private lateinit var launchRequests: ApplianceLaunchRequests
     private val activeSubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet<SubscriptionChannelId>()
+    private val subscriptionPeriods = java.util.concurrent.CopyOnWriteArrayList<kotlin.time.Duration>()
 
     @After fun after() {
         scope.cancel()
@@ -357,6 +363,35 @@ class StartupOfflineTest {
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Connection settings", substring = true)).assertIsFocused()
     }
 
+    @Test fun simpleStartupKeepsAutomaticRecoveryPassiveAndOnlyOffersExplicitRetry() {
+        app(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.TRANSPORT_UNAVAILABLE)),
+            awaitRows = false, simpleMode = true)
+        advance(1_000)
+        advance(15_000)
+        assertEquals(1, startupScreens())
+        assertEquals(1, statusTexts())
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        assertEquals(at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyMode.Passive, startupKeyContract.mode)
+
+        session.publish(ready(ChannelCatalog.create(emptyList())))
+        advance(500)
+        compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+    }
+
+    @Test fun simpleStartupKeepsPermanentFailureVisibleAndCanClose() {
+        var exits = 0
+        app(SessionObservation.create(sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED)),
+            awaitRows = false, simpleMode = true, onRequestExit = { exits++ })
+        advance(1_000)
+        compose.onNodeWithText(context.getString(at.bernhardberger.tvhplayer.presentation.R.string.error_103_title))
+            .assertExists()
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
+        compose.pressKey(Key.DirectionCenter)
+        assertEquals(1, exits)
+    }
+
     @Test fun unavailableProfileOffersConnectionSettingsInsteadOfConnecting() =
         profileRecovery(ServerProfileReadResult.Unavailable)
 
@@ -391,20 +426,130 @@ class StartupOfflineTest {
         assertEquals("playback stays warm behind browse", AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
     }
 
+    @Test fun enablingSimpleWithAPendingLiveEntryReplacesTheWarmTimeshiftSubscription() =
+        enablingSimpleReplacesWarmSubscription(ApplianceEntryDestination.LIVE)
+
+    @Test fun enablingSimpleWithAPendingGuideEntryReplacesTheWarmTimeshiftSubscription() =
+        enablingSimpleReplacesWarmSubscription(ApplianceEntryDestination.GUIDE)
+
+    @Test fun enablingSimpleAfterLiveEntryAdoptsWarmPlaybackReplacesTheSubscription() =
+        enablingSimpleReplacesWarmSubscription(ApplianceEntryDestination.LIVE, WarmEntryStage.VISIBLE)
+
+    @Test fun enablingSimpleDuringLiveEntryRevealsTheReplacementAfterItsFirstFrame() =
+        enablingSimpleReplacesWarmSubscription(ApplianceEntryDestination.LIVE, WarmEntryStage.ENTERING)
+
+    private enum class WarmEntryStage { PENDING, ENTERING, VISIBLE }
+
+    private fun enablingSimpleReplacesWarmSubscription(
+        entry: ApplianceEntryDestination,
+        stage: WarmEntryStage = WarmEntryStage.PENDING,
+    ) {
+        app(ready(catalog), holdLive = true, persistedChannel = ChannelId(2))
+        runBlocking { PlayerSettingsStore(playerData).setTimeshiftEnabled(true) }
+        confirmRow(2, awaitWait = false)
+        compose.awaitScheduledWork(profileDispatcher) { subscriptionPeriods.isNotEmpty() }
+        assertTrue(subscriptionPeriods.single() > kotlin.time.Duration.ZERO)
+        compose.pressKey(Key.Back)
+        compose.pressKey(Key.Back)
+        settle()
+        compose.onNodeWithTag("channel-row-2").assertIsFocused()
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+
+        if (stage != WarmEntryStage.PENDING) {
+            compose.runOnIdle { launchRequests.requestEntry(entry, false) }
+            compose.awaitScheduledWork(profileDispatcher) { launchRequests.state.value is ApplianceLaunchState.Entering }
+            if (stage == WarmEntryStage.VISIBLE) {
+                presentFirstFrame(SubscriptionChannelId(2))
+                assertEquals(0, startupScreens())
+                compose.onNodeWithTag("channel-row-2").assertDoesNotExist()
+            } else {
+                assertEquals(1, startupScreens())
+            }
+            assertEquals("Full Live adopted the warm subscription", 1, binds())
+        }
+        compose.runOnIdle {
+            runBlocking { uiStore.setSimpleMode(true) }
+            if (stage == WarmEntryStage.PENDING) launchRequests.requestEntry(entry, false)
+        }
+        settle()
+        assertEquals("Simple must replace the warm subscription on the same channel", 2, binds())
+        compose.awaitScheduledWork(profileDispatcher) { subscriptionPeriods.size == 2 }
+        assertEquals(kotlin.time.Duration.ZERO, subscriptionPeriods.last())
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+        assertEquals(true, playerData.state.value[booleanPreferencesKey("timeshiftEnabled")])
+        if (stage == WarmEntryStage.ENTERING) {
+            assertEquals("the replacement has not presented a frame yet", 1, startupScreens())
+            presentFirstFrame(SubscriptionChannelId(2))
+            assertEquals("the replacement frame clears the startup cover", 0, startupScreens())
+        }
+    }
+
     @Test fun autoplayKeepsStartupPendingUntilItsFirstFrame() {
         app(ready(catalog), awaitRows = false, holdLive = true, autoplay = true)
         settle()
         compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value != null }
         advance(500)
         assertEquals("passive Starting is not a recovery outcome", 1, startupScreens())
-        compose.awaitScheduledWork(profileDispatcher) { SubscriptionChannelId(1) in activeSubscriptions }
+        presentFirstFrame(SubscriptionChannelId(1))
+        assertEquals("the presented target completes startup", 0, startupScreens())
+    }
+
+    @Test fun simpleAutoplayUsesSavedChannelAndBackRequestsExitInsteadOfHome() {
+        var exits = 0
+        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true,
+            persistedChannel = ChannelId(2), onRequestExit = { exits++ })
+        settle()
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value != null }
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+        compose.onNodeWithTag("home-header").assertDoesNotExist()
+
+        @Suppress("UNCHECKED_CAST")
+        val activityRule = compose as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, androidx.activity.ComponentActivity>
+        compose.runOnIdle { activityRule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        assertEquals(1, exits)
+        compose.onNodeWithTag("home-header").assertDoesNotExist()
+    }
+
+    @Test fun confirmingSimpleLeaveWithTheRemoteStopsPlaybackAndReturnsToHome() {
+        var exits = 0
+        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true, onRequestExit = { exits++ })
+        settle()
+        presentFirstFrame(SubscriptionChannelId(1))
+        assertEquals(0, startupScreens())
+        compose.pressKey(Key.DirectionDown)
+        advance(100)
+        compose.onNodeWithTag("player-info").assertIsFocused()
+        listOf("player-pause", "player-stop", "player-record").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        repeat(3) { compose.pressKey(Key.DirectionRight); advance(50) }
+        compose.onNodeWithTag("player-leave").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(300)
+        compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
+        assertTrue(runBlocking { uiStore.settings.first().simpleMode })
+        compose.pressKey(Key.Back)
+        advance(300)
+        compose.onNodeWithTag("player-leave").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(300)
+        compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        compose.pressKey(Key.DirectionCenter)
+        advance(800)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == null && activeSubscriptions.isEmpty() }
+        assertFalse(runBlocking { uiStore.settings.first().simpleMode })
+        compose.onNodeWithTag("home-header").assertExists()
+        assertEquals(0, exits)
+    }
+
+    private fun presentFirstFrame(channelId: SubscriptionChannelId) {
+        compose.awaitScheduledWork(profileDispatcher) { channelId in activeSubscriptions }
         compose.runOnIdle {
             player.pause()
             playerListeners.toList().forEach { it.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY) }
             playerListeners.toList().forEach { it.onRenderedFirstFrame() }
         }
         advance(800)
-        assertEquals("the presented target completes startup", 0, startupScreens())
     }
 
     @Test fun freshAutoplayKeepsBrandUntilItsSavedChannelCanTune() {
@@ -822,10 +967,13 @@ class StartupOfflineTest {
         bootstrapReadGate: CompletableDeferred<Unit>? = null,
         earlyBootstrapLive: Boolean = false,
         bootstrapAutoplay: Boolean = false,
+        simpleMode: Boolean = false,
+        onRequestExit: () -> Unit = {},
     ) {
         session = FakeTvheadendSession(initial).apply {
             // The fake's stream otherwise fails at once, and a failed player is not a warm channel.
-            if (holdLive) scriptLivePlaybackSuccess(SubscriptionOpener { channel, _, _ ->
+            if (holdLive) scriptLivePlaybackSuccess(SubscriptionOpener { channel, _, period ->
+                subscriptionPeriods.add(period)
                 activeSubscriptions.add(channel)
                 try {
                     awaitCancellation()
@@ -836,7 +984,7 @@ class StartupOfflineTest {
             else scriptLivePlaybackSuccess()
         }
         val data = InMemoryData().also { playerData = it }
-        val settings = PlayerSettingsStore(data)
+        val settings = PlayerSettingsStore(data) { !UiSettingsStore.simpleMode(it) }
         val profiles = AppProfileOwner(session, FakeServerProfileStore(profile),
             settings, profileDispatcher, readProfileForEditing = { ServerProfileEditReadResult.Missing })
         scope.launch { profiles.run() }
@@ -857,10 +1005,11 @@ class StartupOfflineTest {
         val notices = NoticeCenter(android.os.SystemClock::elapsedRealtime) {
             NoticeContext(profiles.configurationGeneration.value, session.observation.value.currentSession?.generationIdentity)
         }
-        val uiData = InMemoryData()
-        val uiStore = UiSettingsStore(uiData).apply {
+        val uiData = InMemoryData(data.state)
+        uiStore = UiSettingsStore(uiData).apply {
             runBlocking { setChannelsView(ChannelsView(ChannelsLayout.LIST)) }
             runBlocking { setAutoStartPlayback(bootstrapAutoplay) }
+            if (simpleMode) runBlocking { setSimpleMode(true) }
         }
         uiData.readGate = bootstrapReadGate
         val dependencies = module {
@@ -889,7 +1038,7 @@ class StartupOfflineTest {
             viewModel { SettingsPlayerViewModel(get(), get(), get(), get(), get()) }
         }
         val server = ServerSettings(host = "offline.invalid")
-        launchRequests = ApplianceLaunchRequests().apply { requestStartup(autoplay) }
+        launchRequests = ApplianceLaunchRequests().apply { requestStartup(autoplay || simpleMode) }
         val fixtureFreshStart = androidx.compose.runtime.mutableStateOf(true)
         // Startup timing is checked against the frame and Handler clocks.
         if (!awaitRows) compose.mainClock.autoAdvance = false
@@ -914,7 +1063,7 @@ class StartupOfflineTest {
                                 at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyMode.Inactive) }
                         },
                         startupState = bootstrap?.state?.collectAsStateWithLifecycle()?.value
-                            ?: MainStartupState.Ready(server, autoStartPlayback = autoplay),
+                            ?: MainStartupState.Ready(server, autoStartPlayback = autoplay || simpleMode, simpleMode = simpleMode),
                         runtimeServerSettings = server,
                         applianceLaunchRequests = bootstrap?.applianceLaunchRequests ?: launchRequests,
                         freshStart = bootstrap?.freshStart?.collectAsStateWithLifecycle()?.value
@@ -924,7 +1073,7 @@ class StartupOfflineTest {
                             else fixtureFreshStart.value = false
                         },
                         onPlayerVisibilityChanged = {},
-                        onRequestExit = {},
+                        onRequestExit = onRequestExit,
                     )
                 }
             }
@@ -945,8 +1094,8 @@ class StartupOfflineTest {
     }
     private val playerListeners = mutableListOf<androidx.media3.common.Player.Listener>()
 
-    private class InMemoryData : DataStore<Preferences> {
-        val state = MutableStateFlow(emptyPreferences())
+    private class InMemoryData(val state: MutableStateFlow<Preferences> = MutableStateFlow(emptyPreferences())) :
+        DataStore<Preferences> {
         /** Holds every read that starts while set, as a slow store would. */
         var readGate: CompletableDeferred<Unit>? = null
         var failNextRead = false

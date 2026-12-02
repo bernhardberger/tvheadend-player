@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Trinn %1$d av %2$d: %3$s</string>
     <string name="guided_step_all_done">Alle trinn fullført</string>
     <string name="settings_player">Avspilling</string>
+    <string name="simple_mode">Enkel modus</string>
+    <string name="simple_mode_description">Se direkte-TV uten skjermer for å bla og uten knapper for opptak og pause.</string>
     <string name="settings_connection_nav">Tilkobling</string>
     <string name="language_follow_system">Følg systemet</string>
     <string name="settings_clock_format">Tidsformat</string>
@@ -504,6 +506,10 @@
     <string name="close">Lukk</string>
     <string name="stop_playback">Stopp avspilling</string>
     <string name="playback_options">Avspillingsalternativer</string>
+    <string name="simple_mode_leave">Forlat</string>
+    <string name="simple_mode_stay">Bli</string>
+    <string name="simple_mode_leave_question">Vil du forlate enkel modus?</string>
+    <string name="simple_mode_leave_description">Avspillingen av direktesendt TV stopper, enkel modus slås av, og hjemskjermen åpnes.</string>
     <string name="playback_tracks_loading">Laster inn avspillingsspor…</string>
     <string name="playback_options_previous_category">Forrige alternativkategori</string>
     <string name="playback_options_next_category">Neste alternativkategori</string>

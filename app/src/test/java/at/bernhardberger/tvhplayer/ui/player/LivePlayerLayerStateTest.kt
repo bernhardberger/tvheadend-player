@@ -172,13 +172,13 @@ class LivePlayerLayerStateTest {
 
         state.openInfo()
 
-        state.showRecordingConfirmation()
+        state.showConfirmation()
         assertEquals(
             PlayerForegroundLayer.CONFIRMATION,
             playerForegroundLayer(state.foregroundContext()),
         )
 
-        state.dismissRecordingConfirmation()
+        state.dismissConfirmation()
         assertEquals(
             PlayerForegroundLayer.INFO,
             playerForegroundLayer(state.foregroundContext()),
@@ -260,7 +260,7 @@ class LivePlayerLayerStateTest {
 
         state.core.closeQuickList()
         state.openInfo()
-        state.showRecordingConfirmation()
+        state.showConfirmation()
         assertFalse(state.core.openOptionsForKey(keyContext(), KeyEvent.KEYCODE_MENU))
         assertTrue(state.core.infoOpen)
         assertNull(state.core.optionsPage)

@@ -475,6 +475,8 @@
     <string name="guided_step_progress">Шаг %1$d из %2$d: %3$s</string>
     <string name="guided_step_all_done">Все шаги выполнены</string>
     <string name="settings_player">Воспроизведение</string>
+    <string name="simple_mode">Простой режим</string>
+    <string name="simple_mode_description">Смотрите прямой эфир без экранов навигации и кнопок записи и паузы.</string>
     <string name="settings_connection_nav">Подключение</string>
     <string name="language_follow_system">Как в системе</string>
     <string name="settings_clock_format">Формат времени</string>
@@ -542,6 +544,10 @@
     <string name="close">Закрыть</string>
     <string name="stop_playback">Остановить воспроизведение</string>
     <string name="playback_options">Параметры воспроизведения</string>
+    <string name="simple_mode_leave">Выйти</string>
+    <string name="simple_mode_stay">Остаться</string>
+    <string name="simple_mode_leave_question">Выйти из простого режима?</string>
+    <string name="simple_mode_leave_description">Воспроизведение прямого эфира остановится, простой режим выключится и откроется раздел «Главная».</string>
     <string name="playback_tracks_loading">Загрузка дорожек воспроизведения…</string>
     <string name="playback_options_previous_category">Предыдущая категория параметров</string>
     <string name="playback_options_next_category">Следующая категория параметров</string>

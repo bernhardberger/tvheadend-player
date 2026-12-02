@@ -46,6 +46,7 @@ internal fun LivePlayerProgrammeDetails(
     showContextMenu: Boolean = false,
     onShowDetails: () -> Unit = {},
     initialAction: BrowseContextAction? = null,
+    simpleMode: Boolean = false,
 ) {
     // Freeze the watched-position programme at entry; the host refreshes its data by ID.
     val openingEvent = remember { event }
@@ -74,10 +75,11 @@ internal fun LivePlayerProgrammeDetails(
                 retainPlayerSnapshot = true,
                 onContinueWatching = onContinueWatching,
                 initialAction = initialAction,
+                simpleMode = simpleMode,
             )
         } else {
             ProgrammeDetailsPage(null, null, channel, nowSec,
-                actions = listOf(BrowseContextAction.CONTINUE_WATCHING),
+                actions = listOf(if (simpleMode) BrowseContextAction.WATCH else BrowseContextAction.CONTINUE_WATCHING),
                 onAction = { onClose() }, onClose = onClose)
         }
     }

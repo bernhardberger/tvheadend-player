@@ -163,7 +163,9 @@ fun adjacentChannelId(
 - Keep credentials in app-private storage; never hardcode or commit them.
 - Restrict automated credential provisioning to exact-identity test devices;
   keep it unavailable in release builds and on production/unclassified devices.
-- Preserve a route to channel list, EPG, and settings through Back navigation.
+- In Full mode, preserve a route to the channel list, EPG, and settings through Back navigation.
+  Simple mode keeps the in-player channel list and channel schedule, not the full Guide.
+  To reach Settings, use Leave in the player controls to return to Full mode.
 - Keep Google Basic TV and stock Headent installed until all runtime checks pass.
 - Sign the player and the Appliance companion with the same stable product
   signing key; the companion keeps `at.bernhardberger.tvhplayer.appliance`.
@@ -285,7 +287,9 @@ fun adjacentChannelId(
 
 - Embed Tvheadend credentials, signing material, or Firebase secrets in Git.
 - Turn the accessibility service into general UI automation or key logging.
-- Autoplay again merely because the player was closed with Back.
+- Autoplay again merely because the player was closed with Back. In Simple mode,
+  Back on the bare picture finishes the app. The next launch is a fresh start and
+  autoplays.
 - Make server, tuner, OSCam, storage, or recording changes for this client work.
 
 ## Success criteria

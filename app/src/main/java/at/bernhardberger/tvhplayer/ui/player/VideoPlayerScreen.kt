@@ -89,6 +89,9 @@ import at.bernhardberger.tvhplayer.core.PlaybackRetryCommand
 import at.bernhardberger.tvhplayer.core.PlayerBackAction
 import at.bernhardberger.tvhplayer.core.PlayerBackKeyCycle
 import at.bernhardberger.tvhplayer.core.playerBackHoldAllowed
+import at.bernhardberger.tvhplayer.ui.components.ConfirmationChoice
+import at.bernhardberger.tvhplayer.ui.components.ConfirmationDialog
+import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.core.PlayerAutoHideContext
 import at.bernhardberger.tvhplayer.core.PlayerForegroundLayer
 import at.bernhardberger.tvhplayer.core.channelPickAction
@@ -384,16 +387,19 @@ fun VideoPlayerScreen(
     onStartupOutcome: (at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget, at.bernhardberger.tvhplayer.core.MainStartupPlaybackOutcome) -> Boolean = { _, _ -> false },
     notices: NoticeCenter = koinInject(),
     uiSettingsStore: at.bernhardberger.tvhplayer.settings.UiSettingsStore = koinInject(),
-    onOpenConnectionSettings: () -> Unit = {},
+    onOpenConnectionSettings: (() -> Unit)? = {},
     onShowGuide: (ChannelId, EpgEventEntry?) -> Unit = { _, _ -> },
     onPlayRecording: ((at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection) -> Unit)? = null,
     connectionUiState: at.bernhardberger.tvhplayer.core.ConnectionUiState? = null,
     guideEntryRequestId: Long? = null,
     consumeGuideEntry: () -> Boolean = { false },
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
+    simpleMode: Boolean = false,
+    onLeaveSimpleMode: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val statsLevel by statsStore.level.collectAsStateWithLifecycle()
+    val selectedStatsLevel by statsStore.level.collectAsStateWithLifecycle()
+    val statsLevel = if (simpleMode) at.bernhardberger.tvhplayer.di.PlayerStatsLevel.OFF else selectedStatsLevel
     val layerState = rememberLivePlayerLayerState()
     val livePlayerOwner = remember { Any() }
     val playerClose = rememberPlayerClose {
@@ -871,13 +877,18 @@ fun VideoPlayerScreen(
 
     fun dismissRecordingDialog() {
         programmeActions.confirmation = null
-        layerState.dismissRecordingConfirmation()
+        layerState.dismissConfirmation()
         layerState.core.restoreControl = "player-record"
+    }
+
+    fun dismissLeaveDialog() {
+        layerState.dismissConfirmation()
+        layerState.core.restoreControl = "player-leave"
     }
 
     fun closeInfo() {
         programmeActions.infoPinnedEventId = null
-        layerState.dismissRecordingConfirmation()
+        layerState.dismissConfirmation()
         val returnToRail = remoteKeys.infoRailChannelId != null
         layerState.closeInfo(returnToRail = returnToRail)
         remoteKeys.infoRailChannelId = null
@@ -1284,7 +1295,7 @@ fun VideoPlayerScreen(
                 programmeActions.infoPinnedEventId = programme.id.takeIf { opening.event(it) != null }
             } else {
                 programmeActions.confirmation = LiveRecordConfirmation(programme, mutation, opening, currentChannelId)
-                layerState.showRecordingConfirmation()
+                layerState.showConfirmation()
             }
         } else if (capability == null || BrowseContextAction.RECORD !in actions) {
             notices.postRecordUnavailable(programme, opening, nowSec)
@@ -1366,7 +1377,7 @@ fun VideoPlayerScreen(
         )
     }
     fun currentForegroundLayer() = playerForegroundLayer(currentPlayerForegroundContext())
-    val confirmationVisible = layerState.recordingConfirmationVisible
+    val confirmationVisible = layerState.confirmationVisible
     val recordConfirmation = programmeActions.confirmation
     val validRecordConfirmation by remember(recordConfirmation, observationState, currentChannelId, liveClock) {
         derivedStateOf(structuralEqualityPolicy()) {
@@ -1374,7 +1385,7 @@ fun VideoPlayerScreen(
         }
     }
     LaunchedEffect(confirmationVisible, validRecordConfirmation) {
-        if (confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
+        if (!simpleMode && confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
         else if (!confirmationVisible) programmeActions.confirmation = null
     }
     val guideEntry: @Composable () -> Unit = {
@@ -1612,7 +1623,8 @@ fun VideoPlayerScreen(
             bannerVisible = layerState.core.chrome.bannerVisible && !channelUnavailable,
         )
         if (!layerState.core.applyBackAction(action)) when (action) {
-            PlayerBackAction.DISMISS_CONFIRMATION -> dismissRecordingDialog()
+            PlayerBackAction.DISMISS_CONFIRMATION ->
+                if (simpleMode) dismissLeaveDialog() else dismissRecordingDialog()
             PlayerBackAction.CLOSE_INFO ->
                 closeInfo()
             PlayerBackAction.CLOSE_SCHEDULE -> layerState.closeSchedule()
@@ -1644,7 +1656,10 @@ fun VideoPlayerScreen(
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) layerState.core.onKeyDown()
                 if (backCycle.intercept(event,
                         holdAllowed = contentAllowed &&
-                            playerBackHoldAllowed(foregroundLayer) && playerModals.isEmpty(),
+                            playerBackHoldAllowed(
+                                foregroundLayer, simpleMode,
+                                layerState.core.chrome.bannerVisible && !channelUnavailable,
+                            ) && playerModals.isEmpty(),
                         onBack = {
                             val modalBack = playerModals.isNotEmpty() ||
                                 layerState.core.infoOpen || layerState.scheduleOpen
@@ -1683,7 +1698,7 @@ fun VideoPlayerScreen(
                     return@onPreviewKeyEvent true
                 }
                 val timeshiftAvailable = effectiveTimeshiftState().available
-                val recordObservation = if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) {
+                val recordObservation = if (!simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) {
                     observationForAction() ?: return@onPreviewKeyEvent true
                 } else null
                 val targetProgramme = recordObservation?.let(::currentInfoEvent)
@@ -1701,6 +1716,7 @@ fun VideoPlayerScreen(
                     livePause = livePauseAvailability,
                     scrubbing = timelineState.scrubSpeed != 0,
                     programmeRecording = recordEntry?.state in LiveRecordStates,
+                    simpleMode = simpleMode,
                 )
                 val dedicatedAction = playerKeyAction(keyContext, keyCode)
                 if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD && dedicatedAction == PlayerKeyAction.CONSUME) {
@@ -2156,6 +2172,7 @@ fun VideoPlayerScreen(
                     else -> layerState.core.restoreControl
                 },
                 tracks = trackButtons,
+                onLeaveSimpleMode = layerState::showConfirmation.takeIf { simpleMode },
             ),
             entry = layerState.core.chrome.controlsEntry,
             panelOpen = chromePanelOpen,
@@ -2180,7 +2197,7 @@ fun VideoPlayerScreen(
                     scheduleSnapshot.value
                 },
                 currentChannelId, nowSec,
-            ),
+            ) || simpleMode,
             onOptions = layerState.core::openOptions,
             onAudioList = layerState.core::showAudioPicker,
             onInteraction = layerState.core.chrome::onUserInteraction,
@@ -2330,6 +2347,7 @@ fun VideoPlayerScreen(
             onPlay = { id, _ -> channels.firstOrNull { it.id == id }?.let(onPickChannel) },
             onPlayRecording = onPlayRecording, onShowGuide = onShowGuide,
             connectionUiState = connectionUiState, session = session,
+            simpleMode = simpleMode,
         )
         if (layerState.core.infoOpen && foregroundLayer == PlayerForegroundLayer.INFO) {
             val nowSec = liveClock()
@@ -2348,10 +2366,23 @@ fun VideoPlayerScreen(
                 onPlay = { id, _ -> channels.firstOrNull { it.id == id }?.let(onPickChannel) },
                 onShowGuide = onShowGuide, onClose = ::closeInfo,
                 onPlayRecording = onPlayRecording,
+                simpleMode = simpleMode,
             )
         }
         val confirmation = validRecordConfirmation
-        if (foregroundContext.confirmationVisible && confirmation != null) {
+        if (foregroundContext.confirmationVisible && simpleMode) {
+            ConfirmationDialog(
+                question = stringResource(R.string.simple_mode_leave_question),
+                subject = null,
+                sentence = stringResource(R.string.simple_mode_leave_description),
+                safe = ConfirmationChoice(stringResource(R.string.simple_mode_stay),
+                    AppR.drawable.ic_check, "simple-mode-stay"),
+                action = ConfirmationChoice(stringResource(R.string.simple_mode_leave),
+                    AppR.drawable.ic_exit_to_app, "simple-mode-leave-confirm"),
+                onDismiss = ::dismissLeaveDialog,
+                onConfirm = onLeaveSimpleMode,
+            )
+        } else if (foregroundContext.confirmationVisible && confirmation != null) {
             val (programme, mutation, opening) = confirmation
             ConfirmProgrammeActionDialog(
                 action = if (mutation is DvrMutationAction.Stop) {
@@ -2422,6 +2453,7 @@ fun VideoPlayerScreen(
                 onAudioSelection = { override, epoch -> playbackRuntime.selectAudio(override, epoch) },
                 onAspectRatioChange = targetAspect.select,
                 onStatsLevelChange = statsStore::setLevel,
+                simpleMode = simpleMode,
             )
         }
 
@@ -2454,7 +2486,7 @@ fun VideoPlayerScreen(
             visible = foregroundLayer == PlayerForegroundLayer.RECOVERY && serverWait.presentation == null,
             alert = livePlayerAlert(connState, playbackState, channelCondition),
             onRetry = onRecoveryRetry,
-            onConnectionSettings = serverWait::openConnectionSettings,
+            onConnectionSettings = (serverWait::openConnectionSettings).takeIf { serverWait.canOpenConnectionSettings },
             onClose = playerClose::close,
             statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
         )

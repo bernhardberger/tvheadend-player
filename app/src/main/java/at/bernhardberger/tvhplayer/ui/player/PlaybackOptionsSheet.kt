@@ -190,6 +190,7 @@ internal fun PlaybackOptionsSheet(
     subtitleLanguage: String? = null,
     onSubtitleSelection: ((androidx.media3.common.TrackSelectionOverride?, Boolean, Long?) -> Unit)? = null,
     streamProfile: LiveStreamProfileOption? = null,
+    simpleMode: Boolean = false,
 ) {
     // What the quick list of this page restores on Back: the selection it opened with.
     val quickListStart = remember(page, quickList != null) { player.trackSelectionParameters }
@@ -319,6 +320,7 @@ internal fun PlaybackOptionsSheet(
         recording = recording,
         adBreaks = adBreaks,
         streamProfile = streamProfile,
+        simpleMode = simpleMode,
     )
 }
 
@@ -441,11 +443,13 @@ internal fun PlaybackOptionsSheetContent(
     subtitleLanguage: String? = null,
     subtitleSelectedKey: String? = subtitleTracks.firstOrNull(PlaybackOptionTrack::selected)?.key,
     streamProfile: LiveStreamProfileOption? = null,
+    simpleMode: Boolean = false,
 ) {
     var lastRootPage by remember { mutableStateOf(PlaybackOptionsPage.AUDIO) }
     val liveStreamProfile = streamProfile.takeUnless { recording }
     val availableRootPages = playbackOptionsCategories(
         adBreaks = adBreaks != null, streamProfiles = liveStreamProfile != null,
+        simpleMode = simpleMode,
     )
     val profileStatus = liveStreamProfile?.let { streamProfilesStatus(it.profiles, it.connected) }
     val profileDefault = liveStreamProfile?.let {
@@ -532,7 +536,7 @@ internal fun PlaybackOptionsSheetContent(
     }
 
     fun openPage(target: PlaybackOptionsPage) {
-        if (target != PlaybackOptionsPage.ROOT && availableRootPages.contains(target)) {
+        if (target != PlaybackOptionsPage.ROOT) {
             lastRootPage = target
         }
         onPageChange(target)
@@ -556,6 +560,7 @@ internal fun PlaybackOptionsSheetContent(
                     subtitlesAvailable = subtitleTracks.isNotEmpty(),
                     adBreaksValue = adBreaksValue,
                     adBreaksAvailable = adBreaks?.marked == true,
+                    availablePages = availableRootPages,
                     initialPage = rootRestorePage,
                     onPageChange = ::openPage,
                 )
@@ -703,6 +708,7 @@ private fun PlaybackOptionsRoot(
     // Null leaves the row out (live TV); unavailable keeps it visible but dimmed.
     adBreaksValue: String?,
     adBreaksAvailable: Boolean,
+    availablePages: List<PlaybackOptionsPage>,
     initialPage: PlaybackOptionsPage,
     onPageChange: (PlaybackOptionsPage) -> Unit,
 ) {
@@ -715,12 +721,14 @@ private fun PlaybackOptionsRoot(
     val requesters = buildList {
         if (audioAvailable) add(PlaybackOptionsPage.AUDIO to audioFocus)
         if (subtitlesAvailable) add(PlaybackOptionsPage.SUBTITLES to subtitlesFocus)
-        add(PlaybackOptionsPage.DISPLAY to displayFocus)
-        if (streamProfileValue != null && streamProfileAvailable) {
+        if (PlaybackOptionsPage.DISPLAY in availablePages) add(PlaybackOptionsPage.DISPLAY to displayFocus)
+        if (PlaybackOptionsPage.STREAM_PROFILE in availablePages && streamProfileAvailable) {
             add(PlaybackOptionsPage.STREAM_PROFILE to streamProfileFocus)
         }
-        if (adBreaksValue != null && adBreaksAvailable) add(PlaybackOptionsPage.AD_BREAKS to adBreaksFocus)
-        add(PlaybackOptionsPage.STATS to statsFocus)
+        if (PlaybackOptionsPage.AD_BREAKS in availablePages && adBreaksAvailable) {
+            add(PlaybackOptionsPage.AD_BREAKS to adBreaksFocus)
+        }
+        if (PlaybackOptionsPage.STATS in availablePages) add(PlaybackOptionsPage.STATS to statsFocus)
     }
     val orderedFocus = requesters.map(Pair<PlaybackOptionsPage, FocusRequester>::second)
     var focusedPage by remember { mutableStateOf<PlaybackOptionsPage?>(null) }
@@ -763,6 +771,7 @@ private fun PlaybackOptionsRoot(
                 .containedFocus(subtitlesFocus, orderedFocus, index = orderedFocus.indexOf(subtitlesFocus))
                 .testTag("playback-options-subtitles"),
         )
+        if (PlaybackOptionsPage.DISPLAY in availablePages) {
             PlaybackOptionRow(
                 label = stringResource(R.string.display_mode),
                 supportingLabel = displayValue,
@@ -773,6 +782,8 @@ private fun PlaybackOptionsRoot(
                     .containedFocus(displayFocus, orderedFocus, index = orderedFocus.indexOf(displayFocus))
                     .testTag("playback-options-display"),
             )
+        }
+        if (PlaybackOptionsPage.STREAM_PROFILE in availablePages) {
             OptionalPlaybackOptionsRow(
                 page = PlaybackOptionsPage.STREAM_PROFILE,
                 label = stringResource(R.string.profile),
@@ -785,6 +796,8 @@ private fun PlaybackOptionsRoot(
                 maxLines = 1,
                 tag = "playback-options-stream-profile",
             )
+        }
+        if (PlaybackOptionsPage.AD_BREAKS in availablePages) {
             OptionalPlaybackOptionsRow(
                 page = PlaybackOptionsPage.AD_BREAKS,
                 label = stringResource(R.string.ad_breaks_setting),
@@ -796,6 +809,8 @@ private fun PlaybackOptionsRoot(
                 onFocused = { focusedPage = PlaybackOptionsPage.AD_BREAKS },
                 tag = "playback-options-ad-breaks",
             )
+        }
+        if (PlaybackOptionsPage.STATS in availablePages) {
             PlaybackOptionRow(
                 label = stringResource(R.string.stats_for_nerds),
                 supportingLabel = statsLevel.label(),
@@ -806,6 +821,7 @@ private fun PlaybackOptionsRoot(
                     .containedFocus(statsFocus, orderedFocus, index = orderedFocus.indexOf(statsFocus))
                     .testTag("playback-options-stats"),
             )
+        }
     }
 }
 

@@ -475,6 +475,8 @@
     <string name="guided_step_progress">Krok %1$d z %2$d: %3$s</string>
     <string name="guided_step_all_done">Všechny kroky dokončeny</string>
     <string name="settings_player">Přehrávání</string>
+    <string name="simple_mode">Jednoduchý režim</string>
+    <string name="simple_mode_description">Sleduj živé vysílání bez obrazovek pro procházení a bez tlačítek pro nahrávání a pozastavení.</string>
     <string name="settings_connection_nav">Připojení</string>
     <string name="language_follow_system">Podle systému</string>
     <string name="settings_clock_format">Formát času</string>
@@ -542,6 +544,10 @@
     <string name="close">Zavřít</string>
     <string name="stop_playback">Zastavit přehrávání</string>
     <string name="playback_options">Možnosti přehrávání</string>
+    <string name="simple_mode_leave">Opustit</string>
+    <string name="simple_mode_stay">Zůstat</string>
+    <string name="simple_mode_leave_question">Opustit jednoduchý režim?</string>
+    <string name="simple_mode_leave_description">Přehrávání živého vysílání se zastaví, jednoduchý režim se vypne a otevře se Úvod.</string>
     <string name="playback_tracks_loading">Načítání stop přehrávání…</string>
     <string name="playback_options_previous_category">Předchozí kategorie možností</string>
     <string name="playback_options_next_category">Další kategorie možností</string>

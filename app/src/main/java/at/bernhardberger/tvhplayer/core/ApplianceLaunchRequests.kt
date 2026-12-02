@@ -102,6 +102,14 @@ class ApplianceLaunchRequests(
     }
 
     @Synchronized
+    internal fun redirectBrowseEntryToLive(isLivePlayerVisible: Boolean) {
+        val pending = _state.value as? ApplianceLaunchState.Pending ?: return
+        if (pending.request.destination != ApplianceEntryDestination.LIVE) {
+            requestEntry(ApplianceEntryDestination.LIVE, isLivePlayerVisible)
+        }
+    }
+
+    @Synchronized
     fun resolve(
         request: ApplianceLaunchRequest,
         readiness: CurrentChannelReadiness,

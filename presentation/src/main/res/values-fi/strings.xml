@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Vaihe %1$d/%2$d: %3$s</string>
     <string name="guided_step_all_done">Kaikki vaiheet valmiit</string>
     <string name="settings_player">Toisto</string>
+    <string name="simple_mode">Yksinkertainen tila</string>
+    <string name="simple_mode_description">Katso suoria TV-lähetyksiä ilman selausnäkymiä sekä tallennus- ja taukopainikkeita.</string>
     <string name="settings_connection_nav">Yhteys</string>
     <string name="language_follow_system">Järjestelmän mukaan</string>
     <string name="settings_clock_format">Aikamuoto</string>
@@ -504,6 +506,10 @@
     <string name="close">Sulje</string>
     <string name="stop_playback">Lopeta toisto</string>
     <string name="playback_options">Toistoasetukset</string>
+    <string name="simple_mode_leave">Poistu</string>
+    <string name="simple_mode_stay">Jatka katselua</string>
+    <string name="simple_mode_leave_question">Poistutaanko yksinkertaisesta tilasta?</string>
+    <string name="simple_mode_leave_description">Suoran TV-lähetyksen toisto päättyy, yksinkertainen tila poistuu käytöstä ja etusivu avautuu.</string>
     <string name="playback_tracks_loading">Ladataan toistoraitoja…</string>
     <string name="playback_options_previous_category">Edellinen asetusluokka</string>
     <string name="playback_options_next_category">Seuraava asetusluokka</string>

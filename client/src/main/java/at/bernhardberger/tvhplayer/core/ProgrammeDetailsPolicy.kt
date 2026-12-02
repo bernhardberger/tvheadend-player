@@ -33,7 +33,12 @@ fun programmeDetailsActions(
     playing: Boolean = false,
     behindLive: Boolean = false,
     ruleAvailable: Boolean = false,
+    simpleMode: Boolean = false,
 ): List<BrowseContextAction> = buildList {
+    if (simpleMode) {
+        if (canWatchChannel || playing) add(BrowseContextAction.WATCH)
+        return@buildList
+    }
     if (playing) {
         add(BrowseContextAction.CONTINUE_WATCHING)
         // Continue watching returns to where the viewer is; behind live, live is its own choice.

@@ -90,6 +90,12 @@ class ProgrammeDetailsPolicyTest {
         assertEquals(listOf(CONTINUE_WATCHING, CANCEL, BrowseContextAction.RECORD_TITLE, SHOW_GUIDE),
             programmeDetailsActions(event, 150, recording(DvrEntryState.SCHEDULED), null,
                 true, true, playing = true))
+        val recording = recording(DvrEntryState.RECORDING, files = listOf(file()))
+        assertEquals(listOf(WATCH),
+            programmeDetailsActions(event, 150, recording, admission(recording), true, true,
+                playing = true, behindLive = true, simpleMode = true))
+        assertTrue(programmeDetailsActions(event, 150, recording, admission(recording), true, false,
+            simpleMode = true).isEmpty())
     }
 
     @Test fun behindLiveOffersLiveBesideContinueWatchingOnlyForThePlayingProgramme() {

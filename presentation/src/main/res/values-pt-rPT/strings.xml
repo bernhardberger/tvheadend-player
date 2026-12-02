@@ -456,6 +456,8 @@
     <string name="guided_step_progress">Passo %1$d de %2$d: %3$s</string>
     <string name="guided_step_all_done">Todos os passos concluídos</string>
     <string name="settings_player">Reprodução</string>
+    <string name="simple_mode">Modo simples</string>
+    <string name="simple_mode_description">Vê TV em direto sem ecrãs de navegação nem botões para gravar ou pôr em pausa.</string>
     <string name="settings_connection_nav">Ligação</string>
     <string name="language_follow_system">Seguir o sistema</string>
     <string name="settings_clock_format">Formato do relógio</string>
@@ -523,6 +525,10 @@
     <string name="close">Fechar</string>
     <string name="stop_playback">Parar reprodução</string>
     <string name="playback_options">Opções de reprodução</string>
+    <string name="simple_mode_leave">Sair</string>
+    <string name="simple_mode_stay">Continuar a ver</string>
+    <string name="simple_mode_leave_question">Sair do modo simples?</string>
+    <string name="simple_mode_leave_description">A reprodução de TV em direto para, o modo simples é desativado e é aberto o ecrã Início.</string>
     <string name="playback_tracks_loading">A carregar faixas de reprodução…</string>
     <string name="playback_options_previous_category">Categoria de opções anterior</string>
     <string name="playback_options_next_category">Categoria de opções seguinte</string>

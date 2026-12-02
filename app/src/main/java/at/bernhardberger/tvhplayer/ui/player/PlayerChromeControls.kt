@@ -119,6 +119,7 @@ internal fun PlayerChromeControls(
     val livePause = actions.livePause
     val restoreFocus = actions.restoreFocus
     val pauseFocus = remember { FocusRequester() }
+    val leaveFocus = remember { FocusRequester() }
     val recordFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val scheduleFocus = remember { FocusRequester() }
@@ -156,8 +157,8 @@ internal fun PlayerChromeControls(
             timingUnavailable = true
         }
     }
-    // The action row's entry is Play/Pause: where a reveal lands and where Down from the timeline leads.
-    val initialFocus = pauseFocus
+    // Reveal on Play/Pause, or on Details when the row has no transport controls.
+    val initialFocus = if (actions.onLeaveSimpleMode == null) pauseFocus else infoFocus
     var focusInitialized by remember { mutableStateOf(false) }
     var lastFocusedControl by remember(hidden) { mutableStateOf<String?>(null) }
     var relocatingKey by remember(hidden) { mutableStateOf<Key?>(null) }
@@ -203,9 +204,10 @@ internal fun PlayerChromeControls(
                 // The Audio button gone with its choice hands focus to its neighbour, Info.
                 "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
                 "player-settings" -> settingsFocus
-                "player-stop" -> stopFocus
+                "player-stop" -> if (actions.onLeaveSimpleMode == null) stopFocus else initialFocus
+                "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
                 "recording-skip" -> if (skipShown) skipFocus else initialFocus
-                "player-record" -> if (onRecord != null) recordFocus else pauseFocus
+                "player-record" -> if (onRecord != null) recordFocus else initialFocus
                 "player-seekbar" -> timelineFocus.takeIf { timelineFocusable }
                 else -> initialFocus
             } ?: when {
@@ -240,16 +242,17 @@ internal fun PlayerChromeControls(
         }
     }
     // Down from the timeline returns to the action last focused.
-    var lastAction by remember(hidden) { mutableStateOf("player-pause") }
+    var lastAction by remember(hidden, initialFocus) { mutableStateOf<String?>(null) }
     val actionFocus = when (lastAction) {
-        "player-stop" -> stopFocus
-        "player-record" -> if (onRecord != null) recordFocus else pauseFocus
+        "player-stop" -> if (actions.onLeaveSimpleMode == null) stopFocus else initialFocus
+        "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
+        "player-record" -> if (onRecord != null) recordFocus else initialFocus
         "player-settings" -> settingsFocus
         "player-info" -> infoFocus
         "player-schedule" -> scheduleFocus
         "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
-        "recording-skip" -> if (skipShown) skipFocus else pauseFocus
-        else -> pauseFocus
+        "recording-skip" -> if (skipShown) skipFocus else initialFocus
+        else -> initialFocus
     }
     // The decoration follows the action row, which fades in last when taken over from the Banner.
     CompositionLocalProvider(LocalTimelinePositionSpec provides positionSpec) {
@@ -471,6 +474,8 @@ internal fun PlayerChromeControls(
             tracks = actions.tracks,
             onAudioList = onAudioList,
             audioFocus = audioFocus,
+            onLeaveSimpleMode = actions.onLeaveSimpleMode,
+            leaveFocus = leaveFocus,
             onInteraction = onInteraction,
             onActionFocused = {
                 lastFocusedControl = it; lastAction = it; onActionFocused(it); onControlFocused(it)

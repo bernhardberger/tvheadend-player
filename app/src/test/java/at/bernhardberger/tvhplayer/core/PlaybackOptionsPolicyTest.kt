@@ -21,6 +21,10 @@ class PlaybackOptionsPolicyTest {
                 PlaybackOptionsPage.STREAM_PROFILE, PlaybackOptionsPage.STATS),
             playbackOptionsCategories(streamProfiles = true),
         )
+        assertEquals(
+            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES),
+            playbackOptionsCategories(adBreaks = true, streamProfiles = true, simpleMode = true),
+        )
     }
 
     @Test

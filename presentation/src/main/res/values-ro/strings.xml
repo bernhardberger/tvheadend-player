@@ -456,6 +456,8 @@
     <string name="guided_step_progress">Pasul %1$d din %2$d: %3$s</string>
     <string name="guided_step_all_done">Toți pașii sunt finalizați</string>
     <string name="settings_player">Redare</string>
+    <string name="simple_mode">Mod simplu</string>
+    <string name="simple_mode_description">Vizionează TV în direct fără ecrane de navigare și fără butoane de înregistrare sau pauză.</string>
     <string name="settings_connection_nav">Conexiune</string>
     <string name="language_follow_system">Urmează sistemul</string>
     <string name="settings_clock_format">Formatul orei</string>
@@ -523,6 +525,10 @@
     <string name="close">Închide</string>
     <string name="stop_playback">Oprește redarea</string>
     <string name="playback_options">Opțiuni de redare</string>
+    <string name="simple_mode_leave">Ieși</string>
+    <string name="simple_mode_stay">Rămâi</string>
+    <string name="simple_mode_leave_question">Ieși din modul simplu?</string>
+    <string name="simple_mode_leave_description">Redarea TV în direct se oprește, modul simplu se dezactivează și se deschide ecranul Acasă.</string>
     <string name="playback_tracks_loading">Se încarcă pistele de redare…</string>
     <string name="playback_options_previous_category">Categoria anterioară de opțiuni</string>
     <string name="playback_options_next_category">Categoria următoare de opțiuni</string>

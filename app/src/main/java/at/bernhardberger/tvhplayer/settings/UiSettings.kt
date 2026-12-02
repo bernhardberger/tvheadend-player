@@ -28,14 +28,20 @@ data class UiSettings(
     val recordingsView: DvrArchiveView = DvrArchiveView(),
     /** The refresh rate the app asks the display for outside video; null leaves it to the system. */
     val displayRefreshRate: Float? = null,
+    val simpleMode: Boolean = false,
 )
 
 fun resolvePlaybackAutoStart(storedValue: Boolean?): Boolean = storedValue ?: false
 
 class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)
+    companion object {
+        internal fun simpleMode(preferences: Preferences): Boolean = preferences[Keys.SIMPLE_MODE] ?: false
+    }
+
     private object Keys {
         val AUTO_START_PLAYBACK = booleanPreferencesKey("autoStartPlayback")
+        val SIMPLE_MODE = booleanPreferencesKey("simpleMode")
         val WHATS_NEW_SEEN_VERSION = intPreferencesKey("whatsNewSeenVersion")
         val CLOCK_FORMAT = stringPreferencesKey("clockFormat")
         val DISPLAY_REFRESH_RATE = stringPreferencesKey("displayRefreshRate")
@@ -68,6 +74,7 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
                 recordingNowFolder = preferences[Keys.RECORDINGS_RECORDING_NOW] ?: true,
             ),
             autoStartPlayback = resolvePlaybackAutoStart(preferences[Keys.AUTO_START_PLAYBACK]),
+            simpleMode = simpleMode(preferences),
             clockFormat = resolveClockFormat(preferences[Keys.CLOCK_FORMAT]),
             displayRefreshRate = preferences[Keys.DISPLAY_REFRESH_RATE]?.toFloatOrNull()
                 ?.takeIf { it.isFinite() && it > 0f },
@@ -150,6 +157,10 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { preferences ->
             preferences[Keys.AUTO_START_PLAYBACK] = enabled
         }
+    }
+
+    suspend fun setSimpleMode(enabled: Boolean) {
+        dataStore.edit { it[Keys.SIMPLE_MODE] = enabled }
     }
 
     suspend fun setRecordingProfile(id: DvrConfigId) {

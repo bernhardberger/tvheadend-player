@@ -456,6 +456,8 @@
     <string name="guided_step_progress">Étape %1$d sur %2$d : %3$s</string>
     <string name="guided_step_all_done">Toutes les étapes sont terminées</string>
     <string name="settings_player">Lecture</string>
+    <string name="simple_mode">Mode simple</string>
+    <string name="simple_mode_description">Regarde la TV en direct sans écrans de navigation ni commandes pour enregistrer ou mettre en pause.</string>
     <string name="settings_connection_nav">Connexion</string>
     <string name="language_follow_system">Langue du système</string>
     <string name="settings_clock_format">Format de l’heure</string>
@@ -523,6 +525,10 @@
     <string name="close">Fermer</string>
     <string name="stop_playback">Arrêter la lecture</string>
     <string name="playback_options">Options de lecture</string>
+    <string name="simple_mode_leave">Quitter</string>
+    <string name="simple_mode_stay">Rester</string>
+    <string name="simple_mode_leave_question">Quitter le mode simple ?</string>
+    <string name="simple_mode_leave_description">La lecture de la TV en direct s\'arrête, le mode simple se désactive et l\'écran d\'accueil s\'ouvre.</string>
     <string name="playback_tracks_loading">Chargement des pistes de lecture…</string>
     <string name="playback_options_previous_category">Catégorie d’options précédente</string>
     <string name="playback_options_next_category">Catégorie d’options suivante</string>

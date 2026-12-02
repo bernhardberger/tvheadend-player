@@ -418,6 +418,8 @@
     <string name="guided_step_progress">第%1$d步，共%2$d步：%3$s</string>
     <string name="guided_step_all_done">所有步骤已完成</string>
     <string name="settings_player">播放</string>
+    <string name="simple_mode">简易模式</string>
+    <string name="simple_mode_description">观看电视直播，不显示浏览页面或录制和暂停按钮。</string>
     <string name="settings_connection_nav">连接</string>
     <string name="language_follow_system">跟随系统</string>
     <string name="settings_clock_format">时间格式</string>
@@ -485,6 +487,10 @@
     <string name="close">关闭</string>
     <string name="stop_playback">停止播放</string>
     <string name="playback_options">播放选项</string>
+    <string name="simple_mode_leave">退出</string>
+    <string name="simple_mode_stay">继续观看</string>
+    <string name="simple_mode_leave_question">退出简易模式？</string>
+    <string name="simple_mode_leave_description">将停止播放电视直播，关闭简易模式并打开首页。</string>
     <string name="playback_tracks_loading">正在加载播放轨道…</string>
     <string name="playback_options_previous_category">上一组选项</string>
     <string name="playback_options_next_category">下一组选项</string>

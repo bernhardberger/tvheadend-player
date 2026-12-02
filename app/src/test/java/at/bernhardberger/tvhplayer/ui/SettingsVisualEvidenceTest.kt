@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.LeanbackFeature
 import android.app.Application
@@ -353,21 +354,21 @@ class SettingsVisualEvidenceTest {
         }
         compose.pressKey(Key.DirectionCenter)
         capture("en-font1.0-playback")
-        pressDownUntilFocused("Stream profile")
+        compose.pressUntilFocused(hasText("Stream profile"))
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Direct streaming")).assertIsSelected()
         capture("en-font1.0-stream-profile")
         compose.pressKey(Key.Back)
-        pressDownUntilFocused("Start-up buffer")
+        compose.pressUntilFocused(hasText("Start-up buffer"))
         capture("en-font1.0-playback-middle-focus")
-        pressDownUntilFocused("Match content frame rate")
+        compose.pressUntilFocused(hasText("Match content frame rate"))
         capture("en-font1.0-playback-frame-rate-summary")
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Follow system")).assertIsSelected()
         capture("en-font1.0-frame-rate")
         compose.pressKey(Key.Back)
         compose.pressKey(Key.Back)
-        pressDownUntilFocused("Audio & subtitles")
+        compose.pressUntilFocused(hasText("Audio & subtitles"))
         compose.pressKey(Key.DirectionCenter)
         compose.onNodeWithText("Audio language").assertIsFocused()
         capture("en-font1.0-audio-subtitles")
@@ -397,7 +398,7 @@ class SettingsVisualEvidenceTest {
             }
         }
         compose.pressKey(Key.DirectionCenter)
-        pressDownUntilFocused("Ad breaks")
+        compose.pressUntilFocused(hasText("Ad breaks"))
         val focused = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
         val top = compose.onNodeWithTag("depth-heading").fetchSemanticsNode().boundsInRoot.bottom
         val height = compose.onNodeWithTag("depth-active").fetchSemanticsNode().boundsInRoot.bottom - top
@@ -409,18 +410,6 @@ class SettingsVisualEvidenceTest {
         compose.pressKey(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("Ask")).assertIsSelected()
         capture("en-font1.0-ad-breaks")
-    }
-
-    private fun pressDownUntilFocused(label: String) {
-        val maxPresses = 20
-        val target = isFocused() and hasText(label)
-        repeat(maxPresses) {
-            if (compose.onAllNodes(target).fetchSemanticsNodes().isNotEmpty()) return
-            compose.pressKey(Key.DirectionDown)
-        }
-        compose.onNode(isFocused()).assert(hasText(label)) {
-            "Could not focus \"$label\" after $maxPresses D-pad Down presses"
-        }
     }
 
     /** README scene: Playback settings over the warm Ridge Light picture, 1920×1080. */

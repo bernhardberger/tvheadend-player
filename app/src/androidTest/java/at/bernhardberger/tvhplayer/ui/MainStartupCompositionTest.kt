@@ -488,11 +488,13 @@ class MainStartupCompositionTest {
             action = AppErrorAction.RETRY,
             onRetry = { retries++ },
             onConnectionSettings = { settings++ },
+            onClose = { error("Retry must not close startup") },
         )
         performMainStartupAction(
             action = AppErrorAction.CONNECTION_SETTINGS,
             onRetry = { retries++ },
             onConnectionSettings = { settings++ },
+            onClose = { error("Connection settings must not close startup") },
         )
 
         assertEquals(1, retries)

@@ -3,6 +3,7 @@ package at.bernhardberger.tvhplayer.ui
 import at.bernhardberger.tvhplayer.di.PlayerStatsLevel
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import android.app.Application
 import android.graphics.Bitmap
@@ -175,7 +176,9 @@ class TvFocusArrivalLookTest {
         assertLightFill(compose.onNodeWithTag("settings-row-PLAYER"), "root row")
         compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 1000)
         assertLooksAsWhenRefocused("settings-row-autoplay", Key.DirectionDown, Key.DirectionUp)
-        compose.pressKey(Key.DirectionDown, settleFrames = 1, frameMillis = 1000)
+        compose.pressUntilFocused(hasTestTag("settings-row-$WARM_PLAYBACK_LEVEL")) {
+            compose.pressKey(it, settleFrames = 1, frameMillis = 1000)
+        }
         compose.pressKey(Key.DirectionRight, settleFrames = 1, frameMillis = 1000)
         assertLooksAsWhenRefocused("settings-row-ON", Key.DirectionDown, Key.DirectionUp)
     }

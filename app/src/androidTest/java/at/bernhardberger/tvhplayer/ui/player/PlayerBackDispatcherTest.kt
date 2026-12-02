@@ -108,14 +108,14 @@ class PlayerBackDispatcherTest {
             val layerState = rememberLivePlayerLayerState()
             LaunchedEffect(layerState) {
                 layerState.openInfo()
-                layerState.showRecordingConfirmation()
+                layerState.showConfirmation()
             }
             PlayerBackHandler {
                 val layer = playerForegroundLayer(layerState.foregroundContext())
                 when (playerBackAction(PlayerSurface.LIVE, layer)) {
                     PlayerBackAction.DISMISS_CONFIRMATION -> {
                         trace += "confirmation"
-                        layerState.dismissRecordingConfirmation()
+                        layerState.dismissConfirmation()
                     }
                     PlayerBackAction.CLOSE_INFO -> {
                         trace += "info"

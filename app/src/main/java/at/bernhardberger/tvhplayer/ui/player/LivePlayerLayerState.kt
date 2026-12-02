@@ -23,7 +23,7 @@ private const val LIVE_PLAYER_AUTO_HIDE_MS = 5_000L
 
 /** Actions Back from the rail returns to: every action-row button the rail can be entered from. */
 private val RailReturnActions = setOf(
-    "player-pause", "player-stop", "player-record", "player-audio", "player-info", "player-schedule", "player-settings",
+    "player-pause", "player-stop", "player-record", "player-audio", "player-info", "player-schedule", "player-settings", "player-leave",
 )
 
 /**
@@ -44,7 +44,7 @@ internal class LivePlayerLayerState(
     var scheduleDetails by mutableStateOf<at.bernhardberger.tvheadend.sdk.core.EpgEvent?>(null)
         private set
 
-    var recordingConfirmationVisible by mutableStateOf(false)
+    var confirmationVisible by mutableStateOf(false)
         private set
 
     /** Info, the options and the chrome; the drawer and the schedule cover the chrome too. */
@@ -54,10 +54,10 @@ internal class LivePlayerLayerState(
         bannerTimeoutMillis = bannerTimeoutMillis,
         // Over the full menu, focus returns to the gear the menu belongs to.
         quickListOverMenuReturn = "player-settings",
-        screenLayerOpen = { channelDrawerOpen || scheduleOpen || recordingConfirmationVisible },
+        screenLayerOpen = { channelDrawerOpen || scheduleOpen || confirmationVisible },
         closeScreenLayers = {
             channelDrawerOpen = false
-            recordingConfirmationVisible = false
+            confirmationVisible = false
         },
     )
 
@@ -77,7 +77,7 @@ internal class LivePlayerLayerState(
             else PlayerForegroundLayer.CONTROLS
         scheduleReturnAction = if (fromKey && core.chrome.controlsVisible) lastFocusedAction ?: "player-pause"
             else "player-schedule"
-        recordingConfirmationVisible = false
+        confirmationVisible = false
         scheduleDetails = null
         channelDrawerOpen = false
         core.yieldToScreenLayer()
@@ -202,7 +202,7 @@ internal class LivePlayerLayerState(
     }
 
     fun closeInfo(returnToRail: Boolean = false) {
-        recordingConfirmationVisible = false
+        confirmationVisible = false
         if (returnToRail) {
             core.closeInfo(controls = null)
             // Resume the same rail visit, including its original controls focus target.
@@ -211,20 +211,20 @@ internal class LivePlayerLayerState(
         } else core.closeInfo(controls = infoReturnControls)
     }
 
-    fun showRecordingConfirmation() {
-        recordingConfirmationVisible = true
+    fun showConfirmation() {
+        confirmationVisible = true
         core.chrome.yieldToLayer()
     }
 
-    fun dismissRecordingConfirmation() {
-        recordingConfirmationVisible = false
+    fun dismissConfirmation() {
+        confirmationVisible = false
     }
 
     fun openChannelDrawer(fromKey: Boolean = false) {
         railReturnControls = !fromKey || core.chrome.controlsVisible
         channelDrawerReturnAction = lastFocusedAction.takeIf { core.chrome.controlsVisible }
         core.restoreControl = null
-        recordingConfirmationVisible = false
+        confirmationVisible = false
         core.yieldToScreenLayer()
         channelDrawerOpen = true
     }
@@ -239,8 +239,8 @@ internal class LivePlayerLayerState(
         terminalErrorVisible: Boolean = false,
         seekPreviewPhase: PlayerSeekPreviewPhase = PlayerSeekPreviewPhase.NONE,
     ) = PlayerForegroundContext(
-        confirmationVisible = recordingConfirmationVisible,
-        infoVisible = core.infoOpen && !recordingConfirmationVisible,
+        confirmationVisible = confirmationVisible,
+        infoVisible = core.infoOpen && !confirmationVisible,
         optionsPage = core.optionsPage,
         optionsQuickList = core.optionsQuickList && core.optionsPage != null,
         numberEntryVisible = numberEntryVisible,

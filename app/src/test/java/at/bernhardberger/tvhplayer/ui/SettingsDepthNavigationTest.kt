@@ -3,6 +3,7 @@ package at.bernhardberger.tvhplayer.ui
 import at.bernhardberger.tvhplayer.di.PlayerStatsLevel
 
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import at.bernhardberger.tvhplayer.testutil.LeanbackFeature
 
 import android.app.Application
@@ -149,7 +150,7 @@ class SettingsDepthNavigationTest {
         assertEquals("Hint does not change the headline band", rootHeading,
             compose.onNodeWithTag("depth-heading").fetchSemanticsNode().boundsInRoot)
         captureBackHint("settings-level1", SettingsSection.PLAYER.name)
-        press(Key.DirectionDown)
+        compose.pressUntilFocused(hasTestTag("settings-row-$WARM_PLAYBACK_LEVEL"))
         press(Key.DirectionRight)
         assertAccessibleSettings(WARM_PLAYBACK_LEVEL, "settings-row-ON")
         val deeperHint = compose.onNodeWithTag("depth-back-hint").fetchSemanticsNode().boundsInRoot
@@ -259,22 +260,22 @@ class SettingsDepthNavigationTest {
     }
 
     @Test fun autoplayAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("autoplay", downCount = 0)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("autoplay")
 
     @Test fun timeshiftAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("timeshift", downCount = 2)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("timeshift")
 
     @Test fun continueAutomaticallyAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("continue-automatically", downCount = 4)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("continue-automatically")
 
     @Test fun tunnelingAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("tunneling", downCount = 13)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("tunneling")
 
     @Test fun passthroughAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("audio-passthrough", 2, SettingsSection.AUDIO)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("audio-passthrough", SettingsSection.AUDIO)
 
     @Test fun audioDescriptionAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("audio-description", 3, SettingsSection.AUDIO)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("audio-description", SettingsSection.AUDIO)
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Test fun channelNumbersAreReachableAccessibleAndPersistAfterReopeningGeneral() {
@@ -320,14 +321,14 @@ class SettingsDepthNavigationTest {
     }
 
     @Test fun allChannelsAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("all-channels", 0, SettingsSection.CHANNEL_TAGS)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("all-channels", SettingsSection.CHANNEL_TAGS)
 
     @Test fun channelTagAccessibilityCheckedStateTracksCenterAndReentry() =
-        switchAccessibilityCheckedStateTracksCenterAndReentry("1", 1, SettingsSection.CHANNEL_TAGS)
+        switchAccessibilityCheckedStateTracksCenterAndReentry("1", SettingsSection.CHANNEL_TAGS)
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun switchAccessibilityCheckedStateTracksCenterAndReentry(
-        rowId: String, downCount: Int, section: SettingsSection = SettingsSection.PLAYER,
+        rowId: String, section: SettingsSection = SettingsSection.PLAYER,
     ) {
         var ui by mutableStateOf(SettingsPlayerUiState(autoStartPlayback = false, timeshiftEnabled = false,
             tunnelingEnabled = false, audioPassthroughEnabled = false, audioDescription = false,
@@ -367,8 +368,8 @@ class SettingsDepthNavigationTest {
             }
         }
         press(Key.DirectionCenter)
-        repeat(downCount) { press(Key.DirectionDown) }
         val tag = "settings-row-$rowId"
+        compose.pressUntilFocused(hasTestTag(tag))
         assertAccessibleSwitch(tag, checked = false)
         press(Key.DirectionCenter)
         assertAccessibleSwitch(tag, checked = true)
@@ -943,18 +944,16 @@ class SettingsDepthNavigationTest {
         }
         val keep = "Keep paused TV tuned"
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        compose.pressUntilFocused(hasTestTag("settings-row-$KEEP_CHANNEL_LEVEL"))
         compose.onNode(isFocused() and hasText(keep) and hasText("Available when “Timeshift” is on"))
             .assertIsNotEnabled()
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
         compose.onNode(isFocused() and hasText(keep)).assertExists()
         assertEquals(SettingsSection.PLAYER.name, navigation.stack.active.levelId)
-        press(Key.DirectionUp)
+        compose.pressUntilFocused(hasTestTag("settings-row-timeshift"), Key.DirectionUp)
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
+        compose.pressUntilFocused(hasTestTag("settings-row-$KEEP_CHANNEL_LEVEL"))
         compose.onNode(isFocused() and hasText(keep) and hasText("10 minutes")).assertIsEnabled()
         press(Key.DirectionCenter)
         compose.onNode(isFocused() and hasText("10 minutes")).assertIsSelected()
@@ -987,7 +986,7 @@ class SettingsDepthNavigationTest {
             }
         }
         press(Key.DirectionCenter)
-        repeat(9) { press(Key.DirectionDown) }
+        compose.pressUntilFocused(hasTestTag("settings-row-$STREAM_PROFILE_LEVEL"))
         val row = "Stream profile"
         compose.onNode(isFocused() and hasText(row) and hasText("pass")).assertIsEnabled()
         press(Key.DirectionCenter)
@@ -1460,22 +1459,21 @@ class SettingsDepthNavigationTest {
         press(Key.DirectionCenter)
         assertEquals(0, toggles)
         press(Key.Back)
-        press(Key.DirectionDown) // Playback; never activates an editor from focus.
+        compose.pressUntilFocused(hasTestTag("settings-row-PLAYER"))
         press(Key.DirectionCenter)
-        press(Key.DirectionDown) // While browsing is a choice page, not a toggle.
-        press(Key.DirectionDown)
+        compose.pressUntilFocused(hasTestTag("settings-row-timeshift"))
         assertEquals(0, settingsActions)
         press(Key.DirectionCenter)
         assertEquals(1, settingsActions)
         press(Key.Back)
-        press(Key.DirectionDown) // Audio & subtitles.
+        compose.pressUntilFocused(hasTestTag("settings-row-AUDIO"))
         press(Key.DirectionCenter)
-        repeat(2) { press(Key.DirectionDown) } // Audio passthrough.
+        compose.pressUntilFocused(hasTestTag("settings-row-audio-passthrough"))
         assertEquals(1, settingsActions)
         press(Key.DirectionCenter)
         assertEquals(2, settingsActions)
         press(Key.Back)
-        press(Key.DirectionDown) // Appliance.
+        compose.pressUntilFocused(hasTestTag("settings-row-APPLIANCE"))
         press(Key.DirectionCenter)
         assertEquals(2, settingsActions)
         press(Key.DirectionCenter)

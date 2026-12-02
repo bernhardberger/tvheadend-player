@@ -8,6 +8,7 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -15,6 +16,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartupBootstrapCoordinatorTest {
+    @Test
+    fun simpleModeStartsLiveEvenWithAutoplayOff() = runTest {
+        for (destination in listOf(null, ApplianceEntryDestination.GUIDE, ApplianceEntryDestination.RECORDINGS)) {
+            val requests = ApplianceLaunchRequests()
+            destination?.let { requests.requestEntry(it, isPlayerVisible = false) }
+            val coordinator = StartupBootstrapCoordinator(
+                applianceLaunchRequests = requests,
+                loadServerSettings = { configuredServer },
+                loadUiSettings = { UiSettings(simpleMode = true) },
+            )
+
+            coordinator.bootstrap()
+
+            val pending = requests.state.value as? ApplianceLaunchState.Pending
+            assertEquals(ApplianceEntryDestination.LIVE, pending?.request?.destination)
+        }
+    }
+
     @Test
     fun initialState_isResolvingLocal() {
         val fixture = fixture()

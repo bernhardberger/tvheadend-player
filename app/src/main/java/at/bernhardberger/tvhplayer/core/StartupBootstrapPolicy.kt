@@ -15,6 +15,7 @@ sealed interface MainStartupState {
     data class Ready(
         val server: ServerSettings,
         val autoStartPlayback: Boolean,
+        val simpleMode: Boolean = false,
     ) : MainStartupState
 }
 
@@ -42,7 +43,10 @@ internal class StartupBootstrapCoordinator(
             val uiSettings = loadUiSettings()
             currentCoroutineContext().ensureActive()
             val configured = server.host.isNotBlank()
-            val autoStartPlayback = configured && uiSettings.autoStartPlayback
+            val autoStartPlayback = configured && (uiSettings.autoStartPlayback || uiSettings.simpleMode)
+            if (configured && uiSettings.simpleMode) {
+                applianceLaunchRequests.redirectBrowseEntryToLive(isLivePlayerVisible = false)
+            }
             if (createStartupRequest) {
                 applianceLaunchRequests.requestStartup(
                     autoStartPlayback,
@@ -52,6 +56,7 @@ internal class StartupBootstrapCoordinator(
             startupState.value = MainStartupState.Ready(
                 server = server,
                 autoStartPlayback = autoStartPlayback,
+                simpleMode = uiSettings.simpleMode,
             )
         }
     }

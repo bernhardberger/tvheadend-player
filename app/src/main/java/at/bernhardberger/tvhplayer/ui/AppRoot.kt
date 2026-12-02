@@ -84,6 +84,7 @@ import at.bernhardberger.tvhplayer.core.AppErrorAction
 import at.bernhardberger.tvhplayer.core.MainStartupMessageKind
 import at.bernhardberger.tvhplayer.core.MainStartupLoadingTiming
 import at.bernhardberger.tvhplayer.core.MainStartupPresentation
+import at.bernhardberger.tvhplayer.core.withoutConnectionSettings
 import at.bernhardberger.tvhplayer.core.MainStartupPlaybackOutcome
 import at.bernhardberger.tvhplayer.core.mainStartupReturningToPlayback
 import at.bernhardberger.tvhplayer.core.MainStartupReveal
@@ -459,12 +460,12 @@ internal fun performMainStartupAction(
     action: AppErrorAction,
     onRetry: () -> Unit,
     onConnectionSettings: () -> Unit,
+    onClose: () -> Unit,
 ) {
     when (action) {
         AppErrorAction.RETRY -> onRetry()
         AppErrorAction.CONNECTION_SETTINGS -> onConnectionSettings()
-        // Startup errors are not closable; Back leaves startup.
-        AppErrorAction.CLOSE -> Unit
+        AppErrorAction.CLOSE -> onClose()
     }
 }
 
@@ -488,14 +489,14 @@ fun AppRoot(
 ) {
     // Keep the warm-up alive across local bootstrap and the connection wait before Home.
     PrecomputeWallClockWidth()
-    val applianceLaunchState by applianceLaunchRequests.state.collectAsStateWithLifecycle()
-    val guideRequest = (applianceLaunchState as? ApplianceLaunchState.Pending)
+    val requestedLaunchState by applianceLaunchRequests.state.collectAsStateWithLifecycle()
+    val browseEntry = (requestedLaunchState as? ApplianceLaunchState.Pending)
         ?.takeIf { it.request.destination != ApplianceEntryDestination.LIVE }
     val startupLoadingTiming = remember { MainStartupLoadingTiming() }
     var cancelBootstrapLaunchWhenReady by rememberSaveable { mutableStateOf(false) }
     val serverSettings = when (startupState) {
         MainStartupState.ResolvingLocal -> {
-            val expectedLaunchState = applianceLaunchState
+            val expectedLaunchState = requestedLaunchState
             val resolvingBack = remember(expectedLaunchState) {
                 {
                     cancelBootstrapLaunchWhenReady = true
@@ -526,6 +527,14 @@ fun AppRoot(
             startupState.serverSettingsForRuntime(runtimeServerSettings)
     }
     val readyStartupState = startupState
+    val uiSettingsStore: UiSettingsStore = koinInject()
+    val uiSettings by uiSettingsStore.settings.collectAsStateWithLifecycle(
+        initialValue = UiSettings(simpleMode = readyStartupState.simpleMode),
+    )
+    val simpleMode = uiSettings.simpleMode
+    val guideRequest = browseEntry.takeUnless { simpleMode && serverSettings.host.isNotBlank() }
+    val redirectedBrowseEntry = browseEntry != null && guideRequest == null
+    val applianceLaunchState = if (redirectedBrowseEntry) ApplianceLaunchState.Idle else requestedLaunchState
     val deferredBackAction = deferredResolvingBackAction(
         cancellationRequested = cancelBootstrapLaunchWhenReady,
     )
@@ -555,6 +564,8 @@ fun AppRoot(
     var navigationStartDestination by remember {
         mutableStateOf<AppNavKey?>(
             if (noServerInUse) SettingsKey(SettingsSection.CONNECTION)
+            else if (simpleMode && (redirectedBrowseEntry ||
+                    deferredBackAction != DeferredResolvingBackAction.NONE)) null
             else when (val launchState = applianceLaunchState) {
                 ApplianceLaunchState.Idle -> HomeKey
                 is ApplianceLaunchState.Pending -> if (
@@ -595,12 +606,17 @@ fun AppRoot(
             return@LaunchedEffect
         }
         val expectedState = applianceLaunchState
-        applyDeferredResolvingBack(
-            action = deferredBackAction,
-            requests = applianceLaunchRequests,
-            expectedState = expectedState,
-            selectRoot = { navigationStartDestination = it },
-        )
+        if (simpleMode && !noServerInUse) {
+            applianceLaunchRequests.cancel(expectedState)
+            onRequestExit()
+        } else {
+            applyDeferredResolvingBack(
+                action = deferredBackAction,
+                requests = applianceLaunchRequests,
+                expectedState = expectedState,
+                selectRoot = { navigationStartDestination = it },
+            )
+        }
         cancelBootstrapLaunchWhenReady = false
     }
     val navigateTopLevel: (AppNavKey) -> Unit = { destination ->
@@ -664,9 +680,7 @@ fun AppRoot(
     }
     // Created once here: the surface and both player screens read this one value.
     val targetAspect = rememberTargetAspect(activeTarget, playerSettingsStore) { recordingChannel }
-    val uiSettingsStore: UiSettingsStore = koinInject()
     val context = LocalContext.current
-    val uiSettings by uiSettingsStore.settings.collectAsStateWithLifecycle(initialValue = UiSettings())
     val appWindow = LocalActivity.current?.window
     LaunchedEffect(appWindow, uiSettings.displayRefreshRate) {
         appWindow?.let { AppDisplayMode.of(it).useAppRate(uiSettings.displayRefreshRate) }
@@ -723,6 +737,39 @@ fun AppRoot(
     )
 
     val currentDestination = backStack.lastOrNull()
+    var playbackModePrepared by remember { mutableStateOf(simpleMode) }
+    val preparingSimplePlayback = simpleMode && !playbackModePrepared && !noServerInUse
+    LaunchedEffect(simpleMode, preparingSimplePlayback) {
+        if (!simpleMode) playbackModePrepared = false
+        if (!preparingSimplePlayback) return@LaunchedEffect
+        val fullPlayer = currentDestination as? LivePlayerKey
+        val fullTarget = playbackRuntime.activeTarget.value
+        val resumePlayer = fullPlayer?.let { route ->
+            val selected = (fullTarget as? AppPlaybackTarget.Live)?.channelId
+            if (selected == null || selected.value == route.channelId ||
+                applianceLaunchRequests.state.value is ApplianceLaunchState.Entering
+            ) route else LivePlayerKey(
+                selected.value,
+                tvheadendSession.observation.value.channel(selected)?.name.orEmpty(),
+            )
+        }
+        if (fullPlayer != null) startupReveal = null
+        // Retire the Full subscription without recording a user Stop against a pending launch.
+        if (fullTarget != null) playbackRuntime.stopAfterLoss()
+        if (deferredBackAction == DeferredResolvingBackAction.NONE) {
+            if (resumePlayer != null && backStack.lastOrNull() == fullPlayer) {
+                if (backStack.size > 1 || resumePlayer != fullPlayer) backStack.replaceRoot(resumePlayer)
+            } else if (applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) {
+                applianceLaunchRequests.request()
+            }
+        }
+        playbackModePrepared = true
+    }
+    LaunchedEffect(browseEntry, redirectedBrowseEntry) {
+        if (redirectedBrowseEntry) {
+            applianceLaunchRequests.redirectBrowseEntryToLive(isLivePlayerVisible = currentDestination is LivePlayerKey)
+        }
+    }
     // Live player Back targets the browse destination it returned to, once.
     var livePlayerReturn by remember { mutableStateOf<Pair<AppNavKey, PlayerReturnFocus>?>(null) }
     var recordingPlayerReturnToGuide by remember { mutableStateOf(false) }
@@ -861,7 +908,10 @@ fun AppRoot(
     )
     val coldStartVisible = applianceLaunchState == ApplianceLaunchState.Idle &&
         coldStart.presentation != MainStartupPresentation.Inactive
-    val effectiveStartupPresentation = if (coldStartVisible) coldStart.presentation else startupPresentation
+    val suppressStartupConnectionSettings = simpleMode && !noServerInUse
+    val effectiveStartupPresentation = (if (coldStartVisible) coldStart.presentation else startupPresentation).let {
+        if (suppressStartupConnectionSettings) it.withoutConnectionSettings() else it
+    }
     val applianceLaunchActive =
         effectiveStartupPresentation != MainStartupPresentation.Inactive || revealingTarget != null
     // Pending Guide replaces Entering and can remove its startup cover. Route against the
@@ -1045,11 +1095,11 @@ fun AppRoot(
         }
     }
 
-    val enterDirective = startupPresentation as? MainStartupPresentation.Enter
+    val enterDirective = (startupPresentation as? MainStartupPresentation.Enter).takeUnless { preparingSimplePlayback }
     LaunchedEffect(applianceLaunchState, navigationStartDestination) {
         if (applianceLaunchState == ApplianceLaunchState.Idle && navigationStartDestination == null) {
             if (backStack.isNotEmpty()) navigationStartDestination = backStack.first()
-            else selectRoot(HomeKey)
+            else if (!simpleMode) selectRoot(HomeKey)
         }
     }
     LaunchedEffect(enterDirective, currentChannelReadiness) {
@@ -1076,10 +1126,14 @@ fun AppRoot(
         }
     }
 
-    val startupBack = remember(applianceLaunchState, revealingTarget, selectRoot) {
+    val startupBack = remember(applianceLaunchState, revealingTarget, selectRoot, simpleMode, onRequestExit) {
         val expectedState = applianceLaunchState
         {
-            if (revealingTarget != null) {
+            if (simpleMode && !noServerInUse) {
+                applianceLaunchRequests.cancel(expectedState)
+                startupReveal = null
+                onRequestExit()
+            } else if (revealingTarget != null) {
                 startupReveal = null
                 selectRoot(HomeKey)
             } else performMainStartupBack(
@@ -1442,6 +1496,19 @@ fun AppRoot(
                     entry<LivePlayerKey> { destination ->
                         CompositionLocalProvider(LocalSessionChannelStepAllowed provides (currentDestination == destination)) {
                             LivePlayerRouteContent(
+                                simpleMode = simpleMode,
+                                onLeaveSimpleMode = {
+                                    settingsScope.launch {
+                                        uiSettingsStore.setSimpleMode(false)
+                                        enteringLaunchTarget?.let {
+                                            applianceLaunchRequests.cancel(ApplianceLaunchState.Entering(it))
+                                        }
+                                        startupReveal = null
+                                        // Show Home before stop can trigger the still-mounted player's close handler.
+                                        selectRoot(HomeKey)
+                                        playbackRuntime.stop()
+                                    }
+                                },
                                 guideEntryRequestId = guideRequest?.request?.id
                                     ?.takeIf { currentDestination == destination && guideInLivePlayer },
                                 consumeGuideEntry = {
@@ -1468,18 +1535,19 @@ fun AppRoot(
                                 },
                                 channelsVm = channelsVm,
                                 targetAspect = targetAspect,
-                                contentAllowed = contentAllowed,
+                                // Withdraw Full's player entry until its subscription is retired.
+                                contentAllowed = contentAllowed && !preparingSimplePlayback,
                                 channelId = ChannelId(destination.channelId),
                                 channelName = destination.channelName,
                                 onReconnect = { appVm.reconnectNow(allowAutomaticBackoff = true) },
-                                onOpenConnectionSettings = {
+                                onOpenConnectionSettings = if (simpleMode) null else ({
                                     navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
-                                },
+                                }),
                                 connectionUiState = connectionUiState,
                                 startupChannelStartAtMillis = channelStartAtMillis,
                                 freshStart = freshStart,
                                 startupTarget = (enteringLaunchTarget ?: revealingTarget)
-                                    ?.takeIf { it.matchesPlayerKey(destination) },
+                                    ?.takeIf { !preparingSimplePlayback && it.matchesPlayerKey(destination) },
                                 onStartupOutcome = { target, outcome ->
                                     if (profileOwner.configurationGeneration.value != enteringProfileGeneration) {
                                         applianceLaunchRequests.cancel(ApplianceLaunchState.Entering(target))
@@ -1516,12 +1584,17 @@ fun AppRoot(
                                     val originId = ChannelId(destination.channelId)
                                     val playingId = (playbackRuntime.activeTarget.value as? AppPlaybackTarget.Live)
                                         ?.channelId ?: originId
-                                    closeNormalLivePlayer(
-                                        popBackStack = backStack::popNavigation,
-                                        selectRoot = selectRoot,
-                                    )
-                                    livePlayerReturn = backStack.lastOrNull()?.let {
-                                        it to PlayerReturnFocus(playingId, originId)
+                                    if (simpleMode) {
+                                        // A stop observed while Leave is replacing the route must not finish Home.
+                                        if (backStack.lastOrNull() == destination) onRequestExit()
+                                    } else {
+                                        closeNormalLivePlayer(
+                                            popBackStack = backStack::popNavigation,
+                                            selectRoot = selectRoot,
+                                        )
+                                        livePlayerReturn = backStack.lastOrNull()?.let {
+                                            it to PlayerReturnFocus(playingId, originId)
+                                        }
                                     }
                                 },
                             )
@@ -1590,20 +1663,21 @@ fun AppRoot(
             selectRoot = selectRoot,
         )
     }
-    val startupAction = remember(applianceLaunchState, selectRoot, appVm) {
+    val startupAction = remember(applianceLaunchState, selectRoot, appVm, suppressStartupConnectionSettings, startupBack) {
         val expectedState = applianceLaunchState
         { action: AppErrorAction ->
             performMainStartupAction(
                 action = action,
                 onRetry = appVm::reconnectNow,
                 onConnectionSettings = {
-                    cancelStartupAndSelectRoot(
+                    if (!suppressStartupConnectionSettings) cancelStartupAndSelectRoot(
                         requests = applianceLaunchRequests,
                         expectedState = expectedState,
                         destination = SettingsKey(SettingsSection.CONNECTION),
                         selectRoot = selectRoot,
                     )
                 },
+                onClose = startupBack,
             )
         }
     }
@@ -1648,7 +1722,7 @@ fun AppRoot(
             }
             when (key.keyCode) {
                 android.view.KeyEvent.KEYCODE_DVR -> {
-                    if (initialPress && currentDestination != RecordingsKey && navigationAllowed) {
+                    if (!simpleMode && initialPress && currentDestination != RecordingsKey && navigationAllowed) {
                         playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
                         navigateTopLevel(RecordingsKey)
                     }
@@ -1668,7 +1742,7 @@ fun AppRoot(
                 // The live player toggles its schedule sheet with GUIDE; every other screen opens
                 // the Guide, ahead of a layer that keeps unknown keys to itself.
                 android.view.KeyEvent.KEYCODE_GUIDE -> if (visibleLivePlayer != null) false else {
-                    if (initialPress && currentDestination != GuideKey && navigationAllowed) {
+                    if (!simpleMode && initialPress && currentDestination != GuideKey && navigationAllowed) {
                         playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
                         navigateTopLevel(GuideKey)
                     }
@@ -1707,9 +1781,12 @@ fun AppRoot(
                     appVm.reconnectNow(allowAutomaticBackoff = true)
                 },
                 onConnectionSettings = {
-                    coldStart.settle()
-                    selectRoot(SettingsKey(SettingsSection.CONNECTION))
+                    if (!suppressStartupConnectionSettings) {
+                        coldStart.settle()
+                        selectRoot(SettingsKey(SettingsSection.CONNECTION))
+                    }
                 },
+                onClose = onRequestExit,
             )
         } else startupAction,
         registerActivityKeyContract = registerActivityKeyContract,

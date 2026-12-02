@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Βήμα %1$d από %2$d: %3$s</string>
     <string name="guided_step_all_done">Όλα τα βήματα ολοκληρώθηκαν</string>
     <string name="settings_player">Αναπαραγωγή</string>
+    <string name="simple_mode">Απλή λειτουργία</string>
+    <string name="simple_mode_description">Δες ζωντανή τηλεόραση χωρίς οθόνες περιήγησης και χωρίς κουμπιά εγγραφής και παύσης.</string>
     <string name="settings_connection_nav">Σύνδεση</string>
     <string name="language_follow_system">Χρήση γλώσσας συστήματος</string>
     <string name="settings_clock_format">Μορφή ώρας</string>
@@ -504,6 +506,10 @@
     <string name="close">Κλείσιμο</string>
     <string name="stop_playback">Διακοπή αναπαραγωγής</string>
     <string name="playback_options">Επιλογές αναπαραγωγής</string>
+    <string name="simple_mode_leave">Έξοδος</string>
+    <string name="simple_mode_stay">Συνέχεια προβολής</string>
+    <string name="simple_mode_leave_question">Έξοδος από την απλή λειτουργία;</string>
+    <string name="simple_mode_leave_description">Η αναπαραγωγή ζωντανής τηλεόρασης σταματά, η απλή λειτουργία απενεργοποιείται και ανοίγει η Αρχική.</string>
     <string name="playback_tracks_loading">Φόρτωση κομματιών αναπαραγωγής…</string>
     <string name="playback_options_previous_category">Προηγούμενη κατηγορία επιλογών</string>
     <string name="playback_options_next_category">Επόμενη κατηγορία επιλογών</string>

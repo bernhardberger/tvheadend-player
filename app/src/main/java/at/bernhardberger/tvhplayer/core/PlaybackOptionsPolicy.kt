@@ -82,11 +82,14 @@ fun playbackQuickListOffered(page: PlaybackOptionsPage, trackCount: Int): Boolea
 fun playbackOptionsCategories(
     adBreaks: Boolean = false,
     streamProfiles: Boolean = false,
+    simpleMode: Boolean = false,
 ): List<PlaybackOptionsPage> = buildList {
     add(PlaybackOptionsPage.AUDIO)
     add(PlaybackOptionsPage.SUBTITLES)
-    add(PlaybackOptionsPage.DISPLAY)
-    if (streamProfiles) add(PlaybackOptionsPage.STREAM_PROFILE)
-    if (adBreaks) add(PlaybackOptionsPage.AD_BREAKS)
-    add(PlaybackOptionsPage.STATS)
+    if (!simpleMode) {
+        add(PlaybackOptionsPage.DISPLAY)
+        if (streamProfiles) add(PlaybackOptionsPage.STREAM_PROFILE)
+        if (adBreaks) add(PlaybackOptionsPage.AD_BREAKS)
+        add(PlaybackOptionsPage.STATS)
+    }
 }

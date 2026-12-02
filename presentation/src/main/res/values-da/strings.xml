@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Trin %1$d af %2$d: %3$s</string>
     <string name="guided_step_all_done">Alle trin udført</string>
     <string name="settings_player">Afspilning</string>
+    <string name="simple_mode">Enkel tilstand</string>
+    <string name="simple_mode_description">Se live-tv uden skærme til at bladre i indholdet og uden knapper til optagelse og pause.</string>
     <string name="settings_connection_nav">Forbindelse</string>
     <string name="language_follow_system">Følg systemet</string>
     <string name="settings_clock_format">Tidsformat</string>
@@ -504,6 +506,10 @@
     <string name="close">Luk</string>
     <string name="stop_playback">Stop afspilning</string>
     <string name="playback_options">Afspilningsmuligheder</string>
+    <string name="simple_mode_leave">Forlad</string>
+    <string name="simple_mode_stay">Bliv</string>
+    <string name="simple_mode_leave_question">Vil du forlade enkel tilstand?</string>
+    <string name="simple_mode_leave_description">Det stopper afspilningen af live-tv, slår enkel tilstand fra og åbner forsiden.</string>
     <string name="playback_tracks_loading">Indlæser afspilningsspor…</string>
     <string name="playback_options_previous_category">Forrige kategori af muligheder</string>
     <string name="playback_options_next_category">Næste kategori af muligheder</string>

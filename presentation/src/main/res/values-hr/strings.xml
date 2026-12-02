@@ -456,6 +456,8 @@
     <string name="guided_step_progress">Korak %1$d od %2$d: %3$s</string>
     <string name="guided_step_all_done">Svi su koraci dovršeni</string>
     <string name="settings_player">Reprodukcija</string>
+    <string name="simple_mode">Jednostavni način rada</string>
+    <string name="simple_mode_description">Gledaj TV uživo bez zaslona za pregledavanje i bez tipki za snimanje i pauziranje.</string>
     <string name="settings_connection_nav">Veza</string>
     <string name="language_follow_system">Prati sustav</string>
     <string name="settings_clock_format">Format sata</string>
@@ -523,6 +525,10 @@
     <string name="close">Zatvori</string>
     <string name="stop_playback">Zaustavi reprodukciju</string>
     <string name="playback_options">Mogućnosti reprodukcije</string>
+    <string name="simple_mode_leave">Izađi</string>
+    <string name="simple_mode_stay">Ostani</string>
+    <string name="simple_mode_leave_question">Želiš li izaći iz jednostavnog načina rada?</string>
+    <string name="simple_mode_leave_description">Reprodukcija TV-a uživo prestat će, jednostavni način rada isključit će se i otvorit će se početna stranica.</string>
     <string name="playback_tracks_loading">Učitavanje zapisa za reprodukciju…</string>
     <string name="playback_options_previous_category">Prethodna kategorija mogućnosti</string>
     <string name="playback_options_next_category">Sljedeća kategorija mogućnosti</string>

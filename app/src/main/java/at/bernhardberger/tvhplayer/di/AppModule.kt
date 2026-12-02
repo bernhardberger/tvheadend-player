@@ -61,7 +61,7 @@ import org.koin.dsl.onClose
 val appModule = module {
     single { PlayerStatsStore() }
     single<CoroutineDispatcher>(qualifier = named("io")) { Dispatchers.IO }
-    single { PlayerSettingsStore(androidContext()) }
+    single { PlayerSettingsStore(androidContext()) { !UiSettingsStore.simpleMode(it) } }
     single { ChannelTagSettingsStore(androidContext()) }
     single { UiSettingsStore(androidContext()) }
     single {

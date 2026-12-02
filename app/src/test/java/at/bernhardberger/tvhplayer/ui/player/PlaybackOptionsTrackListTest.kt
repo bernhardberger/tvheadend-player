@@ -294,13 +294,15 @@ class PlaybackOptionsTrackListTest {
         var result by mutableStateOf<StreamProfilesResult>(StreamProfilesResult.Failed(TvheadendFailure.NOT_READY))
         var choice by mutableStateOf<String?>(profiles[1].id.value)
         var recording by mutableStateOf(false)
+        var simpleMode by mutableStateOf(false)
         var page by mutableStateOf(PlaybackOptionsPage.ROOT)
         val picks = mutableListOf<StreamProfileId?>()
         compose.setContent {
             TVHeadendPlayerTheme {
                 PlaybackOptionsSheetContent(
-                    page, emptyList(), emptyList(), false, AspectRatioMode.FIT, PlayerStatsLevel.OFF,
-                    { page = it }, {}, {}, {}, {}, recording = recording,
+                    page, emptyList(), if (simpleMode) choices("cc", selected = null) else emptyList(),
+                    false, AspectRatioMode.FIT, PlayerStatsLevel.OFF,
+                    { page = it }, {}, {}, {}, {}, recording = recording, simpleMode = simpleMode,
                     streamProfile = LiveStreamProfileOption(result, true, profiles[0].id, choice) {
                         picks += it; choice = it?.value
                     },
@@ -348,6 +350,12 @@ class PlaybackOptionsTrackListTest {
         ))
         compose.changeState { recording = true }
         compose.onNodeWithTag(root).assertDoesNotExist()
+        compose.changeState { recording = false; simpleMode = true }
+        compose.onNodeWithTag("playback-options-audio").assertExists()
+        compose.onNodeWithTag("playback-options-subtitles").assertExists()
+        listOf("display", "stats", "stream-profile").forEach { hidden ->
+            compose.onNodeWithTag("playback-options-$hidden").assertDoesNotExist()
+        }
     }
 
     private var chosen: String? = null

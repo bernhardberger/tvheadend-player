@@ -1,6 +1,8 @@
 package at.bernhardberger.tvhplayer.settings
 
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -75,6 +77,22 @@ class PlayerSettingsStoreTest {
             store.setWarmPlaybackMode(mode)
             assertEquals(mode, PlayerSettingsStore(dataStore).playerSettings.first().warmPlaybackMode)
         }
+    }
+
+    @Test
+    fun simpleModeMasksTimeshiftWithoutRewritingTheFullPreference() = runTest {
+        val simpleMode = booleanPreferencesKey("simpleMode")
+        val dataStore = InMemoryPreferencesDataStore()
+        val store = PlayerSettingsStore(dataStore) { it[simpleMode] != true }
+        store.setTimeshiftEnabled(true)
+        assertTrue(store.playerSettings.first().timeshiftEnabled)
+
+        dataStore.edit { it[simpleMode] = true }
+        assertFalse(store.playerSettings.first().timeshiftEnabled)
+        assertTrue(dataStore.data.first()[booleanPreferencesKey("timeshiftEnabled")] == true)
+
+        dataStore.edit { it[simpleMode] = false }
+        assertTrue(store.playerSettings.first().timeshiftEnabled)
     }
 
     @Test

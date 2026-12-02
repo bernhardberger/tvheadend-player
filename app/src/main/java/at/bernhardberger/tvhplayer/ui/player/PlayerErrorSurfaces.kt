@@ -132,7 +132,7 @@ internal fun LivePlayerAlertOverlay(
     visible: Boolean,
     alert: LivePlayerAlert?,
     onRetry: (PlaybackRetryCommand) -> Unit,
-    onConnectionSettings: () -> Unit,
+    onConnectionSettings: (() -> Unit)?,
     onClose: () -> Unit,
     deviceFaultDetail: String? = null,
     statsFailure: AppPlaybackState.Failed? = null,
@@ -170,11 +170,11 @@ internal fun LivePlayerAlertOverlay(
         // Whatever retries by itself shows the ring; the error icon is for alerts that need the viewer.
         busy = shown is LivePlayerAlert.Recovering || condition == AppErrorCondition.RECONNECTING,
         footnote = last?.second,
-        actions = actions.map { action ->
+        actions = actions.filter { it != AppErrorAction.CONNECTION_SETTINGS || onConnectionSettings != null }.map { action ->
             TvRecoveryAction(text.label(action)) {
                 when (action) {
                     AppErrorAction.RETRY -> (shown as? LivePlayerAlert.Error)?.let { onRetry(it.retry) }
-                    AppErrorAction.CONNECTION_SETTINGS -> onConnectionSettings()
+                    AppErrorAction.CONNECTION_SETTINGS -> onConnectionSettings?.invoke()
                     AppErrorAction.CLOSE -> onClose()
                 }
             }

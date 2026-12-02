@@ -475,6 +475,8 @@
     <string name="guided_step_progress">Krok %1$d z %2$d: %3$s</string>
     <string name="guided_step_all_done">Wszystkie kroki ukończone</string>
     <string name="settings_player">Odtwarzanie</string>
+    <string name="simple_mode">Tryb uproszczony</string>
+    <string name="simple_mode_description">Oglądaj telewizję na żywo bez ekranów do przeglądania treści i bez przycisków nagrywania i pauzy.</string>
     <string name="settings_connection_nav">Połączenie</string>
     <string name="language_follow_system">Zgodnie z systemem</string>
     <string name="settings_clock_format">Format zegara</string>
@@ -542,6 +544,10 @@
     <string name="close">Zamknij</string>
     <string name="stop_playback">Zatrzymaj odtwarzanie</string>
     <string name="playback_options">Opcje odtwarzania</string>
+    <string name="simple_mode_leave">Wyjdź</string>
+    <string name="simple_mode_stay">Zostań</string>
+    <string name="simple_mode_leave_question">Wyjść z trybu uproszczonego?</string>
+    <string name="simple_mode_leave_description">Odtwarzanie telewizji na żywo zostanie zatrzymane, tryb uproszczony się wyłączy i otworzy się sekcja „Start”.</string>
     <string name="playback_tracks_loading">Wczytywanie ścieżek odtwarzania…</string>
     <string name="playback_options_previous_category">Poprzednia kategoria opcji</string>
     <string name="playback_options_next_category">Następna kategoria opcji</string>

@@ -568,6 +568,8 @@
     <string name="guided_step_all_done">All steps done</string>
 
     <string name="settings_player">Playback</string>
+    <string name="simple_mode">Simple mode</string>
+    <string name="simple_mode_description">Play live TV without the browse screens or recording and pause controls.</string>
     <string name="settings_connection_nav">Connection</string>
     <string name="language_follow_system">Follow system</string>
     <string name="settings_clock_format">Clock format</string>
@@ -648,6 +650,10 @@
     <string name="close">Close</string>
     <string name="stop_playback">Stop playback</string>
     <string name="playback_options">Playback options</string>
+    <string name="simple_mode_leave">Leave</string>
+    <string name="simple_mode_stay">Stay</string>
+    <string name="simple_mode_leave_question">Leave Simple mode?</string>
+    <string name="simple_mode_leave_description">This stops live TV, turns off Simple mode, and opens Home.</string>
     <string name="playback_tracks_loading">Loading playback tracks…</string>
     <string name="playback_options_previous_category">Previous options category</string>
     <string name="playback_options_next_category">Next options category</string>

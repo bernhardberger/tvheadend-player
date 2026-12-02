@@ -456,6 +456,8 @@
     <string name="guided_step_progress">Passaggio %1$d di %2$d: %3$s</string>
     <string name="guided_step_all_done">Tutti i passaggi completati</string>
     <string name="settings_player">Riproduzione</string>
+    <string name="simple_mode">Modalità semplice</string>
+    <string name="simple_mode_description">Guarda la TV in diretta senza schermate di navigazione né comandi per registrare o mettere in pausa.</string>
     <string name="settings_connection_nav">Connessione</string>
     <string name="language_follow_system">Segui il sistema</string>
     <string name="settings_clock_format">Formato ora</string>
@@ -523,6 +525,10 @@
     <string name="close">Chiudi</string>
     <string name="stop_playback">Interrompi riproduzione</string>
     <string name="playback_options">Opzioni di riproduzione</string>
+    <string name="simple_mode_leave">Esci</string>
+    <string name="simple_mode_stay">Resta</string>
+    <string name="simple_mode_leave_question">Uscire dalla modalità semplice?</string>
+    <string name="simple_mode_leave_description">La riproduzione della TV in diretta si interrompe, la modalità semplice si disattiva e si apre la Home.</string>
     <string name="playback_tracks_loading">Caricamento delle tracce di riproduzione…</string>
     <string name="playback_options_previous_category">Categoria di opzioni precedente</string>
     <string name="playback_options_next_category">Categoria di opzioni successiva</string>

@@ -14,7 +14,10 @@ class PlayerBackPolicyTest {
             PlayerForegroundLayer.TERMINAL_ERROR)
         PlayerForegroundLayer.entries.forEach { layer ->
             assertEquals(layer.name, layer in watching, playerBackHoldAllowed(layer))
+            assertEquals(layer.name, layer == PlayerForegroundLayer.NONE,
+                playerBackHoldAllowed(layer, simpleMode = true))
         }
+        assertFalse(playerBackHoldAllowed(PlayerForegroundLayer.NONE, simpleMode = true, bannerVisible = true))
     }
 
     @Test

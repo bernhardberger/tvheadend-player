@@ -282,7 +282,7 @@ internal fun LivePlayerRouteContent(
     onReconnect: () -> Unit,
     onClose: () -> Unit,
     onPlayRecording: (RecordingPlaybackSelection) -> Unit,
-    onOpenConnectionSettings: () -> Unit = {},
+    onOpenConnectionSettings: (() -> Unit)? = {},
     onShowGuide: (ChannelId, at.bernhardberger.tvheadend.sdk.core.EpgEvent?) -> Unit = { _, _ -> },
     connectionUiState: ConnectionUiState? = null,
     startupTarget: ApplianceLaunchTarget? = null,
@@ -291,6 +291,8 @@ internal fun LivePlayerRouteContent(
     onStartupOutcome: (ApplianceLaunchTarget, MainStartupPlaybackOutcome) -> Boolean = { _, _ -> false },
     guideEntryRequestId: Long? = null,
     consumeGuideEntry: () -> Boolean = { false },
+    simpleMode: Boolean = false,
+    onLeaveSimpleMode: () -> Unit = {},
 ) {
     StartupGatedPlayerContent(
         contentAllowed = contentAllowed,
@@ -314,6 +316,8 @@ internal fun LivePlayerRouteContent(
             onPlayRecording = onPlayRecording,
             guideEntryRequestId = guideEntryRequestId,
             consumeGuideEntry = consumeGuideEntry,
+            simpleMode = simpleMode,
+            onLeaveSimpleMode = onLeaveSimpleMode,
         )
     }
 }

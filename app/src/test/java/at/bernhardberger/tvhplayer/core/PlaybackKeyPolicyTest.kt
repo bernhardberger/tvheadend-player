@@ -47,6 +47,8 @@ class PlaybackKeyPolicyTest {
     @Test fun recordKeySchedulesOrOpensTheExistingRecordingButIsInertOnRecordingsAndModals() {
         val live = PlayerKeyContext(PlayerSurface.LIVE, false, false, false)
         assertEquals(PlayerKeyAction.SCHEDULE_PROGRAMME, playerKeyAction(live, KeyEvent.KEYCODE_MEDIA_RECORD))
+        assertEquals(PlayerKeyAction.CONSUME,
+            playerKeyAction(live.copy(simpleMode = true), KeyEvent.KEYCODE_MEDIA_RECORD))
         assertEquals(PlayerKeyAction.OPEN_RECORDING_INFO,
             playerKeyAction(live.copy(programmeRecording = true), KeyEvent.KEYCODE_MEDIA_RECORD))
         assertEquals(PlayerKeyAction.CONSUME,

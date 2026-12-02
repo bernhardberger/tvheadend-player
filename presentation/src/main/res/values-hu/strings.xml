@@ -437,6 +437,8 @@
     <string name="guided_step_progress">%1$d. lépés, összesen %2$d: %3$s</string>
     <string name="guided_step_all_done">Minden lépés kész</string>
     <string name="settings_player">Lejátszás</string>
+    <string name="simple_mode">Egyszerű mód</string>
+    <string name="simple_mode_description">Nézz élő TV-adást böngészési képernyők, valamint felvétel- és szünetgombok nélkül.</string>
     <string name="settings_connection_nav">Kapcsolat</string>
     <string name="language_follow_system">Rendszer követése</string>
     <string name="settings_clock_format">Időformátum</string>
@@ -504,6 +506,10 @@
     <string name="close">Bezárás</string>
     <string name="stop_playback">Lejátszás leállítása</string>
     <string name="playback_options">Lejátszási lehetőségek</string>
+    <string name="simple_mode_leave">Kilépés</string>
+    <string name="simple_mode_stay">Maradás</string>
+    <string name="simple_mode_leave_question">Kilépsz az egyszerű módból?</string>
+    <string name="simple_mode_leave_description">Az élő TV-adás lejátszása leáll, az egyszerű mód kikapcsol, és megnyílik a Kezdőlap.</string>
     <string name="playback_tracks_loading">Lejátszási sávok betöltése…</string>
     <string name="playback_options_previous_category">Előző beállításkategória</string>
     <string name="playback_options_next_category">Következő beállításkategória</string>

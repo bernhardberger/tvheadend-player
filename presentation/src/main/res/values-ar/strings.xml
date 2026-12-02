@@ -513,6 +513,8 @@
     <string name="guided_step_progress">الخطوة %1$d من %2$d: %3$s</string>
     <string name="guided_step_all_done">اكتملت جميع الخطوات</string>
     <string name="settings_player">التشغيل</string>
+    <string name="simple_mode">الوضع المبسّط</string>
+    <string name="simple_mode_description">مشاهدة البث التلفزيوني المباشر بدون شاشات التصفح أو أزرار التسجيل والإيقاف المؤقت.</string>
     <string name="settings_connection_nav">الاتصال</string>
     <string name="language_follow_system">اتباع النظام</string>
     <string name="settings_clock_format">تنسيق الساعة</string>
@@ -580,6 +582,10 @@
     <string name="close">إغلاق</string>
     <string name="stop_playback">إيقاف التشغيل</string>
     <string name="playback_options">خيارات التشغيل</string>
+    <string name="simple_mode_leave">مغادرة</string>
+    <string name="simple_mode_stay">متابعة المشاهدة</string>
+    <string name="simple_mode_leave_question">مغادرة الوضع المبسّط؟</string>
+    <string name="simple_mode_leave_description">سيتوقف تشغيل البث المباشر، وسيُعطّل الوضع المبسّط وتُفتح الرئيسية.</string>
     <string name="playback_tracks_loading">جارٍ تحميل مسارات التشغيل…</string>
     <string name="playback_options_previous_category">فئة الخيارات السابقة</string>
     <string name="playback_options_next_category">فئة الخيارات التالية</string>

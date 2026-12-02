@@ -28,6 +28,7 @@ internal fun ProgrammeContextMenu(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
+    simpleMode: Boolean = false,
 ) {
     // The recording plays only as details would play it: admitted, with a session and a player route.
     val admission = recording?.takeIf { canPlayRecording && currentSession != null }
@@ -45,7 +46,10 @@ internal fun ProgrammeContextMenu(
         episode = programmeEpisodeLine(event.episode, event.subtitle, LocalContext.current.resources),
         time = programmeAiringTime(event, nowSec),
         summary = event.summary?.takeIf(String::isNotBlank) ?: event.description.orEmpty(),
-        actions = actions.filter { it != BrowseContextAction.SHOW_GUIDE } +
+        actions = if (simpleMode) {
+            programmeDetailsActions(event, nowSec, null, null, false, channel != null, simpleMode = true) +
+                BrowseContextAction.DETAILS
+        } else actions.filter { it != BrowseContextAction.SHOW_GUIDE } +
             listOfNotNull(BrowseContextAction.SHOW_GUIDE.takeIf { showGuide }),
         watchChannel = !event.isRunning(nowSec), programDetailsLabel = true,
         modifier = modifier, onAction = { onAction(event, it) }, onClose = onClose, backEnabled = backEnabled,

@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Stap %1$d van %2$d: %3$s</string>
     <string name="guided_step_all_done">Alle stappen voltooid</string>
     <string name="settings_player">Afspelen</string>
+    <string name="simple_mode">Eenvoudige modus</string>
+    <string name="simple_mode_description">Kijk live-tv zonder schermen om te bladeren en zonder knoppen om op te nemen of te pauzeren.</string>
     <string name="settings_connection_nav">Verbinding</string>
     <string name="language_follow_system">Systeem volgen</string>
     <string name="settings_clock_format">Tijdnotatie</string>
@@ -504,6 +506,10 @@
     <string name="close">Sluiten</string>
     <string name="stop_playback">Afspelen stoppen</string>
     <string name="playback_options">Afspeelopties</string>
+    <string name="simple_mode_leave">Verlaten</string>
+    <string name="simple_mode_stay">Blijven</string>
+    <string name="simple_mode_leave_question">Eenvoudige modus verlaten?</string>
+    <string name="simple_mode_leave_description">Het afspelen van live-tv stopt, de eenvoudige modus gaat uit en de startpagina wordt geopend.</string>
     <string name="playback_tracks_loading">Afspeelsporen laden…</string>
     <string name="playback_options_previous_category">Vorige optiecategorie</string>
     <string name="playback_options_next_category">Volgende optiecategorie</string>

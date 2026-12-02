@@ -63,7 +63,7 @@ private data class PlayerAction(
 internal fun PlayerActionRow(
     pauseFocus: FocusRequester,
     settingsFocus: FocusRequester,
-    /** Play/Pause is always in the row; the caller decides what it does when playback cannot pause. */
+    /** In Full, Play/Pause stays in the row even when playback cannot pause. */
     onTogglePause: () -> Unit,
     onSettings: () -> Unit,
     onStop: () -> Unit,
@@ -88,16 +88,20 @@ internal fun PlayerActionRow(
     audioFocus: FocusRequester? = null,
     skip: PlayerSkipAction? = null,
     skipFocus: FocusRequester? = null,
+    onLeaveSimpleMode: (() -> Unit)? = null,
+    leaveFocus: FocusRequester? = null,
 ) {
     val playPause = stringResource(if (paused) R.string.play else R.string.pause)
     val settings = stringResource(R.string.nav_settings)
     val audio = stringResource(R.string.audio_quick_list)
-    val actions = listOfNotNull(
+    val playbackActions = if (onLeaveSimpleMode != null) emptyList() else listOfNotNull(
         PlayerAction("player-pause", playPause,
             if (paused) AppR.drawable.ic_play_arrow else AppR.drawable.ic_pause, onTogglePause, pauseFocus),
         PlayerAction("player-stop", stringResource(R.string.stop_playback), AppR.drawable.ic_stop, onStop, stopFocus),
         onRecord?.let { PlayerAction("player-record", stringResource(R.string.record),
             AppR.drawable.ic_fiber_manual_record, it, recordFocus, recordingStatusSpoken(recordState, rule = null)) },
+    )
+    val otherActions = listOfNotNull(
         tracks.audio?.let {
             PlayerAction("player-audio", audio, AppR.drawable.ic_audiotrack, onAudioList, audioFocus, it)
         },
@@ -105,10 +109,13 @@ internal fun PlayerActionRow(
         onSchedule?.let { PlayerAction("player-schedule", stringResource(R.string.channel_schedule),
             AppR.drawable.ic_event_list, it, scheduleFocus) },
         PlayerAction("player-settings", settings, AppR.drawable.ic_settings, onSettings, settingsFocus),
+        onLeaveSimpleMode?.let { PlayerAction("player-leave", stringResource(R.string.simple_mode_leave),
+            AppR.drawable.ic_exit_to_app, it, leaveFocus) },
     )
     // Playback actions stand at the start; track lists, details and Settings at the end.
-    val playbackEnd = if (onRecord == null) 2 else 3
-    val endStart = actions[playbackEnd].tag
+    val playbackEnd = playbackActions.size
+    val actions = playbackActions + otherActions
+    val endStart = otherActions.first().tag
     val skipPresses = remember { mutableMapOf<Key, Any>() }
     val skipFocused = remember { mutableStateOf(false) }
     Row(

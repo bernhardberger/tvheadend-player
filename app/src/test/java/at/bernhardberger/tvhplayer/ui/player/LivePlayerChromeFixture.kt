@@ -866,6 +866,8 @@ abstract class LivePlayerChromeFixture {
         dvrWrite: CapabilityAccess = CapabilityAccess.ALLOWED,
         metadataUpdatedAt: Instant? = null,
         epgSnapshot: EpgSnapshot = EpgSnapshot.create(events = events),
+        channels: List<Channel> = (if (missingRequestedChannel) 2..3L else 1..3L)
+            .map { Channel.create(ChannelId(it), name = "Name $it", number = it) },
     ) =
         SessionObservation.create(
             channelRefreshTimes = MetadataRefreshTimes(),
@@ -873,9 +875,7 @@ abstract class LivePlayerChromeFixture {
             dvrRefreshTimes = MetadataRefreshTimes(lastUpdatedAt = metadataUpdatedAt),
             epgLastQueriedAt = metadataUpdatedAt?.let { mapOf(ChannelId(1L) to it) }.orEmpty(),
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = dvrWrite)),
-            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(
-                (if (missingRequestedChannel) 2..3L else 1..3L).map { Channel.create(ChannelId(it), name = "Name $it", number = it) },
-            )),
+            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(channels)),
             epgState = EpgRepositoryState.Current(epgSnapshot),
             dvrState = DvrRepositoryState.Current(DvrSnapshot.create(entries = recordings)),
             dvrConfigurationsState = DvrConfigurationsState.Current.create(recordingProfiles),
@@ -903,9 +903,12 @@ abstract class LivePlayerChromeFixture {
         scheduleCompletion: CompletableDeferred<Unit>? = null,
         workDispatcher: CoroutineDispatcher = subscriptionDispatcher,
         streamProfiles: List<at.bernhardberger.tvheadend.sdk.core.StreamProfile>? = null,
+        simpleMode: Boolean = false,
+        initialObservation: SessionObservation? = null,
     ) {
         val now = System.currentTimeMillis() / 1_000L
-        session = FakeTvheadendSession(observation(now, if (!epg) emptyList() else listOf(
+        val channelName = initialObservation?.channel(ChannelId(1))?.name ?: "Name 1"
+        session = FakeTvheadendSession(initialObservation ?: observation(now, if (!epg) emptyList() else listOf(
             EpgEvent.create(EventId(11L), ChannelId(1L), Instant.fromEpochSeconds(now - 1_800L),
                 Instant.fromEpochSeconds(now + 3_600L), title = "Now showing", summary = "Summary"),
             EpgEvent.create(EventId(12L), ChannelId(1L), Instant.fromEpochSeconds(now + 3_600L),
@@ -996,8 +999,9 @@ abstract class LivePlayerChromeFixture {
                     TVHeadendPlayerTheme { ProvideWatchingProgress(runtime) {
                         view = LocalView.current
                         VideoPlayerScreen(video, ChannelSelectionStore(), LastPlayedChannelStore(context), TargetAspect(AspectRatioMode.FIT) {},
-                            channels, screenSession, ChannelId(1), "Name 1", {}, onClose, runtime,
+                            channels, screenSession, ChannelId(1), channelName, {}, onClose, runtime,
                             contentAllowed = contentAllowed(), notices = notices, uiSettingsStore = uiSettings,
+                            simpleMode = simpleMode,
                             startupTarget = if (startupEnabled()) ApplianceLaunchTarget(ApplianceLaunchRequest(startupRequestId()), ChannelId(1), "Name 1") else null,
                             onStartupOutcome = { _, outcome -> onStartupOutcome(outcome); acceptStartupOutcome() })
                     } }

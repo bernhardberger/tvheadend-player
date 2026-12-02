@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class SettingsPlayerUiState(
+    val simpleMode: Boolean = false,
     val autoStartPlayback: Boolean = false,
     val displayRefreshRate: Float? = null,
     val audioLanguages: List<String> = emptyList(),
@@ -95,13 +96,18 @@ class SettingsPlayerViewModel(
     ) { state, learnedMillis ->
         state.copy(startupBufferLearnedMillis = learnedMillis)
     }.combine(uiSettingsStore.settings) { state, settings ->
-        state.copy(autoStartPlayback = settings.autoStartPlayback, displayRefreshRate = settings.displayRefreshRate)
+        state.copy(simpleMode = settings.simpleMode, autoStartPlayback = settings.autoStartPlayback,
+            displayRefreshRate = settings.displayRefreshRate)
     }.combine(playbackRuntime.tunnelingFallbackActive) { state, fallback ->
         state.copy(tunnelingFallbackActive = fallback)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsPlayerUiState())
 
     fun onAutoStartPlaybackChanged(enabled: Boolean) {
         viewModelScope.launch { uiSettingsStore.setAutoStartPlayback(enabled) }
+    }
+
+    fun onSimpleModeChanged(enabled: Boolean) {
+        viewModelScope.launch { uiSettingsStore.setSimpleMode(enabled) }
     }
 
     fun onDisplayRefreshRateChanged(rate: Float?) {

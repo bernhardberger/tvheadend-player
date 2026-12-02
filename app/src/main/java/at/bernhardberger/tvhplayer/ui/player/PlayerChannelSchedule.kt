@@ -37,6 +37,7 @@ internal fun PlayerChannelSchedule(
     onShowGuide: (ChannelId, EpgEvent?) -> Unit,
     connectionUiState: ConnectionUiState? = null,
     session: TvheadendSession,
+    simpleMode: Boolean = false,
 ) {
     val historyStart = scheduleHistoryStart(timeshift)
     val snapshot = observation.epgSnapshotForDisplay
@@ -85,6 +86,7 @@ internal fun PlayerChannelSchedule(
             onClose = { layers.showScheduleDetails(null) },
             onContinueWatching = { layers.closeSchedule(false) },
             showContextMenu = contextMenu,
+            simpleMode = simpleMode,
             onShowDetails = { contextMenu = false })
     else ProvideArtworkSession(observation.currentSession, observation) {
         PlaybackOptionsOverlayFrame(panelTag = "channel-schedule-panel", panelWidth = 480.dp, showScrim = false) {

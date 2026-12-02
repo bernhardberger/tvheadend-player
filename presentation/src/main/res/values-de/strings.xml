@@ -441,6 +441,8 @@
     <string name="guided_step_all_done">Alle Schritte erledigt</string>
 
     <string name="settings_player">Wiedergabe</string>
+    <string name="simple_mode">Einfacher Modus</string>
+    <string name="simple_mode_description">Schau Live-TV ohne Ansichten zum Stöbern und ohne Schaltflächen zum Aufnehmen und Pausieren.</string>
     <string name="settings_connection_nav">Verbindung</string>
     <string name="language_follow_system">System folgen</string>
     <string name="settings_clock_format">Uhrzeitformat</string>
@@ -515,6 +517,10 @@
     <string name="close">Schließen</string>
     <string name="stop_playback">Wiedergabe beenden</string>
     <string name="playback_options">Wiedergabeoptionen</string>
+    <string name="simple_mode_leave">Verlassen</string>
+    <string name="simple_mode_stay">Bleiben</string>
+    <string name="simple_mode_leave_question">Einfachen Modus verlassen?</string>
+    <string name="simple_mode_leave_description">Die Live-TV-Wiedergabe endet, der einfache Modus wird ausgeschaltet und die Startseite öffnet sich.</string>
     <string name="playback_tracks_loading">Wiedergabespuren werden geladen…</string>
     <string name="playback_options_previous_category">Vorherige Optionskategorie</string>
     <string name="playback_options_next_category">Nächste Optionskategorie</string>

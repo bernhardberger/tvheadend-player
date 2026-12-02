@@ -437,6 +437,8 @@
     <string name="guided_step_progress">Adım %1$d / %2$d: %3$s</string>
     <string name="guided_step_all_done">Tüm adımlar tamamlandı</string>
     <string name="settings_player">Oynatma</string>
+    <string name="simple_mode">Basit mod</string>
+    <string name="simple_mode_description">Gezinme ekranları, kayıt ve duraklatma düğmeleri olmadan canlı TV izleyin.</string>
     <string name="settings_connection_nav">Bağlantı</string>
     <string name="language_follow_system">Sistemi izle</string>
     <string name="settings_clock_format">Saat biçimi</string>
@@ -504,6 +506,10 @@
     <string name="close">Kapat</string>
     <string name="stop_playback">Oynatmayı durdur</string>
     <string name="playback_options">Oynatma seçenekleri</string>
+    <string name="simple_mode_leave">Çık</string>
+    <string name="simple_mode_stay">İzlemeye devam et</string>
+    <string name="simple_mode_leave_question">Basit moddan çıkılsın mı?</string>
+    <string name="simple_mode_leave_description">Canlı TV oynatımı durur, basit mod kapanır ve ana sayfa açılır.</string>
     <string name="playback_tracks_loading">Oynatma parçaları yükleniyor…</string>
     <string name="playback_options_previous_category">Önceki seçenek kategorisi</string>
     <string name="playback_options_next_category">Sonraki seçenek kategorisi</string>

@@ -17,10 +17,20 @@ sealed interface MainStartupPresentation {
         val messageKind: MainStartupMessageKind,
     ) : MainStartupPresentation
 
-    /** A connection condition from the catalog with its buttons; startup is never closable. */
+    /** A connection condition from the catalog with the actions available to the viewer. */
     data class Actionable(val error: AppError) : MainStartupPresentation
 
     data class Enter(val request: ApplianceLaunchRequest) : MainStartupPresentation
+}
+
+internal fun MainStartupPresentation.withoutConnectionSettings(): MainStartupPresentation {
+    val failure = this as? MainStartupPresentation.Actionable ?: return this
+    val error = failure.error
+    val actions = error.actions - AppErrorAction.CONNECTION_SETTINGS
+    if (actions.isEmpty() && error.condition == AppErrorCondition.RECONNECTING) {
+        return MainStartupPresentation.Passive(MainStartupMessageKind.RECONNECTING)
+    }
+    return MainStartupPresentation.Actionable(error.copy(actions = actions.ifEmpty { listOf(AppErrorAction.CLOSE) }))
 }
 
 fun mainStartupPresentation(
