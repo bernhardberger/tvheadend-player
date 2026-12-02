@@ -1271,6 +1271,7 @@
     <string name="phone_setup_tv_details">הזנת הפרטים באמצעות השלט</string>
     <string name="phone_setup_tv_password">הזנת הסיסמה באמצעות השלט</string>
     <string name="phone_setup_phone">הגדרה באמצעות הטלפון</string>
+    <string name="phone_setup_enter_password_on_phone">הזנת הסיסמה באמצעות הטלפון</string>
     <string name="phone_setup_scan">סריקת הקוד להגדרת השרת</string>
     <string name="phone_setup_details_instruction">יש לסרוק את הקוד באמצעות מצלמת הטלפון, ואז להזין את פרטי השרת בטלפון.</string>
     <string name="phone_setup_password_instruction">יש לסרוק את הקוד באמצעות מצלמת הטלפון, ואז להזין את סיסמת השרת בטלפון.</string>

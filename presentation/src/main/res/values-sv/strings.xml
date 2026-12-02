@@ -1225,6 +1225,7 @@
     <string name="phone_setup_tv_details">Ange uppgifterna med fjärrkontrollen</string>
     <string name="phone_setup_tv_password">Ange lösenordet med fjärrkontrollen</string>
     <string name="phone_setup_phone">Konfigurera med telefonen</string>
+    <string name="phone_setup_enter_password_on_phone">Ange lösenordet med telefonen</string>
     <string name="phone_setup_scan">Skanna koden för att konfigurera din server</string>
     <string name="phone_setup_details_instruction">Skanna koden med kameran på din telefon och ange sedan serveruppgifterna på telefonen.</string>
     <string name="phone_setup_password_instruction">Skanna koden med kameran på din telefon och ange sedan serverns lösenord på telefonen.</string>

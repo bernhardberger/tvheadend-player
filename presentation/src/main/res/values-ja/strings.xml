@@ -1179,6 +1179,7 @@
     <string name="phone_setup_tv_details">リモコンで接続情報を入力</string>
     <string name="phone_setup_tv_password">リモコンでパスワードを入力</string>
     <string name="phone_setup_phone">スマートフォンで設定</string>
+    <string name="phone_setup_enter_password_on_phone">スマートフォンでパスワードを入力</string>
     <string name="phone_setup_scan">コードを読み取ってサーバーを設定</string>
     <string name="phone_setup_details_instruction">スマートフォンのカメラでコードを読み取り、スマートフォンでサーバー情報を入力してください。</string>
     <string name="phone_setup_password_instruction">スマートフォンのカメラでコードを読み取り、スマートフォンでサーバーのパスワードを入力してください。</string>

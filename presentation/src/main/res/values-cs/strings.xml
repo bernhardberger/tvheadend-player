@@ -1317,6 +1317,7 @@
     <string name="phone_setup_tv_details">Zadej údaje ovladačem</string>
     <string name="phone_setup_tv_password">Zadej heslo ovladačem</string>
     <string name="phone_setup_phone">Nastavit pomocí telefonu</string>
+    <string name="phone_setup_enter_password_on_phone">Zadat heslo pomocí telefonu</string>
     <string name="phone_setup_scan">Naskenuj kód a nastav svůj server</string>
     <string name="phone_setup_details_instruction">Naskenuj kód fotoaparátem telefonu a potom v telefonu zadej údaje o serveru.</string>
     <string name="phone_setup_password_instruction">Naskenuj kód fotoaparátem telefonu a potom v telefonu zadej heslo k serveru.</string>

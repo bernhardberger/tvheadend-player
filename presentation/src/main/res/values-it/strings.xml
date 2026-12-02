@@ -1271,6 +1271,7 @@
     <string name="phone_setup_tv_details">Inserisci i dati con il telecomando</string>
     <string name="phone_setup_tv_password">Inserisci la password con il telecomando</string>
     <string name="phone_setup_phone">Configura con il telefono</string>
+    <string name="phone_setup_enter_password_on_phone">Inserisci la password sul telefono</string>
     <string name="phone_setup_scan">Scansiona il codice per configurare il tuo server</string>
     <string name="phone_setup_details_instruction">Scansiona il codice con la fotocamera del telefono, poi inserisci i dati del tuo server sul telefono.</string>
     <string name="phone_setup_password_instruction">Scansiona il codice con la fotocamera del telefono, poi inserisci la password del tuo server sul telefono.</string>

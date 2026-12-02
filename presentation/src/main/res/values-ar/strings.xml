@@ -1409,6 +1409,7 @@
     <string name="phone_setup_tv_details">إدخال التفاصيل بجهاز التحكم</string>
     <string name="phone_setup_tv_password">إدخال كلمة المرور بجهاز التحكم</string>
     <string name="phone_setup_phone">الإعداد باستخدام الهاتف</string>
+    <string name="phone_setup_enter_password_on_phone">إدخال كلمة المرور باستخدام الهاتف</string>
     <string name="phone_setup_scan">مسح الرمز لإعداد الخادم</string>
     <string name="phone_setup_details_instruction">يلزم مسح الرمز بكاميرا الهاتف، ثم إدخال بيانات الخادم على الهاتف.</string>
     <string name="phone_setup_password_instruction">يلزم مسح الرمز بكاميرا الهاتف، ثم إدخال كلمة مرور الخادم على الهاتف.</string>

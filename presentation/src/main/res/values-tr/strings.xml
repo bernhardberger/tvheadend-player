@@ -1225,6 +1225,7 @@
     <string name="phone_setup_tv_details">Bilgileri kumandayla girin</string>
     <string name="phone_setup_tv_password">Parolayı kumandayla girin</string>
     <string name="phone_setup_phone">Telefonla kur</string>
+    <string name="phone_setup_enter_password_on_phone">Telefonla parolayı gir</string>
     <string name="phone_setup_scan">Sunucunuzu kurmak için kodu tarayın</string>
     <string name="phone_setup_details_instruction">Kodu telefonunuzun kamerasıyla tarayın, ardından sunucu bilgilerini telefonunuzda girin.</string>
     <string name="phone_setup_password_instruction">Kodu telefonunuzun kamerasıyla tarayın, ardından sunucu parolasını telefonunuzda girin.</string>

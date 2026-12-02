@@ -1271,6 +1271,7 @@
     <string name="phone_setup_tv_details">Introduce los datos con el mando</string>
     <string name="phone_setup_tv_password">Introduce la contraseña con el mando</string>
     <string name="phone_setup_phone">Configurar con el móvil</string>
+    <string name="phone_setup_enter_password_on_phone">Introducir la contraseña con el móvil</string>
     <string name="phone_setup_scan">Escanea el código para configurar tu servidor</string>
     <string name="phone_setup_details_instruction">Escanea el código con la cámara del móvil y luego introduce los datos de tu servidor en el móvil.</string>
     <string name="phone_setup_password_instruction">Escanea el código con la cámara del móvil y luego introduce la contraseña de tu servidor en el móvil.</string>

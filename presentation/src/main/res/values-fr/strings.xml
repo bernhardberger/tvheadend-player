@@ -1272,6 +1272,7 @@
     <string name="phone_setup_tv_details">Saisis les informations avec la télécommande</string>
     <string name="phone_setup_tv_password">Saisis le mot de passe avec la télécommande</string>
     <string name="phone_setup_phone">Configurer avec ton téléphone</string>
+    <string name="phone_setup_enter_password_on_phone">Saisir le mot de passe sur ton téléphone</string>
     <string name="phone_setup_scan">Scanne le code pour configurer ton serveur</string>
     <string name="phone_setup_details_instruction">Scanne le code avec l’appareil photo de ton téléphone, puis saisis les informations de ton serveur sur le téléphone.</string>
     <string name="phone_setup_password_instruction">Scanne le code avec l’appareil photo de ton téléphone, puis saisis le mot de passe de ton serveur sur le téléphone.</string>

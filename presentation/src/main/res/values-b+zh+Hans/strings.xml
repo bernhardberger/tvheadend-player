@@ -1139,6 +1139,7 @@
     <string name="phone_setup_tv_details">用遥控器输入连接详情</string>
     <string name="phone_setup_tv_password">用遥控器输入密码</string>
     <string name="phone_setup_phone">用手机设置</string>
+    <string name="phone_setup_enter_password_on_phone">用手机输入密码</string>
     <string name="phone_setup_scan">扫码设置服务器</string>
     <string name="phone_setup_details_instruction">用手机相机扫描二维码，然后在手机上输入服务器信息。</string>
     <string name="phone_setup_password_instruction">用手机相机扫描二维码，然后在手机上输入服务器密码。</string>

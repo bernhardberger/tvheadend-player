@@ -1192,6 +1192,7 @@
     <string name="phone_setup_tv_details">Digite os dados com o controle remoto</string>
     <string name="phone_setup_tv_password">Digite a senha com o controle remoto</string>
     <string name="phone_setup_phone">Configurar com o celular</string>
+    <string name="phone_setup_enter_password_on_phone">Digitar a senha no celular</string>
     <string name="phone_setup_scan">Escaneie o código para configurar seu servidor</string>
     <string name="phone_setup_details_instruction">Escaneie o código com a câmera do celular e depois digite os dados do servidor no celular.</string>
     <string name="phone_setup_password_instruction">Escaneie o código com a câmera do celular e depois digite a senha do servidor no celular.</string>

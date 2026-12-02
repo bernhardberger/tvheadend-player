@@ -1241,6 +1241,7 @@
     <string name="phone_setup_tv_details">Daten mit der Fernbedienung eingeben</string>
     <string name="phone_setup_tv_password">Passwort mit der Fernbedienung eingeben</string>
     <string name="phone_setup_phone">Mit dem Handy einrichten</string>
+    <string name="phone_setup_enter_password_on_phone">Passwort mit dem Handy eingeben</string>
     <string name="phone_setup_scan">Code scannen und deinen Server einrichten</string>
     <string name="phone_setup_details_instruction">Scanne den Code mit deiner Handykamera und gib dann die Serverdaten am Handy ein.</string>
     <string name="phone_setup_password_instruction">Scanne den Code mit deiner Handykamera und gib dann das Passwort für den Server am Handy ein.</string>

@@ -1318,6 +1318,7 @@
     <string name="phone_setup_tv_details">Введіть дані за допомогою пульта</string>
     <string name="phone_setup_tv_password">Введіть пароль за допомогою пульта</string>
     <string name="phone_setup_phone">Налаштувати через телефон</string>
+    <string name="phone_setup_enter_password_on_phone">Ввести пароль через телефон</string>
     <string name="phone_setup_scan">Відскануйте код, щоб налаштувати сервер</string>
     <string name="phone_setup_details_instruction">Відскануйте код камерою телефона, а потім введіть дані сервера на телефоні.</string>
     <string name="phone_setup_password_instruction">Відскануйте код камерою телефона, а потім введіть пароль до сервера на телефоні.</string>

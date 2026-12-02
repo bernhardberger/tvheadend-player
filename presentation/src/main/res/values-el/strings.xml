@@ -1225,6 +1225,7 @@
     <string name="phone_setup_tv_details">Πληκτρολόγησε τα στοιχεία με το τηλεχειριστήριο</string>
     <string name="phone_setup_tv_password">Πληκτρολόγησε τον κωδικό με το τηλεχειριστήριο</string>
     <string name="phone_setup_phone">Ρύθμιση με το κινητό</string>
+    <string name="phone_setup_enter_password_on_phone">Εισαγωγή κωδικού πρόσβασης με το κινητό</string>
     <string name="phone_setup_scan">Σάρωσε τον κωδικό για να ρυθμίσεις τον διακομιστή σου</string>
     <string name="phone_setup_details_instruction">Σάρωσε τον κωδικό με την κάμερα του κινητού σου και μετά συμπλήρωσε τα στοιχεία του διακομιστή στο κινητό.</string>
     <string name="phone_setup_password_instruction">Σάρωσε τον κωδικό με την κάμερα του κινητού σου και μετά πληκτρολόγησε τον κωδικό πρόσβασης του διακομιστή στο κινητό.</string>

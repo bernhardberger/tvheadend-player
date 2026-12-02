@@ -1179,6 +1179,7 @@
     <string name="phone_setup_tv_details">리모컨으로 연결 정보 입력</string>
     <string name="phone_setup_tv_password">리모컨으로 비밀번호 입력</string>
     <string name="phone_setup_phone">휴대전화로 설정</string>
+    <string name="phone_setup_enter_password_on_phone">휴대전화로 비밀번호 입력</string>
     <string name="phone_setup_scan">코드를 스캔해 서버를 설정해 주세요</string>
     <string name="phone_setup_details_instruction">휴대전화 카메라로 코드를 스캔한 뒤 휴대전화에서 서버 정보를 입력해 주세요.</string>
     <string name="phone_setup_password_instruction">휴대전화 카메라로 코드를 스캔한 뒤 휴대전화에서 서버 비밀번호를 입력해 주세요.</string>

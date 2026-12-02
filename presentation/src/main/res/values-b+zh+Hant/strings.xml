@@ -1139,6 +1139,7 @@
     <string name="phone_setup_tv_details">用遙控器輸入連線資料</string>
     <string name="phone_setup_tv_password">用遙控器輸入密碼</string>
     <string name="phone_setup_phone">使用手機設定</string>
+    <string name="phone_setup_enter_password_on_phone">使用手機輸入密碼</string>
     <string name="phone_setup_scan">掃描 QR 碼以設定伺服器</string>
     <string name="phone_setup_details_instruction">用手機相機掃描 QR 碼，再在手機上輸入伺服器資料。</string>
     <string name="phone_setup_password_instruction">用手機相機掃描 QR 碼，再在手機上輸入伺服器密碼。</string>

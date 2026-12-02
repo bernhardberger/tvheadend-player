@@ -517,8 +517,11 @@ private fun SignInStep(state: ConnectionSetupState, profileName: String?) {
 @Composable
 private fun PhoneEntryAction(state: ConnectionSetupState, requester: FocusRequester, onFocus: (Boolean) -> Unit) {
     GuidedStepAction(
-        title = stringResource(R.string.phone_setup_phone),
-        icon = AppR.drawable.ic_dns,
+        title = stringResource(
+            if (state.mode == SetupMode.PASSWORD) R.string.phone_setup_enter_password_on_phone
+            else R.string.phone_setup_phone,
+        ),
+        icon = AppR.drawable.ic_smartphone,
         onClick = state::enterPhone,
         modifier = Modifier.focusRequester(requester).onFocusChanged { onFocus(it.isFocused) }.testTag("setup-phone-entry"),
     )

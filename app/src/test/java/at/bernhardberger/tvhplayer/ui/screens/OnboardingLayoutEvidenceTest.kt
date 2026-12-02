@@ -69,7 +69,8 @@ class OnboardingLayoutEvidenceTest {
     private var captureScale = 1f
 
     @Test fun anEditPageKeepsOnlySavedPrefillAcrossDiscoveryUpdates() {
-        showEdit()
+        showEdit(simulatedRoute = mutableStateOf(true))
+        assertPhoneEntry(PresentationR.string.phone_setup_phone, initialFocus = "setup-continue")
         val page = checkNotNull(PhoneSetupPage.load(compose.activity))
         val initial = compose.runOnIdle { page.render(state.mode, state.phonePrefill, emptyList()).decodeToString() }
         val refreshed = compose.runOnIdle {
@@ -538,6 +539,13 @@ class OnboardingLayoutEvidenceTest {
     }
 
     @Test @Category(VisualCapture::class)
+    fun capturePhoneAddAddress() {
+        show(mode = SetupMode.ADD, simulatedRoute = mutableStateOf(true))
+        assertPhoneEntry(PresentationR.string.phone_setup_phone, initialFocus = "setup-find-server")
+        capture("phone-add-address")
+    }
+
+    @Test @Category(VisualCapture::class)
     fun capturePhonePassword() {
         show(SetupStep.PHONE, mode = SetupMode.PASSWORD, phoneCode = PHONE_CODE)
         val heading = compose.activity.getString(at.bernhardberger.tvhplayer.presentation.R.string.server_password_title)
@@ -547,6 +555,13 @@ class OnboardingLayoutEvidenceTest {
         assertOfflineQr()
         back()
         assertEquals(SetupStep.SIGN_IN, state.step)
+    }
+
+    @Test @Category(VisualCapture::class)
+    fun capturePhonePasswordSignIn() {
+        show(SetupStep.SIGN_IN, mode = SetupMode.PASSWORD, simulatedRoute = mutableStateOf(true))
+        assertPhoneEntry(PresentationR.string.phone_setup_enter_password_on_phone, initialFocus = "setup-continue")
+        capture("phone-password-sign-in")
     }
 
     @Test @Category(VisualCapture::class)
@@ -716,7 +731,15 @@ class OnboardingLayoutEvidenceTest {
             .assertIsDisplayed()
     }
 
-    private fun showEdit() = show(mode = SetupMode.EDIT)
+    private fun showEdit(simulatedRoute: State<Boolean>? = null) =
+        show(mode = SetupMode.EDIT, simulatedRoute = simulatedRoute)
+
+    private fun assertPhoneEntry(title: Int, initialFocus: String) {
+        compose.onNode(hasTestTag("setup-phone-entry") and hasText(compose.activity.getString(title)))
+            .assertIsDisplayed().assertIsNotFocused()
+        compose.onNodeWithTag(initialFocus).assertIsFocused()
+        compose.onNodeWithTag("setup-phone-qr").assertDoesNotExist()
+    }
 
     private fun show(step: SetupStep = SetupStep.ADDRESS, form: ConnectionFormState = ConnectionFormState(),
         mode: SetupMode = SetupMode.FIRST_RUN, scale: Float = 1f, phoneCode: PhoneSetupCode? = null,

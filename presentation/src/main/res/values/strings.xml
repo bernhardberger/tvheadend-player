@@ -560,6 +560,7 @@
     <string name="phone_setup_tv_details">Type the details with the remote</string>
     <string name="phone_setup_tv_password">Type the password with the remote</string>
     <string name="phone_setup_phone">Set up with your phone</string>
+    <string name="phone_setup_enter_password_on_phone">Enter the password on your phone</string>
     <string name="phone_setup_scan">Scan to set up your server</string>
     <string name="phone_setup_details_instruction">Scan the code with your phone’s camera, then enter your server details on the phone.</string>
     <string name="phone_setup_password_instruction">Scan the code with your phone’s camera, then enter your server password on the phone.</string>

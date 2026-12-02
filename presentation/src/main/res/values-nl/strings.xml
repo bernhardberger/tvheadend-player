@@ -1225,6 +1225,7 @@
     <string name="phone_setup_tv_details">Vul de gegevens in met de afstandsbediening</string>
     <string name="phone_setup_tv_password">Voer het wachtwoord in met de afstandsbediening</string>
     <string name="phone_setup_phone">Instellen met je telefoon</string>
+    <string name="phone_setup_enter_password_on_phone">Wachtwoord invoeren met je telefoon</string>
     <string name="phone_setup_scan">Scan de code om je server in te stellen</string>
     <string name="phone_setup_details_instruction">Scan de code met de camera van je telefoon en voer daarna de servergegevens in op je telefoon.</string>
     <string name="phone_setup_password_instruction">Scan de code met de camera van je telefoon en voer daarna het wachtwoord van je server in op je telefoon.</string>

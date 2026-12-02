@@ -1225,6 +1225,7 @@
     <string name="phone_setup_tv_details">Indtast oplysningerne med fjernbetjeningen</string>
     <string name="phone_setup_tv_password">Indtast adgangskoden med fjernbetjeningen</string>
     <string name="phone_setup_phone">Konfigurer med telefonen</string>
+    <string name="phone_setup_enter_password_on_phone">Indtast adgangskoden med telefonen</string>
     <string name="phone_setup_scan">Scan koden for at sætte din server op</string>
     <string name="phone_setup_details_instruction">Scan koden med kameraet på din telefon, og indtast derefter serveroplysningerne på telefonen.</string>
     <string name="phone_setup_password_instruction">Scan koden med kameraet på din telefon, og indtast derefter serverens adgangskode på telefonen.</string>
