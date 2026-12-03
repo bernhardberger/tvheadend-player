@@ -549,6 +549,9 @@
     <string name="settings_profiles_mode_simple">Simple</string>
     <string name="settings_profiles_mode_full_description">Tous les écrans et toutes les commandes</string>
     <string name="settings_profiles_mode_simple_description">TV en direct avec moins de commandes</string>
+    <string name="settings_profiles_pause_and_rewind">Mettre en pause et rembobiner</string>
+    <string name="settings_profiles_pause_and_rewind_description">Rembobine pour voir ce que tu as raté</string>
+    <string name="settings_profiles_guide_description">Ouvre le guide TV depuis le lecteur</string>
     <string name="settings_profiles_rename">Renommer le profil utilisateur</string>
     <string name="settings_profiles_name_guidance">Saisis le nom de la personne qui utilisera ce profil ou celui de la pièce où il sera utilisé.</string>
     <string name="settings_profiles_name_invalid">Saisis un nom qui n’est utilisé par aucun autre profil utilisateur.</string>

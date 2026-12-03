@@ -511,6 +511,9 @@
     <string name="settings_profiles_mode_simple">간편</string>
     <string name="settings_profiles_mode_full_description">모든 화면과 조작 버튼</string>
     <string name="settings_profiles_mode_simple_description">더 적은 조작 버튼으로 실시간 TV 시청</string>
+    <string name="settings_profiles_pause_and_rewind">일시정지 및 되감기</string>
+    <string name="settings_profiles_pause_and_rewind_description">놓친 부분까지 되감을 수 있습니다</string>
+    <string name="settings_profiles_guide_description">플레이어에서 편성표를 열 수 있습니다</string>
     <string name="settings_profiles_rename">시청 프로필 이름 변경</string>
     <string name="settings_profiles_name_guidance">이 프로필을 사용할 사람이나 방의 이름을 입력해 주세요.</string>
     <string name="settings_profiles_name_invalid">다른 시청 프로필에서 사용하지 않는 이름을 입력해 주세요.</string>

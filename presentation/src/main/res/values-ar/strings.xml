@@ -606,6 +606,9 @@
     <string name="settings_profiles_mode_simple">مبسّط</string>
     <string name="settings_profiles_mode_full_description">جميع الشاشات وأدوات التحكم</string>
     <string name="settings_profiles_mode_simple_description">بث تلفزيوني مباشر بأدوات تحكم أقل</string>
+    <string name="settings_profiles_pause_and_rewind">الإيقاف المؤقت والإرجاع</string>
+    <string name="settings_profiles_pause_and_rewind_description">الإرجاع لمشاهدة ما فات</string>
+    <string name="settings_profiles_guide_description">فتح دليل البرامج من المشغّل</string>
     <string name="settings_profiles_rename">إعادة تسمية الملف الشخصي</string>
     <string name="settings_profiles_name_guidance">يُرجى إدخال اسم الشخص الذي سيستخدم الملف أو اسم الغرفة التي سيُستخدم فيها.</string>
     <string name="settings_profiles_name_invalid">يجب إدخال اسم غير مستخدم في أي ملف شخصي آخر.</string>

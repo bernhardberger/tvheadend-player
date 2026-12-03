@@ -123,6 +123,7 @@ internal fun PlayerChromeControls(
     val recordFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val scheduleFocus = remember { FocusRequester() }
+    val guideFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     val timelineFocus = remember { FocusRequester() }
@@ -158,7 +159,7 @@ internal fun PlayerChromeControls(
         }
     }
     // Reveal on Play/Pause, or on Details when the row has no transport controls.
-    val initialFocus = if (actions.onLeaveSimpleMode == null) pauseFocus else infoFocus
+    val initialFocus = if (actions.showPause) pauseFocus else infoFocus
     var focusInitialized by remember { mutableStateOf(false) }
     var lastFocusedControl by remember(hidden) { mutableStateOf<String?>(null) }
     var relocatingKey by remember(hidden) { mutableStateOf<Key?>(null) }
@@ -186,6 +187,8 @@ internal fun PlayerChromeControls(
     // Capture ownership before the timeline's focus node goes. Compose may automatically focus a
     // surviving action during apply; that must not erase the disappearing node's fallback.
     val removedFocusTarget = when (lastFocusedControl) {
+        "player-pause" -> if (!actions.showPause) initialFocus else null
+        "player-guide" -> if (actions.onGuide == null) infoFocus else null
         "player-seekbar" -> if (timelineFocusable) timelineFocus else initialFocus
         // The Audio button goes with its choice (zap pending, failure, fewer tracks); its neighbour Info takes over.
         "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
@@ -195,12 +198,14 @@ internal fun PlayerChromeControls(
     val pageActive = LocalPlayerPageActive.current
     val audioShown = actions.tracks.audio != null
     val skipShown = actions.skip != null
-    LaunchedEffect(actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown) {
+    val guideShown = actions.onGuide != null
+    LaunchedEffect(actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown, initialFocus, guideShown) {
         if (actions.active && pageActive) {
             val target = when (restoreFocus) {
                 null -> null
                 "player-info" -> infoFocus
                 "player-schedule" -> scheduleFocus
+                "player-guide" -> if (guideShown) guideFocus else infoFocus
                 // The Audio button gone with its choice hands focus to its neighbour, Info.
                 "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
                 "player-settings" -> settingsFocus
@@ -250,6 +255,7 @@ internal fun PlayerChromeControls(
         "player-settings" -> settingsFocus
         "player-info" -> infoFocus
         "player-schedule" -> scheduleFocus
+        "player-guide" -> if (guideShown) guideFocus else infoFocus
         "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
         "recording-skip" -> if (skipShown) skipFocus else initialFocus
         else -> initialFocus
@@ -470,6 +476,9 @@ internal fun PlayerChromeControls(
             onSchedule = onSchedule,
             scheduleAvailable = scheduleAvailable,
             scheduleFocus = scheduleFocus,
+            showPause = actions.showPause,
+            onGuide = actions.onGuide,
+            guideFocus = guideFocus,
             infoFocus = infoFocus,
             tracks = actions.tracks,
             onAudioList = onAudioList,

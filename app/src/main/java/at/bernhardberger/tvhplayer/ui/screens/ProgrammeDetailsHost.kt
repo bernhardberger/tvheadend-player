@@ -59,6 +59,7 @@ internal fun ProgrammeDetailsHost(
     signedInUsername: String? = koinInject<AppProfileOwner>().profiles.collectAsStateWithLifecycle()
         .value.activeProfile()?.accountName(),
     simpleMode: Boolean = false,
+    simpleShowGuide: Boolean = false,
 ) {
     val closeBehindPlayer = rememberCloseBehindPlayer()
     val entryPending = rememberPlayerEntryPending()
@@ -128,7 +129,7 @@ internal fun ProgrammeDetailsHost(
         recording?.let(displayObservation::recordingPlaybackAdmission), canModify,
         channel != null, liveProgramme = live != null, playing = isPlaying(event), behindLive = isBehindLive(event),
         ruleAvailable = recording?.let(displayObservation::recordingRuleAvailable) == true,
-        simpleMode = simpleMode)
+        simpleMode = simpleMode, simpleShowGuide = simpleShowGuide)
         .filter { it !in listOf(BrowseContextAction.PLAY, BrowseContextAction.START_OVER) || onPlayRecording != null && capability != null }
     val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
     val closing = !visibility.targetState
@@ -176,7 +177,9 @@ internal fun ProgrammeDetailsHost(
             { settingsStore.settings.first().recordingProfileId }, notices, mutationScope, mutationInFlight)
     }
     val act: (EpgEvent, BrowseContextAction) -> Unit = action@{ programme, action ->
-        if (simpleMode && action != BrowseContextAction.WATCH && action != BrowseContextAction.DETAILS) return@action
+        if (simpleMode && action != BrowseContextAction.WATCH && action != BrowseContextAction.DETAILS &&
+            !(simpleShowGuide && action == BrowseContextAction.SHOW_GUIDE)
+        ) return@action
         if (action == BrowseContextAction.WATCH_LIVE) {
             // The jump outlives this page; the player's own command queue orders it.
             goLive?.let { mutationScope.launch { it() } }
@@ -197,7 +200,7 @@ internal fun ProgrammeDetailsHost(
         if (inFlight != null && recordingAction) return@action
         val current = currentObservation()
         if (action == BrowseContextAction.WATCH || action == BrowseContextAction.SHOW_GUIDE) {
-            if (simpleMode && action == BrowseContextAction.WATCH &&
+            if (simpleMode && retainPlayerSnapshot && action == BrowseContextAction.WATCH &&
                 watchingChannel != null && programme.channelId == watchingChannel
             ) {
                 if (onContinueWatching != null) onContinueWatching() else closeAnimated()
@@ -324,6 +327,7 @@ internal fun ProgrammeDetailsHost(
             event, channel, recording, nowSec, canModify, capability, displayObservation,
             canPlayRecording = onPlayRecording != null,
             simpleMode = simpleMode,
+            simpleShowGuide = simpleShowGuide,
             modifier = Modifier.onPreviewKeyEvent(keyHandler),
             onAction = act, onClose = closeAnimated,
             backEnabled = !closing && menu == showContextMenu && pendingAction == null,
@@ -354,7 +358,7 @@ internal fun ProgrammeDetailsHost(
                 pageChannel != null, liveProgramme = pageLive != null, playing = isPlaying(pageEvent),
                 behindLive = isBehindLive(pageEvent),
                 ruleAvailable = pageRecording?.let(displayObservation::recordingRuleAvailable) == true,
-                simpleMode = simpleMode)
+                simpleMode = simpleMode, simpleShowGuide = simpleShowGuide)
                 .filter { it !in listOf(BrowseContextAction.PLAY, BrowseContextAction.START_OVER) || onPlayRecording != null && capability != null }
             val covered = menuAiring != null || pendingAction != null ||
                 automaticRecording != null || editingRule != null
@@ -401,7 +405,8 @@ internal fun ProgrammeDetailsHost(
             displayObservation.dvrEntryForEvent(menuEvent)?.takeUnless(::recordingWasRemoved),
             nowSec = nowSec, canModify = canModify, currentSession = capability, observation = displayObservation,
             canPlayRecording = onPlayRecording != null, onAction = act, onClose = { menuAiring = null }, backEnabled = !closing,
-            modifier = Modifier.onPreviewKeyEvent(keyHandler), simpleMode = simpleMode)
+            modifier = Modifier.onPreviewKeyEvent(keyHandler), simpleMode = simpleMode,
+            simpleShowGuide = simpleShowGuide)
     }
     pendingAction?.takeIf { currentMutation != null }?.let { action ->
         val programme = mutationEvent ?: event

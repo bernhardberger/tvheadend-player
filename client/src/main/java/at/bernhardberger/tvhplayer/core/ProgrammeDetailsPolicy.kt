@@ -34,9 +34,11 @@ fun programmeDetailsActions(
     behindLive: Boolean = false,
     ruleAvailable: Boolean = false,
     simpleMode: Boolean = false,
+    simpleShowGuide: Boolean = false,
 ): List<BrowseContextAction> = buildList {
     if (simpleMode) {
         if (canWatchChannel || playing) add(BrowseContextAction.WATCH)
+        if (canWatchChannel && simpleShowGuide) add(BrowseContextAction.SHOW_GUIDE)
         return@buildList
     }
     if (playing) {

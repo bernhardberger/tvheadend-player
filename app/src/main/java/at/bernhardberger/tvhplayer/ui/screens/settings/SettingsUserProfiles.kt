@@ -42,6 +42,8 @@ internal fun settingsUserProfileLevels(
     onUse: (String) -> Unit,
     onEditName: (String) -> Unit,
     onEditMode: (String, UserProfileMode) -> Unit,
+    onPauseAndRewind: (String, Boolean) -> Unit,
+    onGuide: (String, Boolean) -> Unit,
     onRemove: (String) -> Unit,
     onStartWith: (String?, Boolean) -> Unit,
 ): List<DepthLevel> {
@@ -94,6 +96,16 @@ internal fun settingsUserProfileLevels(
                 add(settingsRow("profile-name", stringResource(R.string.settings_profiles_name), profile.name,
                     icon = AppR.drawable.ic_edit, onClick = { onEditName(profile.id) }))
                 add(settingsRow("profile-mode", mode, modeLabel(profile.mode), child = modeLevel, icon = AppR.drawable.ic_tune))
+                if (profile.mode == UserProfileMode.SIMPLE) {
+                    add(settingsRow("profile-pause-and-rewind", stringResource(R.string.settings_profiles_pause_and_rewind),
+                        supporting = stringResource(R.string.settings_profiles_pause_and_rewind_description),
+                        icon = AppR.drawable.ic_pause,
+                        checked = profile.pauseAndRewind, onClick = { onPauseAndRewind(profile.id, !profile.pauseAndRewind) }))
+                    add(settingsRow("profile-guide", stringResource(R.string.nav_epg),
+                        supporting = stringResource(R.string.settings_profiles_guide_description),
+                        icon = AppR.drawable.ic_event,
+                        checked = profile.guide, onClick = { onGuide(profile.id, !profile.guide) }))
+                }
                 if (!active && profiles.profiles.size > 1)
                     add(settingsRow("remove-profile", stringResource(R.string.settings_profiles_remove),
                         icon = AppR.drawable.ic_delete_outlined, onClick = { onRemove(profile.id) }))
@@ -151,6 +163,10 @@ internal fun UserProfileSettings(
                 owner.setUserProfileMode(id, mode)
                 if (navigation.stack.visit == visit) navigation.pop()
             }
+        }, onPauseAndRewind = { id, enabled ->
+            scope.launch { owner.setSimpleSwitches(id, pauseAndRewind = enabled) }
+        }, onGuide = { id, enabled ->
+            scope.launch { owner.setSimpleSwitches(id, guide = enabled) }
         }, onRemove = { removing = it }, onStartWith = { id, ask ->
             val visit = navigation.stack.visit
             scope.launch {

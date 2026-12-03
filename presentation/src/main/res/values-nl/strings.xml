@@ -530,6 +530,9 @@
     <string name="settings_profiles_mode_simple">Eenvoudig</string>
     <string name="settings_profiles_mode_full_description">Alle schermen en bedieningsknoppen</string>
     <string name="settings_profiles_mode_simple_description">Live-tv met minder bedieningsknoppen</string>
+    <string name="settings_profiles_pause_and_rewind">Pauzeren en terugspoelen</string>
+    <string name="settings_profiles_pause_and_rewind_description">Spoel terug naar wat je hebt gemist</string>
+    <string name="settings_profiles_guide_description">Open de tv-gids vanuit de speler</string>
     <string name="settings_profiles_rename">Gebruikersprofiel hernoemen</string>
     <string name="settings_profiles_name_guidance">Vul de naam in van de persoon die het profiel gebruikt of van de kamer waar het wordt gebruikt.</string>
     <string name="settings_profiles_name_invalid">Vul een naam in die geen ander gebruikersprofiel gebruikt.</string>

@@ -398,10 +398,14 @@ fun VideoPlayerScreen(
     guideEntryRequestId: Long? = null,
     consumeGuideEntry: () -> Boolean = { false },
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
-    simpleMode: Boolean = false,
+    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+    returningFromGuide: Boolean = false,
+    onGuideReturnConsumed: () -> Unit = {},
     onLeaveSimpleMode: () -> Unit = {},
     onSimpleReconnect: suspend (() -> Boolean) -> Unit = { onReconnect() },
 ) {
+    val simpleMode = viewingPolicy.simpleMode
+    val pauseAndRewind by rememberUpdatedState(viewingPolicy.pauseAndRewind)
     val scope = rememberCoroutineScope()
     val selectedStatsLevel by statsStore.level.collectAsStateWithLifecycle()
     val statsLevel = if (simpleMode) at.bernhardberger.tvhplayer.di.PlayerStatsLevel.OFF else selectedStatsLevel
@@ -413,7 +417,8 @@ fun VideoPlayerScreen(
     }
     // First, before any playback effect: a user stop since the last intent closes the screen.
     val screenEntry = rememberPlayerEntry({
-        playbackRuntime.enterPlayerScreen(livePlayerOwner, appInitiated = startupTarget != null)
+        playbackRuntime.enterPlayerScreen(livePlayerOwner, appInitiated = startupTarget != null,
+            returningFromLiveGuide = channelId.takeIf { returningFromGuide })
     }, playerClose)
     DisposableEffect(playbackRuntime) {
         onDispose { playbackRuntime.onLivePlayerClosed(livePlayerOwner) }
@@ -496,7 +501,9 @@ fun VideoPlayerScreen(
     val player = remember { videoPlayerViewModel.getPlayerInstance() }
     val playWhenReady by rememberPlaybackIntent(player)
     val livePauseState by playbackRuntime.livePause.collectAsStateWithLifecycle()
-    val livePauseAvailability = liveTransportAvailability(livePauseState, playingLiveChannelId == currentChannelId)
+    val livePauseAvailability = if (pauseAndRewind) {
+        liveTransportAvailability(livePauseState, playingLiveChannelId == currentChannelId)
+    } else LivePauseAvailability.NONE
     fun channelIndicator() = channelPlaybackIndicator(
         currentChannelId,
         playingLiveChannelId?.let { at.bernhardberger.tvhplayer.playback.AppPlaybackTarget.Live(it) },
@@ -535,7 +542,7 @@ fun VideoPlayerScreen(
     // The bar's schedule and the info bar's programme both follow it (nowDescribesPlayback).
     val liveStart = liveStartUndisturbed && !livePaused
     val timeshiftConfirmed by rememberUpdatedState(confirmedPlayingChannelId != null)
-    fun effectiveTimeshiftState() = if (timeshiftConfirmed) sampledTimeshiftState else AppTimeshiftState()
+    fun effectiveTimeshiftState() = if (pauseAndRewind && timeshiftConfirmed) sampledTimeshiftState else AppTimeshiftState()
     var requestedLiveSelection by remember { mutableStateOf<LivePlaybackSelection?>(null) }
     val authorizedLiveSelection by remember(observationState, currentChannelId) {
         derivedStateOf(structuralEqualityPolicy()) {
@@ -608,7 +615,7 @@ fun VideoPlayerScreen(
         if (livePauseAvailability == LivePauseAvailability.OFF) PauseUnavailableReason.SETTINGS_OFF
         else PauseUnavailableReason.CHANNEL_UNAVAILABLE,
     ) {
-        notices.post(Notice.PauseUnavailable(reason), notices.context())
+        if (pauseAndRewind) notices.post(Notice.PauseUnavailable(reason), notices.context())
     }
 
     @Composable
@@ -618,7 +625,7 @@ fun VideoPlayerScreen(
         val notice = livePauseNotice ?: return@LaunchedEffect
         // A pause pressed while timeshift was starting was dropped: no grant for this channel.
         showPauseUnavailable(PauseUnavailableReason.CHANNEL_UNAVAILABLE)
-        layerState.core.chrome.peekBanner()
+        if (viewingPolicy.pauseAndRewind) layerState.core.chrome.peekBanner()
         playbackRuntime.consumeLivePauseNotice(notice)
     }
     }
@@ -1325,6 +1332,14 @@ fun VideoPlayerScreen(
     }
     val actualFailure = if (simpleMode) playbackRuntime.liveRequestFailure(currentChannelId, liveIntent, playbackState)
         else playbackState as? AppPlaybackState.Failed
+    LaunchedEffect(returningFromGuide, actualFailure) {
+        if (!returningFromGuide) return@LaunchedEffect
+        if (actualFailure != null || !viewingPolicy.guide) onGuideReturnConsumed()
+        else {
+            layerState.core.restoreControl = "player-guide"
+            layerState.showControls()
+        }
+    }
     val alertPlaybackState = if (simpleMode && playbackState is AppPlaybackState.Failed) {
         actualFailure ?: AppPlaybackState.Idle
     } else playbackState
@@ -1735,6 +1750,7 @@ fun VideoPlayerScreen(
                         }))) return@onPreviewKeyEvent true
                 if (serverWait.consumesKey(event, layerState)) return@onPreviewKeyEvent true
                 val keyCode = event.nativeKeyEvent.keyCode
+                if (simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent true
                 layerState.handleScheduleKey(event, foregroundLayer, ::prepareSchedule)?.let { return@onPreviewKeyEvent it }
                 if (layerState.core.infoOpen || foregroundContext.confirmationVisible) {
                     if (layerState.core.consumesRevealingKey(event)) return@onPreviewKeyEvent true
@@ -2236,6 +2252,10 @@ fun VideoPlayerScreen(
                 },
                 tracks = trackButtons,
                 onLeaveSimpleMode = layerState::showConfirmation.takeIf { simpleMode },
+                showPause = viewingPolicy.pauseAndRewind,
+                onGuide = if (simpleMode && viewingPolicy.guide) {
+                    { onShowGuide(currentChannelId, programme.nowEvent) }
+                } else null,
             ),
             entry = layerState.core.chrome.controlsEntry,
             panelOpen = chromePanelOpen,
@@ -2264,7 +2284,10 @@ fun VideoPlayerScreen(
             onOptions = layerState.core::openOptions,
             onAudioList = layerState.core::showAudioPicker,
             onInteraction = layerState.core.chrome::onUserInteraction,
-            onActionFocused = { layerState.onActionFocused(it) },
+            onActionFocused = {
+                layerState.onActionFocused(it)
+                if (returningFromGuide && it == "player-guide") onGuideReturnConsumed()
+            },
             onControlFocused = { remoteKeys.lastChromeControl = it },
             onFocusRestored = {
                 remoteKeys.infoReturnAction = null
@@ -2411,6 +2434,7 @@ fun VideoPlayerScreen(
             onPlayRecording = onPlayRecording, onShowGuide = onShowGuide,
             connectionUiState = connectionUiState, session = session,
             simpleMode = simpleMode,
+            simpleShowGuide = viewingPolicy.guide,
         )
         if (layerState.core.infoOpen && foregroundLayer == PlayerForegroundLayer.INFO) {
             val nowSec = liveClock()
@@ -2430,6 +2454,7 @@ fun VideoPlayerScreen(
                 onShowGuide = onShowGuide, onClose = ::closeInfo,
                 onPlayRecording = onPlayRecording,
                 simpleMode = simpleMode,
+                simpleShowGuide = viewingPolicy.guide,
             )
         }
         val confirmation = validRecordConfirmation

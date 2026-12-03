@@ -285,10 +285,12 @@ fun EpgGridScreen(
     genreEntryRequest: ProgrammeCategory? = null,
     browseReturn: Boolean = false,
     onRetry: () -> Unit = {},
-    onOpenConnectionSettings: () -> Unit = {},
+    onOpenConnectionSettings: (() -> Unit)? = {},
     onGenreChange: (ProgrammeCategory) -> Unit = {},
     onPlayRecording: (RecordingPlaybackSelection) -> Unit = {},
     notices: NoticeCenter = koinInject(),
+    simpleMode: Boolean = false,
+    onBackToPlayer: (() -> Unit)? = null,
     onPlay: (channelId: ChannelId, channelName: String) -> Unit,
 ) {
     // Outside the screen body, whose generated method has no dex registers to spare.
@@ -1581,12 +1583,15 @@ fun EpgGridScreen(
 
     // Preparing another window does not transfer Back ownership away from this grid.
     // Release uses the current window; jumpToNow already owns its pending focus request.
-    val programmeBackEnabled = guideActive && initialFocusEnabled && programmeFocusOwned &&
+    val programmeBackEnabled = guideActive && initialFocusEnabled && (programmeFocusOwned || onBackToPlayer != null) &&
         detailsEvent == null && !showTimePanel && openPanel == null
     val backCycle = key(channelScope.activeTagId) { rememberBackKeyCycle(programmeBackEnabled) }
-    BackHandler(enabled = programmeBackEnabled) {
+    val leaveProgrammeGrid = {
         preparationNavigation.clear()
-        if (!backToNow()) backToRail()
+        if (onBackToPlayer != null) onBackToPlayer() else if (!backToNow()) backToRail()
+    }
+    BackHandler(enabled = programmeBackEnabled) {
+        leaveProgrammeGrid()
     }
 
     fun moveFocus(direction: EpgFocusDirection): Boolean {
@@ -1942,7 +1947,7 @@ fun EpgGridScreen(
                     if (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_RECORD) {
                         val initialPress = event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0
                         val panelOpen = detailsEvent != null || showTimePanel || openPanel != null
-                        if (initialPress && programmeFocusOwned && !panelOpen) {
+                        if (!simpleMode && initialPress && programmeFocusOwned && !panelOpen) {
                             val current = observationState.value
                             val programme = selectedTarget?.eventId?.let(current::event)
                             val action = programme?.let { programmeRecordKeyAction(it, current, nowSecProvider()) }
@@ -1970,9 +1975,7 @@ fun EpgGridScreen(
                         preparationNavigation.clear()
                         return@onPreviewKeyEvent backCycle.handle(event.type == KeyEventType.KeyDown,
                             event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.isCanceled,
-                            enabled = programmeBackEnabled) {
-                            if (!backToNow()) backToRail()
-                        }
+                            enabled = programmeBackEnabled, onBack = leaveProgrammeGrid)
                     }
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     ChannelNavigation.pageDirectionForKeyCode(
@@ -2145,6 +2148,7 @@ fun EpgGridScreen(
         fun GuideOverlays(settingsScope: kotlinx.coroutines.CoroutineScope) {
         val settingsStore: UiSettingsStore = koinInject()
         GuideOverlayHost(
+            simpleMode = simpleMode,
             detailsEvent = detailsEvent,
             initialAction = recordInitialAction,
             detailsObservation = detailsObservation,

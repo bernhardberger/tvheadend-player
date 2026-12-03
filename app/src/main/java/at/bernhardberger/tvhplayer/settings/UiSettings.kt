@@ -35,10 +35,6 @@ fun resolvePlaybackAutoStart(storedValue: Boolean?): Boolean = storedValue ?: fa
 
 class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)
-    companion object {
-        internal fun simpleMode(preferences: Preferences): Boolean = preferences.userProfileMode() == UserProfileMode.SIMPLE
-    }
-
     private object Keys {
         val AUTO_START_PLAYBACK = booleanPreferencesKey("autoStartPlayback")
         val WHATS_NEW_SEEN_VERSION = intPreferencesKey("whatsNewSeenVersion")
@@ -73,7 +69,7 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
                 recordingNowFolder = preferences.userPreference(Keys.RECORDINGS_RECORDING_NOW) ?: true,
             ),
             autoStartPlayback = resolvePlaybackAutoStart(preferences.userPreference(Keys.AUTO_START_PLAYBACK)),
-            simpleMode = simpleMode(preferences),
+            simpleMode = preferences.viewingPolicy().simpleMode,
             clockFormat = resolveClockFormat(preferences[Keys.CLOCK_FORMAT]),
             displayRefreshRate = preferences[Keys.DISPLAY_REFRESH_RATE]?.toFloatOrNull()
                 ?.takeIf { it.isFinite() && it > 0f },

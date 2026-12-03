@@ -28,7 +28,21 @@ data class UserProfile(
     val mode: UserProfileMode,
     val connectionIds: List<String>,
     val currentConnectionId: String?,
+    val pauseAndRewind: Boolean = false,
+    val guide: Boolean = false,
 )
+
+data class ViewingPolicy(
+    val simpleMode: Boolean = false,
+    val pauseAndRewind: Boolean = !simpleMode,
+    val guide: Boolean = !simpleMode,
+)
+
+fun UserProfile?.viewingPolicy(): ViewingPolicy =
+    if (this?.mode == UserProfileMode.SIMPLE) ViewingPolicy(true, pauseAndRewind, guide)
+    else ViewingPolicy()
+
+fun Preferences.viewingPolicy(): ViewingPolicy = activeUserProfile().viewingPolicy()
 
 data class UserProfiles(
     val profiles: List<UserProfile> = emptyList(),
@@ -140,6 +154,18 @@ internal class UserProfileStore(
 
     suspend fun setMode(id: String, mode: UserProfileMode) {
         dataStore.edit { it.setUserProfileMode(id, mode) }
+    }
+
+    suspend fun setSimpleSwitches(id: String, pauseAndRewind: Boolean? = null, guide: Boolean? = null) {
+        dataStore.edit { preferences ->
+            preferences[userProfilesKey] = Json.encodeToString(preferences.userProfiles().map { profile ->
+                if (profile.id != id || profile.mode != UserProfileMode.SIMPLE) profile
+                else profile.copy(
+                    pauseAndRewind = pauseAndRewind ?: profile.pauseAndRewind,
+                    guide = guide ?: profile.guide,
+                )
+            })
+        }
     }
 
     suspend fun setStartWith(id: String?, askAtStartup: Boolean = false) {

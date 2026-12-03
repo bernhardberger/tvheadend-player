@@ -126,6 +126,7 @@ import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.settings.UserProfile
 import at.bernhardberger.tvhplayer.settings.UserProfileMode
+import at.bernhardberger.tvhplayer.settings.viewingPolicy
 import at.bernhardberger.tvhplayer.settings.UserProfiles
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.common.AppClock
@@ -206,9 +207,11 @@ internal fun ApplyUiPresentationSettings(settings: UiSettings) {
 internal fun shouldShowMainNavigationRail(
     currentDestination: AppNavKey?,
     navigationStartDestination: AppNavKey?,
+    simpleMode: Boolean = false,
 ): Boolean = showGlobalNavigationRail(
     playerVisible = when (currentDestination ?: navigationStartDestination) {
         is LivePlayerKey, is RecordingPlayerKey -> true
+        GuideKey -> simpleMode
         else -> false
     },
 )
@@ -261,10 +264,10 @@ internal fun MainNavigationShell(
  * showed last, so a fading shell keeps its page instead of following the navigation.
  */
 @Composable
-private fun rememberShellBackStack(backStack: List<AppNavKey>, playerShell: Boolean): List<AppNavKey> {
+private fun rememberShellBackStack(backStack: List<AppNavKey>, playerShell: Boolean, simpleMode: Boolean): List<AppNavKey> {
     val shown = remember { ShellBackStack() }
     val top = backStack.lastOrNull()
-    val own = top == null || (top is LivePlayerKey || top is RecordingPlayerKey) == playerShell
+    val own = top == null || !shouldShowMainNavigationRail(top, null, simpleMode) == playerShell
     SideEffect { if (own) shown.keys = backStack.toList() }
     return if (own || shown.keys.isEmpty()) backStack else shown.keys
 }
@@ -578,7 +581,8 @@ fun AppRoot(
     )
     var simpleSettings by rememberSaveable { mutableStateOf(false) }
     var awaitingSimpleConnection by rememberSaveable { mutableStateOf(false) }
-    val simpleMode = activeUser?.mode == UserProfileMode.SIMPLE
+    val viewingPolicy = activeUser.viewingPolicy()
+    val simpleMode = viewingPolicy.simpleMode
     val simpleNeedsSetup = simpleMode && activeUser?.currentConnectionId == null
     val settingsOnly = simpleMode && (simpleSettings || simpleNeedsSetup || awaitingSimpleConnection)
     val serverConfigured = routedServerProfile is ServerProfileReadResult.Available &&
@@ -850,11 +854,13 @@ fun AppRoot(
     var livePlayerReturn by remember { mutableStateOf<Pair<AppNavKey, PlayerReturnFocus>?>(null) }
     var recordingPlayerReturnToGuide by remember { mutableStateOf(false) }
     var guideChannelRequest by remember { mutableStateOf<PlayerReturnFocus?>(null) }
+    var simpleGuidePlayerReturn by remember(profileGeneration) { mutableStateOf<LivePlayerKey?>(null) }
     var guideGenreRequest by remember { mutableStateOf<at.bernhardberger.tvhplayer.core.ProgrammeCategory?>(null) }
     var guideGenre by rememberSaveable { mutableStateOf(at.bernhardberger.tvhplayer.core.ProgrammeCategory.ALL) }
     val homeFocus = remember(profileGeneration) { mutableStateOf<at.bernhardberger.tvhplayer.core.HomeFocusKey?>(null) }
     LaunchedEffect(currentDestination, GuideKey in backStack) {
         if (livePlayerReturn?.first != currentDestination) livePlayerReturn = null
+        if (simpleGuidePlayerReturn != currentDestination) simpleGuidePlayerReturn = null
         if (currentDestination != GuideKey) recordingPlayerReturnToGuide = false
         if (currentDestination != GuideKey) guideChannelRequest = null
         if (currentDestination != GuideKey) guideGenreRequest = null
@@ -868,11 +874,28 @@ fun AppRoot(
     val showRail = shouldShowMainNavigationRail(
         currentDestination = currentDestination,
         navigationStartDestination = navigationStartDestination,
+        simpleMode = simpleMode,
     )
 
     val isPlayer = currentDestination is LivePlayerKey ||
         currentDestination is RecordingPlayerKey
-    val browseChannelStepEnabled = !isPlayer &&
+    val simpleGuide = simpleMode && currentDestination == GuideKey
+    // Both Back and a terminal failure return to the same player; only that player retries.
+    fun returnFromSimpleGuide() {
+        if (backStack.lastOrNull() != GuideKey) return
+        val player = backStack.getOrNull(backStack.lastIndex - 1) as? LivePlayerKey ?: return
+        simpleGuidePlayerReturn = player
+        backStack.popNavigation()
+    }
+    LaunchedEffect(simpleGuide, playbackState, playerEntry.pending) {
+        if (!simpleGuide || playerEntry.pending) return@LaunchedEffect
+        val origin = backStack.getOrNull(backStack.lastIndex - 1) as? LivePlayerKey ?: return@LaunchedEffect
+        if (playbackRuntime.liveRequestFailure(ChannelId(origin.channelId), null, playbackState) != null) {
+            returnFromSimpleGuide()
+        }
+    }
+    val retainsPlayer = isPlayer || simpleGuide
+    val browseChannelStepEnabled = !retainsPlayer &&
         (warmPlaybackMode == WarmPlaybackMode.ON || warmPlaybackMode == WarmPlaybackMode.AUDIO_ONLY)
     SideEffect { browseSteps.playbackChanged(activeChannelId) }
     LaunchedEffect(playbackRuntime, browseSteps) {
@@ -933,7 +956,7 @@ fun AppRoot(
             browseSteps.withdrawPending()
         }
     }
-    LaunchedEffect(currentDestination != null, isPlayer, warmPlaybackMode, playbackRuntime) {
+    LaunchedEffect(currentDestination != null, retainsPlayer, warmPlaybackMode, playbackRuntime) {
         val endOrigin = recordingEndOrigin
         recordingEndOrigin = null
         if (playNextStart != null || recordingEnd?.let { it.route != currentDestination } == true) {
@@ -941,7 +964,7 @@ fun AppRoot(
             // Off cleanup of the original. A generic stop could race a newer selection.
         } else if (!isPlayer && endOrigin != null && endOrigin == currentDestination) {
             // The end screen owns a fenced stop. Do not queue a second, unfenced browse stop.
-        } else if (currentDestination != null && shouldStopPlaybackWhileBrowsing(isPlayer, warmPlaybackMode)) {
+        } else if (currentDestination != null && shouldStopPlaybackWhileBrowsing(retainsPlayer, warmPlaybackMode)) {
             // An accepted stop outlives route/setting changes; entry waits before reading the target.
             browseStop = playbackSelectionScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 withContext(NonCancellable) { playbackRuntime.stop() }
@@ -950,8 +973,9 @@ fun AppRoot(
     }
     // Warm live playback behind browse has no player screen to retune it after a reconnect;
     // a channel paused there is stopped, since the restart ended what its Pause held.
-    LaunchedEffect(isPlayer, activeChannelId, warmPlaybackMode) {
-        if (isPlayer || activeChannelId == null || warmPlaybackMode == null || warmPlaybackMode == WarmPlaybackMode.OFF) return@LaunchedEffect
+    LaunchedEffect(isPlayer, simpleGuide, activeChannelId, warmPlaybackMode) {
+        if (isPlayer || activeChannelId == null || warmPlaybackMode == null ||
+            (!simpleGuide && warmPlaybackMode == WarmPlaybackMode.OFF)) return@LaunchedEffect
         tvheadendSession.observation.map { it.currentSession }.distinctUntilChanged { old, new -> old === new }
             .filterNotNull().collect {
                 // Opening the player right after the reconnect must not abandon the retune halfway.
@@ -1385,6 +1409,10 @@ fun AppRoot(
         }
     }
     val handleRootBack: () -> Unit = rootBack@{
+        if (simpleGuide) {
+            if (!playerEntry.pending) returnFromSimpleGuide()
+            return@rootBack
+        }
         if (applianceLaunchActive) {
             startupBack()
             return@rootBack
@@ -1441,11 +1469,15 @@ fun AppRoot(
                 viewingIntent = viewingIntent,
                 startPlayback = { intent -> selection?.let { playbackRuntime.playLive(it, intent) } },
             ) ?: return@request
-            // A player already open for another channel is replaced.
-            if (backStack.lastOrNull() is LivePlayerKey) backStack.popNavigation()
-            backStack.pushTransient(
-                LivePlayerKey(target.channelId.value, target.channelName),
-            )
+            val destination = LivePlayerKey(target.channelId.value, target.channelName)
+            if (simpleGuide && backStack.lastOrNull() == GuideKey) {
+                backStack.popNavigation()
+                backStack[backStack.lastIndex] = destination
+            } else {
+                // A player already open for another channel is replaced.
+                if (backStack.lastOrNull() is LivePlayerKey) backStack.popNavigation()
+                backStack.pushTransient(destination)
+            }
         }
     }
     // Returns to the recording that still plays behind browse, without restarting it.
@@ -1481,8 +1513,7 @@ fun AppRoot(
             contentPadding, drawerActive, contentAllowed, shellBackStack ->
             Box(Modifier.fillMaxSize().profileRouteDraw(currentDestination?.destination?.name ?: "NONE", drawerActive)
                 .then(if (coldStartVisible) Modifier.clearAndSetSemantics {} else Modifier)) {
-                // The full-screen shell only ever shows players: its edges are player transitions.
-                val playerTransition = shellBackStack.lastOrNull().let { it is LivePlayerKey || it is RecordingPlayerKey }
+                val playerTransition = !shouldShowMainNavigationRail(shellBackStack.lastOrNull(), null, simpleMode)
                 NavDisplay(
                     backStack = shellBackStack,
                     sceneStrategies = listOf(
@@ -1593,6 +1624,8 @@ fun AppRoot(
                         metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.GUIDE),
                     ) {
                         GuideRouteContent(
+                            simpleMode = simpleMode,
+                            onBackToPlayer = handleRootBack.takeIf { simpleGuide },
                             guideActive = currentDestination == GuideKey,
                             channelsVm = channelsVm,
                             contentAllowed = contentAllowed,
@@ -1607,9 +1640,9 @@ fun AppRoot(
                             connectionUiState = connectionUiState,
                             connectionFailure = browseConnectionFailure,
                             onRetry = retryBrowseConnection,
-                            onOpenConnectionSettings = {
+                            onOpenConnectionSettings = if (simpleMode) null else ({
                                 navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
-                            },
+                            }),
                             onPlayRecording = { playbackSelection ->
                                 val recordingId = playbackSelection.recordingId
                                 playerEntry.request(playbackSelectionScope) {
@@ -1731,7 +1764,11 @@ fun AppRoot(
                     entry<LivePlayerKey> { destination ->
                         CompositionLocalProvider(LocalSessionChannelStepAllowed provides (currentDestination == destination)) {
                             LivePlayerRouteContent(
-                                simpleMode = simpleMode,
+                                viewingPolicy = viewingPolicy,
+                                returningFromGuide = simpleGuidePlayerReturn == destination,
+                                onGuideReturnConsumed = {
+                                    if (simpleGuidePlayerReturn == destination) simpleGuidePlayerReturn = null
+                                },
                                 onLeaveSimpleMode = {
                                     settingsScope.launch {
                                         changeUser(profileOwner.userProfiles.first().lastFull?.id, leavingSimple = true)
@@ -1756,10 +1793,20 @@ fun AppRoot(
                                         backStack.pushTransient(recordingPlayerKey(target.recordingId, RecordingPlaybackStart.START_OVER))
                                     }
                                 },
-                                onShowGuide = { channelId, programme ->
+                                onShowGuide = showGuide@{ channelId, programme ->
+                                    if (backStack.lastOrNull() != destination) return@showGuide
+                                    if (simpleMode && !viewingPolicy.guide) return@showGuide
                                     guideChannelRequest = PlayerReturnFocus(channelId, channelId,
                                         programme?.id, programme?.start?.epochSeconds)
-                                    navigateTopLevel(GuideKey)
+                                    if (simpleMode) {
+                                        // Player zaps are local to the screen. Remember what actually plays,
+                                        // not the programme's channel (Show in Guide can point elsewhere).
+                                        playingNow().first?.takeIf { it.value != destination.channelId }?.let { playing ->
+                                            val name = tvheadendSession.observation.value.channel(playing)?.name.orEmpty()
+                                            backStack[backStack.lastIndex] = LivePlayerKey(playing.value, name)
+                                        }
+                                        backStack.add(GuideKey)
+                                    } else navigateTopLevel(GuideKey)
                                 },
                                 channelsVm = channelsVm,
                                 targetAspect = targetAspect,
@@ -1967,6 +2014,7 @@ fun AppRoot(
                 return@onPreviewKeyEvent true
             }
             when (key.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_STOP -> simpleGuide
                 android.view.KeyEvent.KEYCODE_DVR -> {
                     if (!simpleMode && initialPress && currentDestination != RecordingsKey && navigationAllowed) {
                         playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
@@ -2110,7 +2158,7 @@ fun AppRoot(
                 // The startup screen and its reveal own the way into an autoplay.
                 motionEnabled = !applianceLaunchActive && ValueAnimator.areAnimatorsEnabled(),
                 rail = {
-                    val railBackStack = rememberShellBackStack(backStack, playerShell = false)
+                    val railBackStack = rememberShellBackStack(backStack, playerShell = false, simpleMode = simpleMode)
                     // Hidden from the moment browse stops playback, not only once the stop completes.
                     val stopWhileBrowsing = shouldStopPlaybackWhileBrowsing(
                         isPlayerRoute = false, mode = warmPlaybackMode,
@@ -2218,7 +2266,12 @@ fun AppRoot(
                 },
                 fullScreen = {
                     ProvideWatchingProgress(playbackRuntime) {
-                        content(TvFullScreenPadding, false, contentAllowed, rememberShellBackStack(backStack, playerShell = true))
+                        val playerBackStack = rememberShellBackStack(backStack, playerShell = true, simpleMode = simpleMode)
+                        if (simpleMode) {
+                            PlayerEntryOverlays(playerEntry, playerShown = { backStack.lastOrNull() is LivePlayerKey }) {
+                                content(TvFullScreenPadding, false, contentAllowed, playerBackStack)
+                            }
+                        } else content(TvFullScreenPadding, false, contentAllowed, playerBackStack)
                     }
                 },
             )

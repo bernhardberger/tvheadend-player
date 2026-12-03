@@ -568,6 +568,9 @@
     <string name="settings_profiles_mode_simple">Jednoduchý</string>
     <string name="settings_profiles_mode_full_description">Všechny obrazovky a ovládací prvky</string>
     <string name="settings_profiles_mode_simple_description">Živé vysílání s méně ovládacími prvky</string>
+    <string name="settings_profiles_pause_and_rewind">Pozastavit a přetočit zpět</string>
+    <string name="settings_profiles_pause_and_rewind_description">Přetoč zpět na to, co ti uniklo</string>
+    <string name="settings_profiles_guide_description">Otevři TV program z přehrávače</string>
     <string name="settings_profiles_rename">Přejmenovat uživatelský profil</string>
     <string name="settings_profiles_name_guidance">Zadej jméno osoby nebo název místnosti, kde se profil bude používat.</string>
     <string name="settings_profiles_name_invalid">Zadej název, který nepoužívá žádný jiný uživatelský profil.</string>

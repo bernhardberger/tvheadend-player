@@ -56,6 +56,7 @@ import at.bernhardberger.tvhplayer.settings.FrameRateSwitching
 import at.bernhardberger.tvhplayer.settings.ItemChoices
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
@@ -102,7 +103,7 @@ class AppPlaybackRuntime(
     private val startupBuffer: StartupBufferController? = null,
     private val audioOutputs: PlaybackAudioOutputs = PlaybackAudioOutputs.None,
     private val clock: Clock = Clock.System,
-    private val simpleMode: suspend () -> Boolean = { false },
+    private val viewingPolicy: suspend () -> ViewingPolicy = { settings.viewingPolicy.first() },
 ) {
     fun recordingOffersNow(): Instant = clock.now()
 
@@ -1765,15 +1766,23 @@ class AppPlaybackRuntime(
         livePlayerOwner: Any? = null,
         appInitiated: Boolean = false,
         recordingId: DvrEntryId? = null,
+        returningFromLiveGuide: ChannelId? = null,
     ): Long? {
         val entry = playerEntries.incrementAndGet()
         val intent = synchronized(intentLock) {
             val current = playbackRequests.get()
             val adoptsRecording = recordingId != null && _recordingSelection.value?.recordingId == recordingId &&
                 _activeTarget.value == AppPlaybackTarget.Recording(recordingId)
+            val adoptsLiveFailure = returningFromLiveGuide != null && publishedLiveFailure?.let { (failure, generation) ->
+                failure === presentation.state.value && failure.target == AppPlaybackTarget.Live(returningFromLiveGuide) &&
+                    generation == current
+            } == true
             when {
+                // Back from Guide explicitly asks to watch its originating channel again.
+                userStopIntent == current && returningFromLiveGuide != null -> notePlaybackIntent()
                 userStopIntent == current -> null
                 pendingStops > 0 && pendingStopIntent == current -> current
+                adoptsLiveFailure -> current
                 adoptsRecording && _finishedRecording.value?.let(::isCurrentFinishedRecording) == true -> current
                 else -> notePlaybackIntent().also { if (adoptsRecording) recordingTargetIntent = it }
             }
@@ -2284,7 +2293,9 @@ class AppPlaybackRuntime(
                 val playerSettings = settings.playerSettings.first()
                 val timeshift = (livePlaybackObservation.value as? LivePlaybackObservation.Active)?.timeshiftState as? LiveTimeshiftState.Available
                 val latestIntent = playbackRequests.get()
-                val simpleContinuation = simpleMode() && !isPlaybackIntentStopped(latestIntent)
+                val viewing = viewingPolicy()
+                val simpleContinuation = viewing.simpleMode && !viewing.pauseAndRewind &&
+                    !isPlaybackIntentStopped(latestIntent)
                 val attemptedChannel = if (simpleContinuation) liveAttemptChannel(latestIntent) else null
                 val simpleLiveChannel = if (simpleContinuation) {
                     attemptedChannel
@@ -2595,7 +2606,7 @@ class AppPlaybackRuntime(
             !isPlaybackIntentStopped(intent) && (liveAttemptChannel(intent) ?: lastLiveChannelId) == channelId
         fun stillEligible() = currentRequest() && foreground && stillOwned()
         return targetCommands.serialize(onClosed = { PlaybackTargetResult.SHUT_DOWN }) {
-            if (!stillEligible() || !simpleMode() || !stillEligible()) return@serialize null
+            if (!stillEligible() || !viewingPolicy().simpleMode || !stillEligible()) return@serialize null
             val priorFailure = liveRequestFailure(channelId, intent, presentation.state.value)
             try {
                 retryLiveCommandLocked(intent, viewerRetry, ::stillEligible, publishRetryStarting = false, channelId = channelId)
@@ -3187,7 +3198,7 @@ class AppPlaybackRuntime(
                     liveRecovery.deferLocked(fence)
                     return@admit null
                 }
-                if (simpleMode()) {
+                if (viewingPolicy().simpleMode) {
                     // The Simple player owns the visible countdown and retry lifetime.
                     publishRecoveryExhausted(reason, preserveInterruptionMute = audioInterruptions.interruptionMuted)
                     return@admit null

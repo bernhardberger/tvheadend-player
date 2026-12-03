@@ -34,7 +34,6 @@ import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
-import kotlinx.coroutines.flow.first
 import at.bernhardberger.tvhplayer.stores.ChannelAccentStore
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
@@ -62,7 +61,7 @@ import org.koin.dsl.onClose
 val appModule = module {
     single { PlayerStatsStore() }
     single<CoroutineDispatcher>(qualifier = named("io")) { Dispatchers.IO }
-    single { PlayerSettingsStore(androidContext()) { !UiSettingsStore.simpleMode(it) } }
+    single { PlayerSettingsStore(androidContext()) }
     single { ChannelTagSettingsStore(androidContext()) }
     single { UiSettingsStore(androidContext()) }
     single {
@@ -100,7 +99,6 @@ val appModule = module {
             elapsedTimeSource = TvheadendElapsedTimeSource,
         )
         val playerSettings = get<PlayerSettingsStore>()
-        val uiSettings = get<UiSettingsStore>()
         val profileOwner = AppProfileOwner(
             session = session,
             profileStore = TvheadendServerProfileStore(androidContext()),
@@ -147,7 +145,6 @@ val appModule = module {
             ),
             startupBuffer = startupBuffer,
             noticeCenter = get(),
-            simpleMode = { uiSettings.settings.first().simpleMode },
         )
         // Application scope outlives a stopped/destroyed activity while a tuner is kept.
         val context = androidContext()

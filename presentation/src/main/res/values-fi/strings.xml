@@ -530,6 +530,9 @@
     <string name="settings_profiles_mode_simple">Yksinkertainen</string>
     <string name="settings_profiles_mode_full_description">Kaikki näkymät ja ohjauspainikkeet</string>
     <string name="settings_profiles_mode_simple_description">Suora TV-lähetys, vähemmän painikkeita</string>
+    <string name="settings_profiles_pause_and_rewind">Tauotus ja takaisinkelaus</string>
+    <string name="settings_profiles_pause_and_rewind_description">Kelaa takaisin ohi menneeseen kohtaan</string>
+    <string name="settings_profiles_guide_description">Avaa ohjelmaopas soittimesta</string>
     <string name="settings_profiles_rename">Nimeä käyttäjäprofiili uudelleen</string>
     <string name="settings_profiles_name_guidance">Anna profiilia käyttävän henkilön tai sen huoneen nimi, jossa profiilia käytetään.</string>
     <string name="settings_profiles_name_invalid">Anna nimi, joka ei ole käytössä toisessa käyttäjäprofiilissa.</string>

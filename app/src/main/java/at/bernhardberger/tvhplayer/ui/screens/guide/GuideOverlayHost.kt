@@ -34,6 +34,7 @@ internal fun GuideOverlayHost(
     eventFocusRequesters: Map<EventId, FocusRequester>,
     onShowGuide: (ChannelId, EpgEventEntry?) -> Unit,
     initialAction: BrowseContextAction? = null,
+    simpleMode: Boolean = false,
 ) {
     detailsEvent?.let { openingEvent ->
         val openingObservation = detailsObservation ?: return@let
@@ -48,6 +49,7 @@ internal fun GuideOverlayHost(
             returnFocusRequester = eventFocusRequesters[openingEvent.id],
             onShowGuide = onShowGuide,
             initialAction = initialAction,
+            simpleMode = simpleMode,
         )
     }
 }

@@ -549,6 +549,9 @@
     <string name="settings_profiles_mode_simple">Simplu</string>
     <string name="settings_profiles_mode_full_description">Toate ecranele și comenzile</string>
     <string name="settings_profiles_mode_simple_description">TV în direct cu mai puține comenzi</string>
+    <string name="settings_profiles_pause_and_rewind">Pauză și derulare înapoi</string>
+    <string name="settings_profiles_pause_and_rewind_description">Derulează înapoi la ce ai ratat</string>
+    <string name="settings_profiles_guide_description">Deschide ghidul TV din player</string>
     <string name="settings_profiles_rename">Redenumește profilul de utilizator</string>
     <string name="settings_profiles_name_guidance">Introdu numele persoanei care va folosi profilul sau al camerei în care va fi folosit.</string>
     <string name="settings_profiles_name_invalid">Introdu un nume care nu este folosit de alt profil de utilizator.</string>

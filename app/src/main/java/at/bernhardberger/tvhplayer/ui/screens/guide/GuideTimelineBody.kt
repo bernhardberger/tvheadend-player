@@ -119,7 +119,7 @@ internal fun GuideTimelineBody(
     eventFocusRequesters: MutableMap<EventId, FocusRequester>,
     onDismissTagNotice: () -> Unit,
     onRetry: () -> Unit,
-    onOpenConnectionSettings: () -> Unit,
+    onOpenConnectionSettings: (() -> Unit)?,
     onViewportKey: (KeyEvent) -> Boolean,
     onProgrammeFocused: (
         scope: ChannelScopeState,
@@ -195,7 +195,12 @@ internal fun GuideTimelineBody(
         )
     } else if (channels.isEmpty()) {
         GuideEmptyState(
-            alert = frame.alert,
+            alert = frame.alert?.let { alert ->
+                if (onOpenConnectionSettings != null) alert
+                else alert.copy(actions = alert.actions.map {
+                    if (it == AppErrorAction.CONNECTION_SETTINGS) AppErrorAction.RETRY else it
+                }.distinct())
+            },
             isEmptyTag = isEmptyTag,
             connectionUiState = connectionUiState,
             channelCatalogCurrent = channelScopeState.channelCatalogCurrent,
@@ -203,7 +208,7 @@ internal fun GuideTimelineBody(
                 if (owner.isCurrent) {
                     when (action) {
                         AppErrorAction.RETRY -> onRetry()
-                        AppErrorAction.CONNECTION_SETTINGS -> onOpenConnectionSettings()
+                        AppErrorAction.CONNECTION_SETTINGS -> onOpenConnectionSettings?.invoke()
                         AppErrorAction.CLOSE -> Unit
                     }
                 }

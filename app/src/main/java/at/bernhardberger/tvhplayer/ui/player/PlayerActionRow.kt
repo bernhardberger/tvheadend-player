@@ -90,15 +90,19 @@ internal fun PlayerActionRow(
     skipFocus: FocusRequester? = null,
     onLeaveSimpleMode: (() -> Unit)? = null,
     leaveFocus: FocusRequester? = null,
+    showPause: Boolean = onLeaveSimpleMode == null,
+    onGuide: (() -> Unit)? = null,
+    guideFocus: FocusRequester? = null,
 ) {
     val playPause = stringResource(if (paused) R.string.play else R.string.pause)
     val settings = stringResource(R.string.nav_settings)
     val audio = stringResource(R.string.audio_quick_list)
-    val playbackActions = if (onLeaveSimpleMode != null) emptyList() else listOfNotNull(
-        PlayerAction("player-pause", playPause,
-            if (paused) AppR.drawable.ic_play_arrow else AppR.drawable.ic_pause, onTogglePause, pauseFocus),
-        PlayerAction("player-stop", stringResource(R.string.stop_playback), AppR.drawable.ic_stop, onStop, stopFocus),
-        onRecord?.let { PlayerAction("player-record", stringResource(R.string.record),
+    val playbackActions = listOfNotNull(
+        if (showPause) PlayerAction("player-pause", playPause,
+            if (paused) AppR.drawable.ic_play_arrow else AppR.drawable.ic_pause, onTogglePause, pauseFocus) else null,
+        if (onLeaveSimpleMode == null) PlayerAction("player-stop", stringResource(R.string.stop_playback),
+            AppR.drawable.ic_stop, onStop, stopFocus) else null,
+        onRecord?.takeIf { onLeaveSimpleMode == null }?.let { PlayerAction("player-record", stringResource(R.string.record),
             AppR.drawable.ic_fiber_manual_record, it, recordFocus, recordingStatusSpoken(recordState, rule = null)) },
     )
     val otherActions = listOfNotNull(
@@ -108,6 +112,8 @@ internal fun PlayerActionRow(
         PlayerAction("player-info", stringResource(R.string.details_program), AppR.drawable.ic_info, onInfo, infoFocus),
         onSchedule?.let { PlayerAction("player-schedule", stringResource(R.string.channel_schedule),
             AppR.drawable.ic_event_list, it, scheduleFocus) },
+        onGuide?.let { PlayerAction("player-guide", stringResource(R.string.nav_epg),
+            AppR.drawable.ic_event, it, guideFocus) },
         PlayerAction("player-settings", settings, AppR.drawable.ic_settings, onSettings, settingsFocus),
         onLeaveSimpleMode?.let { PlayerAction("player-leave", stringResource(R.string.simple_mode_leave),
             AppR.drawable.ic_exit_to_app, it, leaveFocus) },

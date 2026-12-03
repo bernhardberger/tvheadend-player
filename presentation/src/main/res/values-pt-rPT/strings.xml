@@ -549,6 +549,9 @@
     <string name="settings_profiles_mode_simple">Simples</string>
     <string name="settings_profiles_mode_full_description">Todos os ecrãs e controlos</string>
     <string name="settings_profiles_mode_simple_description">TV em direto com menos controlos</string>
+    <string name="settings_profiles_pause_and_rewind">Pausar e recuar</string>
+    <string name="settings_profiles_pause_and_rewind_description">Recua até ao que perdeste</string>
+    <string name="settings_profiles_guide_description">Abre o guia de TV a partir do leitor</string>
     <string name="settings_profiles_rename">Mudar o nome do perfil</string>
     <string name="settings_profiles_name_guidance">Introduz o nome da pessoa que vai usar o perfil ou da divisão onde será usado.</string>
     <string name="settings_profiles_name_invalid">Introduz um nome que nenhum outro perfil de utilizador use.</string>

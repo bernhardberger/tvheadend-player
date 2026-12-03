@@ -336,7 +336,7 @@ internal open class AudioInterruptionFixture {
             elapsedRealtime = { scheduler.currentTime },
             startupBuffer = startupBuffer, audioOutputs = outputs,
             noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) },
-            simpleMode = { simpleMode })
+            viewingPolicy = { at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode) })
         var simpleMode = false
         val commands: PlaybackTargetCommandSerialization get() = AppPlaybackRuntime::class.java.getDeclaredField("targetCommands").let {
             it.isAccessible = true; it.get(runtime) as PlaybackTargetCommandSerialization

@@ -530,6 +530,9 @@
     <string name="settings_profiles_mode_simple">Enkel</string>
     <string name="settings_profiles_mode_full_description">Alle skærme og betjeningsknapper</string>
     <string name="settings_profiles_mode_simple_description">Live-tv med færre betjeningsknapper</string>
+    <string name="settings_profiles_pause_and_rewind">Pause og tilbagespoling</string>
+    <string name="settings_profiles_pause_and_rewind_description">Spol tilbage til det, du gik glip af</string>
+    <string name="settings_profiles_guide_description">Åbn tv-guiden fra afspilleren</string>
     <string name="settings_profiles_rename">Omdøb brugerprofil</string>
     <string name="settings_profiles_name_guidance">Indtast navnet på den person, der skal bruge profilen, eller det rum, den skal bruges i.</string>
     <string name="settings_profiles_name_invalid">Indtast et navn, som ingen anden brugerprofil har.</string>

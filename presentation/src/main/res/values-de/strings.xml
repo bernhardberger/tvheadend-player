@@ -541,6 +541,9 @@
     <string name="settings_profiles_mode_simple">Einfach</string>
     <string name="settings_profiles_mode_full_description">Alle Ansichten und Bedienelemente</string>
     <string name="settings_profiles_mode_simple_description">Live-TV mit weniger Bedienelementen</string>
+    <string name="settings_profiles_pause_and_rewind">Pausieren und zurückspulen</string>
+    <string name="settings_profiles_pause_and_rewind_description">Verpasstes zurückspulen</string>
+    <string name="settings_profiles_guide_description">TV-Programm aus der Wiedergabe öffnen</string>
     <string name="settings_profiles_rename">Benutzerprofil umbenennen</string>
     <string name="settings_profiles_name_guidance">Gib den Namen der Person ein, die das Profil nutzt, oder den Namen des Raums.</string>
     <string name="settings_profiles_name_invalid">Gib einen Namen ein, den kein anderes Benutzerprofil verwendet.</string>

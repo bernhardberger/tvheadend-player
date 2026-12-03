@@ -39,7 +39,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class BackgroundPlaybackRuntimeTest {
-    @Test fun keepAndReturnOrdersCommandsAndReacquiresFocusWithoutRetune() = exercise {
+    @Test fun keepAndReturnOrdersCommandsAndReacquiresFocusWithoutRetune() {
+        keepAndReturnOrdersCommandsAndReacquiresFocusWithoutRetune(simple = false)
+        keepAndReturnOrdersCommandsAndReacquiresFocusWithoutRetune(simple = true)
+    }
+
+    private fun keepAndReturnOrdersCommandsAndReacquiresFocusWithoutRetune(simple: Boolean) = exercise {
+        simpleMode = simple
+        simplePauseAndRewind = simple
         runtime.enterPlayerScreen(livePlayerOwner = this)
         live()
         playerListeners.toList().forEach { it.onRenderedFirstFrame() }
@@ -1561,6 +1568,7 @@ class BackgroundPlaybackRuntimeTest {
                 recordingBinding(session.bindRecordingPlayback(currentSession, recordingId))
         }
         var simpleMode = false
+        var simplePauseAndRewind = false
         val runtime = AppPlaybackRuntime(object : ExoPlayer by player {
             override fun getPlayerError(): ExoPlaybackException? = forcedPlayerError ?: player.playerError
             override fun getVideoFormat(): androidx.media3.common.Format? = forcedVideoFormat ?: player.videoFormat
@@ -1606,7 +1614,10 @@ class BackgroundPlaybackRuntimeTest {
         }, runtimeSession, coordinator, settings, profiles, scope,
             audioOutput = TvheadendAudioOutputProvider(context), audioFocus = focus, policy = policy, elapsedRealtime = { scheduler.currentTime },
             noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) },
-            simpleMode = { simpleMode })
+            viewingPolicy = {
+                at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode,
+                    pauseAndRewind = !simpleMode || simplePauseAndRewind)
+            })
         private fun recover(reason: PlaybackRecoveryReason) { runtime.onRecoveryRequired(reason) }
 
         fun controlCalls(from: Int) = connection.calls.drop(from).filter {

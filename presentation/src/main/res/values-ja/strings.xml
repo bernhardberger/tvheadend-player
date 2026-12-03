@@ -511,6 +511,9 @@
     <string name="settings_profiles_mode_simple">シンプル</string>
     <string name="settings_profiles_mode_full_description">すべての画面と操作ボタン</string>
     <string name="settings_profiles_mode_simple_description">少ない操作ボタンでライブ放送を視聴</string>
+    <string name="settings_profiles_pause_and_rewind">一時停止と巻き戻し</string>
+    <string name="settings_profiles_pause_and_rewind_description">見逃した場面まで巻き戻せます</string>
+    <string name="settings_profiles_guide_description">プレーヤーから番組表を開けます</string>
     <string name="settings_profiles_rename">プロフィール名を変更</string>
     <string name="settings_profiles_name_guidance">このプロフィールを使う人や部屋の名前を入力してください。</string>
     <string name="settings_profiles_name_invalid">他のプロフィールで使われていない名前を入力してください。</string>

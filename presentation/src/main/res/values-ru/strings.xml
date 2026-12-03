@@ -568,6 +568,9 @@
     <string name="settings_profiles_mode_simple">Простой</string>
     <string name="settings_profiles_mode_full_description">Все экраны и элементы управления</string>
     <string name="settings_profiles_mode_simple_description">Прямой эфир с меньшим числом кнопок</string>
+    <string name="settings_profiles_pause_and_rewind">Пауза и перемотка назад</string>
+    <string name="settings_profiles_pause_and_rewind_description">Перемотайте назад к пропущенному</string>
+    <string name="settings_profiles_guide_description">Откройте телепрограмму из проигрывателя</string>
     <string name="settings_profiles_rename">Переименовать профиль пользователя</string>
     <string name="settings_profiles_name_guidance">Введите имя человека, который будет пользоваться профилем, или название комнаты, где он будет использоваться.</string>
     <string name="settings_profiles_name_invalid">Введите имя, которое не используется в других профилях пользователей.</string>

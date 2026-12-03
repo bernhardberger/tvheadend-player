@@ -49,8 +49,10 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
+import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
+import at.bernhardberger.tvheadend.sdk.core.EventId
 import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
@@ -94,6 +96,7 @@ import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.testutil.awaitScheduledWork
+import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.player.LivePlayerServerWaitTag
 import at.bernhardberger.tvhplayer.ui.components.LocalBrowsePreparationContext
@@ -633,6 +636,161 @@ class StartupOfflineTest {
         settle()
         assertEquals(1, exits)
         compose.onNodeWithTag("home-header").assertDoesNotExist()
+    }
+
+    @Test
+    fun simpleGuideOpensTheGridAndBackOrWatchReturnsToLive() {
+        var exits = 0
+        startSimpleGuide(onRequestExit = { exits++ })
+        compose.pressKey(Key.MediaStop)
+        assertGuideChannel(1)
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+        assertEquals(1, binds())
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        compose.onNodeWithTag("details-watch").assertIsFocused()
+        compose.onNodeWithTag("details-record-choice").assertDoesNotExist()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        advance(400)
+        assertGuideChannel(1)
+        closeSimpleGuide()
+        compose.onNodeWithTag("player-guide").assertIsFocused()
+        assertEquals(1, binds())
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        assertGuideChannel(1)
+        compose.pressKey(Key.DirectionDown)
+        assertGuideChannel(2)
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        compose.onNodeWithTag("details-watch").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(profileDispatcher) { activeSubscriptions == setOf(SubscriptionChannelId(2)) }
+        advance(400)
+        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+        assertEquals(2, binds())
+        presentFirstFrame(SubscriptionChannelId(2))
+        val recents = LastPlayedChannelStore(playerData)
+        assertEquals(listOf(ChannelId(2), ChannelId(1)), runBlocking { recents.recentChannelIds.first() })
+
+        compose.pressKey(Key.DirectionDown)
+        settle()
+        compose.onNodeWithTag("player-info").assertIsFocused()
+        compose.pressKey(Key.Back)
+        advance(400)
+        compose.onNodeWithTag("player-actions").assertDoesNotExist()
+        assertEquals(0, exits)
+        compose.pressKey(Key.Back)
+        settle()
+        assertEquals(1, exits)
+        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+        assertEquals(2, binds())
+    }
+
+    @Test
+    @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun simpleGuideEvidence() {
+        startSimpleGuide()
+        captureSimpleGuide("grid")
+        closeSimpleGuide()
+        compose.onNodeWithTag("player-guide").assertIsFocused()
+        captureSimpleGuide("back-focus")
+    }
+
+    @Test
+    fun simpleGuideLiveFailureReturnsToPlayerRetry() {
+        startSimpleGuide()
+        compose.runOnIdle {
+            player.play()
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(profileDispatcher) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        advance(500)
+        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+        compose.onNodeWithTag("tv-recovery-status").assertExists()
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        assertEquals(1, binds())
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.awaitScheduledWork(profileDispatcher) { binds() == 2 }
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+    }
+
+    @Test
+    fun simpleGuideBackAfterPausedReconnectRebinds() {
+        val guide = startSimpleGuide(pauseAndRewind = true)
+        // The fixture's source is held rather than playing a real frame; pause the installed
+        // target explicitly and replace the session proof while the Guide owns focus.
+        compose.runOnIdle { runtime.pause() }
+        advance(100)
+        compose.runOnIdle { session.replaceGeneration(guide) }
+        // Let the Guide settle after the generation change before dispatching its Back key.
+        advance(300)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == null }
+        assertGuideChannel(1)
+        assertEquals(null, runtime.activeTarget.value)
+        assertEquals(1, binds())
+        closeSimpleGuide()
+        compose.awaitScheduledWork(profileDispatcher) { binds() == 2 }
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+        compose.onNodeWithTag("player-guide").assertIsFocused()
+    }
+
+    @Test
+    fun simpleGuideBackAfterSessionStopRebinds() {
+        startSimpleGuide()
+        compose.runOnIdle { runtime.stopFromSession { true } }
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == null }
+        closeSimpleGuide()
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        assertEquals(2, binds())
+    }
+
+    private fun startSimpleGuide(pauseAndRewind: Boolean = false, onRequestExit: () -> Unit = {}): SessionObservation {
+        val now = kotlin.time.Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val programmes = catalog.channels.map { channel ->
+            EpgEvent.create(EventId(channel.id.value), channel.id,
+                kotlin.time.Instant.fromEpochSeconds(now.epochSeconds - 600),
+                kotlin.time.Instant.fromEpochSeconds(now.epochSeconds + 1_800),
+                title = "In the Guide ${channel.number}")
+        }
+        val initial = SessionObservation.create(
+            sessionState = ready(catalog).sessionState,
+            channelState = ChannelRepositoryState.Current(catalog),
+            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events = programmes)),
+            dvrState = DvrRepositoryState.Current(DvrSnapshot.create()),
+        )
+        app(initial, awaitRows = false, holdLive = true, simpleMode = true,
+            simpleGuide = true, simplePauseAndRewind = pauseAndRewind, reportsReady = { true }, onRequestExit = onRequestExit)
+        presentFirstFrame(SubscriptionChannelId(1))
+        compose.pressKey(Key.DirectionDown)
+        settle()
+        compose.onNodeWithTag(if (pauseAndRewind) "player-pause" else "player-info").assertIsFocused()
+        compose.pressUntilFocused(hasTestTag("player-guide"), direction = Key.DirectionRight)
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        assertGuideChannel(1)
+        return initial
+    }
+
+    private fun assertGuideChannel(channel: Int) {
+        compose.onNodeWithTag("epg-screen").assertExists()
+        compose.onNode(hasText("In the Guide $channel") and isFocused()).assertExists()
+    }
+
+    private fun closeSimpleGuide() {
+        compose.pressKey(Key.Back)
+        advance(400)
+        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+    }
+
+    private fun captureSimpleGuide(scene: String) {
+        val view = compose.activity.window.decorView
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnIdle { view.draw(android.graphics.Canvas(bitmap)) }
+        CaptureOutput.writePng(java.io.File("../artifacts/player-chrome/simple-guide-$scene-en-font1.0.png"), bitmap)
+        bitmap.recycle()
     }
 
     @Test fun confirmingSimpleLeaveWithTheRemoteReturnsToTheLastFullProfile() = confirmingSimpleLeave(true)
@@ -1445,6 +1603,8 @@ class StartupOfflineTest {
         earlyBootstrapEntry: ApplianceEntryDestination? = null,
         bootstrapAutoplay: Boolean = false,
         simpleMode: Boolean = false,
+        simpleGuide: Boolean = false,
+        simplePauseAndRewind: Boolean = false,
         keepFullProfile: Boolean = false,
         fullProfileAutoplayChannel: ChannelId? = null,
         onRequestExit: () -> Unit = {},
@@ -1468,7 +1628,7 @@ class StartupOfflineTest {
             else scriptLivePlaybackSuccess()
         }
         val data = InMemoryData(MutableStateFlow(savedUser)).also { playerData = it }
-        val settings = PlayerSettingsStore(data) { !UiSettingsStore.simpleMode(it) }
+        val settings = PlayerSettingsStore(data)
         val profileSession = if (beforeDisconnect == null) session else object : TvheadendSession by session {
             override suspend fun disconnect() {
                 beforeDisconnect()
@@ -1494,6 +1654,10 @@ class StartupOfflineTest {
             profileDispatcher.scheduler.runCurrent()
         } else if (simpleMode) {
             setFixtureMode(at.bernhardberger.tvhplayer.settings.UserProfileMode.SIMPLE)
+            if (simpleGuide || simplePauseAndRewind) runBlocking {
+                profiles.setSimpleSwitches(checkNotNull(profiles.userProfiles.first().active).id,
+                    pauseAndRewind = simplePauseAndRewind, guide = simpleGuide)
+            }
         }
         // Fault-injected tag reads have their own gate, not a separate profile.
         tagData?.state?.value = data.state.value

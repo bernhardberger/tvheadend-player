@@ -568,6 +568,9 @@
     <string name="settings_profiles_mode_simple">Uproszczony</string>
     <string name="settings_profiles_mode_full_description">Wszystkie ekrany i elementy sterujące</string>
     <string name="settings_profiles_mode_simple_description">Telewizja na żywo z mniejszą liczbą przycisków</string>
+    <string name="settings_profiles_pause_and_rewind">Wstrzymywanie i przewijanie do tyłu</string>
+    <string name="settings_profiles_pause_and_rewind_description">Przewiń wstecz do tego, co cię ominęło</string>
+    <string name="settings_profiles_guide_description">Otwórz program TV z odtwarzacza</string>
     <string name="settings_profiles_rename">Zmień nazwę profilu użytkownika</string>
     <string name="settings_profiles_name_guidance">Wpisz imię osoby, która będzie używać profilu, lub nazwę pomieszczenia, w którym będzie używany.</string>
     <string name="settings_profiles_name_invalid">Wpisz nazwę, której nie ma żaden inny profil użytkownika.</string>

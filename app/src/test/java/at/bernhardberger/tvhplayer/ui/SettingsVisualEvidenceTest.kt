@@ -217,6 +217,16 @@ class SettingsVisualEvidenceTest {
         record("root", "settings-row-PROFILES")
         compose.pressKey(Key.DirectionCenter)
         record("level", "settings-row-${userProfileRowId(simple.id)}")
+        compose.pressKey(Key.DirectionCenter)
+        compose.pressUntilFocused(hasTestTag("settings-row-profile-pause-and-rewind"))
+        record("simple-switches", "settings-row-profile-pause-and-rewind")
+        compose.onNodeWithTag("settings-row-profile-guide").assertExists()
+        compose.runOnIdle {
+            val enabled = simple.copy(pauseAndRewind = true, guide = true)
+            profiles = profiles.copy(profiles = listOf(full, enabled), active = enabled)
+        }
+        record("simple-switches-on", "settings-row-profile-pause-and-rewind")
+        compose.pressKey(Key.Back)
         compose.pressUntilFocused(hasTestTag("settings-row-${userProfileRowId(full.id)}"), direction = Key.DirectionUp)
         compose.pressKey(Key.DirectionCenter)
         record("inactive-full", "settings-row-use-profile")

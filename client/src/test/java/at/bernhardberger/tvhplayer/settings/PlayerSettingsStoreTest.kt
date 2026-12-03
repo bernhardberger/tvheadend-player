@@ -80,18 +80,28 @@ class PlayerSettingsStoreTest {
     }
 
     @Test
-    fun simpleModeMasksTimeshiftWithoutRewritingTheFullPreference() = runTest {
+    fun simpleSwitchOverridesTimeshiftWithoutRewritingTheFullPreference() = runTest {
         val dataStore = InMemoryPreferencesDataStore(preferencesOf().withTestUser())
-        val store = PlayerSettingsStore(dataStore) { it.userProfileMode() != UserProfileMode.SIMPLE }
+        val store = PlayerSettingsStore(dataStore)
+        val profiles = store.userProfiles
+        val userId = checkNotNull(dataStore.data.first()[activeUserProfileKey])
         store.setTimeshiftEnabled(true)
         assertTrue(store.playerSettings.first().timeshiftEnabled)
 
-        dataStore.edit { it.setUserProfileMode(checkNotNull(it[activeUserProfileKey]), UserProfileMode.SIMPLE) }
+        profiles.setMode(userId, UserProfileMode.SIMPLE)
         assertFalse(store.playerSettings.first().timeshiftEnabled)
         assertTrue(dataStore.data.first().userPreference(booleanPreferencesKey("timeshiftEnabled")) == true)
 
-        dataStore.edit { it.setUserProfileMode(checkNotNull(it[activeUserProfileKey]), UserProfileMode.FULL) }
+        store.setTimeshiftEnabled(false)
+        profiles.setSimpleSwitches(userId, pauseAndRewind = true, guide = true)
+        assertTrue("Simple Pause and rewind turns timeshift on even with the Full preference off",
+            store.playerSettings.first().timeshiftEnabled)
+
+        profiles.setMode(userId, UserProfileMode.FULL)
+        assertFalse(store.playerSettings.first().timeshiftEnabled)
+        profiles.setMode(userId, UserProfileMode.SIMPLE)
         assertTrue(store.playerSettings.first().timeshiftEnabled)
+        assertTrue(dataStore.data.first().viewingPolicy().guide)
     }
 
     @Test

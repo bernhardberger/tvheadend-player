@@ -152,10 +152,8 @@ internal const val RECORDING_TRACK_CHOICE_LIMIT = 256
 
 class PlayerSettingsStore(
     private val dataStore: DataStore<Preferences>,
-    private val timeshiftAllowed: (Preferences) -> Boolean = { true },
 ) {
-    constructor(context: Context, timeshiftAllowed: (Preferences) -> Boolean = { true }) :
-        this(context.dataStore, timeshiftAllowed)
+    constructor(context: Context) : this(context.dataStore)
 
     internal val audioChoices = UserItemChoiceStore(
         dataStore, "explicit_audio_choices_v1", "channel", "choice",
@@ -214,10 +212,12 @@ class PlayerSettingsStore(
         val STARTUP_BUFFER_LEARNING_POLICY = intPreferencesKey("startupBufferLearningPolicy")
     }
 
+    internal val viewingPolicy = dataStore.data.map { it.viewingPolicy() }
+
     val playerSettings: Flow<PlayerSettings> = dataStore.data.map { preferences ->
         val settings = playerSettingsFromPreferences(preferences)
-        if (settings.timeshiftEnabled && !timeshiftAllowed(preferences)) settings.copy(timeshiftEnabled = false)
-        else settings
+        val viewing = preferences.viewingPolicy()
+        if (viewing.simpleMode) settings.copy(timeshiftEnabled = viewing.pauseAndRewind) else settings
     }
 
     suspend fun setAdBreakMode(mode: AdBreakMode) {

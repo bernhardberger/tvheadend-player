@@ -511,6 +511,9 @@
     <string name="settings_profiles_mode_simple">简易</string>
     <string name="settings_profiles_mode_full_description">所有页面和操作按钮</string>
     <string name="settings_profiles_mode_simple_description">观看电视直播，操作按钮更少</string>
+    <string name="settings_profiles_pause_and_rewind">暂停和快退</string>
+    <string name="settings_profiles_pause_and_rewind_description">快退补看错过的内容</string>
+    <string name="settings_profiles_guide_description">从播放器打开节目指南</string>
     <string name="settings_profiles_rename">重命名个人资料</string>
     <string name="settings_profiles_name_guidance">请输入使用者的姓名或使用此个人资料的房间名称。</string>
     <string name="settings_profiles_name_invalid">请输入未被其他个人资料使用的名称。</string>

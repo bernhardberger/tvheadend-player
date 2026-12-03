@@ -549,6 +549,9 @@
     <string name="settings_profiles_mode_simple">Jednostavni</string>
     <string name="settings_profiles_mode_full_description">Svi zasloni i sve kontrole</string>
     <string name="settings_profiles_mode_simple_description">TV uživo s manje kontrola</string>
+    <string name="settings_profiles_pause_and_rewind">Pauziraj i premotaj</string>
+    <string name="settings_profiles_pause_and_rewind_description">Premotaj na propušteni dio</string>
+    <string name="settings_profiles_guide_description">Otvori TV vodič iz reproduktora</string>
     <string name="settings_profiles_rename">Preimenuj korisnički profil</string>
     <string name="settings_profiles_name_guidance">Unesi ime osobe koja će koristiti profil ili naziv prostorije u kojoj će se koristiti.</string>
     <string name="settings_profiles_name_invalid">Unesi naziv koji nije u upotrebi za drugi korisnički profil.</string>

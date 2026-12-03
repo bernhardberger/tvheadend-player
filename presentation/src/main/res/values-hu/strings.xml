@@ -530,6 +530,9 @@
     <string name="settings_profiles_mode_simple">Egyszerű</string>
     <string name="settings_profiles_mode_full_description">Minden képernyő és kezelőszerv</string>
     <string name="settings_profiles_mode_simple_description">Élő TV-adás kevesebb kezelőszervvel</string>
+    <string name="settings_profiles_pause_and_rewind">Szüneteltetés és visszatekerés</string>
+    <string name="settings_profiles_pause_and_rewind_description">Tekerj vissza ahhoz, amiről lemaradtál</string>
+    <string name="settings_profiles_guide_description">Nyisd meg a műsorújságot a lejátszóból</string>
     <string name="settings_profiles_rename">Felhasználói profil átnevezése</string>
     <string name="settings_profiles_name_guidance">Add meg a profilt használó személy vagy a helyiség nevét.</string>
     <string name="settings_profiles_name_invalid">Adj meg olyan nevet, amelyet még nem használ másik felhasználói profil.</string>

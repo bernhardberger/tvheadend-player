@@ -1019,7 +1019,7 @@ class LivePlayerServerWaitTest {
         runtime = AppPlaybackRuntime(controlled, session, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None, PlaybackRuntimePolicy.fromPlayerSettings(),
             noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) },
-            simpleMode = { simpleMode })
+            viewingPolicy = { at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode) })
         val video = VideoPlayerViewModel(runtime, session)
         models.put("video", video)
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
@@ -1036,7 +1036,7 @@ class LivePlayerServerWaitTest {
                                 channels, session, ChannelId(1), "Name 1", onReconnect,
                                 { closes++ }, runtime, notices = notices, uiSettingsStore = UiSettingsStore(data),
                                 connectionUiState = connection.value, statsStore = statsStore,
-                                simpleMode = simpleMode,
+                                viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode),
                                 onOpenConnectionSettings = if (simpleMode) null else ({}),
                                 startupTarget = if (appInitiated) at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget(
                                     at.bernhardberger.tvhplayer.core.ApplianceLaunchRequest(1), ChannelId(1), "Name 1") else null,

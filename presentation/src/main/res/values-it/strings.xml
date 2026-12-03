@@ -549,6 +549,9 @@
     <string name="settings_profiles_mode_simple">Semplice</string>
     <string name="settings_profiles_mode_full_description">Tutte le schermate e tutti i comandi</string>
     <string name="settings_profiles_mode_simple_description">TV in diretta con meno comandi</string>
+    <string name="settings_profiles_pause_and_rewind">Pausa e riavvolgimento</string>
+    <string name="settings_profiles_pause_and_rewind_description">Riavvolgi fino alla parte che hai perso</string>
+    <string name="settings_profiles_guide_description">Apri la guida TV dal lettore</string>
     <string name="settings_profiles_rename">Rinomina profilo utente</string>
     <string name="settings_profiles_name_guidance">Inserisci il nome della persona che userà il profilo o della stanza in cui verrà usato.</string>
     <string name="settings_profiles_name_invalid">Inserisci un nome che non sia già in uso per un altro profilo utente.</string>

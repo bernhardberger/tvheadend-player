@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvhplayer.settings.ChannelsView
 import at.bernhardberger.tvhplayer.settings.GuideView
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -156,6 +157,8 @@ internal fun ChannelsRouteContent(
 
 @Composable
 internal fun GuideRouteContent(
+    simpleMode: Boolean,
+    onBackToPlayer: (() -> Unit)?,
     guideActive: Boolean,
     channelsVm: ChannelsViewModel,
     contentAllowed: Boolean,
@@ -170,7 +173,7 @@ internal fun GuideRouteContent(
     connectionUiState: ConnectionUiState,
     connectionFailure: ConnectionUiState? = connectionUiState,
     onRetry: () -> Unit,
-    onOpenConnectionSettings: () -> Unit,
+    onOpenConnectionSettings: (() -> Unit)?,
     onPlayRecording: (RecordingPlaybackSelection) -> Unit,
     onPlay: (ChannelId, String) -> Unit,
 ) {
@@ -179,6 +182,8 @@ internal fun GuideRouteContent(
     if (contentAllowed) {
         ContentContainer(modifier = Modifier.profileLayout("guide")) {
             BrowsingScopeContent(channelsVm, initialFocusEnabled) { EpgGridScreen(
+                simpleMode = simpleMode,
+                onBackToPlayer = onBackToPlayer,
                 guideActive = guideActive,
                 channelViewModel = channelsVm,
                 contentPadding = contentPadding,
@@ -295,7 +300,9 @@ internal fun LivePlayerRouteContent(
     onStartupOutcome: (ApplianceLaunchTarget, MainStartupPlaybackOutcome) -> Boolean = { _, _ -> false },
     guideEntryRequestId: Long? = null,
     consumeGuideEntry: () -> Boolean = { false },
-    simpleMode: Boolean = false,
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
+    returningFromGuide: Boolean = false,
+    onGuideReturnConsumed: () -> Unit = {},
     onLeaveSimpleMode: () -> Unit = {},
     onSimpleReconnect: suspend (() -> Boolean) -> Unit,
 ) {
@@ -322,7 +329,9 @@ internal fun LivePlayerRouteContent(
             onPlayRecording = onPlayRecording,
             guideEntryRequestId = guideEntryRequestId,
             consumeGuideEntry = consumeGuideEntry,
-            simpleMode = simpleMode,
+            viewingPolicy = viewingPolicy,
+            returningFromGuide = returningFromGuide,
+            onGuideReturnConsumed = onGuideReturnConsumed,
             onLeaveSimpleMode = onLeaveSimpleMode,
         )
     }

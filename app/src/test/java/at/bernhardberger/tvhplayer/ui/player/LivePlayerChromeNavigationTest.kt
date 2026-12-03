@@ -57,6 +57,7 @@ import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
 import at.bernhardberger.tvheadend.sdk.core.SessionObservation
 import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionEvent
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
@@ -67,6 +68,7 @@ import java.io.File
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,7 +87,18 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     @Category(VisualCapture::class)
     @Config(qualifiers = "en-w960dp-h540dp-land-xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun simpleModePlayerEvidence() {
+    fun simpleModePlayerEvidence() = simpleModePlayerEvidence(false, false)
+
+    @Test @Category(VisualCapture::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun simplePauseEvidence() = simpleModePlayerEvidence(true, false)
+
+    @Test @Category(VisualCapture::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun simpleGuideEvidence() = simpleModePlayerEvidence(false, true)
+
+    @Test @Category(VisualCapture::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun simplePauseAndGuideEvidence() = simpleModePlayerEvidence(true, true)
+
+    private fun simpleModePlayerEvidence(pauseAndRewind: Boolean, guide: Boolean) {
         val now = System.currentTimeMillis() / 1_000
         val still = FixtureArt.art("still-ridge-light")
         val ridgeLogo = ArtworkId(101)
@@ -108,9 +121,11 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             Channel.create(ChannelId(2), name = "Harbor Sport", number = 2, icon = ChannelIcon.ImageCache(harborLogo)),
             Channel.create(ChannelId(3), name = "Kite Kids", number = 3),
         ))
-        screen(simpleMode = true, initialObservation = initial)
-        publishTracks(Tracks(listOf(audioTrack("main", "en", true), audioTrack("alt", "de", false),
-            subtitleTrack("captions", "en"))))
+        fun revealControls() {
+            publishTracks(Tracks(listOf(audioTrack("main", "en", true), audioTrack("alt", "de", false),
+                subtitleTrack("captions", "en"))))
+            key(Key.DirectionDown)
+        }
         fun capture(scene: String, focus: String) {
             compose.settleFrames(1, frameMillis = 320)
             compose.onNodeWithTag(focus).assertIsFocused()
@@ -125,7 +140,27 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             bitmap.recycle()
         }
 
-        key(Key.DirectionDown)
+        fun captureSwitches(scene: String, focus: String) {
+            revealControls()
+            capture(scene, focus)
+            assertEquals(guide, exists("player-guide"))
+            assertEquals(pauseAndRewind, exists("player-pause"))
+            assertFalse(exists("player-record"))
+            assertFalse(exists("player-stop"))
+        }
+        if (pauseAndRewind) {
+            // The grant is bound and a real player frame is reported before capturing enabled Pause.
+            timeshiftPlaying(simpleMode = true, guide = guide, initialObservation = initial) {
+                captureSwitches(if (guide) "pause-and-guide" else "pause", "player-pause")
+            }
+            return
+        }
+        screen(simpleMode = true, guide = guide, initialObservation = initial)
+        if (guide) {
+            captureSwitches("guide", "player-info")
+            return
+        }
+        revealControls()
         capture("details-focus", "player-info")
         repeat(3) { key(Key.DirectionRight) }
         capture("leave-focus", "player-leave")
@@ -530,10 +565,20 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
 
     @Test fun simpleGuideFromControlsRestoresLeave() = guideRestoresAction(simpleMode = true)
 
+    @Test fun simpleMediaStopDoesNotCloseThePlayerWhileTuning() {
+        var closes = 0
+        screen(simpleMode = true, onClose = { closes++ })
+        compose.runOnIdle { scope.launch { runtime.stopAfterLoss() } }
+        settle()
+        assertNull(runtime.activeTarget.value)
+        key(Key.MediaStop)
+        assertEquals(0, closes)
+    }
+
     private fun guideRestoresAction(simpleMode: Boolean) {
-        screen(simpleMode = simpleMode)
+        screen(simpleMode = simpleMode, pauseAndRewind = true, guide = true)
         key(Key.DirectionDown)
-        val buttons = if (simpleMode) listOf("player-leave") else
+        val buttons = if (simpleMode) listOf("player-pause", "player-guide", "player-leave") else
             listOf("player-pause", "player-info", "player-settings", "player-schedule")
         for (button in buttons) {
             compose.onNodeWithTag(button).performSemanticsAction(SemanticsActions.RequestFocus)
