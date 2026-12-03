@@ -44,6 +44,7 @@ internal fun settingsUserProfileLevels(
     onEditMode: (String, UserProfileMode) -> Unit,
     onPauseAndRewind: (String, Boolean) -> Unit,
     onGuide: (String, Boolean) -> Unit,
+    onRecordings: (String, Boolean) -> Unit,
     onRemove: (String) -> Unit,
     onStartWith: (String?, Boolean) -> Unit,
 ): List<DepthLevel> {
@@ -105,6 +106,10 @@ internal fun settingsUserProfileLevels(
                         supporting = stringResource(R.string.settings_profiles_guide_description),
                         icon = AppR.drawable.ic_event,
                         checked = profile.guide, onClick = { onGuide(profile.id, !profile.guide) }))
+                    add(settingsRow("profile-recordings", stringResource(R.string.nav_recordings),
+                        supporting = stringResource(R.string.settings_profiles_recordings_description),
+                        icon = AppR.drawable.ic_video_library,
+                        checked = profile.recordings, onClick = { onRecordings(profile.id, !profile.recordings) }))
                 }
                 if (!active && profiles.profiles.size > 1)
                     add(settingsRow("remove-profile", stringResource(R.string.settings_profiles_remove),
@@ -167,6 +172,8 @@ internal fun UserProfileSettings(
             scope.launch { owner.setSimpleSwitches(id, pauseAndRewind = enabled) }
         }, onGuide = { id, enabled ->
             scope.launch { owner.setSimpleSwitches(id, guide = enabled) }
+        }, onRecordings = { id, enabled ->
+            scope.launch { owner.setSimpleSwitches(id, recordings = enabled) }
         }, onRemove = { removing = it }, onStartWith = { id, ask ->
             val visit = navigation.stack.visit
             scope.launch {

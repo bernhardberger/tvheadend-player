@@ -171,6 +171,29 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         assertEquals(listOf("details-stop"), focused())
     }
 
+    @Test fun simpleRecordCreatesButDoesNotOfferStopOrCancel() {
+        screen(simpleMode = true, recordings = true)
+        session.dvrRepository.scriptScheduleEntry(DvrMutationResult.Confirmed(DvrEntryId(7)))
+        key(Key.DirectionDown)
+        compose.onNodeWithTag("player-record").performSemanticsAction(SemanticsActions.RequestFocus)
+        key(Key.DirectionCenter)
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
+
+        for (state in listOf(DvrEntryState.RECORDING, DvrEntryState.SCHEDULED)) {
+            publishInfoRecording(state)
+            key(Key.DirectionCenter)
+            assertTrue(exists("programme-details-page"))
+            assertFalse(exists("two-column-first"))
+            assertFalse(exists("simple-mode-leave-confirm"))
+            assertFalse(exists("details-stop"))
+            assertFalse(exists("details-cancel"))
+            key(Key.Back)
+            assertEquals(listOf("player-record"), focused())
+        }
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
+        assertEquals(0, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY || it == FakeSessionCall.DVR_CANCEL_ENTRY })
+    }
+
     @Test fun recordControlSchedulesAndRequiresConfirmationToStop() {
         screen(recordingProfile = DvrConfigId("archive"))
         session.dvrRepository.scriptScheduleEntry(DvrMutationResult.Confirmed(DvrEntryId(7)))

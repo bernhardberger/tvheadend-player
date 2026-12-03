@@ -533,6 +533,7 @@
     <string name="settings_profiles_pause_and_rewind">Pauzeren en terugspoelen</string>
     <string name="settings_profiles_pause_and_rewind_description">Spoel terug naar wat je hebt gemist</string>
     <string name="settings_profiles_guide_description">Open de tv-gids vanuit de speler</string>
+    <string name="settings_profiles_recordings_description">Bekijk opnamen en neem programma\'s op</string>
     <string name="settings_profiles_rename">Gebruikersprofiel hernoemen</string>
     <string name="settings_profiles_name_guidance">Vul de naam in van de persoon die het profiel gebruikt of van de kamer waar het wordt gebruikt.</string>
     <string name="settings_profiles_name_invalid">Vul een naam in die geen ander gebruikersprofiel gebruikt.</string>

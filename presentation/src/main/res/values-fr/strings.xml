@@ -552,6 +552,7 @@
     <string name="settings_profiles_pause_and_rewind">Mettre en pause et rembobiner</string>
     <string name="settings_profiles_pause_and_rewind_description">Rembobine pour voir ce que tu as raté</string>
     <string name="settings_profiles_guide_description">Ouvre le guide TV depuis le lecteur</string>
+    <string name="settings_profiles_recordings_description">Regarde des enregistrements et enregistre des émissions</string>
     <string name="settings_profiles_rename">Renommer le profil utilisateur</string>
     <string name="settings_profiles_name_guidance">Saisis le nom de la personne qui utilisera ce profil ou celui de la pièce où il sera utilisé.</string>
     <string name="settings_profiles_name_invalid">Saisis un nom qui n’est utilisé par aucun autre profil utilisateur.</string>

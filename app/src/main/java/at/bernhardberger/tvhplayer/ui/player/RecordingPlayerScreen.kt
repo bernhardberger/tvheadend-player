@@ -121,13 +121,15 @@ fun RecordingPlayerScreen(
     connectionState: ConnectionState,
     onReconnect: () -> Unit,
     onClose: () -> Unit,
-    onOpenConnectionSettings: () -> Unit = {},
+    onOpenConnectionSettings: (() -> Unit)? = {},
     onShowGuide: (at.bernhardberger.tvheadend.sdk.core.ChannelId, at.bernhardberger.tvheadend.sdk.core.EpgEvent?) -> Unit = { _, _ -> },
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
     playerSettingsStore: PlayerSettingsStore = koinInject(),
     playNextPending: Boolean = false,
     onPlayNext: (RecordingPlayNextPress, () -> Unit) -> Unit = { _, _ -> },
+    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
 ) {
+    val simpleMode = viewingPolicy.simpleMode
     val playerSettings by playerSettingsStore.playerSettings.collectAsStateWithLifecycle(PlayerSettings())
     val playerClose = rememberPlayerClose(onClose)
     // First, before the route restore: a user stop since the last intent closes the screen.
@@ -319,7 +321,8 @@ fun RecordingPlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val statsLevel by statsStore.level.collectAsStateWithLifecycle()
+    val selectedStatsLevel by statsStore.level.collectAsStateWithLifecycle()
+    val statsLevel = if (simpleMode) at.bernhardberger.tvhplayer.di.PlayerStatsLevel.OFF else selectedStatsLevel
     PlayerDiagnosticsEffect(session, statsLevel.enabled)
 
     fun stopAndClose() {
@@ -648,7 +651,7 @@ fun RecordingPlayerScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) layers.onKeyDown()
                 if (backCycle.intercept(event,
-                        holdAllowed = playerBackHoldAllowed(foregroundLayer) &&
+                        holdAllowed = !simpleMode && playerBackHoldAllowed(foregroundLayer) &&
                             !markerNavigation.open && playerModals.isEmpty(),
                         onBack = {
                             if (playerModals.isNotEmpty() || layers.infoOpen) backDispatcher?.onBackPressed() else handlePlaybackBack()
@@ -659,6 +662,7 @@ fun RecordingPlayerScreen(
                             else foregroundLayer to layers.optionsPage)) return@onPreviewKeyEvent true
                 val keyCode = event.nativeKeyEvent.keyCode
                 if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) return@onPreviewKeyEvent true
+                if (simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent true
                 // Only a fresh OK belongs to the prompt; the opening key still completes its cycle.
                 if ((foregroundLayer == PlayerForegroundLayer.SKIP_PROMPT || showPlayNext) &&
                     event.key in RecordingSkipActivationKeys
@@ -848,6 +852,7 @@ fun RecordingPlayerScreen(
                         else -> null
                     },
                     tracks = trackButtons,
+                    showStop = !simpleMode,
                     skip = controlsSkip?.takeIf { playbackAvailable && canSeekMarks }?.let { action ->
                         PlayerSkipAction(
                             identity = action,
@@ -887,6 +892,7 @@ fun RecordingPlayerScreen(
                 RecordingPlayerDetails(entry, requireNotNull(targetObservation), observation,
                     { tvheadendSession.observation.value }, nowSec, mutations, notices, scope,
                     onShowGuide = onShowGuide,
+                    viewingPolicy = viewingPolicy,
                     onPlayRecording = { selection, start ->
                         closeInfo()
                         scope.launch { session.playRecording(selection, start) }
@@ -956,9 +962,8 @@ fun RecordingPlayerScreen(
             ),
             onRetry = { dispatchRecoveryRetry() },
             // Connection settings leaves through Close, so nothing of this screen starts meanwhile.
-            onConnectionSettings = {
-                playerClose.close()
-                onOpenConnectionSettings()
+            onConnectionSettings = onOpenConnectionSettings?.takeUnless { simpleMode }?.let { openSettings ->
+                { playerClose.close(); openSettings() }
             },
             onClose = playerClose::close,
             deviceFaultDetail = playbackState.recordingFailureDetail(recordingFailure),
@@ -992,7 +997,8 @@ fun RecordingPlayerScreen(
                 isQuickListTargetCurrent = session::isQuickListTargetCurrent,
                 onAudioSelection = { override, epoch -> session.selectAudio(override, epoch) },
                 recording = true,
-                adBreaks = adBreakOption,
+                adBreaks = adBreakOption.takeIf { !simpleMode || it.marked },
+                simpleMode = simpleMode,
                 onAspectRatioChange = targetAspect.select,
                 onStatsLevelChange = statsStore::setLevel,
             )

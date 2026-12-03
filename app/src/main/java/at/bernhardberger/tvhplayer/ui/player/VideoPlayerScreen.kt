@@ -95,6 +95,7 @@ import at.bernhardberger.tvhplayer.ui.components.ConfirmationDialog
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.core.PlayerAutoHideContext
 import at.bernhardberger.tvhplayer.core.PlayerForegroundLayer
+import at.bernhardberger.tvhplayer.core.PlayerForegroundContext
 import at.bernhardberger.tvhplayer.core.channelPickAction
 import at.bernhardberger.tvhplayer.core.mediaPlaybackAction
 import at.bernhardberger.tvhplayer.core.liveInterrupted
@@ -401,6 +402,10 @@ fun VideoPlayerScreen(
     viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
     returningFromGuide: Boolean = false,
     onGuideReturnConsumed: () -> Unit = {},
+    returningToRecording: at.bernhardberger.tvheadend.sdk.core.DvrEntryId? = null,
+    onRecordingReturnConsumed: () -> Unit = {},
+    onPlayFromRecordings: (suspend (ChannelId, at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection,
+        at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart, () -> Unit) -> Boolean)? = null,
     onLeaveSimpleMode: () -> Unit = {},
     onSimpleReconnect: suspend (() -> Boolean) -> Unit = { onReconnect() },
 ) {
@@ -838,7 +843,11 @@ fun VideoPlayerScreen(
             return@LaunchedEffect
         }
 
-        if (!restartingChannelStart && playbackState is AppPlaybackState.Failed && requestedLiveSelection == null) {
+        // A failed recording start belongs to the recording we just left, not this live tune.
+        val failureBlocksTune = (playbackState as? AppPlaybackState.Failed)?.let {
+            returningToRecording == null || it.target !is AppPlaybackTarget.Recording
+        } == true
+        if (!restartingChannelStart && failureBlocksTune && requestedLiveSelection == null) {
             return@LaunchedEffect
         }
         if (!restartingChannelStart && initialPlayback.resolved && requestedLiveSelection == null) return@LaunchedEffect
@@ -1276,6 +1285,7 @@ fun VideoPlayerScreen(
         opening: SessionObservation,
         fromControl: Boolean = false,
     ) {
+        if (!viewingPolicy.recordings) return
         if (programmeActions.inFlight.value != null || programmeActions.confirmation != null) return
         val nowSec = liveClock()
         val capability = opening.currentSession
@@ -1287,7 +1297,7 @@ fun VideoPlayerScreen(
         val actions = recordActions(programme, recording, opening, nowSec)
         if (fromControl && recording != null && recording.state in LiveRecordStates) {
             val mutation = when {
-                capability == null -> null
+                simpleMode || capability == null -> null
                 BrowseContextAction.STOP in actions -> DvrMutationAction.Stop(capability, recording.id)
                 BrowseContextAction.CANCEL in actions -> DvrMutationAction.Cancel(capability, recording.id)
                 else -> null
@@ -1338,6 +1348,12 @@ fun VideoPlayerScreen(
         else {
             layerState.core.restoreControl = "player-guide"
             layerState.showControls()
+        }
+    }
+    LaunchedEffect(returningToRecording) {
+        if (returningToRecording != null) {
+            if (simpleMode && viewingPolicy.recordings) layerState.openRecordings(returningToRecording)
+            onRecordingReturnConsumed()
         }
     }
     val alertPlaybackState = if (simpleMode && playbackState is AppPlaybackState.Failed) {
@@ -1411,7 +1427,9 @@ fun VideoPlayerScreen(
     LaunchedEffect(channelFailed) {
         if (channelFailed) {
             timelineState.invalidateForSourceChange()
-            layerState.onChannelUnavailable()
+            if (!simpleMode || !layerState.foregroundContext().panelOwnsServerWait()) {
+                layerState.onChannelUnavailable()
+            }
         }
     }
     // Read the layer at the effect, key handler, or rendered content that needs it, not
@@ -1610,16 +1628,17 @@ fun VideoPlayerScreen(
         presented = requestPresented,
         resumeAbandoned = abandonedWhileStarted == screenStarts && screenActive && !requestPresented,
     ) { viewerRetry, stillOwned ->
+        if (layerState.recordingStartInstalling) return@rememberSimpleRetry
         abandonedWhileStarted = null
         val request = liveRequestToken
         val started = screenStarts
         when {
             serverWait.presentation is MainStartupPresentation.Actionable ||
                 (currentAlert as? LivePlayerAlert.Error)?.retry == PlaybackRetryCommand.RECONNECT ->
-                onSimpleReconnect { stillOwned() && !playerClose.requested }
+                onSimpleReconnect { stillOwned() && !playerClose.requested && !layerState.recordingStartInstalling }
             else -> {
                 val result = playbackRuntime.retrySimpleLive(currentChannelId, viewerRetry) {
-                    stillOwned() && request == liveRequestToken && !playerClose.requested
+                    stillOwned() && request == liveRequestToken && !playerClose.requested && !layerState.recordingStartInstalling
                 }
                 val requestCurrent = request == liveRequestToken && !playerClose.requested
                 if (requestCurrent && screenActive && started == screenStarts && !stillOwned() && result?.isStarted != true) {
@@ -1685,13 +1704,15 @@ fun VideoPlayerScreen(
     if (contentAllowed) rootFocusEffect()
 
     val handlePlaybackBack: () -> Unit = handle@{
-        if (serverWait.presentation is MainStartupPresentation.Passive) {
+        if (layerState.recordingStartInstalling) return@handle
+        val context = currentPlayerForegroundContext()
+        if (serverWait.presentation is MainStartupPresentation.Passive && !context.panelOwnsServerWait()) {
             playerClose.close()
             return@handle
         }
         val action = playerBackAction(
             surface = PlayerSurface.LIVE,
-            context = currentPlayerForegroundContext(),
+            context = context,
             // The Banner as drawn: a failed tune replaces it with the centre message.
             bannerVisible = layerState.core.chrome.bannerVisible && !channelUnavailable,
         )
@@ -1701,6 +1722,7 @@ fun VideoPlayerScreen(
             PlayerBackAction.CLOSE_INFO ->
                 closeInfo()
             PlayerBackAction.CLOSE_SCHEDULE -> layerState.closeSchedule()
+            PlayerBackAction.CLOSE_RECORDINGS -> layerState.closeRecordings()
             PlayerBackAction.CLEAR_NUMBER_ENTRY -> remoteKeys.channelNumberInput = ""
             PlayerBackAction.CLOSE_CHANNEL_DRAWER -> layerState.dismissChannelDrawer()
             PlayerBackAction.CLOSE_PLAYER -> playerClose.close()
@@ -1721,9 +1743,16 @@ fun VideoPlayerScreen(
     fun playerRootModifier(): Modifier = Modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
-                if (serverWait.presentation is MainStartupPresentation.Passive &&
-                    at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(event.nativeKeyEvent.keyCode)
+                val keyCode = event.nativeKeyEvent.keyCode
+                if ((layerState.recordingStartInstalling || serverWait.presentation != null) &&
+                    at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(keyCode)
                 ) return@onPreviewKeyEvent false
+                if (layerState.recordingStartInstalling) {
+                    if (event.type == KeyEventType.KeyDown) {
+                        activityKeyCycleOwner?.consumeUntilUp(keyCode)
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 val foregroundContext = currentPlayerForegroundContext()
                 val foregroundLayer = playerForegroundLayer(foregroundContext)
                 if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) layerState.core.onKeyDown()
@@ -1748,11 +1777,22 @@ fun VideoPlayerScreen(
                             PlayerForegroundLayer.OPTIONS_DETAIL, PlayerForegroundLayer.OPTIONS_QUICK_LIST -> layerState.core.optionsPage
                             else -> null
                         }))) return@onPreviewKeyEvent true
-                if (serverWait.consumesKey(event, layerState)) return@onPreviewKeyEvent true
-                val keyCode = event.nativeKeyEvent.keyCode
+                // GUIDE can close Schedule on down; the wait must not steal its release.
+                if (event.key == Key.Guide && layerState.core.consumesRevealingKey(event)) {
+                    return@onPreviewKeyEvent true
+                }
+                if (serverWait.consumesKey(event, foregroundContext.panelOwnsServerWait(),
+                        panelKey = when (event.key) {
+                            Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Back -> true
+                            Key.Guide, Key.Menu -> foregroundContext.scheduleVisible
+                            else -> false
+                        })) {
+                    return@onPreviewKeyEvent true
+                }
                 if (simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent true
                 layerState.handleScheduleKey(event, foregroundLayer, ::prepareSchedule)?.let { return@onPreviewKeyEvent it }
-                if (layerState.core.infoOpen || foregroundContext.confirmationVisible) {
+                if (layerState.core.infoOpen || foregroundContext.confirmationVisible || layerState.recordingsOpen) {
                     if (layerState.core.consumesRevealingKey(event)) return@onPreviewKeyEvent true
                     // Details owns navigation; no playback or options key
                     // (including Left-as-Back in the other panels) reaches the player underneath.
@@ -1772,7 +1812,7 @@ fun VideoPlayerScreen(
                     return@onPreviewKeyEvent true
                 }
                 val timeshiftAvailable = effectiveTimeshiftState().available
-                val recordObservation = if (!simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) {
+                val recordObservation = if (viewingPolicy.recordings && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD) {
                     observationForAction() ?: return@onPreviewKeyEvent true
                 } else null
                 val targetProgramme = recordObservation?.let(::currentInfoEvent)
@@ -1790,7 +1830,7 @@ fun VideoPlayerScreen(
                     livePause = livePauseAvailability,
                     scrubbing = timelineState.scrubSpeed != 0,
                     programmeRecording = recordEntry?.state in LiveRecordStates,
-                    simpleMode = simpleMode,
+                    recordEnabled = viewingPolicy.recordings,
                 )
                 val dedicatedAction = playerKeyAction(keyContext, keyCode)
                 if (keyCode == AndroidKeyEvent.KEYCODE_MEDIA_RECORD && dedicatedAction == PlayerKeyAction.CONSUME) {
@@ -2120,7 +2160,7 @@ fun VideoPlayerScreen(
         // The channel drawer opens with the controls; the page's own Info never holds them here (no details).
         val controlsLayerShown = chromeLayer == PlayerForegroundLayer.CONTROLS || channelRailOpen
         val chromePanelOpen = layerState.core.optionsPage != null || layerState.core.infoOpen ||
-            layerState.scheduleOpen || foregroundContext.confirmationVisible
+            layerState.scheduleOpen || layerState.recordingsOpen || foregroundContext.confirmationVisible
         // The lower chrome's mode, for the chrome itself and for the Stats card under it.
         fun lowerChromeMode(keepControls: Boolean) = playerChromeMode(
             controls = controlsLayerShown || keepControls,
@@ -2240,7 +2280,8 @@ fun VideoPlayerScreen(
             actions = PlayerChromeActions(
                 // Under number entry the controls stay up, but the root takes the keys.
                 active = layerState.core.chrome.controlsVisible && layerState.core.optionsPage == null && !layerState.core.infoOpen &&
-                    foregroundLayer != PlayerForegroundLayer.NUMBER_ENTRY && !foregroundContext.confirmationVisible,
+                    foregroundLayer != PlayerForegroundLayer.NUMBER_ENTRY && !foregroundContext.confirmationVisible &&
+                    !layerState.recordingsOpen,
                 paused = !livePlayWhenReady(livePauseState, playWhenReady),
                 livePause = livePauseAvailability,
                 restoreFocus = when {
@@ -2256,6 +2297,9 @@ fun VideoPlayerScreen(
                 onGuide = if (simpleMode && viewingPolicy.guide) {
                     { onShowGuide(currentChannelId, programme.nowEvent) }
                 } else null,
+                onRecordings = if (simpleMode && viewingPolicy.recordings && onPlayFromRecordings != null) {
+                    { layerState.openRecordings() }
+                } else null,
             ),
             entry = layerState.core.chrome.controlsEntry,
             panelOpen = chromePanelOpen,
@@ -2266,7 +2310,7 @@ fun VideoPlayerScreen(
             onSeek = queueTimeshiftSeek,
             onCommitSeek = timelineState::commitPendingSeek,
             onStop = stopAndClose,
-            onRecord = onRecord,
+            onRecord = onRecord.takeIf { viewingPolicy.recordings },
             recordState = if (chromeVisible) liveRecordState.value else Snapshot.withoutReadObservation {
                 liveRecordState.value
             },
@@ -2426,6 +2470,18 @@ fun VideoPlayerScreen(
         ) { }
         val playerPanels: @Composable () -> Unit = {
         val aspectRatio = targetAspect.mode
+        if (layerState.recordingsOpen && onPlayFromRecordings != null) PlayerRecordings(
+            observation, { session.observation.value }, layerState.recordingFocus, liveClock(),
+            installing = layerState.recordingStartInstalling,
+            onClose = layerState::closeRecordings,
+            onCancelStart = layerState::cancelRecordingStart,
+            onPlay = { selection, start, onFailure ->
+                val origin = currentChannelId
+                layerState.startRecordingFromList { onInstalling ->
+                    if (!onPlayFromRecordings(origin, selection, start, onInstalling)) onFailure()
+                }
+            },
+        )
         if (layerState.scheduleOpen) PlayerChannelSchedule(
             layerState, currentChannelId, currentChannel, observation, { session.observation.value },
             liveClock(), effectiveTimeshiftState(),
@@ -2570,6 +2626,7 @@ fun VideoPlayerScreen(
             serverWait, currentChannel, currentChannelName, rootFocus, announceStatus = startupTarget == null,
             freshStart = freshStart,
             simpleRetry = simpleRetry,
+            visible = !foregroundContext.panelOwnsServerWait(),
         )
         LivePlayerAlertOverlay(
             visible = foregroundLayer == PlayerForegroundLayer.RECOVERY && serverWait.presentation == null,
@@ -2589,6 +2646,8 @@ fun VideoPlayerScreen(
     }
     CompositionLocalProvider(LocalPlayerModalRegistry provides playerModals, content = playerWithArtwork)
 }
+
+private fun PlayerForegroundContext.panelOwnsServerWait() = scheduleVisible || recordingsVisible
 
 private val LiveRecordStates = setOf(DvrEntryState.SCHEDULED, DvrEntryState.RECORDING, DvrEntryState.RECORDING_ERROR)
 

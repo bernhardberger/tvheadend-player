@@ -1030,19 +1030,66 @@ class RecordingPlayerChromeScreenTest {
         assertEquals("its neighbour takes focus", listOf("player-info"), focused())
     }
 
-    @Test fun continueWatchingFromRecordingDetailsKeepsPlaybackAndRestoresInfo() {
+    @Test fun continueWatchingFromRecordingDetailsKeepsPlaybackAndRestoresInfo() =
+        continueWatchingFromDetails(simple = false)
+
+    @Test fun simpleRecordingDetailsKeepPlaybackWithoutManagement() = continueWatchingFromDetails(simple = true)
+
+    @Test
+    @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun simpleRecordingPlaybackEvidence() = continueWatchingFromDetails(simple = true, capture = true)
+
+    private fun continueWatchingFromDetails(simple: Boolean, capture: Boolean = false) {
         var closed = false
-        screen(onClose = { closed = true })
+        val recording = if (!simple) null else DvrEntry.create(
+            id = DvrEntryId(7), state = DvrEntryState.COMPLETED, title = "Ridge Light",
+            channelId = ChannelId(1), channelName = "Documentary",
+            start = Instant.parse("2026-09-12T18:00:00Z"), stop = Instant.parse("2026-09-12T19:00:00Z"),
+            description = "A journey through hidden valleys as the first light reaches the high ridges.",
+            autorecRuleId = at.bernhardberger.tvheadend.sdk.core.AutorecRuleId("ridge-series"),
+        )
+        screen(onClose = { closed = true }, refusedEntry = recording,
+            autorecRule = recording?.autorecRuleId?.let { at.bernhardberger.tvheadend.sdk.core.AutorecRule.create(it) },
+            viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simple, recordings = true))
         playing()
+        fun scene(name: String) {
+            if (!capture) return
+            val bitmap = android.graphics.Bitmap.createBitmap(rootView.width, rootView.height, android.graphics.Bitmap.Config.ARGB_8888)
+            val still = at.bernhardberger.tvhplayer.testutil.FixtureArt.art("still-ridge-light")
+            compose.runOnIdle {
+                android.graphics.Canvas(bitmap).apply {
+                    drawBitmap(still, null, android.graphics.Rect(0, 0, width, height), null)
+                    rootView.draw(this)
+                }
+            }
+            at.bernhardberger.tvhplayer.testutil.CaptureOutput.writePng(
+                java.io.File("../artifacts/player-chrome/simple-recording-$name-en-font1.0.png"), bitmap)
+            bitmap.recycle()
+        }
         val target = runtime.activeTarget.value
         val mediaItem = player.currentMediaItem
         val position = positionMs
         assertTrue(player.playWhenReady)
         key(Key.DirectionDown)
         compose.onNodeWithTag("player-info").performSemanticsAction(SemanticsActions.RequestFocus)
+        if (simple) {
+            assertFalse(exists("player-stop"))
+            key(Key.MediaStop)
+            assertFalse(closed)
+        }
+        scene("controls")
         key(Key.DirectionCenter)
         assertTrue(exists("programme-details-page"))
         assertEquals(listOf("details-continue_watching"), focused())
+        if (simple) {
+            compose.onNodeWithTag("details-metadata-row", useUnmergedTree = true).assertExists()
+            compose.onNodeWithTag("details-synopsis", useUnmergedTree = true).assertExists()
+            for (action in listOf("delete", "keep_until", "mark_watched", "mark_unwatched", "show_guide", "edit_rule")) {
+                assertFalse(exists("details-$action"))
+            }
+        }
+        scene("details")
         assertTrue("opening details leaves the recording playing", player.playWhenReady)
         key(Key.DirectionCenter)
         assertFalse(exists("programme-details-page"))
@@ -1520,6 +1567,8 @@ class RecordingPlayerChromeScreenTest {
         configuredLeadIn: Duration = 2.minutes,
         observedLeadIn: Duration? = null,
         connectedProfile: ServerProfileId? = trackChoiceProfile.takeIf { inheritedAudio != null },
+        viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+        autorecRule: at.bernhardberger.tvheadend.sdk.core.AutorecRule? = null,
     ): FakeTvheadendSession {
         val recording = DvrEntryId(7)
         val programmeStart = Instant.fromEpochSeconds(1_800)
@@ -1535,7 +1584,7 @@ class RecordingPlayerChromeScreenTest {
                 files = observedLeadIn?.let { listOf(TvheadendTestResultFactory.recordingFile(
                     fileId = 1, serverPath = "/rec/programme.mkv", start = programmeStart - it,
                 )) }.orEmpty(),
-            ).takeIf { listed }))),
+            ).takeIf { listed }), autorecRules = listOfNotNull(autorecRule))),
         )).apply { scriptRecordingPlaybackSuccess() }
         val playbackSession = if (adBreak) sessionWithAdBreak(session) else session
         val settings = PlayerSettingsStore(trackChoiceData)
@@ -1635,6 +1684,7 @@ class RecordingPlayerChromeScreenTest {
                         onReconnect = {},
                         onClose = onClose,
                         statsStore = statsStore,
+                        viewingPolicy = viewingPolicy,
                     )
                 }
             }

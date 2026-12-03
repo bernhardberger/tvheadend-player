@@ -100,6 +100,7 @@ internal fun RecordingPlayerDetails(
     onPlayRecording: (at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection, at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart) -> Unit,
     onClose: () -> Unit,
     onShowGuide: (ChannelId, EpgEvent?) -> Unit = { _, _ -> },
+    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
 ) {
     PlayerDetailsSurface {
         at.bernhardberger.tvhplayer.ui.screens.RecordingDetailsHost(
@@ -107,6 +108,7 @@ internal fun RecordingPlayerDetails(
             mutations, notices, mutationScope,
             onPlayRecording = onPlayRecording, onClose = onClose, onContinueWatching = onClose,
             onShowGuide = onShowGuide,
+            viewingPolicy = viewingPolicy,
         )
     }
 }

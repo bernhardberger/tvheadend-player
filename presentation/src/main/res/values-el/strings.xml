@@ -533,6 +533,7 @@
     <string name="settings_profiles_pause_and_rewind">Παύση και επανατύλιξη</string>
     <string name="settings_profiles_pause_and_rewind_description">Γύρνα πίσω σε ό,τι έχασες</string>
     <string name="settings_profiles_guide_description">Άνοιξε τον οδηγό TV από την αναπαραγωγή</string>
+    <string name="settings_profiles_recordings_description">Δες και κάνε εγγραφές</string>
     <string name="settings_profiles_rename">Μετονομασία προφίλ χρήστη</string>
     <string name="settings_profiles_name_guidance">Γράψε το όνομα του ατόμου που θα χρησιμοποιεί το προφίλ ή του δωματίου όπου θα χρησιμοποιείται.</string>
     <string name="settings_profiles_name_invalid">Γράψε ένα όνομα που δεν χρησιμοποιείται σε άλλο προφίλ χρήστη.</string>

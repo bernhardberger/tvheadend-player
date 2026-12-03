@@ -63,7 +63,7 @@ data class PlayerKeyContext(
     val livePause: LivePauseAvailability = LivePauseAvailability.NONE,
     val scrubbing: Boolean = false,
     val programmeRecording: Boolean = false,
-    val simpleMode: Boolean = false,
+    val recordEnabled: Boolean = true,
 )
 
 /** What a media play/pause key does on the live surface. */
@@ -187,7 +187,7 @@ fun playerKeyAction(
 ): PlayerKeyAction {
     val playbackPanelOpen = context.confirmationOpen || context.optionsOpen || context.drawerOpen
     val recordPanelOpen = context.infoOpen || playbackPanelOpen
-    if (keyCode == KeyEvent.KEYCODE_MEDIA_RECORD && (context.simpleMode || recordPanelOpen)) {
+    if (keyCode == KeyEvent.KEYCODE_MEDIA_RECORD && (!context.recordEnabled || recordPanelOpen)) {
         return PlayerKeyAction.CONSUME
     }
     if (context.surface == PlayerSurface.RECORDING && keyCode == KeyEvent.KEYCODE_MEDIA_RECORD) {

@@ -853,9 +853,12 @@ internal fun RecordingListRow(
     kind: RecordingRowKind = RecordingRowKind.ARCHIVE,
     onOpenContextMenu: (() -> Unit)? = null,
     recordingRule: RecordingRule? = entry.rule,
+    playbackOnly: Boolean = false,
+    channelName: String? = entry.channelName,
 ) {
     val problem = kind == RecordingRowKind.PROBLEM
-    val metadata = recordingListMetadata(entry, problemLabel = entry.subscriptionError?.takeIf { problem }?.label())
+    val metadata = if (playbackOnly) channelName.orEmpty()
+        else recordingListMetadata(entry, problemLabel = entry.subscriptionError?.takeIf { problem }?.label())
     val owner = LocalTabOwner.current
     val contextMenu = at.bernhardberger.tvhplayer.ui.components.rememberBrowseContextMenuTrigger(
         onOpenContextMenu, enabled = { owner?.isCurrent != false })
@@ -876,7 +879,7 @@ internal fun RecordingListRow(
         headlineContent = {
             Text(
                 text = entry.title.orEmpty(),
-                maxLines = 1,
+                maxLines = if (playbackOnly) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().testTag("recording-list-headline-$itemKey"),
             )
@@ -887,7 +890,13 @@ internal fun RecordingListRow(
             RecordingRowMarks(status, indicator, watchState, focused, recordingRule, entry.enabled == false, itemKey)
         }) else null,
         overlineContent = {
-            RecordingOverline(entry)
+            if (playbackOnly && recordingIsRunning(entry)) {
+                val duration = recordingLengthSeconds(entry, nowSec)
+                    ?.let { formatRecordedDuration(it, LocalContext.current.resources) }
+                Text(listOfNotNull(recordingOverlineLeading(entry, showFileSize = false, length = duration),
+                    stringResource(R.string.recordings_recording_now)).filter(String::isNotBlank)
+                    .joinToString(" • "), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else RecordingOverline(entry)
         },
         supportingContent = metadata.takeIf(String::isNotBlank)?.let { text ->
             {
@@ -975,13 +984,15 @@ private fun RecordingOverline(entry: DvrEntry) {
 }
 
 @Composable
-private fun recordingOverlineLeading(entry: DvrEntry, showFileSize: Boolean): String = buildList {
+private fun recordingOverlineLeading(
+    entry: DvrEntry, showFileSize: Boolean, length: String? = recordingLengthLabel(entry),
+): String = buildList {
     if (entry.state == DvrEntryState.SCHEDULED && entry.enabled == false) {
         add(stringResource(R.string.autorec_editor_skipped))
     }
     entry.start?.epochSeconds.recordingDateTime(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
         .takeIf(String::isNotBlank)?.let(::add)
-    recordingLengthLabel(entry)?.let(::add)
+    length?.let(::add)
     if (showFileSize && !recordingIsRunning(entry) && entry.state != DvrEntryState.SCHEDULED) {
         recordingSizeBytes(entry)?.takeIf { it > 0 }?.let { add(formatFileSize(it, LocalContext.current)) }
     }

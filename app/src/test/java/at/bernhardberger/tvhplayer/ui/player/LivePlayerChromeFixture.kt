@@ -287,6 +287,7 @@ abstract class LivePlayerChromeFixture {
     /** A timeshift channel playing at the live edge with Pause ready; [block] sees the play-when-ready changes. */
     protected fun timeshiftPlaying(onClose: () -> Unit = {}, mapPosition: Boolean = false,
         simpleMode: Boolean = false, guide: Boolean = !simpleMode, initialObservation: SessionObservation? = null,
+        recordings: Boolean = !simpleMode,
         block: (pauses: List<Boolean>) -> Unit) {
         val connection = ScriptedSubscriptionConnection().apply {
             scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, 3_600L)))
@@ -295,7 +296,7 @@ abstract class LivePlayerChromeFixture {
         timeshiftConnection = connection
         try {
             screen(opener = manager, onClose = onClose, simpleMode = simpleMode,
-                pauseAndRewind = true, guide = guide, initialObservation = initialObservation)
+                pauseAndRewind = true, guide = guide, initialObservation = initialObservation, recordings = recordings)
             startLiveSubscription(connection, height = 1080L, signal = 53739L, timeshift = true)
             playerReady()
             assertMainSettled("the driven player reports Playing") { runtime.state.value is AppPlaybackState.Playing }
@@ -908,6 +909,7 @@ abstract class LivePlayerChromeFixture {
         pauseAndRewind: Boolean = !simpleMode,
         guide: Boolean = !simpleMode,
         initialObservation: SessionObservation? = null,
+        recordings: Boolean = !simpleMode,
     ) {
         val now = System.currentTimeMillis() / 1_000L
         val channelName = initialObservation?.channel(ChannelId(1))?.name ?: "Name 1"
@@ -1004,7 +1006,8 @@ abstract class LivePlayerChromeFixture {
                         VideoPlayerScreen(video, ChannelSelectionStore(), LastPlayedChannelStore(context), TargetAspect(AspectRatioMode.FIT) {},
                             channels, screenSession, ChannelId(1), channelName, {}, onClose, runtime,
                             contentAllowed = contentAllowed(), notices = notices, uiSettingsStore = uiSettings,
-                            viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode, pauseAndRewind, guide),
+                            viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode, pauseAndRewind, guide, recordings),
+                            onPlayFromRecordings = if (recordings) { _, _, _, _ -> true } else null,
                             startupTarget = if (startupEnabled()) ApplianceLaunchTarget(ApplianceLaunchRequest(startupRequestId()), ChannelId(1), "Name 1") else null,
                             onStartupOutcome = { _, outcome -> onStartupOutcome(outcome); acceptStartupOutcome() })
                     } }

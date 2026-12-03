@@ -123,6 +123,7 @@ internal fun PlayerChromeControls(
     val recordFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val scheduleFocus = remember { FocusRequester() }
+    val recordingsFocus = remember { FocusRequester() }
     val guideFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
@@ -189,6 +190,7 @@ internal fun PlayerChromeControls(
     val removedFocusTarget = when (lastFocusedControl) {
         "player-pause" -> if (!actions.showPause) initialFocus else null
         "player-guide" -> if (actions.onGuide == null) infoFocus else null
+        "player-recordings" -> if (actions.onRecordings == null) infoFocus else null
         "player-seekbar" -> if (timelineFocusable) timelineFocus else initialFocus
         // The Audio button goes with its choice (zap pending, failure, fewer tracks); its neighbour Info takes over.
         "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
@@ -199,17 +201,19 @@ internal fun PlayerChromeControls(
     val audioShown = actions.tracks.audio != null
     val skipShown = actions.skip != null
     val guideShown = actions.onGuide != null
-    LaunchedEffect(actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown, initialFocus, guideShown) {
+    val recordingsShown = actions.onRecordings != null
+    LaunchedEffect(actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown, initialFocus, guideShown, recordingsShown) {
         if (actions.active && pageActive) {
             val target = when (restoreFocus) {
                 null -> null
                 "player-info" -> infoFocus
                 "player-schedule" -> scheduleFocus
                 "player-guide" -> if (guideShown) guideFocus else infoFocus
+                "player-recordings" -> if (recordingsShown) recordingsFocus else infoFocus
                 // The Audio button gone with its choice hands focus to its neighbour, Info.
                 "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
                 "player-settings" -> settingsFocus
-                "player-stop" -> if (actions.onLeaveSimpleMode == null) stopFocus else initialFocus
+                "player-stop" -> if (actions.showStop) stopFocus else initialFocus
                 "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
                 "recording-skip" -> if (skipShown) skipFocus else initialFocus
                 "player-record" -> if (onRecord != null) recordFocus else initialFocus
@@ -249,13 +253,14 @@ internal fun PlayerChromeControls(
     // Down from the timeline returns to the action last focused.
     var lastAction by remember(hidden, initialFocus) { mutableStateOf<String?>(null) }
     val actionFocus = when (lastAction) {
-        "player-stop" -> if (actions.onLeaveSimpleMode == null) stopFocus else initialFocus
+        "player-stop" -> if (actions.showStop) stopFocus else initialFocus
         "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
         "player-record" -> if (onRecord != null) recordFocus else initialFocus
         "player-settings" -> settingsFocus
         "player-info" -> infoFocus
         "player-schedule" -> scheduleFocus
         "player-guide" -> if (guideShown) guideFocus else infoFocus
+        "player-recordings" -> if (recordingsShown) recordingsFocus else infoFocus
         "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
         "recording-skip" -> if (skipShown) skipFocus else initialFocus
         else -> initialFocus
@@ -479,6 +484,9 @@ internal fun PlayerChromeControls(
             showPause = actions.showPause,
             onGuide = actions.onGuide,
             guideFocus = guideFocus,
+            onRecordings = actions.onRecordings,
+            recordingsFocus = recordingsFocus,
+            showStop = actions.showStop,
             infoFocus = infoFocus,
             tracks = actions.tracks,
             onAudioList = onAudioList,

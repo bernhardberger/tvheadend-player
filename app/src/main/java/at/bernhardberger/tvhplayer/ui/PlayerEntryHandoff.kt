@@ -78,12 +78,21 @@ internal class PlayerEntryHandoff {
     fun request(scope: CoroutineScope, request: suspend () -> Unit) {
         if (pending) return
         pending = true
-        scope.launch {
-            try {
-                request()
-            } finally {
-                pending = false
-            }
+        scope.launch { performRequest(request) }
+    }
+
+    /** A player layer supplies its own cancellable job but shares the same entry exclusion. */
+    suspend fun runRequest(request: suspend () -> Boolean): Boolean {
+        if (pending) return false
+        pending = true
+        return performRequest(request)
+    }
+
+    private suspend fun <T> performRequest(request: suspend () -> T): T {
+        try {
+            return request()
+        } finally {
+            pending = false
         }
     }
 

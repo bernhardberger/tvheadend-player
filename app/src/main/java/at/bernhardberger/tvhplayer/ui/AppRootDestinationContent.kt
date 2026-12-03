@@ -303,6 +303,9 @@ internal fun LivePlayerRouteContent(
     viewingPolicy: ViewingPolicy = ViewingPolicy(),
     returningFromGuide: Boolean = false,
     onGuideReturnConsumed: () -> Unit = {},
+    returningToRecording: DvrEntryId? = null,
+    onRecordingReturnConsumed: () -> Unit = {},
+    onPlayFromRecordings: (suspend (ChannelId, RecordingPlaybackSelection, RecordingPlaybackStart, () -> Unit) -> Boolean)? = null,
     onLeaveSimpleMode: () -> Unit = {},
     onSimpleReconnect: suspend (() -> Boolean) -> Unit,
 ) {
@@ -332,6 +335,9 @@ internal fun LivePlayerRouteContent(
             viewingPolicy = viewingPolicy,
             returningFromGuide = returningFromGuide,
             onGuideReturnConsumed = onGuideReturnConsumed,
+            returningToRecording = returningToRecording,
+            onRecordingReturnConsumed = onRecordingReturnConsumed,
+            onPlayFromRecordings = onPlayFromRecordings,
             onLeaveSimpleMode = onLeaveSimpleMode,
         )
     }
@@ -381,9 +387,10 @@ internal fun RecordingPlayerRouteContent(
     onReconnect: () -> Unit,
     onClose: () -> Unit,
     onShowGuide: (ChannelId, at.bernhardberger.tvheadend.sdk.core.EpgEvent?) -> Unit,
-    onOpenConnectionSettings: () -> Unit,
+    onOpenConnectionSettings: (() -> Unit)?,
     playNextPending: Boolean,
     onPlayNext: (RecordingPlayNextPress, () -> Unit) -> Unit,
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
 ) {
     if (contentAllowed) {
         RecordingPlayerScreen(
@@ -397,6 +404,7 @@ internal fun RecordingPlayerRouteContent(
             onReconnect = onReconnect,
             onClose = onClose,
             onOpenConnectionSettings = onOpenConnectionSettings,
+            viewingPolicy = viewingPolicy,
         )
     }
 }

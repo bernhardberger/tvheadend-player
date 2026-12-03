@@ -533,6 +533,7 @@
     <string name="settings_profiles_pause_and_rewind">Duraklatma ve geri sarma</string>
     <string name="settings_profiles_pause_and_rewind_description">Kaçırdığınız yere geri sarın</string>
     <string name="settings_profiles_guide_description">Program rehberini oynatıcıdan açın</string>
+    <string name="settings_profiles_recordings_description">Kayıtları izleyin ve programları kaydedin</string>
     <string name="settings_profiles_rename">Kullanıcı profilini yeniden adlandır</string>
     <string name="settings_profiles_name_guidance">Profili kullanacak kişinin veya profilin kullanılacağı odanın adını girin.</string>
     <string name="settings_profiles_name_invalid">Başka bir kullanıcı profilinde kullanılmayan bir ad girin.</string>

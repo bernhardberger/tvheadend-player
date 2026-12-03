@@ -90,10 +90,11 @@ class PlayerSettingsStoreTest {
 
         profiles.setMode(userId, UserProfileMode.SIMPLE)
         assertFalse(store.playerSettings.first().timeshiftEnabled)
+        assertFalse(dataStore.data.first().viewingPolicy().recordings)
         assertTrue(dataStore.data.first().userPreference(booleanPreferencesKey("timeshiftEnabled")) == true)
 
         store.setTimeshiftEnabled(false)
-        profiles.setSimpleSwitches(userId, pauseAndRewind = true, guide = true)
+        profiles.setSimpleSwitches(userId, pauseAndRewind = true, guide = true, recordings = true)
         assertTrue("Simple Pause and rewind turns timeshift on even with the Full preference off",
             store.playerSettings.first().timeshiftEnabled)
 
@@ -102,6 +103,7 @@ class PlayerSettingsStoreTest {
         profiles.setMode(userId, UserProfileMode.SIMPLE)
         assertTrue(store.playerSettings.first().timeshiftEnabled)
         assertTrue(dataStore.data.first().viewingPolicy().guide)
+        assertTrue(dataStore.data.first().viewingPolicy().recordings)
     }
 
     @Test

@@ -124,15 +124,14 @@ internal class NavigationJourneyFixture(
     var offerNow = NOW
     var recordingInstalls = 0
         private set
-    private var holdCoordinator = false
+    private val coordinatorGate = PlaybackCommandGate()
     var crossesAiringAtNextSourceInstall: Instant? = null
     private var lastRecordingSeekMs: Long? = null
     private var lastRecordingStartOffset: Duration? = null
     private var beforeRecordingPause: (() -> Unit)? = null
-    private val heldCoordinatorWork = mutableListOf<Runnable>()
-    val playbackCommandHeld: Boolean get() = heldCoordinatorWork.isNotEmpty()
+    val playbackCommandHeld: Boolean get() = coordinatorGate.waiting
 
-    fun holdPlaybackCommands() = compose.runOnIdle { holdCoordinator = true }
+    fun holdPlaybackCommands() = compose.runOnIdle { coordinatorGate.hold() }
 
     fun holdPlaybackCommandsBeforeAdmission() {
         holdPlaybackCommands()
@@ -195,10 +194,7 @@ internal class NavigationJourneyFixture(
 
     fun releasePlaybackCommands() = compose.runOnIdle { releaseCoordinatorWork() }
 
-    private fun releaseCoordinatorWork() {
-        holdCoordinator = false
-        heldCoordinatorWork.toList().also { heldCoordinatorWork.clear() }.forEach { it.run() }
-    }
+    private fun releaseCoordinatorWork() = coordinatorGate.release()
 
     fun finishRecording() {
         compose.runOnIdle {
@@ -250,11 +246,7 @@ internal class NavigationJourneyFixture(
         private set
     private lateinit var navState: SaveableStateRegistry
 
-    fun topRoute(): AppNavKey = compose.runOnIdle {
-        navState.performSave().values.flatten().filterIsInstance<Bundle>()
-            .mapNotNull { runCatching { decodeFromSavedState(serializer<NavBackStack<AppNavKey>>(), it) }.getOrNull() }
-            .single().last()
-    }
+    fun topRoute(): AppNavKey = compose.runOnIdle { navState.topAppRoute() }
     var startupKeyMode: MainStartupKeyMode = MainStartupKeyMode.Inactive
         private set
     val launchRequests = ApplianceLaunchRequests()
@@ -394,23 +386,7 @@ internal class NavigationJourneyFixture(
                     observedPlayer.isCommandAvailable(command)
 
             private fun silence(source: MediaSource) =
-                object : WrappingMediaSource(
-                    SilenceMediaSource(3_600_000_000L),
-                ) {
-                    override fun getMediaItem() = source.mediaItem
-
-                    override fun onChildSourceInfoRefreshed(newTimeline: Timeline) {
-                        // Keep the SDK item identity after the silence timeline becomes ready.
-                        refreshSourceInfo(object : ForwardingTimeline(newTimeline) {
-                            override fun getWindow(
-                                windowIndex: Int, window: Timeline.Window, defaultPositionProjectionUs: Long,
-                            ): Timeline.Window =
-                                super.getWindow(windowIndex, window, defaultPositionProjectionUs).also {
-                                    it.mediaItem = source.mediaItem
-                                }
-                        })
-                    }
-                }.also {
+                offlineRecordingMediaSource(source).also {
                     // The SDK has bound its live target and is still inside setLiveTarget.
                     crossesAiringAtNextSourceInstall?.let { offerNow = it }
                     crossesAiringAtNextSourceInstall = null
@@ -433,15 +409,7 @@ internal class NavigationJourneyFixture(
             override fun setMediaSource(source: MediaSource, startPositionMs: Long) =
                 observedPlayer.setMediaSource(silence(source), startPositionMs)
         }
-        val coordinatorScope = if (!driveRecordingEnd) scope else CoroutineScope(
-            scope.coroutineContext + object : CoroutineDispatcher() {
-                override fun dispatch(context: CoroutineContext, block: Runnable) {
-                    Dispatchers.Main.dispatch(context) {
-                        if (holdCoordinator) heldCoordinatorWork += block else block.run()
-                    }
-                }
-            },
-        )
+        val coordinatorScope = if (!driveRecordingEnd) scope else CoroutineScope(scope.coroutineContext + coordinatorGate)
         coordinator = createTvheadendPlaybackCoordinator(playbackPlayer).also { it.launchIn(coordinatorScope) }
         runtime = AppPlaybackRuntime(playbackPlayer, playbackSession, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None, PlaybackRuntimePolicy.fromPlayerSettings(),
@@ -614,3 +582,45 @@ internal class NavigationJourneyFixture(
             transform(state.value).also { state.value = it }
     }
 }
+
+/** Gates the SDK command actor without blocking the main thread. */
+internal class PlaybackCommandGate : CoroutineDispatcher() {
+    private var held = false
+    private val commands = mutableListOf<Runnable>()
+    val waiting: Boolean get() = commands.isNotEmpty()
+
+    fun hold() { held = true }
+
+    fun release() {
+        held = false
+        commands.toList().also { commands.clear() }.forEach { it.run() }
+    }
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        Dispatchers.Main.dispatch(context) {
+            if (held) commands += block else block.run()
+        }
+    }
+}
+
+internal fun SaveableStateRegistry.appRoutes(): List<AppNavKey> =
+    performSave().values.flatten().filterIsInstance<Bundle>()
+        .mapNotNull { runCatching { decodeFromSavedState(serializer<NavBackStack<AppNavKey>>(), it) }.getOrNull() }
+        .single().toList()
+
+internal fun SaveableStateRegistry.topAppRoute(): AppNavKey = appRoutes().last()
+
+/** Replaces recording bytes without replacing the item identity the SDK uses to own playback. */
+internal fun offlineRecordingMediaSource(source: MediaSource): MediaSource =
+    object : WrappingMediaSource(SilenceMediaSource(3_600_000_000L)) {
+        override fun getMediaItem() = source.mediaItem
+
+        override fun onChildSourceInfoRefreshed(newTimeline: Timeline) {
+            refreshSourceInfo(object : ForwardingTimeline(newTimeline) {
+                override fun getWindow(
+                    windowIndex: Int, window: Timeline.Window, defaultPositionProjectionUs: Long,
+                ): Timeline.Window = super.getWindow(windowIndex, window, defaultPositionProjectionUs)
+                    .also { it.mediaItem = source.mediaItem }
+            })
+        }
+    }

@@ -424,6 +424,28 @@ class LivePlayerServerWaitTest {
         compose.mainClock.advanceTimeBy(60_000)
         assertEquals(recovered, binds())
         assertEquals(0, closes)
+
+        compose.pressKey(Key.Guide)
+        compose.settleFrames(2)
+        compose.onNodeWithTag("channel-schedule-panel").assertExists()
+        session.scriptLivePlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+        compose.runOnIdle {
+            player.play()
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) {
+            runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed
+        }
+        compose.settleFrames(2)
+        compose.onNodeWithTag("channel-schedule-panel").assertExists()
+        compose.onNodeWithTag("tv-recovery-overlay").assertDoesNotExist()
+        val beforePanelRetry = binds()
+        session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+        assertEquals(beforePanelRetry + 1, binds())
+        renderFirstFrame()
+        compose.onNodeWithTag("channel-schedule-panel").assertExists()
     }
 
     @Test fun simpleWaitChannelUpCancelsRetryForTheOldChannel() {

@@ -571,6 +571,7 @@
     <string name="settings_profiles_pause_and_rewind">Пауза й перемотування назад</string>
     <string name="settings_profiles_pause_and_rewind_description">Перемотайте назад до пропущеного</string>
     <string name="settings_profiles_guide_description">Відкрийте телепрограму з програвача</string>
+    <string name="settings_profiles_recordings_description">Дивіться записи й записуйте передачі</string>
     <string name="settings_profiles_rename">Перейменувати профіль користувача</string>
     <string name="settings_profiles_name_guidance">Введіть ім’я людини, яка користуватиметься профілем, або назву кімнати, де його використовуватимуть.</string>
     <string name="settings_profiles_name_invalid">Введіть назву, яку не використовують інші профілі користувачів.</string>

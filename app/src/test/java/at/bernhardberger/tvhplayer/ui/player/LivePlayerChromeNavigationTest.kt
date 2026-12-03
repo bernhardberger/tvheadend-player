@@ -34,6 +34,7 @@ import androidx.compose.ui.test.pressKey
 import at.bernhardberger.tvhplayer.core.formatPlaybackDuration
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.testutil.pressBack
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
@@ -98,7 +99,10 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     @Test @Category(VisualCapture::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun simplePauseAndGuideEvidence() = simpleModePlayerEvidence(true, true)
 
-    private fun simpleModePlayerEvidence(pauseAndRewind: Boolean, guide: Boolean) {
+    @Test @Category(VisualCapture::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun simpleAllSwitchesEvidence() = simpleModePlayerEvidence(true, true, recordings = true)
+
+    private fun simpleModePlayerEvidence(pauseAndRewind: Boolean, guide: Boolean, recordings: Boolean = false) {
         val now = System.currentTimeMillis() / 1_000
         val still = FixtureArt.art("still-ridge-light")
         val ridgeLogo = ArtworkId(101)
@@ -142,16 +146,18 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
 
         fun captureSwitches(scene: String, focus: String) {
             revealControls()
+            if (recordings) compose.pressUntilFocused(hasTestTag(focus), direction = Key.DirectionRight)
             capture(scene, focus)
             assertEquals(guide, exists("player-guide"))
             assertEquals(pauseAndRewind, exists("player-pause"))
-            assertFalse(exists("player-record"))
+            assertEquals(recordings, exists("player-record"))
             assertFalse(exists("player-stop"))
         }
         if (pauseAndRewind) {
             // The grant is bound and a real player frame is reported before capturing enabled Pause.
-            timeshiftPlaying(simpleMode = true, guide = guide, initialObservation = initial) {
-                captureSwitches(if (guide) "pause-and-guide" else "pause", "player-pause")
+            timeshiftPlaying(simpleMode = true, guide = guide, initialObservation = initial, recordings = recordings) {
+                if (recordings) captureSwitches("all-switches", "player-recordings")
+                else captureSwitches(if (guide) "pause-and-guide" else "pause", "player-pause")
             }
             return
         }

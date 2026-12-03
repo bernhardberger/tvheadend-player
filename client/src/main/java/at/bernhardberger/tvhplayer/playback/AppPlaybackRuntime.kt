@@ -1568,7 +1568,8 @@ class AppPlaybackRuntime(
     suspend fun playRecording(
         selection: RecordingPlaybackSelection,
         start: RecordingPlaybackStart,
-    ): PlaybackTargetResult? = playRecording(selection, start, continueAt = null)
+        onInstalling: (() -> Unit)? = null,
+    ): PlaybackTargetResult? = playRecording(selection, start, continueAt = null, onInstalling = onInstalling)
 
     private suspend fun playRecording(
         selection: RecordingPlaybackSelection,
@@ -1578,6 +1579,7 @@ class AppPlaybackRuntime(
         keepOriginalRequest: Boolean = false,
         requireOriginalOwner: Boolean = false,
         installAllowed: () -> Boolean = { true },
+        onInstalling: (() -> Unit)? = null,
     ): PlaybackTargetResult? {
         val request = intent ?: notePlaybackIntent()
         return serializeViewerStart(request, onClosed = { PlaybackTargetResult.SHUT_DOWN }) {
@@ -1589,7 +1591,8 @@ class AppPlaybackRuntime(
             try {
                 playRecordingLocked(selection.recordingId, start, requestedSelection = selection,
                     continueAt = continueAt, intent = request, keepOriginalRequest = keepOriginalRequest,
-                    requireOriginalOwner = requireOriginalOwner, installAllowed = installAllowed)
+                    requireOriginalOwner = requireOriginalOwner, installAllowed = installAllowed,
+                    onInstalling = onInstalling)
             } finally {
                 settleCancelledStartLocked(startEpoch, request)
             }
@@ -1910,6 +1913,7 @@ class AppPlaybackRuntime(
         requireOriginalOwner: Boolean = false,
         retrySettledNext: Boolean = false,
         installAllowed: () -> Boolean = { true },
+        onInstalling: (() -> Unit)? = null,
     ): PlaybackTargetResult? {
         fun canInstall(): Boolean = installAllowed() && (!requireOriginalOwner ||
             session.observation.value.currentSession === requestedSelection?.currentSession)
@@ -2003,6 +2007,11 @@ class AppPlaybackRuntime(
                             return@installTargetForPresentation PlaybackTargetResult.NOT_READY
                         }
                         val recovery = ownedRecovery?.takeIf { continuation == null }
+                        if (onInstalling != null) {
+                            // From here the install can retire live; UI dismissal must not cancel it.
+                            currentCoroutineContext().ensureActive()
+                            onInstalling()
+                        }
                         if (targetCommands.isOpen()) stopOtherKindBeforeInstall(live = false, expectedPresentationEpoch)
                         if (targetCommands.isOpen() && !continueReleased) stopForFreshDecoder(recovery)
                         val observation = session.observation.value

@@ -14,9 +14,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -40,6 +44,7 @@ import androidx.datastore.preferences.core.edit
 import at.bernhardberger.tvhplayer.settings.setUserProfileMode
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import at.bernhardberger.tvheadend.sdk.android.ServerProfileEditReadResult
 import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
@@ -48,6 +53,18 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrRepositoryState
+import at.bernhardberger.tvheadend.sdk.core.DvrEntry
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
+import at.bernhardberger.tvheadend.sdk.core.DvrRecordingFile
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.tv.material3.MaterialTheme
 import at.bernhardberger.tvheadend.sdk.core.DvrSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
@@ -75,6 +92,7 @@ import at.bernhardberger.tvhplayer.core.MainStartupState
 import at.bernhardberger.tvhplayer.notices.ConnectionNoticeSource
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.notices.NoticeContext
+import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.playback.AppPlaybackTarget
 import at.bernhardberger.tvhplayer.playback.PlaybackAudioFocus
@@ -97,6 +115,8 @@ import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.testutil.awaitScheduledWork
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
+import at.bernhardberger.tvhplayer.testutil.FixtureArt
+import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.ui.player.LivePlayerServerWaitTag
 import at.bernhardberger.tvhplayer.ui.components.LocalBrowsePreparationContext
@@ -121,6 +141,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -138,6 +159,7 @@ import at.bernhardberger.tvheadend.sdk.playback.SubscriptionChannelId
 import kotlinx.coroutines.awaitCancellation
 import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Startup and play before the session is ready. OK on a saved channel row opens the player for
@@ -149,6 +171,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w960dp-h540dp-land-mdpi")
 class StartupOfflineTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val images = ImageLoaderRule()
     private lateinit var fixtureContent: @Composable () -> Unit
     private val startupKeys = MainStartupActivityKeyDispatcher(
         at.bernhardberger.tvhplayer.ui.startup.MainStartupKeyCycleOwner())
@@ -159,8 +182,10 @@ class StartupOfflineTest {
     private val profileDispatcher = StandardTestDispatcher()
     private val catalog = ChannelCatalog.create((1..3L).map { Channel.create(ChannelId(it), name = "Name $it", number = it) })
     private lateinit var player: ExoPlayer
+    private var rejectRecordingInstalls = false
     private lateinit var session: FakeTvheadendSession
     private lateinit var runtime: AppPlaybackRuntime
+    private var unconsumedKeys = 0
     private lateinit var profileOwner: AppProfileOwner
     private lateinit var playerData: InMemoryData
     private lateinit var uiData: InMemoryData
@@ -700,6 +725,423 @@ class StartupOfflineTest {
     }
 
     @Test
+    fun simpleRecordingsReturnsToTheZappedChannelAndRestoresFocus() = simpleRecordingsJourney(capture = false)
+
+    @Test
+    @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun simpleRecordingsEvidence() = simpleRecordingsJourney(capture = true)
+
+    @Test
+    fun watchingFromRecordingGuideReplacesTheRecordingJourney() = simpleRecordingsJourney(capture = false, watchFromGuide = true)
+
+    @Test
+    fun playingTheNextRecordingReturnsFocusToIt() = simpleRecordingsJourney(capture = false, playNext = true)
+
+    @Test
+    fun recordingEndWithProgrammeOffersStaysInSimple() =
+        simpleRecordingsJourney(capture = false, playNext = true, programmeOffers = true)
+
+    @Test
+    fun closingRecordingsCancelsAnUncommittedStart() =
+        simpleRecordingsJourney(capture = false, cancelStart = CancelStart.LIST)
+
+    @Test
+    fun closingRecordingsAfterPlaybackAcceptsKeepsTheRecordingRoute() =
+        simpleRecordingsJourney(capture = false, cancelStart = CancelStart.AFTER_ACCEPT)
+
+    @Test
+    fun backingOutOfResumeCancelsThePendingStart() =
+        simpleRecordingsJourney(capture = false, cancelStart = CancelStart.RESUME)
+
+    @Test
+    fun anotherRecordingCanStartAfterBackingOutOfResume() =
+        simpleRecordingsJourney(capture = false, cancelStart = CancelStart.OTHER_RECORDING)
+
+    @Test
+    fun playerLayersCloseBeforeAConnectWaitCanCloseLive() = simpleRecordingsJourney(capture = false, connectWait = true)
+
+    @Test
+    fun playerScheduleOwnsNavigationButNotTuningDuringSimpleConnectWait() =
+        simpleRecordingsJourney(capture = false, connectWait = true, checkWaitKeys = true)
+
+    @Test
+    fun playerScheduleOwnsNavigationButNotTuningDuringFullConnectWait() =
+        simpleRecordingsJourney(capture = false, connectWait = true, checkWaitKeys = true, fullSchedule = true)
+
+    private enum class CancelStart { LIST, AFTER_ACCEPT, RESUME, OTHER_RECORDING }
+
+    private fun simpleRecordingsJourney(
+        capture: Boolean, watchFromGuide: Boolean = false, playNext: Boolean = false,
+        cancelStart: CancelStart? = null, connectWait: Boolean = false, checkWaitKeys: Boolean = false,
+        fullSchedule: Boolean = false, programmeOffers: Boolean = false,
+    ) {
+        val installGate = PlaybackCommandGate().takeIf { cancelStart == CancelStart.AFTER_ACCEPT }
+        var exits = 0
+        var ended = false
+        val now = kotlin.time.Clock.System.now()
+        val logo = at.bernhardberger.tvheadend.sdk.core.ArtworkId(101)
+        val channels = ChannelCatalog.create(listOf(
+            Channel.create(ChannelId(1), name = "Harbor Sport", number = 1),
+            Channel.create(ChannelId(2), name = "Ridge Earth", number = 2,
+                icon = at.bernhardberger.tvheadend.sdk.core.ChannelIcon.ImageCache(logo)),
+        ))
+        if (capture) images.install(FixtureArt.imageLoader(context, mapOf(logo to FixtureArt.picon("ridge-earth"))))
+        val ruleId = at.bernhardberger.tvheadend.sdk.core.AutorecRuleId("ridge-series")
+        val rule = at.bernhardberger.tvheadend.sdk.core.AutorecRule.create(ruleId)
+        fun entry(id: Long, title: String, state: DvrEntryState, offset: Int, resume: Int? = null) =
+            DvrEntry.create(DvrEntryId(id), title = title, channelId = ChannelId(2), state = state,
+                start = now + offset.seconds,
+                stop = if (programmeOffers && id == 11L) now - 30.seconds else now + (offset + 3_600).seconds,
+                playPosition = resume?.seconds,
+                autorecRuleId = ruleId.takeIf { id == 11L || id == 15L || (id == 12L && watchFromGuide) },
+                files = when {
+                    programmeOffers && id == 11L ->
+                        listOf(DvrRecordingFile.create(start = now + offset.seconds, stop = now - 30.seconds))
+                    state == DvrEntryState.RECORDING -> listOf(DvrRecordingFile.create(start = now + offset.seconds))
+                    else -> null
+                })
+        val rows = listOf(
+            entry(11, "Ridge Light: In Search of the Valleys Hidden Beyond the Old Northern Pass", DvrEntryState.COMPLETED, -6_000, 900),
+            entry(12, "Over the Ridge", if (watchFromGuide) DvrEntryState.COMPLETED else DvrEntryState.RECORDING, -1_000),
+            entry(13, "Not started", DvrEntryState.SCHEDULED, 4_000),
+            entry(14, "Failed", DvrEntryState.MISSED, -500),
+        ) + listOf(entry(15, "The next ridge", DvrEntryState.COMPLETED, -4_000))
+            .takeIf { playNext || cancelStart == CancelStart.OTHER_RECORDING }.orEmpty()
+        val programmes = channels.channels.filter { watchFromGuide || connectWait || programmeOffers }.map {
+            EpgEvent.create(EventId(it.id.value), it.id, now - 1_000.seconds, now + 2_600.seconds,
+                title = if (programmeOffers) "On air now" else "In the Guide ${it.number}")
+        }
+        fun observation(entries: List<DvrEntry>) = SessionObservation.create(
+            sessionState = ready(channels).sessionState, channelState = ChannelRepositoryState.Current(channels),
+            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events = programmes)),
+            dvrState = DvrRepositoryState.Current(DvrSnapshot.create(entries, autorecRules = listOf(rule))),
+            recordingProgressCapability = at.bernhardberger.tvheadend.sdk.core.RecordingProgressCapability.SUPPORTED,
+        )
+        fun scene(name: String) {
+            if (!capture) return
+            captureSimpleScene("recordings-$name")
+        }
+        app(observation(rows), awaitRows = false, holdLive = true, simpleMode = !fullSchedule, autoplay = fullSchedule,
+            simpleRecordings = true, simpleGuide = watchFromGuide, reportsReady = { true }, persistedChannel = ChannelId(1),
+            onRequestExit = { exits++ }, reportsEnded = { ended }, continueAutomatically = false,
+            captureBackdrop = if (capture) FixtureArt.art("still-ridge-light").asImageBitmap() else null,
+            playbackCommandGate = installGate)
+        presentFirstFrame(SubscriptionChannelId(1))
+        compose.pressKey(Key.ChannelUp)
+        presentFirstFrame(SubscriptionChannelId(2))
+        if (!checkWaitKeys) {
+            compose.pressKey(Key.DirectionDown)
+            compose.pressUntilFocused(hasTestTag("player-recordings"), direction = Key.DirectionRight)
+            compose.onNodeWithTag("player-record").assertExists()
+            if (capture) {
+                compose.settleFrames(1, frameMillis = 320)
+                compose.onNodeWithTag("player-recordings").assertIsFocused()
+            }
+            scene("controls")
+            compose.pressKey(Key.DirectionCenter)
+            advance(400)
+            compose.onNodeWithTag("recording-list-entry-12").assertIsFocused()
+            compose.onNodeWithTag("recording-list-entry-13").assertDoesNotExist()
+            compose.onNodeWithTag("recording-list-entry-14").assertDoesNotExist()
+            assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+            assertEquals(setOf(SubscriptionChannelId(2)), activeSubscriptions)
+            scene("list")
+        }
+        if (connectWait) {
+            fun interrupt() {
+                compose.runOnIdle { runtime.onAppBackgrounded(interactive = false) }
+                compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == null }
+                compose.runOnIdle {
+                    session.publish(connecting(channels))
+                    runtime.onAppForegrounded()
+                }
+                compose.awaitScheduledWork(profileDispatcher) { runtime.videoPresentation.value.channelStartAtMillis != null }
+                compose.settleFrames(2)
+            }
+            fun restore() {
+                compose.runOnIdle { session.publish(observation(rows)) }
+                presentFirstFrame(SubscriptionChannelId(2))
+                compose.settleFrames(2)
+            }
+            if (!checkWaitKeys) {
+                interrupt()
+                compose.pressKey(Key.Back)
+                compose.settleFrames(1, frameMillis = 400)
+                compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
+                assertEquals(0, exits)
+                restore()
+                compose.onNodeWithTag("player-recordings").assertIsFocused()
+            }
+            if (checkWaitKeys) {
+                compose.pressKey(Key.DirectionDown)
+                compose.pressUntilFocused(hasTestTag("player-schedule"), direction = Key.DirectionRight)
+            }
+            compose.pressKey(Key.Guide)
+            compose.settleFrames(2)
+            compose.onNodeWithTag("channel-schedule-panel").assertExists()
+            interrupt()
+            if (checkWaitKeys) {
+                val before = binds()
+                compose.pressKey(Key.One)
+                compose.onNodeWithTag("channel-schedule-panel").assertExists()
+                compose.pressKey(Key.ChannelUp)
+                compose.onNodeWithTag("channel-schedule-panel").assertExists()
+                compose.onRoot().performKeyInput { keyDown(Key.Guide) }
+                compose.settleFrames(1, frameMillis = 400)
+                compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+                compose.onNodeWithTag(LivePlayerServerWaitTag, useUnmergedTree = true).assertExists()
+                compose.onRoot().performKeyInput { keyUp(Key.Guide) }
+                restore()
+                assertEquals(before + 1, binds())
+                assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+                // Open without issuing a new reveal key cycle that could clear the stale GUIDE.
+                compose.onNodeWithTag("player-schedule").performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.settleFrames(1, frameMillis = 400)
+                compose.onNodeWithTag("channel-schedule-panel").assertExists()
+                compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+                compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+                compose.pressKey(Key.Guide)
+                compose.settleFrames(2)
+                compose.onNodeWithTag("channel-schedule-panel").assertExists()
+                compose.pressKey(Key.DirectionUp)
+                compose.onNode(hasText(context.getString(R.string.channel_schedule_today)) and isFocused()).assertExists()
+                return
+            }
+            compose.runOnIdle {
+                session.publish(SessionObservation.create(
+                    sessionState = SessionState.Unavailable(SessionFailure.AUTHENTICATION_REJECTED),
+                    channelState = ChannelRepositoryState.Stale(channels),
+                ))
+            }
+            compose.settleFrames(1, frameMillis = 15_100)
+            compose.onNodeWithTag("tv-recovery-overlay").assertDoesNotExist()
+            compose.pressKey(Key.Back)
+            compose.settleFrames(1, frameMillis = 400)
+            compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+            compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+            assertEquals(0, exits)
+            return
+        }
+        if (watchFromGuide) {
+            for (target in listOf(2, 1)) {
+                compose.runOnIdle { session.publish(observation(rows)) }
+                compose.pressKey(Key.DirectionCenter)
+                compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Recording(DvrEntryId(12)) }
+                compose.runOnIdle {
+                    session.publish(observation(rows.map {
+                        if (it.id == DvrEntryId(12)) entry(12, "Over the Ridge", DvrEntryState.RECORDING, -1_000) else it
+                    }))
+                }
+                compose.settleFrames(1, frameMillis = 400)
+                compose.pressKey(Key.Info)
+                compose.onNodeWithTag("details-edit_rule").assertDoesNotExist()
+                compose.onNodeWithTag("details-more").assertDoesNotExist()
+                compose.pressUntilFocused(hasTestTag("details-show_guide"), direction = Key.DirectionRight)
+                compose.pressKey(Key.DirectionCenter)
+                compose.settleFrames(1, frameMillis = 400)
+                assertGuideChannel(2)
+                if (target == 2) {
+                    compose.pressKey(Key.Back)
+                    compose.settleFrames(1, frameMillis = 400)
+                    compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+                    assertEquals(AppPlaybackTarget.Recording(DvrEntryId(12)), runtime.activeTarget.value)
+                    compose.pressKey(Key.Info)
+                    compose.pressUntilFocused(hasTestTag("details-show_guide"), direction = Key.DirectionRight)
+                    compose.pressKey(Key.DirectionCenter)
+                    compose.settleFrames(1, frameMillis = 400)
+                    assertGuideChannel(2)
+                }
+                if (target == 1) compose.pressKey(Key.DirectionUp)
+                assertGuideChannel(target)
+                compose.pressKey(Key.DirectionCenter)
+                compose.settleFrames(1, frameMillis = 400)
+                compose.onNodeWithTag("details-watch").assertIsFocused()
+                compose.pressKey(Key.DirectionCenter)
+                presentFirstFrame(SubscriptionChannelId(target.toLong()))
+                compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
+                if (target == 2) {
+                    compose.pressKey(Key.DirectionDown)
+                    compose.pressUntilFocused(hasTestTag("player-recordings"), direction = Key.DirectionRight)
+                    compose.pressKey(Key.DirectionCenter)
+                    compose.settleFrames(1, frameMillis = 400)
+                    compose.onNodeWithTag("recording-list-entry-12").assertIsFocused()
+                }
+            }
+            compose.onNodeWithTag("player-banner").assertExists()
+            compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+            compose.onNodeWithTag("player-banner").assertDoesNotExist()
+            compose.pressKey(Key.Back)
+            compose.settleFrames(2)
+            assertEquals(1, exits)
+            return
+        }
+        compose.pressKey(Key.Back)
+        advance(400)
+        compose.onNodeWithTag("player-recordings").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        repeat(if (playNext || cancelStart == CancelStart.OTHER_RECORDING) 2 else 1) { compose.pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("recording-list-entry-11").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(400)
+        compose.onNodeWithTag("recording-resume").assertIsFocused()
+        if (installGate != null) {
+            compose.runOnIdle {
+                session.scriptRecordingPlaybackFailure(at.bernhardberger.tvheadend.sdk.core.PlaybackBindingResult.TargetUnavailable)
+            }
+            compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+            compose.onNodeWithTag("player-recordings-panel").assertExists()
+            compose.onNodeWithTag("recording-list-entry-11").assertIsFocused()
+            assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+            compose.runOnIdle { session.scriptRecordingPlaybackSuccess() }
+            compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+            compose.onNodeWithTag("recording-resume").assertIsFocused()
+            compose.runOnIdle { rejectRecordingInstalls = true }
+            compose.pressKey(Key.DirectionCenter)
+            compose.awaitScheduledWork(profileDispatcher) {
+                (runtime.state.value as? at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed)?.target ==
+                    AppPlaybackTarget.Recording(DvrEntryId(11))
+            }
+            assertNull(runtime.activeTarget.value)
+            assertEquals(11L, (compose.runOnIdle { navState.topAppRoute() } as? RecordingPlayerKey)?.recordingId)
+            compose.settleFrames(2)
+            compose.onNodeWithTag("tv-recovery-overlay").assertExists()
+            compose.runOnIdle { rejectRecordingInstalls = false }
+            compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+            assertEquals(2L, (compose.runOnIdle { navState.topAppRoute() } as? LivePlayerKey)?.channelId)
+            presentFirstFrame(SubscriptionChannelId(2))
+            compose.onNodeWithTag("recording-list-entry-11").assertIsFocused()
+            compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+            compose.onNodeWithTag("recording-resume").assertIsFocused()
+            val bindsBeforeInstall = session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK }
+            compose.runOnIdle { installGate.hold() }
+            try {
+                compose.pressKey(Key.DirectionCenter)
+                // Binding happens before the install marker; the SDK stop command waits after it.
+                compose.awaitScheduledWork(profileDispatcher) {
+                    installGate.waiting && session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK } > bindsBeforeInstall
+                }
+                val beforeVolume = unconsumedKeys
+                compose.pressKey(Key.VolumeUp)
+                assertTrue("Volume Up passes through the install guard", unconsumedKeys > beforeVolume)
+                compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+                compose.pressKey(Key.ChannelUp)
+                compose.pressKey(Key.Guide)
+                compose.pressKey(Key.DirectionDown)
+                compose.onNodeWithTag("recording-resume").assertIsFocused()
+            } finally {
+                compose.runOnIdle { installGate.release() }
+            }
+            compose.awaitScheduledWork(profileDispatcher) {
+                runtime.activeTarget.value == AppPlaybackTarget.Recording(DvrEntryId(11))
+            }
+            val routes = compose.runOnIdle { navState.appRoutes() }
+            assertEquals(11L, (routes.last() as? RecordingPlayerKey)?.recordingId)
+            assertEquals(1, routes.count { it is RecordingPlayerKey })
+            assertFalse(GuideKey in routes)
+            compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+            return
+        }
+        if (cancelStart != null) {
+            val gated = CompletableDeferred<Unit>()
+            val arrived = CompletableDeferred<Unit>()
+            compose.runOnIdle {
+                playerData.readGate = gated
+                playerData.readArrived = arrived
+            }
+            compose.pressKey(Key.DirectionCenter)
+            compose.awaitScheduledWork(profileDispatcher) { arrived.isCompleted }
+            compose.pressKey(Key.Back)
+            compose.settleFrames(1, frameMillis = 400)
+            compose.onNodeWithTag("recording-resume").assertDoesNotExist()
+            if (cancelStart == CancelStart.LIST) {
+                compose.pressKey(Key.Back, settleFrames = 2)
+                compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
+            }
+            if (cancelStart == CancelStart.OTHER_RECORDING) {
+                compose.runOnIdle { playerData.readGate = null }
+                compose.pressUntilFocused(hasTestTag("recording-list-entry-15"), direction = Key.DirectionUp)
+                compose.pressKey(Key.DirectionCenter)
+                compose.awaitScheduledWork(profileDispatcher) {
+                    runtime.activeTarget.value == AppPlaybackTarget.Recording(DvrEntryId(15))
+                }
+                gated.complete(Unit)
+                return
+            }
+            compose.runOnIdle {
+                playerData.readGate = null
+                gated.complete(Unit)
+            }
+            settle()
+            assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+            compose.onNodeWithTag(if (cancelStart == CancelStart.LIST) "player-recordings"
+                else "recording-list-entry-11").assertIsFocused()
+            return
+        }
+        var installedStart: Long? = null
+        val resumeListener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) installedStart = newPosition.positionMs
+            }
+        }
+        val checkBookmark = !playNext && !capture
+        if (checkBookmark) compose.runOnIdle { player.addListener(resumeListener) }
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Recording(DvrEntryId(11)) }
+        if (checkBookmark) {
+            compose.settleFrames(2)
+            compose.runOnIdle {
+                player.removeListener(resumeListener)
+                assertEquals(900_000L, installedStart)
+            }
+        }
+        if (playNext) {
+            compose.runOnIdle {
+                ended = true
+                playerListeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
+            }
+            compose.settleFrames(1, frameMillis = 400)
+            compose.onNodeWithTag("recording-end-card-0").assertIsFocused()
+            compose.onNodeWithText(context.getString(R.string.recording_end_play), useUnmergedTree = true).assertExists()
+            if (programmeOffers) {
+                compose.onNodeWithText("On air now", useUnmergedTree = true).assertExists()
+                compose.onNodeWithTag("recording-end-card-1").assertExists()
+            }
+            compose.onNodeWithTag("nav-rail").assertDoesNotExist()
+            for (resource in listOf(R.string.context_delete, R.string.recordings_grouping_folders,
+                R.string.recordings_schedule, R.string.context_edit_series)) {
+                compose.onNodeWithText(context.getString(resource), useUnmergedTree = true).assertDoesNotExist()
+            }
+            for (tag in listOf("nav-home", "nav-guide", "nav-recordings", "nav-settings", "details-edit_rule")) {
+                compose.onNodeWithTag(tag).assertDoesNotExist()
+            }
+            ended = false
+            compose.pressKey(Key.DirectionCenter)
+            compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Recording(DvrEntryId(15)) }
+        }
+        compose.settleFrames(1, frameMillis = 400)
+        compose.onNodeWithTag("player-banner").assertExists()
+        compose.pressKey(Key.Back)
+        compose.settleFrames(2)
+        compose.onNodeWithTag("player-banner").assertDoesNotExist()
+        compose.pressKey(Key.Back)
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(2)) }
+        presentFirstFrame(SubscriptionChannelId(2))
+        compose.onNodeWithTag("recording-list-entry-${if (playNext) 15 else 11}").assertIsFocused()
+        scene("return")
+        compose.runOnIdle { session.publish(observation(emptyList())) }
+        advance(400)
+        compose.onNodeWithText(context.getString(R.string.recordings_empty)).assertExists()
+        scene("empty")
+        compose.pressKey(Key.Back)
+        advance(400)
+        compose.onNodeWithTag("player-recordings").assertIsFocused()
+    }
+
+    @Test
     fun simpleGuideLiveFailureReturnsToPlayerRetry() {
         startSimpleGuide()
         compose.runOnIdle {
@@ -785,11 +1227,15 @@ class StartupOfflineTest {
         compose.onNodeWithTag("epg-screen").assertDoesNotExist()
     }
 
-    private fun captureSimpleGuide(scene: String) {
+    private fun captureSimpleGuide(scene: String) = captureSimpleScene("guide-$scene")
+
+    private fun captureSimpleScene(scene: String) {
         val view = compose.activity.window.decorView
         val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
-        compose.runOnIdle { view.draw(android.graphics.Canvas(bitmap)) }
-        CaptureOutput.writePng(java.io.File("../artifacts/player-chrome/simple-guide-$scene-en-font1.0.png"), bitmap)
+        compose.runOnIdle {
+            view.draw(android.graphics.Canvas(bitmap))
+        }
+        CaptureOutput.writePng(java.io.File("../artifacts/player-chrome/simple-$scene-en-font1.0.png"), bitmap)
         bitmap.recycle()
     }
 
@@ -1581,6 +2027,7 @@ class StartupOfflineTest {
         channelState = ChannelRepositoryState.Stale(channels),
     )
 
+
     private fun ready(channels: ChannelCatalog) = SessionObservation.create(
         sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
         channelState = ChannelRepositoryState.Current(channels),
@@ -1589,6 +2036,8 @@ class StartupOfflineTest {
     )
 
     /** By default saved channels before the session is ready: the warm start of D26. */
+    private lateinit var navState: SaveableStateRegistry
+
     private fun app(
         initial: SessionObservation = connecting(catalog),
         awaitRows: Boolean = true,
@@ -1605,6 +2054,7 @@ class StartupOfflineTest {
         simpleMode: Boolean = false,
         simpleGuide: Boolean = false,
         simplePauseAndRewind: Boolean = false,
+        simpleRecordings: Boolean = false,
         keepFullProfile: Boolean = false,
         fullProfileAutoplayChannel: ChannelId? = null,
         onRequestExit: () -> Unit = {},
@@ -1612,7 +2062,11 @@ class StartupOfflineTest {
         profileStore: FakeServerProfileStore = FakeServerProfileStore(profile),
         savedUser: Preferences = emptyPreferences(),
         reportsReady: () -> Boolean = { false },
+        reportsEnded: () -> Boolean = { false },
+        continueAutomatically: Boolean? = null,
+        captureBackdrop: androidx.compose.ui.graphics.ImageBitmap? = null,
         beforeDisconnect: (suspend () -> Unit)? = null,
+        playbackCommandGate: PlaybackCommandGate? = null,
     ) {
         session = FakeTvheadendSession(initial).apply {
             // The fake's stream otherwise fails at once, and a failed player is not a warm channel.
@@ -1626,9 +2080,11 @@ class StartupOfflineTest {
                 }
             })
             else scriptLivePlaybackSuccess()
+            if (simpleRecordings) scriptRecordingPlaybackSuccess()
         }
         val data = InMemoryData(MutableStateFlow(savedUser)).also { playerData = it }
         val settings = PlayerSettingsStore(data)
+        if (continueAutomatically != null) runBlocking { settings.setContinueAutomatically(continueAutomatically) }
         val profileSession = if (beforeDisconnect == null) session else object : TvheadendSession by session {
             override suspend fun disconnect() {
                 beforeDisconnect()
@@ -1654,9 +2110,9 @@ class StartupOfflineTest {
             profileDispatcher.scheduler.runCurrent()
         } else if (simpleMode) {
             setFixtureMode(at.bernhardberger.tvhplayer.settings.UserProfileMode.SIMPLE)
-            if (simpleGuide || simplePauseAndRewind) runBlocking {
+            if (simpleGuide || simplePauseAndRewind || simpleRecordings) runBlocking {
                 profiles.setSimpleSwitches(checkNotNull(profiles.userProfiles.first().active).id,
-                    pauseAndRewind = simplePauseAndRewind, guide = simpleGuide)
+                    pauseAndRewind = simplePauseAndRewind, guide = simpleGuide, recordings = simpleRecordings)
             }
         }
         // Fault-injected tag reads have their own gate, not a separate profile.
@@ -1665,10 +2121,34 @@ class StartupOfflineTest {
         if (persistedChannel != null) runBlocking { lastPlayed.setChannelId(persistedChannel) }
         data.readGate = initialReadGate
         player = ExoPlayer.Builder(context).build()
-        val coordinator = createTvheadendPlaybackCoordinator(player).also { it.launchIn(scope) }
+        val mediaPlayer = if (!simpleRecordings) player else object : ExoPlayer by player {
+            private fun isRecording(item: androidx.media3.common.MediaItem?) =
+                item?.localConfiguration?.uri?.scheme == "tvheadend-recording"
+            private fun offline(source: androidx.media3.exoplayer.source.MediaSource): androidx.media3.exoplayer.source.MediaSource {
+                if (!isRecording(source.mediaItem)) return source
+                check(!rejectRecordingInstalls) { "Recording source install failed" }
+                return offlineRecordingMediaSource(source)
+            }
+            // Signal the deterministic fake recording timeline, not the playback thread.
+            override fun getDuration(): Long = if (isRecording(player.currentMediaItem)) 3_600_000L else player.duration
+            override fun isCurrentMediaItemSeekable(): Boolean =
+                isRecording(player.currentMediaItem) || player.isCurrentMediaItemSeekable
+            override fun setMediaSource(source: androidx.media3.exoplayer.source.MediaSource) =
+                player.setMediaSource(offline(source))
+            override fun setMediaSource(source: androidx.media3.exoplayer.source.MediaSource, resetPosition: Boolean) =
+                player.setMediaSource(offline(source), resetPosition)
+            override fun setMediaSource(source: androidx.media3.exoplayer.source.MediaSource, startPositionMs: Long) =
+                player.setMediaSource(offline(source), startPositionMs)
+        }
+        val coordinatorScope = playbackCommandGate?.let { CoroutineScope(scope.coroutineContext + it) } ?: scope
+        val coordinator = createTvheadendPlaybackCoordinator(mediaPlayer).also { it.launchIn(coordinatorScope) }
         val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(object : ExoPlayer by player {
             override fun getPlaybackState(): Int =
-                if (reportsReady()) androidx.media3.common.Player.STATE_READY else player.playbackState
+                when {
+                    reportsEnded() -> Player.STATE_ENDED
+                    reportsReady() -> Player.STATE_READY
+                    else -> player.playbackState
+                }
         }, playerListeners)
         runtime = AppPlaybackRuntime(controlled, session, coordinator, settings, profiles, scope,
             TvheadendAudioOutputProvider(context), PlaybackAudioFocus.None,
@@ -1716,6 +2196,7 @@ class StartupOfflineTest {
         // Startup timing is checked against the frame and Handler clocks.
         if (!awaitRows) compose.mainClock.autoAdvance = false
         val fixture: @Composable () -> Unit = {
+            navState = requireNotNull(LocalSaveableStateRegistry.current)
             KoinIsolatedContext(koinApplication { modules(dependencies) }) {
                 TVHeadendPlayerTheme {
                     val bootstrap = if (bootstrapHandle != null)
@@ -1730,7 +2211,7 @@ class StartupOfflineTest {
                             bootstrapOwner = bootstrap
                         }
                     }
-                    AppRoot(
+                    val root: @Composable () -> Unit = { AppRoot(
                         registerActivityKeyContract = { registered ->
                             startupKeyContract = registered
                             { startupKeyContract = MainStartupActivityKeyContract(
@@ -1749,12 +2230,22 @@ class StartupOfflineTest {
                         onPlayerVisibilityChanged = {},
                         onRequestExit = onRequestExit,
                         serversStored = !serverInUse,
-                    )
+                    ) }
+                    if (captureBackdrop == null) root() else Box(Modifier.fillMaxSize()) {
+                        // Fixture stand-in for the SurfaceView picture, which View.draw cannot draw.
+                        Image(captureBackdrop, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop)
+                        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(background = Color.Transparent),
+                            content = root)
+                    }
                 }
             }
         }
         fixtureContent = {
-            CompositionLocalProvider(LocalBrowsePreparationContext provides EmptyCoroutineContext, content = fixture)
+            CompositionLocalProvider(LocalBrowsePreparationContext provides EmptyCoroutineContext) {
+                if (playbackCommandGate == null) fixture()
+                else Box(Modifier.onKeyEvent { unconsumedKeys++; false }, content = { fixture() })
+            }
         }
         compose.setContent(fixtureContent)
         if (!awaitRows) return
@@ -1777,11 +2268,15 @@ class StartupOfflineTest {
         DataStore<Preferences> {
         /** Holds every read that starts while set, as a slow store would. */
         var readGate: CompletableDeferred<Unit>? = null
+        var readArrived: CompletableDeferred<Unit>? = null
         /** Existing observers lag, but a fresh snapshot read still sees the committed value. */
         var updateGate: CompletableDeferred<Unit>? = null
         var failNextRead = false
         override val data: Flow<Preferences> get() = flow {
-            readGate?.await()
+            readGate?.let {
+                readArrived?.complete(Unit)
+                it.await()
+            }
             if (failNextRead) {
                 failNextRead = false
                 throw IOException("Settings read failed")

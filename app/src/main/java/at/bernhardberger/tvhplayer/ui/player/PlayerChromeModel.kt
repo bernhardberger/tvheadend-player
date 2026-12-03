@@ -153,6 +153,8 @@ internal data class PlayerChromeActions(
     val onLeaveSimpleMode: (() -> Unit)? = null,
     val showPause: Boolean = onLeaveSimpleMode == null,
     val onGuide: (() -> Unit)? = null,
+    val onRecordings: (() -> Unit)? = null,
+    val showStop: Boolean = onLeaveSimpleMode == null,
 )
 
 internal data class PlayerSkipAction(val identity: Any, val label: String, val onClick: () -> Unit)

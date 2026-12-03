@@ -558,12 +558,13 @@ fun AppRoot(
     val routedServerProfile = serverProfile
     // Read again before changing a request or route: a queued effect may predate
     // the profile commit even when the current composition was internally consistent.
-    suspend fun routingIsCurrent(): Boolean =
+    fun routingOwnerIsCurrent(): Boolean =
         (routedServerProfile !is ServerProfileReadResult.Available ||
             routedServerProfile.id.value == activeUser?.currentConnectionId) &&
-            profileOwner.userProfiles.first().active == activeUser &&
             profileGeneration == profileOwner.configurationGeneration.value &&
             routedServerProfile === profileOwner.serverProfile.value
+    suspend fun routingIsCurrent(): Boolean =
+        profileOwner.userProfiles.first().active == activeUser && routingOwnerIsCurrent()
 
     var startupChooserFinished by rememberSaveable { mutableStateOf(false) }
     val startupChooser = readyStartupState.askForProfile && !startupChooserFinished
@@ -855,6 +856,17 @@ fun AppRoot(
     var recordingPlayerReturnToGuide by remember { mutableStateOf(false) }
     var guideChannelRequest by remember { mutableStateOf<PlayerReturnFocus?>(null) }
     var simpleGuidePlayerReturn by remember(profileGeneration) { mutableStateOf<LivePlayerKey?>(null) }
+    var simpleRecordingsReturn by remember(profileGeneration) { mutableStateOf<Pair<LivePlayerKey, DvrEntryId>?>(null) }
+    LaunchedEffect(currentDestination, simpleRecordingsReturn) {
+        simpleRecordingsReturn?.let { if (it.first !in backStack) simpleRecordingsReturn = null }
+    }
+    fun popRecordingPlayer(route: RecordingPlayerKey) {
+        if (backStack.lastOrNull() != route || !backStack.popNavigation()) return
+        simpleRecordingsReturn?.let { (origin, _) ->
+            if (backStack.lastOrNull() == origin) simpleRecordingsReturn = origin to DvrEntryId(route.recordingId)
+        }
+        recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
+    }
     var guideGenreRequest by remember { mutableStateOf<at.bernhardberger.tvhplayer.core.ProgrammeCategory?>(null) }
     var guideGenre by rememberSaveable { mutableStateOf(at.bernhardberger.tvhplayer.core.ProgrammeCategory.ALL) }
     val homeFocus = remember(profileGeneration) { mutableStateOf<at.bernhardberger.tvhplayer.core.HomeFocusKey?>(null) }
@@ -883,8 +895,9 @@ fun AppRoot(
     // Both Back and a terminal failure return to the same player; only that player retries.
     fun returnFromSimpleGuide() {
         if (backStack.lastOrNull() != GuideKey) return
-        val player = backStack.getOrNull(backStack.lastIndex - 1) as? LivePlayerKey ?: return
-        simpleGuidePlayerReturn = player
+        val player = backStack.getOrNull(backStack.lastIndex - 1)
+        if (player !is LivePlayerKey && player !is RecordingPlayerKey) return
+        simpleGuidePlayerReturn = player as? LivePlayerKey
         backStack.popNavigation()
     }
     LaunchedEffect(simpleGuide, playbackState, playerEntry.pending) {
@@ -1232,9 +1245,8 @@ fun AppRoot(
         endStart = null
         recordingEnd = null
         if (pop) {
-            backStack.popNavigation()
+            popRecordingPlayer(current.route)
             recordingEndOrigin = backStack.lastOrNull()
-            recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
         }
         if (stop) playbackSelectionScope.launch {
             pending?.join()
@@ -1260,8 +1272,8 @@ fun AppRoot(
         if (visibleRecordingEnd != null) return@LaunchedEffect
         val route = currentDestination as? RecordingPlayerKey
         fun returnToOrigin() {
-            if (backStack.lastOrNull() == route) {
-                backStack.popNavigation()
+            if (route != null && backStack.lastOrNull() == route) {
+                popRecordingPlayer(route)
                 recordingEndOrigin = backStack.lastOrNull()
             }
         }
@@ -1471,8 +1483,13 @@ fun AppRoot(
             ) ?: return@request
             val destination = LivePlayerKey(target.channelId.value, target.channelName)
             if (simpleGuide && backStack.lastOrNull() == GuideKey) {
-                backStack.popNavigation()
-                backStack[backStack.lastIndex] = destination
+                if (backStack.getOrNull(backStack.lastIndex - 1) is RecordingPlayerKey) {
+                    simpleRecordingsReturn = null
+                    backStack.replaceRoot(destination)
+                } else {
+                    backStack.popNavigation()
+                    backStack[backStack.lastIndex] = destination
+                }
             } else {
                 // A player already open for another channel is replaced.
                 if (backStack.lastOrNull() is LivePlayerKey) backStack.popNavigation()
@@ -1769,6 +1786,42 @@ fun AppRoot(
                                 onGuideReturnConsumed = {
                                     if (simpleGuidePlayerReturn == destination) simpleGuidePlayerReturn = null
                                 },
+                                returningToRecording = simpleRecordingsReturn
+                                    ?.takeIf { it.first == destination && currentDestination == destination }?.second,
+                                onRecordingReturnConsumed = {
+                                    if (simpleRecordingsReturn?.first == destination) simpleRecordingsReturn = null
+                                },
+                                onPlayFromRecordings = { channel, selection, start, onInstalling ->
+                                    playerEntry.runRequest play@{
+                                        browseSteps.withdrawPending()
+                                        browseSteps.joinStart()
+                                        browseStop?.join()
+                                        val observation = tvheadendSession.observation.value
+                                        if (backStack.lastOrNull() != destination || !routingIsCurrent() ||
+                                            observation.currentSession !== selection.currentSession) return@play false
+                                        val origin = if (channel.value == destination.channelId) destination else
+                                            LivePlayerKey(channel.value, observation.channel(channel)?.name.orEmpty())
+                                        var started = false
+                                        var installing = false
+                                        val target = playbackOrchestrator.requestRecordingPlayer(
+                                            playingNow().first, playingNow().second, selection.recordingId,
+                                            startPlayback = {
+                                                started = playbackRuntime.playRecording(selection, start, onInstalling = {
+                                                    installing = true
+                                                    onInstalling()
+                                                })?.isStarted == true
+                                            },
+                                        ) ?: return@play false
+                                        // Once live can be retired, the recording player owns any start error, as in Full.
+                                        if (!started && !installing) return@play false
+                                        // Do not suspend between replacing playback and publishing its route.
+                                        if (backStack.lastOrNull() != destination || !routingOwnerIsCurrent()) return@play false
+                                        backStack[backStack.lastIndex] = origin
+                                        simpleRecordingsReturn = origin to target.recordingId
+                                        backStack.pushTransient(recordingPlayerKey(target.recordingId, start))
+                                        true
+                                    }
+                                },
                                 onLeaveSimpleMode = {
                                     settingsScope.launch {
                                         changeUser(profileOwner.userProfiles.first().lastFull?.id, leavingSimple = true)
@@ -1896,10 +1949,13 @@ fun AppRoot(
                             )
                         } else if (backStack.any { it === destination }) {
                             RecordingPlayerRouteContent(
+                                viewingPolicy = viewingPolicy,
                                 onShowGuide = { channelId, programme ->
-                                    guideChannelRequest = PlayerReturnFocus(channelId, channelId,
-                                        programme?.id, programme?.start?.epochSeconds)
-                                    navigateTopLevel(GuideKey)
+                                    if (backStack.lastOrNull() == destination && (!simpleMode || viewingPolicy.guide)) {
+                                        guideChannelRequest = PlayerReturnFocus(channelId, channelId,
+                                            programme?.id, programme?.start?.epochSeconds)
+                                        if (simpleMode) backStack.add(GuideKey) else navigateTopLevel(GuideKey)
+                                    }
                                 },
                                 targetAspect = targetAspect,
                                 contentAllowed = contentAllowed,
@@ -1907,13 +1963,10 @@ fun AppRoot(
                                 playbackStart = destination.start.toPlaybackStart(),
                                 connectionState = connectionState,
                                 onReconnect = appVm::reconnectNow,
-                                onClose = {
-                                    backStack.popNavigation()
-                                    recordingPlayerReturnToGuide = backStack.lastOrNull() == GuideKey
-                                },
-                                onOpenConnectionSettings = {
+                                onClose = { popRecordingPlayer(destination) },
+                                onOpenConnectionSettings = if (simpleMode) null else ({
                                     navigateTopLevel(SettingsKey(SettingsSection.CONNECTION))
-                                },
+                                }),
                                 playNextPending = playNextStart?.first === destination,
                                 onPlayNext = { press, onAccepted ->
                                     launchRecordingPlayNext(destination, press, onAccepted, playNextStartState,

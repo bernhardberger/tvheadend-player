@@ -372,8 +372,9 @@ class AppProfileOwner(
     suspend fun setUserProfileMode(id: String, mode: UserProfileMode) =
         mutate { playerSettings.userProfiles.setMode(id, mode) }
 
-    suspend fun setSimpleSwitches(id: String, pauseAndRewind: Boolean? = null, guide: Boolean? = null) =
-        mutate { playerSettings.userProfiles.setSimpleSwitches(id, pauseAndRewind, guide) }
+    suspend fun setSimpleSwitches(
+        id: String, pauseAndRewind: Boolean? = null, guide: Boolean? = null, recordings: Boolean? = null,
+    ) = mutate { playerSettings.userProfiles.setSimpleSwitches(id, pauseAndRewind, guide, recordings) }
 
     suspend fun setStartWithUserProfile(id: String?, askAtStartup: Boolean = false) =
         mutate { playerSettings.userProfiles.setStartWith(id, askAtStartup) }

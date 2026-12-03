@@ -52,6 +52,7 @@ internal fun RecordingDetailsHost(
     backEnabled: Boolean = true,
     visibilityAlpha: State<Float>? = null,
     onRuleEditorActive: (Boolean) -> Unit = {},
+    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
 ) {
     val departing = LocalPlayerEntryHandoff.current?.departing == true
     val entryPending = rememberPlayerEntryPending()
@@ -76,8 +77,12 @@ internal fun RecordingDetailsHost(
     }
     val channel = opened.channelId?.let(displayObservation::channel)
     val playing = capability != null && playingId == opened.id
-    val canModify = capability != null && (displayObservation.sessionState as? SessionState.Ready)
+    val canModify = !viewingPolicy.simpleMode && capability != null && (displayObservation.sessionState as? SessionState.Ready)
         ?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
+    val actions = recordingDetailsActions(opened, admission, canModify,
+        channel != null, playing = playing, nowSec = displayNowSec,
+        ruleAvailable = displayObservation.recordingRuleAvailable(opened))
+        .filter { it != BrowseContextAction.SHOW_GUIDE || viewingPolicy.guide }
     var pending by remember { mutableStateOf<DvrMutationAction?>(null) }
     var focusedAction by remember { mutableStateOf(initialAction) }
     var confirmationKey by remember { mutableStateOf<Key?>(null) }
@@ -116,15 +121,13 @@ internal fun RecordingDetailsHost(
                 recordingConfigurations = displayObservation.currentDvrConfigurations().takeIf { capability != null }.orEmpty(),
                 recordingAdmission = admission,
                 recordingKind = displayObservation.recordingRuleKind(opened),
-                actions = recordingDetailsActions(opened, admission, canModify,
-                    channel != null, playing = playing, nowSec = displayNowSec,
-                    ruleAvailable = displayObservation.recordingRuleAvailable(opened)),
+                actions = actions,
                 initialAction = focusedAction,
                 backEnabled = backEnabled && pending == null && !editingRule && !mutationBusy && !keepingUntil,
                 visibilityAlpha = visibilityAlpha,
                 onClose = onClose,
                 onAction = handle@{ action ->
-                    if (mutationBusy) return@handle
+                    if (mutationBusy || (viewingPolicy.simpleMode && action !in actions)) return@handle
                     val current = currentObservation()
                     val session = capability?.takeIf { current.currentSession === it }
                     when (action) {

@@ -514,6 +514,7 @@
     <string name="settings_profiles_pause_and_rewind">一時停止と巻き戻し</string>
     <string name="settings_profiles_pause_and_rewind_description">見逃した場面まで巻き戻せます</string>
     <string name="settings_profiles_guide_description">プレーヤーから番組表を開けます</string>
+    <string name="settings_profiles_recordings_description">録画を見たり、番組を録画したりできます</string>
     <string name="settings_profiles_rename">プロフィール名を変更</string>
     <string name="settings_profiles_name_guidance">このプロフィールを使う人や部屋の名前を入力してください。</string>
     <string name="settings_profiles_name_invalid">他のプロフィールで使われていない名前を入力してください。</string>

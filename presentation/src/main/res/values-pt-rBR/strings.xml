@@ -552,6 +552,7 @@
     <string name="settings_profiles_pause_and_rewind">Pausar e retroceder</string>
     <string name="settings_profiles_pause_and_rewind_description">Retroceda até o trecho que perdeu</string>
     <string name="settings_profiles_guide_description">Abra o guia de TV pelo player</string>
+    <string name="settings_profiles_recordings_description">Assista a gravações e grave programas</string>
     <string name="settings_profiles_rename">Renomear perfil de usuário</string>
     <string name="settings_profiles_name_guidance">Digite o nome da pessoa que vai usar o perfil ou do cômodo onde ele será usado.</string>
     <string name="settings_profiles_name_invalid">Digite um nome que nenhum outro perfil de usuário use.</string>

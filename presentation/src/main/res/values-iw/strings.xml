@@ -552,6 +552,7 @@
     <string name="settings_profiles_pause_and_rewind">השהיה והרצה לאחור</string>
     <string name="settings_profiles_pause_and_rewind_description">הרצה לאחור לקטע שהוחמץ</string>
     <string name="settings_profiles_guide_description">פתיחת מדריך התוכניות מתוך הנגן</string>
+    <string name="settings_profiles_recordings_description">צפייה בהקלטות והקלטת תוכניות</string>
     <string name="settings_profiles_rename">שינוי שם פרופיל הצפייה</string>
     <string name="settings_profiles_name_guidance">יש להזין את שם האדם שהפרופיל מיועד לו או את שם החדר שבו ישתמשו בו.</string>
     <string name="settings_profiles_name_invalid">יש להזין שם שאינו בשימוש בפרופיל צפייה אחר.</string>

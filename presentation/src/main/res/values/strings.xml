@@ -718,6 +718,7 @@
     <string name="settings_profiles_pause_and_rewind">Pause and rewind</string>
     <string name="settings_profiles_pause_and_rewind_description">Rewind to what you missed</string>
     <string name="settings_profiles_guide_description">Open the TV guide from the player</string>
+    <string name="settings_profiles_recordings_description">Watch and make recordings</string>
     <string name="settings_profiles_rename">Rename profile</string>
     <string name="settings_profiles_name_guidance">Name the person or room that will use it.</string>
     <string name="settings_profiles_name_invalid">Enter a name that no other profile uses.</string>

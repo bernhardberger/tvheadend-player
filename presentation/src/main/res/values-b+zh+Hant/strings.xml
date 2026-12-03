@@ -514,6 +514,7 @@
     <string name="settings_profiles_pause_and_rewind">暫停及倒轉</string>
     <string name="settings_profiles_pause_and_rewind_description">倒轉補看錯過的內容</string>
     <string name="settings_profiles_guide_description">從播放器開啟節目表</string>
+    <string name="settings_profiles_recordings_description">觀看錄影並錄製節目</string>
     <string name="settings_profiles_rename">重新命名個人檔案</string>
     <string name="settings_profiles_name_guidance">請輸入使用者的姓名，或使用此個人檔案的房間名稱。</string>
     <string name="settings_profiles_name_invalid">請輸入其他個人檔案未使用的名稱。</string>

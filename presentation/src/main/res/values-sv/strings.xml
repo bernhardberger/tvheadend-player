@@ -533,6 +533,7 @@
     <string name="settings_profiles_pause_and_rewind">Pausa och spola tillbaka</string>
     <string name="settings_profiles_pause_and_rewind_description">Spola tillbaka till det du missade</string>
     <string name="settings_profiles_guide_description">Öppna tv-guiden från spelaren</string>
+    <string name="settings_profiles_recordings_description">Titta på inspelningar och spela in program</string>
     <string name="settings_profiles_rename">Byt namn på användarprofil</string>
     <string name="settings_profiles_name_guidance">Ange namnet på personen som ska använda profilen eller rummet där den ska användas.</string>
     <string name="settings_profiles_name_invalid">Ange ett namn som ingen annan användarprofil har.</string>

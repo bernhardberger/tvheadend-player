@@ -93,6 +93,9 @@ internal fun PlayerActionRow(
     showPause: Boolean = onLeaveSimpleMode == null,
     onGuide: (() -> Unit)? = null,
     guideFocus: FocusRequester? = null,
+    onRecordings: (() -> Unit)? = null,
+    recordingsFocus: FocusRequester? = null,
+    showStop: Boolean = onLeaveSimpleMode == null,
 ) {
     val playPause = stringResource(if (paused) R.string.play else R.string.pause)
     val settings = stringResource(R.string.nav_settings)
@@ -100,9 +103,9 @@ internal fun PlayerActionRow(
     val playbackActions = listOfNotNull(
         if (showPause) PlayerAction("player-pause", playPause,
             if (paused) AppR.drawable.ic_play_arrow else AppR.drawable.ic_pause, onTogglePause, pauseFocus) else null,
-        if (onLeaveSimpleMode == null) PlayerAction("player-stop", stringResource(R.string.stop_playback),
+        if (showStop) PlayerAction("player-stop", stringResource(R.string.stop_playback),
             AppR.drawable.ic_stop, onStop, stopFocus) else null,
-        onRecord?.takeIf { onLeaveSimpleMode == null }?.let { PlayerAction("player-record", stringResource(R.string.record),
+        onRecord?.let { PlayerAction("player-record", stringResource(R.string.record),
             AppR.drawable.ic_fiber_manual_record, it, recordFocus, recordingStatusSpoken(recordState, rule = null)) },
     )
     val otherActions = listOfNotNull(
@@ -114,6 +117,8 @@ internal fun PlayerActionRow(
             AppR.drawable.ic_event_list, it, scheduleFocus) },
         onGuide?.let { PlayerAction("player-guide", stringResource(R.string.nav_epg),
             AppR.drawable.ic_event, it, guideFocus) },
+        onRecordings?.let { PlayerAction("player-recordings", stringResource(R.string.nav_recordings),
+            AppR.drawable.ic_video_library, it, recordingsFocus) },
         PlayerAction("player-settings", settings, AppR.drawable.ic_settings, onSettings, settingsFocus),
         onLeaveSimpleMode?.let { PlayerAction("player-leave", stringResource(R.string.simple_mode_leave),
             AppR.drawable.ic_exit_to_app, it, leaveFocus) },

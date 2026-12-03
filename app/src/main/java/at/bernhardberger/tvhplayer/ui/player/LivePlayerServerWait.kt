@@ -67,6 +67,7 @@ internal class LivePlayerServerWaitState(
     private val playerRecovery: State<Boolean>,
     private val sessionSeen: State<Boolean>,
     private val simpleMode: State<Boolean>,
+    private val blockedKeys: MutableSet<Int>,
 ) {
     /** The observation the wait shows its channel logo for: its profile names the saved copy. */
     val artworkObservation: SessionObservation get() = observation.value
@@ -123,24 +124,22 @@ internal class LivePlayerServerWaitState(
     fun closePlayer() = close.close()
 
     /**
-     * Every non-system key but Back is consumed, down, repeats and up. A down opens a key
-     * cycle, so the up of a key still held when the session arrives cannot activate the chrome.
+     * A panel keeps its navigation during either kind of wait. Other keys are blocked for
+     * their full cycle, even if the wait ends or the panel closes before key-up.
      */
-    fun consumesKey(event: KeyEvent, layerState: LivePlayerLayerState): Boolean {
-        if (presentation !is MainStartupPresentation.Passive) return false
+    fun consumesKey(event: KeyEvent, panelOwnsWait: Boolean, panelKey: Boolean): Boolean {
         val native = event.nativeKeyEvent
-        if (native.keyCode == AndroidKeyEvent.KEYCODE_BACK ||
-            at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(native.keyCode)
-        ) return false
-        trackOpeningKeyCycle(native, layerState)
-        return true
-    }
-
-    private fun trackOpeningKeyCycle(native: AndroidKeyEvent, layerState: LivePlayerLayerState) {
-        when (native.action) {
-            AndroidKeyEvent.ACTION_DOWN -> if (native.repeatCount == 0) layerState.core.beginOpeningKeyCycle(native.keyCode)
-            AndroidKeyEvent.ACTION_UP -> layerState.core.endOpeningKeyCycle(native.keyCode)
+        val code = native.keyCode
+        if (code in blockedKeys) {
+            if (native.action == AndroidKeyEvent.ACTION_UP) blockedKeys.remove(code)
+            return true
         }
+        val wait = presentation ?: return false
+        if (code == AndroidKeyEvent.KEYCODE_BACK || (panelOwnsWait && panelKey) ||
+            (!panelOwnsWait && wait !is MainStartupPresentation.Passive) ||
+            at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(code)) return false
+        if (native.action == AndroidKeyEvent.ACTION_DOWN) blockedKeys.add(code)
+        return true
     }
 
 }
@@ -171,6 +170,7 @@ internal fun rememberLivePlayerServerWait(
     val now = remember(channelStartAtMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
     val recovery = rememberUpdatedState(playerRecovery)
     val simple = rememberUpdatedState(simpleMode)
+    val blockedKeys = remember(close) { mutableSetOf<Int>() }
     LaunchedEffect(channelStartAtMillis) {
         if (channelStartAtMillis != null) {
             delay((channelStartAtMillis + CHANNEL_START_CONNECTION_GRACE_MILLIS - now.value).coerceAtLeast(0L))
@@ -180,7 +180,7 @@ internal fun rememberLivePlayerServerWait(
     val state = remember(close, channelStartAtMillis, observation, connection) {
         LivePlayerServerWaitState(
             hasSession, observation, connection, close, reconnect, connectionSettings,
-            channelStartAtMillis, now, recovery, sessionSeen, simple,
+            channelStartAtMillis, now, recovery, sessionSeen, simple, blockedKeys,
         )
     }
     SideEffect {
@@ -204,8 +204,9 @@ internal fun LivePlayerServerWait(
     announceStatus: Boolean = true,
     freshStart: Boolean = false,
     simpleRetry: SimpleRetry? = null,
+    visible: Boolean = true,
 ) {
-    val presentation = state.presentation
+    val presentation = state.presentation.takeIf { visible }
     val passive = presentation as? MainStartupPresentation.Passive
     val connecting = passive != null
     // Nothing here takes focus; the screen keeps it, so a key reaches no action behind the wait.

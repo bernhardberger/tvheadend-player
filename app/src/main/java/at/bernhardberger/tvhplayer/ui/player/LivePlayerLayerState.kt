@@ -18,13 +18,15 @@ import at.bernhardberger.tvhplayer.core.PlayerForegroundLayer
 import at.bernhardberger.tvhplayer.core.PlayerForegroundContext
 import at.bernhardberger.tvhplayer.core.PlayerSeekPreviewPhase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private const val LIVE_PLAYER_AUTO_HIDE_MS = 5_000L
 
 /** Actions Back from the rail returns to: every action-row button the rail can be entered from. */
 private val RailReturnActions = setOf(
     "player-pause", "player-stop", "player-record", "player-audio", "player-info", "player-schedule", "player-guide",
-    "player-settings", "player-leave",
+    "player-settings", "player-leave", "player-recordings",
 )
 
 /**
@@ -33,7 +35,7 @@ private val RailReturnActions = setOf(
  */
 @Stable
 internal class LivePlayerLayerState(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     autoHideTimeoutMillis: Long,
     bannerTimeoutMillis: Long = PLAYER_BANNER_MS,
 ) {
@@ -47,6 +49,13 @@ internal class LivePlayerLayerState(
 
     var confirmationVisible by mutableStateOf(false)
         private set
+    var recordingsOpen by mutableStateOf(false)
+        private set
+    var recordingFocus by mutableStateOf<at.bernhardberger.tvheadend.sdk.core.DvrEntryId?>(null)
+        private set
+    private var recordingStart: Job? = null
+    var recordingStartInstalling by mutableStateOf(false)
+        private set
 
     /** Info, the options and the chrome; the drawer and the schedule cover the chrome too. */
     val core = PlayerLayerState(
@@ -55,12 +64,50 @@ internal class LivePlayerLayerState(
         bannerTimeoutMillis = bannerTimeoutMillis,
         // Over the full menu, focus returns to the gear the menu belongs to.
         quickListOverMenuReturn = "player-settings",
-        screenLayerOpen = { channelDrawerOpen || scheduleOpen || confirmationVisible },
+        screenLayerOpen = { channelDrawerOpen || scheduleOpen || recordingsOpen || confirmationVisible },
         closeScreenLayers = {
             channelDrawerOpen = false
             confirmationVisible = false
+            dismissRecordings()
         },
     )
+
+    fun openRecordings(focus: at.bernhardberger.tvheadend.sdk.core.DvrEntryId? = null) {
+        core.yieldToScreenLayer()
+        recordingFocus = focus
+        recordingsOpen = true
+    }
+
+    fun closeRecordings() {
+        if (recordingStartInstalling) return
+        dismissRecordings()
+        core.restoreControl = "player-recordings"
+        showControls()
+    }
+
+    private fun dismissRecordings() {
+        recordingsOpen = false
+        cancelRecordingStart()
+    }
+
+    fun cancelRecordingStart(): Boolean {
+        if (recordingStartInstalling) return false
+        recordingStart?.cancel()
+        return true
+    }
+
+    fun startRecordingFromList(play: suspend (onInstalling: () -> Unit) -> Unit) {
+        if (!recordingsOpen || recordingStart?.isActive == true) return
+        val previous = recordingStart
+        recordingStart = scope.launch {
+            previous?.join()
+            try {
+                play { recordingStartInstalling = true }
+            } finally {
+                recordingStartInstalling = false
+            }
+        }
+    }
 
     fun showScheduleDetails(event: at.bernhardberger.tvheadend.sdk.core.EpgEvent?) {
         scheduleDetails = event
@@ -108,7 +155,7 @@ internal class LivePlayerLayerState(
         // Options own a preview/undo session; do not dispose it to cover it with Schedule.
         if (core.optionsPage != null) return
         if (foregroundLayer in setOf(PlayerForegroundLayer.RECOVERY, PlayerForegroundLayer.TERMINAL_ERROR,
-                PlayerForegroundLayer.CONFIRMATION)) return
+                PlayerForegroundLayer.CONFIRMATION, PlayerForegroundLayer.RECORDINGS)) return
         openingKeyCode?.let(core::beginOpeningKeyCycle)
         if (scheduleOpen) closeSchedule() else {
             prepare()
@@ -251,6 +298,7 @@ internal class LivePlayerLayerState(
         seekPreviewPhase = seekPreviewPhase,
         controlsVisible = core.chrome.controlsVisible,
         scheduleVisible = scheduleOpen,
+        recordingsVisible = recordingsOpen,
     )
 
     fun dispose() {
