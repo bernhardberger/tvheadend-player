@@ -6,6 +6,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -153,21 +155,20 @@ internal fun ChannelSchedule(
         }
     }
     val backCycle = rememberBackKeyCycle()
-    Column(modifier.backKeyCycleFocus(backCycle).onPreviewKeyEvent { event ->
+    PlayerListPanelColumn(modifier.backKeyCycleFocus(backCycle).onPreviewKeyEvent { event ->
         if (event.key != Key.Back) return@onPreviewKeyEvent false
         backCycle.handle(event.type == KeyEventType.KeyDown, event.nativeKeyEvent.repeatCount,
             event.nativeKeyEvent.isCanceled) { back() }
-    }.semantics { paneTitle = title }, verticalArrangement = Arrangement.spacedBy(TvSpacing12)) {
+    }.semantics { paneTitle = title }) {
         // The options sheet's header: its title on the rows' text keyline, the clock as its quiet value.
-        Row(Modifier.fillMaxWidth().padding(start = ScheduleTextKeyline, end = ScheduleTextKeyline, top = PlaybackPanelHeaderTop),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TvSpacing12)) {
+        PlayerListPanelHeader {
             PiconBox(channel?.icon, Modifier.size(56.dp, 32.dp))
             ChannelTitle(channel?.number, channelName, Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge)
             Text(formatClock(nowSec), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = TvTextTertiaryAlpha))
         }
-        if (offline) Row(Modifier.fillMaxWidth().padding(horizontal = ScheduleTextKeyline).semantics { liveRegion = LiveRegionMode.Polite },
+        if (offline) Row(Modifier.fillMaxWidth().padding(horizontal = PlayerListTextKeyline).semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TvSpacing12)) {
             ProgrammeStatusLine(stringResource(R.string.channel_schedule_offline), AppR.drawable.ic_error_outlined,
                 "channel-schedule-offline", Modifier.weight(1f), maxLines = 2)
@@ -179,25 +180,17 @@ internal fun ChannelSchedule(
             Column(Modifier.weight(1f).focusRequester(emptyFocus).focusable()
                 .clearAndSetSemantics { contentDescription = description }.testTag("channel-schedule-loading"),
                 verticalArrangement = Arrangement.spacedBy(TvSpacing12)) {
-                Row(Modifier.padding(horizontal = ScheduleTextKeyline), horizontalArrangement = Arrangement.spacedBy(TvSpacing16 * 2)) {
+                Row(Modifier.padding(horizontal = PlayerListTextKeyline), horizontalArrangement = Arrangement.spacedBy(TvSpacing16 * 2)) {
                     repeat(3) { SkeletonLine(Modifier.width(56.dp), style = MaterialTheme.typography.titleMedium, widthFraction = 1f) }
                 }
                 val skeleton = rememberLazyListState()
-                LazyColumn(state = skeleton, userScrollEnabled = false, contentPadding = ScheduleListPadding,
-                    modifier = Modifier.fillMaxSize()
-                        .listEdgeFades(skeleton, topFadeHeight = PlayerScheduleTopFadeHeight)) {
+                PlayerListPanelRows(skeleton, Modifier.fillMaxSize(), userScrollEnabled = false) {
                     items(ScheduleSkeletonRows) { ScheduleSkeletonRow(timeWidth) }
                 }
             }
         } else if (events.isEmpty()) {
-            Column(Modifier.padding(horizontal = ScheduleTextKeyline), verticalArrangement = Arrangement.spacedBy(TvSpacing12)) {
-                Text(stringResource(R.string.no_epg), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.channel_schedule_empty), style = MaterialTheme.typography.bodyMedium,
-                    color = TvTextColors.secondary)
-                Button(onClick = onClose, modifier = Modifier.padding(top = TvSpacing12).then(arrivalFocus(emptyFocus))) {
-                    Text(stringResource(R.string.close))
-                }
-            }
+            PlayerListPanelEmpty(stringResource(R.string.channel_schedule_empty), emptyFocus, onClose,
+                title = stringResource(R.string.no_epg))
         } else {
             // The selected day's tab stays whole in view wherever the list or the tabs moved it.
             val tabInView = remember(days) { days.associateWith { BringIntoViewRequester() } }
@@ -275,10 +268,7 @@ internal fun ChannelSchedule(
                 }
             }
             CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
-                LazyColumn(state = listState, contentPadding = ScheduleListPadding,
-                    modifier = Modifier.weight(1f)
-                        .listEdgeFades(listState, topFadeHeight = PlayerScheduleTopFadeHeight)
-                        .testTag("channel-schedule-list")) {
+                PlayerListPanelRows(listState, Modifier.weight(1f), tag = "channel-schedule-list") {
                     itemsIndexed(events, key = { _, event -> event.id.value }) { index, event ->
                         val day = date(event)
                         val previous = events.getOrNull(index - 1)
@@ -296,11 +286,7 @@ internal fun ChannelSchedule(
                                 onClick = { onOpen(event) },
                                 onContextMenu = onContextMenu?.let { open -> { open(event) } },
                                 modifier = Modifier.focusRequester(rowFocus.getValue(event.id))
-                                    .focusProperties {
-                                        left = FocusRequester.Cancel; right = FocusRequester.Cancel
-                                        if (index == 0) up = selectedTabFocus
-                                        if (index == events.lastIndex) down = FocusRequester.Cancel
-                                    }
+                                    .playerListRowFocus(index, events.lastIndex, selectedTabFocus)
                                     .onFocusChanged { if (it.isFocused) { rowOwnsFocus = true; focusedEvent = event; selectedDay = day; onFocused(event) } })
                         }
                     }
@@ -315,12 +301,57 @@ internal fun ChannelSchedule(
     }
 }
 
-/** The text keyline of the panel: its padding plus a list row's own text inset. */
-private val ScheduleTextKeyline = PlaybackPanelPadding + PlaybackRowTextInset
+/** Text aligns with the content of a TV list row, inside its padded focused fill. */
+internal val PlayerListTextKeyline = PlaybackPanelPadding + PlaybackRowTextInset
 internal val PlayerScheduleTopFadeHeight = 48.dp
 
-/** Rows sit inside the panel's padding and run to its bottom edge behind the shared fade. */
-private val ScheduleListPadding = PaddingValues(start = PlaybackPanelPadding, end = PlaybackPanelPadding, bottom = ListBottomReserve)
+@Composable
+internal fun PlayerListPanelColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(TvSpacing12), content = content)
+
+@Composable
+internal fun PlayerListPanelHeader(content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = PlayerListTextKeyline, end = PlayerListTextKeyline, top = PlaybackPanelHeaderTop),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TvSpacing12),
+    content = content,
+)
+
+@Composable
+internal fun PlayerListPanelEmpty(
+    message: String, closeFocus: FocusRequester, onClose: () -> Unit, title: String? = null,
+) {
+    Column(
+        Modifier.padding(horizontal = PlayerListTextKeyline),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing12),
+    ) {
+        if (title != null) Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = TvTextColors.secondary)
+        Button(onClick = onClose, modifier = Modifier.padding(top = TvSpacing12).then(arrivalFocus(closeFocus))) {
+            Text(stringResource(R.string.close))
+        }
+    }
+}
+
+@Composable
+internal fun PlayerListPanelRows(
+    state: LazyListState, modifier: Modifier = Modifier, tag: String? = null,
+    userScrollEnabled: Boolean = true, content: LazyListScope.() -> Unit,
+) = LazyColumn(
+    state = state, userScrollEnabled = userScrollEnabled,
+    contentPadding = PaddingValues(start = PlaybackPanelPadding, end = PlaybackPanelPadding,
+        bottom = ListBottomReserve),
+    modifier = modifier.listEdgeFades(state, topFadeHeight = PlayerScheduleTopFadeHeight)
+        .then(if (tag == null) Modifier else Modifier.testTag(tag)),
+    content = content,
+)
+
+internal fun Modifier.playerListRowFocus(index: Int, lastIndex: Int, firstUp: FocusRequester = FocusRequester.Cancel) =
+    focusProperties {
+        left = FocusRequester.Cancel
+        right = FocusRequester.Cancel
+        if (index == 0) up = firstUp
+        if (index == lastIndex) down = FocusRequester.Cancel
+    }
 
 private val ScheduleArtworkSize = DpSize(80.dp, 45.dp)
 private const val ScheduleSkeletonRows = 5

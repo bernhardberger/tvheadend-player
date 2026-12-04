@@ -582,6 +582,7 @@
     <string name="close">إغلاق</string>
     <string name="stop_playback">إيقاف التشغيل</string>
     <string name="playback_options">خيارات التشغيل</string>
+    <string name="simple_mode_leave_option">مغادرة الوضع المبسّط</string>
     <string name="simple_mode_leave">مغادرة</string>
     <string name="simple_mode_stay">متابعة المشاهدة</string>
     <string name="simple_mode_leave_question">مغادرة الوضع المبسّط؟</string>

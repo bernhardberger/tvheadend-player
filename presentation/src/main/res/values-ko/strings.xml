@@ -487,6 +487,7 @@
     <string name="close">닫기</string>
     <string name="stop_playback">재생 중지</string>
     <string name="playback_options">재생 옵션</string>
+    <string name="simple_mode_leave_option">간편 모드 나가기</string>
     <string name="simple_mode_leave">나가기</string>
     <string name="simple_mode_stay">계속 시청</string>
     <string name="simple_mode_leave_question">간편 모드를 종료할까요?</string>

@@ -544,6 +544,7 @@
     <string name="close">Zamknij</string>
     <string name="stop_playback">Zatrzymaj odtwarzanie</string>
     <string name="playback_options">Opcje odtwarzania</string>
+    <string name="simple_mode_leave_option">Wyjdź z trybu uproszczonego</string>
     <string name="simple_mode_leave">Wyjdź</string>
     <string name="simple_mode_stay">Zostań</string>
     <string name="simple_mode_leave_question">Wyjść z trybu uproszczonego?</string>

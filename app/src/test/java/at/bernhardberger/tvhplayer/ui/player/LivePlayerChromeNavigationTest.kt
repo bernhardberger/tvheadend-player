@@ -168,16 +168,13 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         }
         revealControls()
         capture("details-focus", "player-info")
-        repeat(3) { key(Key.DirectionRight) }
-        capture("leave-focus", "player-leave")
+        compose.pressUntilFocused(hasTestTag("player-settings"), direction = Key.DirectionRight)
+        key(Key.DirectionCenter)
+        compose.pressUntilFocused(hasTestTag("playback-options-leave"), direction = Key.DirectionDown)
         key(Key.DirectionCenter)
         capture("leave-confirmation", "simple-mode-stay")
         key(Key.Back)
         compose.settleFrames(1, frameMillis = 320)
-
-        key(Key.DirectionLeft)
-        key(Key.DirectionCenter)
-        capture("options", "playback-options-audio")
         key(Key.Back)
         compose.settleFrames(1, frameMillis = 320)
         key(Key.DirectionDown)
@@ -569,7 +566,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
 
     @Test fun guideFromControlsRestoresTheFocusedButton() = guideRestoresAction(simpleMode = false)
 
-    @Test fun simpleGuideFromControlsRestoresLeave() = guideRestoresAction(simpleMode = true)
+    @Test fun simpleGuideFromControlsRestoresTheFocusedButton() = guideRestoresAction(simpleMode = true)
 
     @Test fun simpleMediaStopDoesNotCloseThePlayerWhileTuning() {
         var closes = 0
@@ -584,7 +581,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     private fun guideRestoresAction(simpleMode: Boolean) {
         screen(simpleMode = simpleMode, pauseAndRewind = true, guide = true)
         key(Key.DirectionDown)
-        val buttons = if (simpleMode) listOf("player-pause", "player-guide", "player-leave") else
+        val buttons = if (simpleMode) listOf("player-pause", "player-guide", "player-settings") else
             listOf("player-pause", "player-info", "player-settings", "player-schedule")
         for (button in buttons) {
             compose.onNodeWithTag(button).performSemanticsAction(SemanticsActions.RequestFocus)
@@ -623,7 +620,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     @Test fun downFromTheActionRowOpensRowsAndUpFromTheTopOrBackReturnsToTheAction() =
         channelRowsRestoreAction(simpleMode = false)
 
-    @Test fun simpleChannelRowsRestoreLeaveOnUpOrBack() = channelRowsRestoreAction(simpleMode = true)
+    @Test fun simpleChannelRowsRestoreSettingsOnUpOrBack() = channelRowsRestoreAction(simpleMode = true)
 
     private fun channelRowsRestoreAction(simpleMode: Boolean) {
         screen(simpleMode = simpleMode)
@@ -635,10 +632,9 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             compose.onNodeWithTag("player-channel-1-picon", useUnmergedTree = true).fetchSemanticsNode().id
         val peekedCardContent = firstCardContentId()
         for ((close, fullOrigin) in listOf(Key.DirectionUp to "player-settings", Key.Back to "player-record")) {
-            val origin = if (simpleMode) "player-leave" else fullOrigin
-            val horizontalSteps = when (origin) {
-                "player-record" -> 2
-                "player-leave" -> 3
+            val origin = if (simpleMode) "player-settings" else fullOrigin
+            val horizontalSteps = when {
+                simpleMode || origin == "player-record" -> 2
                 else -> 5
             }
             repeat(horizontalSteps) { key(Key.DirectionRight) }

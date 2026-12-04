@@ -1,31 +1,28 @@
 package at.bernhardberger.tvhplayer.ui.player
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import at.bernhardberger.tvheadend.sdk.core.DvrEntry
@@ -41,12 +38,19 @@ import at.bernhardberger.tvhplayer.core.offeredResumePosition
 import at.bernhardberger.tvhplayer.core.recordingOpenAction
 import at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection
 import at.bernhardberger.tvhplayer.presentation.R
+import at.bernhardberger.tvhplayer.ui.TvTextColors
+import at.bernhardberger.tvhplayer.ui.components.PlayerListPanelColumn
+import at.bernhardberger.tvhplayer.ui.components.PlayerListPanelEmpty
+import at.bernhardberger.tvhplayer.ui.components.PlayerListPanelHeader
+import at.bernhardberger.tvhplayer.ui.components.PlayerListPanelRows
+import at.bernhardberger.tvhplayer.ui.components.PlayerListTextKeyline
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
-import at.bernhardberger.tvhplayer.ui.components.PlaybackOptionsOverlayFrame
+import at.bernhardberger.tvhplayer.ui.components.playerListRowFocus
+import at.bernhardberger.tvhplayer.ui.components.rememberListEdgeBringIntoView
 import at.bernhardberger.tvhplayer.ui.screens.RecordingPlaybackChoice
 import at.bernhardberger.tvhplayer.ui.screens.recordings.RecordingListRow
 
-@OptIn(ExperimentalTvheadendApi::class)
+@OptIn(ExperimentalTvheadendApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun PlayerRecordings(
     observation: SessionObservation,
@@ -67,6 +71,7 @@ internal fun PlayerRecordings(
     var focus by remember { mutableStateOf(initialRecording) }
     var focusedOnce by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val bringIntoView = rememberListEdgeBringIntoView(listState, 0.dp)
     val rowFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
     val selectedIndex = entries.indexOfFirst { it.id == focus }.coerceAtLeast(0)
@@ -97,17 +102,12 @@ internal fun PlayerRecordings(
         }
     }
 
-    PlaybackOptionsOverlayFrame(paneTitle = title, panelTag = "player-recordings-panel", panelWidth = 480.dp) {
+    PlayerListPanel(paneTitle = title, panelTag = "player-recordings-panel") {
         ProvideArtworkSession(owner, observation) {
-            Column(Modifier.fillMaxSize().focusProperties { onExit = { if (choice == null) cancelFocusChange() } }
+            PlayerListPanelColumn(Modifier.focusProperties { onExit = { if (choice == null) cancelFocusChange() } }
                 .focusGroup()) {
-                Row(Modifier.fillMaxWidth().padding(
-                    start = PlaybackPanelPadding + PlaybackRowTextInset, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    Button(onClick = onClose, modifier = Modifier.focusRequester(closeFocus)) {
-                        Text(stringResource(R.string.close))
-                    }
+                PlayerListPanelHeader {
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 val status = when {
                     owner == null -> R.string.connection_offline_badge
@@ -116,26 +116,35 @@ internal fun PlayerRecordings(
                     observation.dvrState is DvrRepositoryState.Current -> R.string.recordings_empty
                     else -> R.string.recordings_loading
                 }
-                status?.let {
-                    Text(stringResource(it), Modifier.padding(horizontal = PlaybackPanelPadding + PlaybackRowTextInset,
-                        vertical = 8.dp))
+                if (entries.isEmpty() && status != null) {
+                    PlayerListPanelEmpty(stringResource(status), closeFocus, onClose)
                 }
-                LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = PlaybackPanelPadding, vertical = 8.dp)) {
-                    itemsIndexed(entries, key = { _, entry -> entry.id.value }) { index, entry ->
-                        val channel = entry.channelId?.let(observation::channel)
-                        RecordingListRow(
-                            entry = entry, piconPath = channel?.icon,
-                            resumePosition = offeredResumePosition(observation.recordingPlaybackAdmission(entry)),
-                            selected = false, focusTarget = index == selectedIndex, selectedFocus = rowFocus,
-                            onFocused = { focus = entry.id },
-                            onClick = {
-                                focus = entry.id
-                                unavailable = null
-                                play(entry.id)
-                            },
-                            playbackOnly = true, channelName = channel?.name ?: entry.channelName,
-                            recordingRule = null,
-                        )
+                if (entries.isNotEmpty()) {
+                    status?.let {
+                        Text(stringResource(it), Modifier.padding(horizontal = PlayerListTextKeyline)
+                            .semantics { liveRegion = LiveRegionMode.Polite }, color = TvTextColors.secondary,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
+                        PlayerListPanelRows(listState, Modifier.weight(1f)) {
+                            itemsIndexed(entries, key = { _, entry -> entry.id.value }) { index, entry ->
+                                val channel = entry.channelId?.let(observation::channel)
+                                RecordingListRow(
+                                    entry = entry, piconPath = channel?.icon,
+                                    resumePosition = offeredResumePosition(observation.recordingPlaybackAdmission(entry)),
+                                    selected = false, focusTarget = index == selectedIndex, selectedFocus = rowFocus,
+                                    modifier = Modifier.playerListRowFocus(index, entries.lastIndex),
+                                    onFocused = { focus = entry.id },
+                                    onClick = {
+                                        focus = entry.id
+                                        unavailable = null
+                                        play(entry.id)
+                                    },
+                                    playbackOnly = true, channelName = channel?.name ?: entry.channelName,
+                                    recordingRule = null,
+                                )
+                            }
+                        }
                     }
                 }
             }

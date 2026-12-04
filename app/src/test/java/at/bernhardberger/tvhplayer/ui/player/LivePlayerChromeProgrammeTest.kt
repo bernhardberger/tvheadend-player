@@ -171,27 +171,51 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         assertEquals(listOf("details-stop"), focused())
     }
 
-    @Test fun simpleRecordCreatesButDoesNotOfferStopOrCancel() {
-        screen(simpleMode = true, recordings = true)
+    @Test fun simpleRecordCreatesAndConfirmsStopOrCancel() {
+        screen(simpleMode = true, recordings = true, guide = true)
         session.dvrRepository.scriptScheduleEntry(DvrMutationResult.Confirmed(DvrEntryId(7)))
         key(Key.DirectionDown)
         compose.onNodeWithTag("player-record").performSemanticsAction(SemanticsActions.RequestFocus)
         key(Key.DirectionCenter)
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
 
-        for (state in listOf(DvrEntryState.RECORDING, DvrEntryState.SCHEDULED)) {
-            publishInfoRecording(state)
-            key(Key.DirectionCenter)
-            assertTrue(exists("programme-details-page"))
-            assertFalse(exists("two-column-first"))
-            assertFalse(exists("simple-mode-leave-confirm"))
-            assertFalse(exists("details-stop"))
-            assertFalse(exists("details-cancel"))
-            key(Key.Back)
-            assertEquals(listOf("player-record"), focused())
-        }
+        publishInfoRecording(DvrEntryState.RECORDING)
+        session.dvrRepository.scriptStopEntry(DvrMutationResult.Confirmed(Unit))
+        key(Key.DirectionCenter)
+        confirmInfoAction(destructive = true)
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY })
+
+        publishInfoRecording(DvrEntryState.SCHEDULED)
+        session.dvrRepository.scriptCancelEntry(DvrMutationResult.Confirmed(Unit))
+        key(Key.MediaRecord)
+        confirmInfoAction(destructive = true)
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
+
+        publishInfoRecording(DvrEntryState.SCHEDULED, autorecRuleId = AutorecRuleId("series"))
+        key(Key.DirectionCenter)
+        compose.onNodeWithTag("details-watch").assertIsFocused()
+        compose.onNodeWithTag("details-show_guide").assertExists()
+        assertFalse(exists("two-column-first") || exists("details-skip") || exists("details-edit_rule"))
+        key(Key.Back)
+        compose.onNodeWithTag("player-record").assertIsFocused()
+        key(Key.Back)
+        compose.onNodeWithTag("player-actions").assertDoesNotExist()
+
+        publishInfoRecording(DvrEntryState.RECORDING)
+        key(Key.MediaRecord)
+        compose.onNodeWithTag("two-column-first").assertIsFocused()
+        key(Key.Back)
+        compose.onNodeWithTag("two-column-first").assertDoesNotExist()
+        compose.onNodeWithTag("player-actions").assertDoesNotExist()
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY })
+        assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
+
+        publishInfoRecording(DvrEntryState.SCHEDULED, autorecRuleId = AutorecRuleId("series"))
+        key(Key.MediaRecord)
+        compose.onNodeWithTag("details-watch").assertIsFocused()
+        key(Key.Back)
+        compose.onNodeWithTag("player-actions").assertDoesNotExist()
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
-        assertEquals(0, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY || it == FakeSessionCall.DVR_CANCEL_ENTRY })
     }
 
     @Test fun recordControlSchedulesAndRequiresConfirmationToStop() {

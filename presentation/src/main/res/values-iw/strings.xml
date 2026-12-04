@@ -525,6 +525,7 @@
     <string name="close">סגירה</string>
     <string name="stop_playback">עצירת הניגון</string>
     <string name="playback_options">אפשרויות ניגון</string>
+    <string name="simple_mode_leave_option">יציאה מהמצב הפשוט</string>
     <string name="simple_mode_leave">יציאה</string>
     <string name="simple_mode_stay">המשך צפייה</string>
     <string name="simple_mode_leave_question">לצאת מהמצב הפשוט?</string>

@@ -506,6 +506,7 @@
     <string name="close">Kapat</string>
     <string name="stop_playback">Oynatmayı durdur</string>
     <string name="playback_options">Oynatma seçenekleri</string>
+    <string name="simple_mode_leave_option">Basit moddan çık</string>
     <string name="simple_mode_leave">Çık</string>
     <string name="simple_mode_stay">İzlemeye devam et</string>
     <string name="simple_mode_leave_question">Basit moddan çıkılsın mı?</string>

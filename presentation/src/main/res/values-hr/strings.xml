@@ -525,6 +525,7 @@
     <string name="close">Zatvori</string>
     <string name="stop_playback">Zaustavi reprodukciju</string>
     <string name="playback_options">Mogućnosti reprodukcije</string>
+    <string name="simple_mode_leave_option">Izađi iz jednostavnog načina rada</string>
     <string name="simple_mode_leave">Izađi</string>
     <string name="simple_mode_stay">Ostani</string>
     <string name="simple_mode_leave_question">Želiš li izaći iz jednostavnog načina rada?</string>

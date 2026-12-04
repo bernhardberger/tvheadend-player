@@ -487,6 +487,7 @@
     <string name="close">閉じる</string>
     <string name="stop_playback">再生を停止</string>
     <string name="playback_options">再生オプション</string>
+    <string name="simple_mode_leave_option">シンプルモードを終了</string>
     <string name="simple_mode_leave">モードを終了</string>
     <string name="simple_mode_stay">視聴を続ける</string>
     <string name="simple_mode_leave_question">シンプルモードを終了しますか？</string>

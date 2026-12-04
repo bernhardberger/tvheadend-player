@@ -525,6 +525,7 @@
     <string name="close">Închide</string>
     <string name="stop_playback">Oprește redarea</string>
     <string name="playback_options">Opțiuni de redare</string>
+    <string name="simple_mode_leave_option">Ieși din modul simplu</string>
     <string name="simple_mode_leave">Ieși</string>
     <string name="simple_mode_stay">Rămâi</string>
     <string name="simple_mode_leave_question">Ieși din modul simplu?</string>

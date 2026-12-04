@@ -691,6 +691,7 @@
     <string name="close">Close</string>
     <string name="stop_playback">Stop playback</string>
     <string name="playback_options">Playback options</string>
+    <string name="simple_mode_leave_option">Leave Simple mode</string>
     <string name="simple_mode_leave">Leave</string>
     <string name="simple_mode_stay">Stay</string>
     <string name="simple_mode_leave_question">Leave Simple mode?</string>

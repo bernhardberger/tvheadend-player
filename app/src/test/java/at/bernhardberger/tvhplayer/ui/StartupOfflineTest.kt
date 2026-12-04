@@ -725,12 +725,18 @@ class StartupOfflineTest {
     }
 
     @Test
-    fun simpleRecordingsReturnsToTheZappedChannelAndRestoresFocus() = simpleRecordingsJourney(capture = false)
+    fun simpleRecordingsReturnsToTheZappedChannelAndRestoresFocus() =
+        simpleRecordingsJourney(capture = false, comparePanels = true)
 
     @Test
     @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun simpleRecordingsEvidence() = simpleRecordingsJourney(capture = true)
+
+    @Test
+    @org.junit.experimental.categories.Category(at.bernhardberger.tvhplayer.testutil.VisualCapture::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun fullScheduleEvidence() = simpleRecordingsJourney(capture = true, fullSchedule = true)
 
     @Test
     fun watchingFromRecordingGuideReplacesTheRecordingJourney() = simpleRecordingsJourney(capture = false, watchFromGuide = true)
@@ -774,7 +780,7 @@ class StartupOfflineTest {
     private fun simpleRecordingsJourney(
         capture: Boolean, watchFromGuide: Boolean = false, playNext: Boolean = false,
         cancelStart: CancelStart? = null, connectWait: Boolean = false, checkWaitKeys: Boolean = false,
-        fullSchedule: Boolean = false, programmeOffers: Boolean = false,
+        fullSchedule: Boolean = false, programmeOffers: Boolean = false, comparePanels: Boolean = false,
     ) {
         val installGate = PlaybackCommandGate().takeIf { cancelStart == CancelStart.AFTER_ACCEPT }
         var exits = 0
@@ -808,9 +814,13 @@ class StartupOfflineTest {
             entry(14, "Failed", DvrEntryState.MISSED, -500),
         ) + listOf(entry(15, "The next ridge", DvrEntryState.COMPLETED, -4_000))
             .takeIf { playNext || cancelStart == CancelStart.OTHER_RECORDING }.orEmpty()
-        val programmes = channels.channels.filter { watchFromGuide || connectWait || programmeOffers }.map {
+        val programmes = channels.channels.filter { watchFromGuide || connectWait || programmeOffers || capture }.map {
             EpgEvent.create(EventId(it.id.value), it.id, now - 1_000.seconds, now + 2_600.seconds,
-                title = if (programmeOffers) "On air now" else "In the Guide ${it.number}")
+                title = when {
+                    capture -> "Ridge Light"
+                    programmeOffers -> "On air now"
+                    else -> "In the Guide ${it.number}"
+                })
         }
         fun observation(entries: List<DvrEntry>) = SessionObservation.create(
             sessionState = ready(channels).sessionState, channelState = ChannelRepositoryState.Current(channels),
@@ -820,7 +830,7 @@ class StartupOfflineTest {
         )
         fun scene(name: String) {
             if (!capture) return
-            captureSimpleScene("recordings-$name")
+            captureSimpleScene("4c-after-recordings-$name")
         }
         app(observation(rows), awaitRows = false, holdLive = true, simpleMode = !fullSchedule, autoplay = fullSchedule,
             simpleRecordings = true, simpleGuide = watchFromGuide, reportsReady = { true }, persistedChannel = ChannelId(1),
@@ -830,9 +840,34 @@ class StartupOfflineTest {
         presentFirstFrame(SubscriptionChannelId(1))
         compose.pressKey(Key.ChannelUp)
         presentFirstFrame(SubscriptionChannelId(2))
-        if (!checkWaitKeys) {
+        fun scheduleBounds() = compose.onNodeWithTag("channel-schedule-panel").fetchSemanticsNode().boundsInRoot
+        val simpleScheduleBounds = if (comparePanels) {
+            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+            scheduleBounds().also { compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400) }
+        } else null
+        if (capture) {
+            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+            if (fullSchedule) {
+                captureSimpleScene("4c-schedule-full")
+                return
+            }
+            captureSimpleScene("4c-schedule")
+            compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
             compose.pressKey(Key.DirectionDown)
-            compose.pressUntilFocused(hasTestTag("player-recordings"), direction = Key.DirectionRight)
+            compose.pressUntilFocused(hasTestTag("player-settings"), direction = Key.DirectionRight)
+            compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+            compose.pressUntilFocused(hasTestTag("playback-options-leave"), direction = Key.DirectionDown)
+            captureSimpleScene("4c-options")
+            compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+        }
+        if (!checkWaitKeys) {
+            if (capture) {
+                compose.onNodeWithTag("player-settings").assertIsFocused()
+                compose.pressUntilFocused(hasTestTag("player-recordings"), direction = Key.DirectionLeft)
+            } else {
+                compose.pressKey(Key.DirectionDown)
+                compose.pressUntilFocused(hasTestTag("player-recordings"), direction = Key.DirectionRight)
+            }
             compose.onNodeWithTag("player-record").assertExists()
             if (capture) {
                 compose.settleFrames(1, frameMillis = 320)
@@ -906,6 +941,12 @@ class StartupOfflineTest {
                 compose.onNodeWithTag("channel-schedule-panel").assertExists()
                 compose.pressKey(Key.DirectionUp)
                 compose.onNode(hasText(context.getString(R.string.channel_schedule_today)) and isFocused()).assertExists()
+                val schedule = compose.onNodeWithTag("channel-schedule-panel").fetchSemanticsNode().boundsInRoot
+                compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+                compose.pressKey(Key.Menu, settleFrames = 1, frameMillis = 400)
+                val options = compose.onNodeWithTag("playback-options-overlay").fetchSemanticsNode().boundsInRoot
+                assertEquals("Schedule uses the same vertical frame as Options", options.top to options.bottom,
+                    schedule.top to schedule.bottom)
                 return
             }
             compose.runOnIdle {
@@ -1131,14 +1172,27 @@ class StartupOfflineTest {
         compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(2)) }
         presentFirstFrame(SubscriptionChannelId(2))
         compose.onNodeWithTag("recording-list-entry-${if (playNext) 15 else 11}").assertIsFocused()
+        val listPanel = compose.onNodeWithTag("player-recordings-panel")
+        val populatedBounds = listPanel.fetchSemanticsNode().boundsInRoot
+        if (simpleScheduleBounds != null) assertEquals(simpleScheduleBounds, populatedBounds)
         scene("return")
         compose.runOnIdle { session.publish(observation(emptyList())) }
         advance(400)
         compose.onNodeWithText(context.getString(R.string.recordings_empty)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.close)).assertIsFocused()
+        assertEquals("The panel keeps its frame when the list is empty",
+            populatedBounds, listPanel.fetchSemanticsNode().boundsInRoot)
         scene("empty")
         compose.pressKey(Key.Back)
         advance(400)
         compose.onNodeWithTag("player-recordings").assertIsFocused()
+        if (simpleScheduleBounds != null) {
+            setFixtureMode(UserProfileMode.FULL)
+            settle()
+            assertEquals(UserProfileMode.FULL, runBlocking { profileOwner.userProfiles.first().active?.mode })
+            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+            assertEquals(simpleScheduleBounds, scheduleBounds())
+        }
     }
 
     @Test
@@ -1584,17 +1638,31 @@ class StartupOfflineTest {
         advance(100)
         compose.onNodeWithTag("player-info").assertIsFocused()
         listOf("player-pause", "player-stop", "player-record").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
-        compose.pressUntilFocused(hasTestTag("player-leave"), direction = Key.DirectionRight) {
+        compose.pressUntilFocused(hasTestTag("player-settings"), direction = Key.DirectionRight) {
             compose.pressKey(it)
             advance(50)
         }
+        compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+        compose.onNode(hasTestTag("playback-options-leave") and hasText("Leave Simple mode")).assertExists()
+        compose.pressUntilFocused(hasTestTag("playback-options-leave"), direction = Key.DirectionDown)
         compose.pressKey(Key.DirectionCenter)
         advance(300)
         compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
         assertTrue(runBlocking { uiStore.settings.first().simpleMode })
         compose.pressKey(Key.Back)
         advance(300)
-        compose.onNodeWithTag("player-leave").assertIsFocused()
+        compose.onNodeWithTag("playback-options-leave").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(300)
+        compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        advance(300)
+        compose.onNodeWithTag("playback-options-leave").assertIsFocused()
+        compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
+        compose.onNodeWithTag("playback-options-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("player-settings").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+        compose.pressUntilFocused(hasTestTag("playback-options-leave"), direction = Key.DirectionDown)
         compose.pressKey(Key.DirectionCenter)
         advance(300)
         compose.onNodeWithTag("simple-mode-stay").assertIsFocused()

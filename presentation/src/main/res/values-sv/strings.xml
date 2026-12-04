@@ -506,6 +506,7 @@
     <string name="close">Stäng</string>
     <string name="stop_playback">Stoppa uppspelning</string>
     <string name="playback_options">Uppspelningsalternativ</string>
+    <string name="simple_mode_leave_option">Lämna enkelt läge</string>
     <string name="simple_mode_leave">Lämna</string>
     <string name="simple_mode_stay">Stanna kvar</string>
     <string name="simple_mode_leave_question">Vill du lämna det enkla läget?</string>

@@ -525,6 +525,7 @@
     <string name="close">Cerrar</string>
     <string name="stop_playback">Detener reproducción</string>
     <string name="playback_options">Opciones de reproducción</string>
+    <string name="simple_mode_leave_option">Salir del modo sencillo</string>
     <string name="simple_mode_leave">Salir</string>
     <string name="simple_mode_stay">Seguir viendo</string>
     <string name="simple_mode_leave_question">¿Salir del modo sencillo?</string>

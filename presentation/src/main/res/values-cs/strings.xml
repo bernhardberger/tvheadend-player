@@ -544,6 +544,7 @@
     <string name="close">Zavřít</string>
     <string name="stop_playback">Zastavit přehrávání</string>
     <string name="playback_options">Možnosti přehrávání</string>
+    <string name="simple_mode_leave_option">Opustit jednoduchý režim</string>
     <string name="simple_mode_leave">Opustit</string>
     <string name="simple_mode_stay">Zůstat</string>
     <string name="simple_mode_leave_question">Opustit jednoduchý režim?</string>

@@ -544,6 +544,7 @@
     <string name="close">Закрити</string>
     <string name="stop_playback">Зупинити відтворення</string>
     <string name="playback_options">Параметри відтворення</string>
+    <string name="simple_mode_leave_option">Вийти з простого режиму</string>
     <string name="simple_mode_leave">Вийти</string>
     <string name="simple_mode_stay">Залишитися</string>
     <string name="simple_mode_leave_question">Вийти з простого режиму?</string>

@@ -506,6 +506,7 @@
     <string name="close">Κλείσιμο</string>
     <string name="stop_playback">Διακοπή αναπαραγωγής</string>
     <string name="playback_options">Επιλογές αναπαραγωγής</string>
+    <string name="simple_mode_leave_option">Έξοδος από την απλή λειτουργία</string>
     <string name="simple_mode_leave">Έξοδος</string>
     <string name="simple_mode_stay">Συνέχεια προβολής</string>
     <string name="simple_mode_leave_question">Έξοδος από την απλή λειτουργία;</string>

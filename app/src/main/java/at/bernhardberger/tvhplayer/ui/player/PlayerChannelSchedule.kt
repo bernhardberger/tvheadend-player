@@ -91,7 +91,7 @@ internal fun PlayerChannelSchedule(
             simpleShowGuide = simpleShowGuide,
             onShowDetails = { contextMenu = false })
     else ProvideArtworkSession(observation.currentSession, observation) {
-        PlaybackOptionsOverlayFrame(panelTag = "channel-schedule-panel", panelWidth = 480.dp, showScrim = false) {
+        PlayerListPanel(panelTag = "channel-schedule-panel") {
             ChannelSchedule(channel, events, nowSec, viewerSec,
                  loading = scheduleLoading(connection, observation.epgState) || moreLoading,
                  offline = scheduleOffline(connection, observation.epgState),
@@ -105,6 +105,16 @@ internal fun PlayerChannelSchedule(
         }
     }
 }
+
+@Composable
+internal fun PlayerListPanel(
+    panelTag: String,
+    paneTitle: String? = null,
+    content: @Composable () -> Unit,
+) = PlaybackOptionsOverlayFrame(
+    panelTag = panelTag, paneTitle = paneTitle, panelWidth = 480.dp, showScrim = false,
+    content = content,
+)
 
 @Composable
 internal fun rememberScheduleAvailable(snapshot: EpgSnapshot?, channelId: ChannelId, nowSec: Long): Boolean {

@@ -506,6 +506,7 @@
     <string name="close">Sulje</string>
     <string name="stop_playback">Lopeta toisto</string>
     <string name="playback_options">Toistoasetukset</string>
+    <string name="simple_mode_leave_option">Poistu yksinkertaisesta tilasta</string>
     <string name="simple_mode_leave">Poistu</string>
     <string name="simple_mode_stay">Jatka katselua</string>
     <string name="simple_mode_leave_question">Poistutaanko yksinkertaisesta tilasta?</string>

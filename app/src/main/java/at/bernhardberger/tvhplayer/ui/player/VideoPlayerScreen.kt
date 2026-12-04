@@ -893,11 +893,6 @@ fun VideoPlayerScreen(
         layerState.core.restoreControl = "player-record"
     }
 
-    fun dismissLeaveDialog() {
-        layerState.dismissConfirmation()
-        layerState.core.restoreControl = "player-leave"
-    }
-
     fun closeInfo() {
         programmeActions.infoPinnedEventId = null
         layerState.dismissConfirmation()
@@ -1283,7 +1278,8 @@ fun VideoPlayerScreen(
     fun recordProgramme(
         programme: EpgEventEntry?,
         opening: SessionObservation,
-        fromControl: Boolean = false,
+        confirmExisting: Boolean = false,
+        fromKey: Boolean = false,
     ) {
         if (!viewingPolicy.recordings) return
         if (programmeActions.inFlight.value != null || programmeActions.confirmation != null) return
@@ -1295,16 +1291,16 @@ fun VideoPlayerScreen(
         }
         val recording = opening.dvrEntryForEvent(programme)?.takeUnless(::recordingWasRemoved)
         val actions = recordActions(programme, recording, opening, nowSec)
-        if (fromControl && recording != null && recording.state in LiveRecordStates) {
+        if (confirmExisting && recording != null && recording.state in LiveRecordStates) {
             val mutation = when {
-                simpleMode || capability == null -> null
+                capability == null -> null
                 BrowseContextAction.STOP in actions -> DvrMutationAction.Stop(capability, recording.id)
                 BrowseContextAction.CANCEL in actions -> DvrMutationAction.Cancel(capability, recording.id)
                 else -> null
             }
             if (mutation == null) {
                 // Rule-created schedules, for example, offer Skip in Details instead of Cancel.
-                openInfo(returnAction = "player-record")
+                if (fromKey) openInfo(fromKey = true) else openInfo(returnAction = "player-record")
                 programmeActions.infoPinnedEventId = programme.id.takeIf { opening.event(it) != null }
             } else {
                 programmeActions.confirmation = LiveRecordConfirmation(programme, mutation, opening, currentChannelId)
@@ -1445,13 +1441,14 @@ fun VideoPlayerScreen(
     fun currentForegroundLayer() = playerForegroundLayer(currentPlayerForegroundContext())
     val confirmationVisible = layerState.confirmationVisible
     val recordConfirmation = programmeActions.confirmation
+    val leaveConfirmationVisible = simpleMode && confirmationVisible && recordConfirmation == null
     val validRecordConfirmation by remember(recordConfirmation, observationState, currentChannelId, liveClock) {
         derivedStateOf(structuralEqualityPolicy()) {
             recordConfirmation?.takeIf { recordingConfirmationIsCurrent(it, observation) }
         }
     }
     LaunchedEffect(confirmationVisible, validRecordConfirmation) {
-        if (!simpleMode && confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
+        if (confirmationVisible && !leaveConfirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
         else if (!confirmationVisible) programmeActions.confirmation = null
     }
     val guideEntry: @Composable () -> Unit = {
@@ -1718,7 +1715,7 @@ fun VideoPlayerScreen(
         )
         if (!layerState.core.applyBackAction(action)) when (action) {
             PlayerBackAction.DISMISS_CONFIRMATION ->
-                if (simpleMode) dismissLeaveDialog() else dismissRecordingDialog()
+                if (programmeActions.confirmation != null) dismissRecordingDialog() else layerState.dismissConfirmation()
             PlayerBackAction.CLOSE_INFO ->
                 closeInfo()
             PlayerBackAction.CLOSE_SCHEDULE -> layerState.closeSchedule()
@@ -1977,9 +1974,15 @@ fun VideoPlayerScreen(
                     }
                     PlayerKeyAction.OPEN_RECORDING_INFO -> {
                         val wasScrubbing = timelineState.scrubSpeed != 0
+                        if (wasScrubbing) commitScrub()
+                        if (simpleMode) {
+                            if (recordObservation != null) {
+                                recordProgramme(targetProgramme, recordObservation, confirmExisting = true, fromKey = true)
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         val initialAction = if (recordEntry?.state == DvrEntryState.SCHEDULED)
                             BrowseContextAction.CANCEL else BrowseContextAction.STOP
-                        if (wasScrubbing) commitScrub()
                         openInfo(fromKey = true)
                         programmeActions.infoPinnedEventId = targetProgramme?.id.takeIf { wasScrubbing }
                         remoteKeys.infoInitialAction = initialAction
@@ -2219,7 +2222,7 @@ fun VideoPlayerScreen(
         }
         val latestRecord by rememberUpdatedState<() -> Unit> {
             observationForAction()?.let { opening ->
-                recordProgramme(currentInfoEvent(opening), opening, fromControl = true)
+                recordProgramme(currentInfoEvent(opening), opening, confirmExisting = true)
             }
         }
         val latestInfo by rememberUpdatedState<() -> Unit> { openInfo() }
@@ -2292,8 +2295,8 @@ fun VideoPlayerScreen(
                     else -> layerState.core.restoreControl
                 },
                 tracks = trackButtons,
-                onLeaveSimpleMode = layerState::showConfirmation.takeIf { simpleMode },
                 showPause = viewingPolicy.pauseAndRewind,
+                showStop = !simpleMode,
                 onGuide = if (simpleMode && viewingPolicy.guide) {
                     { onShowGuide(currentChannelId, programme.nowEvent) }
                 } else null,
@@ -2514,19 +2517,7 @@ fun VideoPlayerScreen(
             )
         }
         val confirmation = validRecordConfirmation
-        if (foregroundContext.confirmationVisible && simpleMode) {
-            ConfirmationDialog(
-                question = stringResource(R.string.simple_mode_leave_question),
-                subject = null,
-                sentence = stringResource(R.string.simple_mode_leave_description),
-                safe = ConfirmationChoice(stringResource(R.string.simple_mode_stay),
-                    AppR.drawable.ic_check, "simple-mode-stay"),
-                action = ConfirmationChoice(stringResource(R.string.simple_mode_leave),
-                    AppR.drawable.ic_exit_to_app, "simple-mode-leave-confirm"),
-                onDismiss = ::dismissLeaveDialog,
-                onConfirm = onLeaveSimpleMode,
-            )
-        } else if (foregroundContext.confirmationVisible && confirmation != null) {
+        if (foregroundContext.confirmationVisible && confirmation != null) {
             val (programme, mutation, opening) = confirmation
             ConfirmProgrammeActionDialog(
                 action = if (mutation is DvrMutationAction.Stop) {
@@ -2598,6 +2589,21 @@ fun VideoPlayerScreen(
                 onAspectRatioChange = targetAspect.select,
                 onStatsLevelChange = statsStore::setLevel,
                 simpleMode = simpleMode,
+                onShowLeaveConfirmation = layerState::showConfirmation.takeIf { simpleMode },
+                leaveConfirmationVisible = leaveConfirmationVisible,
+            )
+        }
+        if (leaveConfirmationVisible) {
+            ConfirmationDialog(
+                question = stringResource(R.string.simple_mode_leave_question),
+                subject = null,
+                sentence = stringResource(R.string.simple_mode_leave_description),
+                safe = ConfirmationChoice(stringResource(R.string.simple_mode_stay),
+                    AppR.drawable.ic_check, "simple-mode-stay"),
+                action = ConfirmationChoice(stringResource(R.string.simple_mode_leave),
+                    AppR.drawable.ic_exit_to_app, "simple-mode-leave-confirm"),
+                onDismiss = layerState::dismissConfirmation,
+                onConfirm = onLeaveSimpleMode,
             )
         }
 

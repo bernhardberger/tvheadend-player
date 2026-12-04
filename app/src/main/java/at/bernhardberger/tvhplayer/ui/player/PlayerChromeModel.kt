@@ -150,11 +150,10 @@ internal data class PlayerChromeActions(
     val restoreFocus: String? = null,
     val tracks: PlayerTrackButtons = PlayerTrackButtons(),
     val skip: PlayerSkipAction? = null,
-    val onLeaveSimpleMode: (() -> Unit)? = null,
-    val showPause: Boolean = onLeaveSimpleMode == null,
+    val showPause: Boolean = true,
     val onGuide: (() -> Unit)? = null,
     val onRecordings: (() -> Unit)? = null,
-    val showStop: Boolean = onLeaveSimpleMode == null,
+    val showStop: Boolean = true,
 )
 
 internal data class PlayerSkipAction(val identity: Any, val label: String, val onClick: () -> Unit)

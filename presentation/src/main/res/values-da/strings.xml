@@ -506,6 +506,7 @@
     <string name="close">Luk</string>
     <string name="stop_playback">Stop afspilning</string>
     <string name="playback_options">Afspilningsmuligheder</string>
+    <string name="simple_mode_leave_option">Forlad enkel tilstand</string>
     <string name="simple_mode_leave">Forlad</string>
     <string name="simple_mode_stay">Bliv</string>
     <string name="simple_mode_leave_question">Vil du forlade enkel tilstand?</string>

@@ -517,6 +517,7 @@
     <string name="close">Schließen</string>
     <string name="stop_playback">Wiedergabe beenden</string>
     <string name="playback_options">Wiedergabeoptionen</string>
+    <string name="simple_mode_leave_option">Einfachen Modus verlassen</string>
     <string name="simple_mode_leave">Verlassen</string>
     <string name="simple_mode_stay">Bleiben</string>
     <string name="simple_mode_leave_question">Einfachen Modus verlassen?</string>

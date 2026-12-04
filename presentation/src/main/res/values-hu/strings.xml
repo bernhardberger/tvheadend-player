@@ -506,6 +506,7 @@
     <string name="close">Bezárás</string>
     <string name="stop_playback">Lejátszás leállítása</string>
     <string name="playback_options">Lejátszási lehetőségek</string>
+    <string name="simple_mode_leave_option">Kilépés az egyszerű módból</string>
     <string name="simple_mode_leave">Kilépés</string>
     <string name="simple_mode_stay">Maradás</string>
     <string name="simple_mode_leave_question">Kilépsz az egyszerű módból?</string>

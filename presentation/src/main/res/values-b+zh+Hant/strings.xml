@@ -487,6 +487,7 @@
     <string name="close">關閉</string>
     <string name="stop_playback">停止播放</string>
     <string name="playback_options">播放選項</string>
+    <string name="simple_mode_leave_option">離開簡易模式</string>
     <string name="simple_mode_leave">離開</string>
     <string name="simple_mode_stay">繼續觀看</string>
     <string name="simple_mode_leave_question">要離開簡易模式嗎？</string>

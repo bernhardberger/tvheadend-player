@@ -119,7 +119,6 @@ internal fun PlayerChromeControls(
     val livePause = actions.livePause
     val restoreFocus = actions.restoreFocus
     val pauseFocus = remember { FocusRequester() }
-    val leaveFocus = remember { FocusRequester() }
     val recordFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val scheduleFocus = remember { FocusRequester() }
@@ -214,7 +213,6 @@ internal fun PlayerChromeControls(
                 "player-audio" -> if (actions.tracks.audio != null) audioFocus else infoFocus
                 "player-settings" -> settingsFocus
                 "player-stop" -> if (actions.showStop) stopFocus else initialFocus
-                "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
                 "recording-skip" -> if (skipShown) skipFocus else initialFocus
                 "player-record" -> if (onRecord != null) recordFocus else initialFocus
                 "player-seekbar" -> timelineFocus.takeIf { timelineFocusable }
@@ -254,7 +252,6 @@ internal fun PlayerChromeControls(
     var lastAction by remember(hidden, initialFocus) { mutableStateOf<String?>(null) }
     val actionFocus = when (lastAction) {
         "player-stop" -> if (actions.showStop) stopFocus else initialFocus
-        "player-leave" -> if (actions.onLeaveSimpleMode != null) leaveFocus else initialFocus
         "player-record" -> if (onRecord != null) recordFocus else initialFocus
         "player-settings" -> settingsFocus
         "player-info" -> infoFocus
@@ -491,8 +488,6 @@ internal fun PlayerChromeControls(
             tracks = actions.tracks,
             onAudioList = onAudioList,
             audioFocus = audioFocus,
-            onLeaveSimpleMode = actions.onLeaveSimpleMode,
-            leaveFocus = leaveFocus,
             onInteraction = onInteraction,
             onActionFocused = {
                 lastFocusedControl = it; lastAction = it; onActionFocused(it); onControlFocused(it)

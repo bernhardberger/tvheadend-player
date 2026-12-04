@@ -191,6 +191,8 @@ internal fun PlaybackOptionsSheet(
     onSubtitleSelection: ((androidx.media3.common.TrackSelectionOverride?, Boolean, Long?) -> Unit)? = null,
     streamProfile: LiveStreamProfileOption? = null,
     simpleMode: Boolean = false,
+    onShowLeaveConfirmation: (() -> Unit)? = null,
+    leaveConfirmationVisible: Boolean = false,
 ) {
     // What the quick list of this page restores on Back: the selection it opened with.
     val quickListStart = remember(page, quickList != null) { player.trackSelectionParameters }
@@ -321,6 +323,8 @@ internal fun PlaybackOptionsSheet(
         adBreaks = adBreaks,
         streamProfile = streamProfile,
         simpleMode = simpleMode,
+        onShowLeaveConfirmation = onShowLeaveConfirmation,
+        leaveConfirmationVisible = leaveConfirmationVisible,
     )
 }
 
@@ -444,6 +448,8 @@ internal fun PlaybackOptionsSheetContent(
     subtitleSelectedKey: String? = subtitleTracks.firstOrNull(PlaybackOptionTrack::selected)?.key,
     streamProfile: LiveStreamProfileOption? = null,
     simpleMode: Boolean = false,
+    onShowLeaveConfirmation: (() -> Unit)? = null,
+    leaveConfirmationVisible: Boolean = false,
 ) {
     var lastRootPage by remember { mutableStateOf(PlaybackOptionsPage.AUDIO) }
     val liveStreamProfile = streamProfile.takeUnless { recording }
@@ -563,6 +569,8 @@ internal fun PlaybackOptionsSheetContent(
                     availablePages = availableRootPages,
                     initialPage = rootRestorePage,
                     onPageChange = ::openPage,
+                    onShowLeaveConfirmation = onShowLeaveConfirmation,
+                    leaveConfirmationVisible = leaveConfirmationVisible,
                 )
                 PlaybackOptionsPage.AUDIO -> TrackOptionsPage(
                     title = audioTitle,
@@ -711,6 +719,8 @@ private fun PlaybackOptionsRoot(
     availablePages: List<PlaybackOptionsPage>,
     initialPage: PlaybackOptionsPage,
     onPageChange: (PlaybackOptionsPage) -> Unit,
+    onShowLeaveConfirmation: (() -> Unit)?,
+    leaveConfirmationVisible: Boolean,
 ) {
     val audioFocus = remember { FocusRequester() }
     val subtitlesFocus = remember { FocusRequester() }
@@ -718,6 +728,7 @@ private fun PlaybackOptionsRoot(
     val streamProfileFocus = remember { FocusRequester() }
     val adBreaksFocus = remember { FocusRequester() }
     val statsFocus = remember { FocusRequester() }
+    val leaveFocus = remember { FocusRequester() }
     val requesters = buildList {
         if (audioAvailable) add(PlaybackOptionsPage.AUDIO to audioFocus)
         if (subtitlesAvailable) add(PlaybackOptionsPage.SUBTITLES to subtitlesFocus)
@@ -730,13 +741,23 @@ private fun PlaybackOptionsRoot(
         }
         if (PlaybackOptionsPage.STATS in availablePages) add(PlaybackOptionsPage.STATS to statsFocus)
     }
-    val orderedFocus = requesters.map(Pair<PlaybackOptionsPage, FocusRequester>::second)
+    val orderedFocus = requesters.map(Pair<PlaybackOptionsPage, FocusRequester>::second) +
+        listOfNotNull(leaveFocus.takeIf { onShowLeaveConfirmation != null })
     var focusedPage by remember { mutableStateOf<PlaybackOptionsPage?>(null) }
+    var leaveFocused by remember { mutableStateOf(false) }
+    var restoreLeaveFocus by remember { mutableStateOf(false) }
     LaunchedEffect(requesters.map { it.first }) {
-        if (focusedPage == null || requesters.none { it.first == focusedPage }) {
+        if (!leaveFocused && !leaveConfirmationVisible && (focusedPage == null || requesters.none { it.first == focusedPage })) {
             val target = requesters.lastOrNull { it.first.ordinal <= initialPage.ordinal } ?: requesters.first()
             androidx.compose.runtime.withFrameNanos { }
             target.second.requestFocus()
+        }
+    }
+    LaunchedEffect(leaveConfirmationVisible) {
+        if (!leaveConfirmationVisible && restoreLeaveFocus && onShowLeaveConfirmation != null) {
+            restoreLeaveFocus = false
+            androidx.compose.runtime.withFrameNanos { }
+            leaveFocus.requestFocus()
         }
     }
 
@@ -820,6 +841,19 @@ private fun PlaybackOptionsRoot(
                     .onFocusChanged { if (it.isFocused) focusedPage = PlaybackOptionsPage.STATS }
                     .containedFocus(statsFocus, orderedFocus, index = orderedFocus.indexOf(statsFocus))
                     .testTag("playback-options-stats"),
+            )
+        }
+        if (onShowLeaveConfirmation != null) {
+            PlaybackOptionRow(
+                label = stringResource(R.string.simple_mode_leave_option),
+                onClick = {
+                    restoreLeaveFocus = true
+                    onShowLeaveConfirmation()
+                },
+                modifier = Modifier
+                    .onFocusChanged { leaveFocused = it.isFocused }
+                    .containedFocus(leaveFocus, orderedFocus, index = orderedFocus.lastIndex)
+                    .testTag("playback-options-leave"),
             )
         }
     }

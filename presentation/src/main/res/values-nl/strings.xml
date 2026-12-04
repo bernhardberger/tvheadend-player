@@ -506,6 +506,7 @@
     <string name="close">Sluiten</string>
     <string name="stop_playback">Afspelen stoppen</string>
     <string name="playback_options">Afspeelopties</string>
+    <string name="simple_mode_leave_option">Eenvoudige modus verlaten</string>
     <string name="simple_mode_leave">Verlaten</string>
     <string name="simple_mode_stay">Blijven</string>
     <string name="simple_mode_leave_question">Eenvoudige modus verlaten?</string>

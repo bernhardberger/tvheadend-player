@@ -88,14 +88,12 @@ internal fun PlayerActionRow(
     audioFocus: FocusRequester? = null,
     skip: PlayerSkipAction? = null,
     skipFocus: FocusRequester? = null,
-    onLeaveSimpleMode: (() -> Unit)? = null,
-    leaveFocus: FocusRequester? = null,
-    showPause: Boolean = onLeaveSimpleMode == null,
+    showPause: Boolean = true,
     onGuide: (() -> Unit)? = null,
     guideFocus: FocusRequester? = null,
     onRecordings: (() -> Unit)? = null,
     recordingsFocus: FocusRequester? = null,
-    showStop: Boolean = onLeaveSimpleMode == null,
+    showStop: Boolean = true,
 ) {
     val playPause = stringResource(if (paused) R.string.play else R.string.pause)
     val settings = stringResource(R.string.nav_settings)
@@ -120,8 +118,6 @@ internal fun PlayerActionRow(
         onRecordings?.let { PlayerAction("player-recordings", stringResource(R.string.nav_recordings),
             AppR.drawable.ic_video_library, it, recordingsFocus) },
         PlayerAction("player-settings", settings, AppR.drawable.ic_settings, onSettings, settingsFocus),
-        onLeaveSimpleMode?.let { PlayerAction("player-leave", stringResource(R.string.simple_mode_leave),
-            AppR.drawable.ic_exit_to_app, it, leaveFocus) },
     )
     // Playback actions stand at the start; track lists, details and Settings at the end.
     val playbackEnd = playbackActions.size

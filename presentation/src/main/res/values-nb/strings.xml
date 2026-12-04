@@ -506,6 +506,7 @@
     <string name="close">Lukk</string>
     <string name="stop_playback">Stopp avspilling</string>
     <string name="playback_options">Avspillingsalternativer</string>
+    <string name="simple_mode_leave_option">Forlat enkel modus</string>
     <string name="simple_mode_leave">Forlat</string>
     <string name="simple_mode_stay">Bli</string>
     <string name="simple_mode_leave_question">Vil du forlate enkel modus?</string>
