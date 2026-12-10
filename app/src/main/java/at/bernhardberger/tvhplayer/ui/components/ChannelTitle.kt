@@ -37,13 +37,15 @@ fun ChannelTitle(
     style: TextStyle = LocalTextStyle.current,
     maxLines: Int = 1,
 ) {
+    // Channel names come from the server. An RTL fallback can clip the start of an
+    // ellipsized LTR name. Resolve direction from the name, but keep the default
+    // alignment on the RTL layout's start edge (e.g. next to the row's logo).
+    val resolveDirection = LocalLayoutDirection.current == LayoutDirection.Rtl &&
+        style.textDirection == TextDirection.Unspecified
     Text(
         text = channelTitleText(number = number, name = name),
         modifier = modifier,
-        // Channel names come from the server. An RTL fallback can clip the start of an
-        // ellipsized LTR name. Resolve direction from the name, but keep the default
-        // alignment on the RTL layout's start edge (e.g. next to the row's logo).
-        style = if (LocalLayoutDirection.current == LayoutDirection.Rtl && style.textDirection == TextDirection.Unspecified) {
+        style = if (resolveDirection) {
             style.copy(
                 textDirection = TextDirection.ContentOrLtr,
                 textAlign = if (style.textAlign == TextAlign.Unspecified) TextAlign.Right else style.textAlign,
