@@ -72,3 +72,4 @@ watching that channel
 # Google Play's beta page
 Become a tester
 Install
+Leave the program

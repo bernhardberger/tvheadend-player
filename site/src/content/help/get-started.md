@@ -20,20 +20,33 @@ server is, sign in, and start watching.
 
 ## Install the app
 
-Tvheadend Player is in beta on Google Play until it's published there, and
-anyone can join.
+Get Tvheadend Player from [Google Play](https://play.google.com/store/apps/details?id=at.bernhardberger.tvhplayer):
+search for it on your TV, or open its Play page on a phone or computer and pick
+your TV.
 
 ### Join the beta
+
+Every update goes to the beta first, and not every update goes on to the
+public version. If you want new versions early and don't mind the odd bug,
+anyone can join:
 
 1. Join the [tvheadend-player-testers group](https://groups.google.com/g/tvheadend-player-testers)
    with the Google account that's signed in on your TV.
 2. On a phone or computer signed in with that account, open the
    [beta page on Google Play](https://play.google.com/apps/testing/at.bernhardberger.tvhplayer)
    and select *Become a tester*.
-3. Follow the Google Play link on that page, select *Install* and pick your TV.
-   The app doesn't show up when you search Play on the TV yet.
+3. If the app is already on your TV, Google Play updates it to the beta. If
+   not, follow the Google Play link on that page, select *Install* and pick
+   your TV.
 
-Leaving the group also takes you out of the beta.
+### Leave the beta
+
+Open the [beta page](https://play.google.com/apps/testing/at.bernhardberger.tvhplayer)
+again and select *Leave the program*. Leaving the tester group also takes you
+out. Your TV keeps the beta version until the public version catches up with
+it. To switch back right away, uninstall the app and install it again from
+Google Play. That removes your connections and settings, so you set the app up
+again.
 
 ### From GitHub
 

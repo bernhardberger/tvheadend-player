@@ -23,7 +23,7 @@ export const playBadge = existsSync(resolve('public/badges/google-play.svg'))
  * "Join the beta" button instead of the badge and leaves the store link out. On the store
  * release: set this to true and rewrite "Install the app" in src/content/help/get-started.md.
  */
-export const onPlay = false;
+export const onPlay = true;
 export const joinBeta = '/help/get-started/#join-the-beta';
 
 /** Stable download addresses; scripts/downloads.mjs points them at the newest release. */
