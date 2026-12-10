@@ -32,7 +32,7 @@ export const joinBeta = '/help/get-started/#join-the-beta';
  * public/badges is the US English one, so the link must go to amazon.com. Until then the Fire TV
  * tab leads with the Downloader code and the Get it band shows no Amazon badge.
  */
-export const amazonStore: string | undefined = undefined;
+export const amazonStore: string | undefined = 'https://www.amazon.com/gp/product/B0GX2XB596';
 export const amazonBadge = '/badges/amazon-appstore.png';
 
 /** Stable download addresses; scripts/downloads.mjs points them at the newest release. */
