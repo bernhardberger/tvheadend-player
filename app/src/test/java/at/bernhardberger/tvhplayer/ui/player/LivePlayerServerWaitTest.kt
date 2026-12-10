@@ -197,6 +197,7 @@ class LivePlayerServerWaitTest {
         compose.onNodeWithTag("player-actions").assertDoesNotExist()
     }
 
+    /** The connected wait's zap keys and GUIDE are covered by the test below. */
     @Test fun channelStartupConsumesKeysExceptSystemAndBack() {
         screen(freshStart = true)
         for (connected in listOf(false, true)) {
@@ -212,15 +213,15 @@ class LivePlayerServerWaitTest {
             val target = runtime.activeTarget.value
             val count = binds()
             val playing = player.playWhenReady
+            val zapKeys = listOf(Key.Guide to false, Key.ChannelUp to false, Key.ChannelDown to false, Key.Two to false)
             for ((key, passes) in listOf(
                 Key.VolumeUp to true, Key.VolumeDown to true, Key.VolumeMute to true,
                 Key.Power to true, Key.SystemHome to true, Key.MediaPlayPause to false, Key.MediaPlay to false,
                 Key.MediaPause to false, Key.MediaFastForward to false, Key.MediaRewind to false,
-                Key.MediaStop to false, Key.Guide to false, Key.ChannelUp to false, Key.ChannelDown to false,
-                Key.Two to false, Key.DirectionUp to false, Key.DirectionDown to false,
+                Key.MediaStop to false, Key.DirectionUp to false, Key.DirectionDown to false,
                 Key.DirectionLeft to false, Key.DirectionRight to false, Key.DirectionCenter to false,
                 Key.Info to false, Key.Menu to false, Key.Unknown to false,
-            )) {
+            ) + zapKeys.takeUnless { connected }.orEmpty()) {
                 val before = unconsumed
                 compose.onRoot().performKeyInput {
                     keyDown(key)
@@ -238,6 +239,84 @@ class LivePlayerServerWaitTest {
         }
         compose.pressKey(Key.Back)
         assertEquals(1, closes)
+    }
+
+    // #41 override: once connected, a start stalled on the server can be left by CH+/-, digits or GUIDE.
+    @Test fun theConnectedStartingWaitLetsZapsReplaceAStuckStartAndLeavesGuideToTheApp() {
+        val opened = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val open = java.util.concurrent.atomic.AtomicInteger()
+        screen(opener = SubscriptionOpener { channel, _, _ ->
+            opened += channel.value
+            open.incrementAndGet()
+            try { awaitCancellation() } finally { open.decrementAndGet() }
+        })
+        session.publish(ready())
+        compose.settleFrames(10)
+        assertMainSettled("channel 1 starts and never presents") {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) && opened.toList() == listOf(1L)
+        }
+        assertEquals(1, waits())
+        val unconsumedBefore = unconsumed
+
+        compose.pressKey(Key.ChannelUp, settleFrames = 10)
+        assertMainSettled("CH+ replaces the stuck start") {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(2)) && open.get() == 1
+        }
+        assertEquals("the new channel keeps the starting wait", 1, waits())
+
+        compose.pressKey(Key.Three)
+        compose.pressKey(Key.DirectionCenter, settleFrames = 10)
+        assertMainSettled("a number and OK replace it again") {
+            runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(3)) && open.get() == 1
+        }
+        assertEquals("the zap keys are consumed through their ups", unconsumedBefore, unconsumed)
+
+        // GUIDE belongs to the app, which opens the Guide (#53): the wait does not hold it back.
+        val beforeGuide = unconsumed
+        compose.pressKey(Key.Guide, settleFrames = 4)
+        assertEquals("GUIDE's down and up reach the app", beforeGuide + 2, unconsumed)
+        assertEquals("GUIDE keeps the starting wait", 1, waits())
+        assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
+        compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+        assertEquals(0, closes)
+
+        compose.pressKey(Key.Four, settleFrames = 2)
+        compose.pressKey(Key.Back, settleFrames = 4)
+        assertEquals("Back clears a number being entered first", 0, closes)
+
+        compose.settleFrames(20)
+        assertEquals("nothing restarts a replaced channel", listOf(1L, 2L, 3L), opened.toList())
+        assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
+        compose.pressKey(Key.Back)
+        assertEquals(1, closes)
+    }
+
+    @Test fun aSessionLostUnderTheStartingWaitClearsItsNumberEntry() = sessionLostUnderTheStartingWait(failed = false)
+
+    @Test fun aConnectionFailureUnderTheStartingWaitClearsItsNumberEntry() = sessionLostUnderTheStartingWait(failed = true)
+
+    /** Connecting, or straight to a failure that needs the viewer, clears a number being entered at once. */
+    private fun sessionLostUnderTheStartingWait(failed: Boolean) {
+        run {
+            screen(opener = SubscriptionOpener { _, _, _ -> awaitCancellation() })
+            session.publish(ready())
+            compose.settleFrames(10)
+            assertMainSettled("channel 1 starts") { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+            compose.pressKey(Key.Four, settleFrames = 4)
+            compose.onNodeWithTag("channel-number-digits", useUnmergedTree = true).assertExists()
+
+            compose.runOnIdle {
+                if (failed) {
+                    connection.value = ConnectionUiState.Error(ConnectionFailureKind.UNREACHABLE, SessionRecoveryDisposition.EXPLICIT_RETRY)
+                }
+            }
+            session.publish(SessionObservation.create(sessionState = SessionState.Connecting, channelState = ChannelRepositoryState.Stale(catalog)))
+            compose.settleFrames(10)
+            compose.onNodeWithTag("channel-number-digits", useUnmergedTree = true).assertDoesNotExist()
+            if (failed) compose.onNodeWithTag("tv-recovery-primary").assertExists() else assertEquals(1, waits())
+            compose.pressKey(Key.Back)
+            assertEquals("the first Back closes the player, no hidden number (failed=$failed)", 1, closes)
+        }
     }
 
     @Test fun aSubscriptionIssueReleasesStartingToTheChannelMessage() {

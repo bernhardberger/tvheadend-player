@@ -71,6 +71,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.tv.material3.Button
 import androidx.tv.material3.OutlinedButton
 import at.bernhardberger.tvhplayer.presentation.R
+import at.bernhardberger.tvhplayer.core.MainStartupMessageKind
 import at.bernhardberger.tvhplayer.core.MainStartupPresentation
 import at.bernhardberger.tvhplayer.core.MainStartupPlaybackOutcome
 import at.bernhardberger.tvhplayer.core.mainStartupPlaybackOutcome
@@ -1582,8 +1583,26 @@ fun VideoPlayerScreen(
     }
     if (contentAllowed) rootFocusEffect()
 
+    // The session went away under the wait (connecting or its failure): the panels and number
+    // entry drawn above its surface close in the same frame, before another key arrives, so
+    // nothing hidden under the wait still owns Back or keys.
+    val waitWithoutSession = serverWait.presentation.let {
+        it != null &&
+            (it as? MainStartupPresentation.Passive)?.messageKind != MainStartupMessageKind.STARTING_TELEVISION
+    }
+    SideEffect {
+        if (!waitWithoutSession) return@SideEffect
+        if (layerState.scheduleOpen) layerState.closeSchedule(showControls = false)
+        if (layerState.core.infoOpen) layerState.closeInfo()
+        if (layerState.core.optionsPage != null) layerState.core.closeOptions()
+        if (remoteKeys.channelNumberInput.isNotEmpty()) remoteKeys.channelNumberInput = ""
+    }
+
     val handlePlaybackBack: () -> Unit = handle@{
-        if (serverWait.presentation is MainStartupPresentation.Passive) {
+        // A schedule sheet still open under the connected wait, or its number entry, takes Back first.
+        if (serverWait.presentation is MainStartupPresentation.Passive &&
+            !layerState.scheduleOpen && remoteKeys.channelNumberInput.isEmpty()
+        ) {
             playerClose.close()
             return@handle
         }
@@ -1642,7 +1661,8 @@ fun VideoPlayerScreen(
                             PlayerForegroundLayer.OPTIONS_DETAIL, PlayerForegroundLayer.OPTIONS_QUICK_LIST -> layerState.core.optionsPage
                             else -> null
                         }))) return@onPreviewKeyEvent true
-                if (serverWait.consumesKey(event, layerState)) return@onPreviewKeyEvent true
+                val numberEntryPending = remoteKeys.channelNumberInput.isNotEmpty()
+                if (serverWait.consumesKey(event, layerState, numberEntryPending)) return@onPreviewKeyEvent true
                 val keyCode = event.nativeKeyEvent.keyCode
                 layerState.handleScheduleKey(event)?.let { return@onPreviewKeyEvent it }
                 if (layerState.core.infoOpen || foregroundContext.confirmationVisible) {
@@ -2409,6 +2429,12 @@ fun VideoPlayerScreen(
         }
 
         }
+        // Under the panels and number entry: digits open the entry on the connected wait, and a
+        // schedule sheet opened from the controls stays open when a return restarts its channel.
+        LivePlayerServerWait(
+            serverWait, currentChannel, currentChannelName, rootFocus, announceStatus = startupTarget == null,
+            freshStart = freshStart, surfaceLayer = true,
+        )
         playerPanels()
 
         PlayerTopIdentitySlot {

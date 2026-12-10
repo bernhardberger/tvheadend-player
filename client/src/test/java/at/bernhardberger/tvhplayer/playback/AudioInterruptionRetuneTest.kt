@@ -833,6 +833,8 @@ internal class AudioInterruptionRetuneTest : AudioInterruptionFixture() {
 
     @Test fun pauseDuringTheBackoffOfAnOrdinaryRecoveryKeepsItOwedUntilPlay() = exercise {
         awaitSecondRecoveryBackoff()
+        // A channel that showed its picture: its attempts draw on the shared budget alone.
+        signalFirstFrame()
         // The viewer pauses while the second attempt waits out its backoff.
         assertEquals(TimeshiftCommandResult.ACCEPTED, runtime.pauseTimeshiftPlayback())
         advanceRecoveryTime()

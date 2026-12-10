@@ -5,6 +5,8 @@
 ### Player
 
 - GUIDE now opens the Guide during live TV too, from the remote and through the Appliance companion. The channel's schedule stays on the *Schedule* button in the controls (#53).
+- When the server never sends a channel's first picture, the player no longer stays on *Starting* forever. After two more tries, about a minute, it stops and says *Playback stopped*, and Retry starts the channel again.
+- While a channel is starting, CH+ and CH−, the number keys and GUIDE already work, so you can switch to another channel without waiting for this one.
 
 ### Everywhere
 

@@ -32,6 +32,7 @@ import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.AppError
 import at.bernhardberger.tvhplayer.core.AppErrorAction
+import at.bernhardberger.tvhplayer.core.ChannelNavigation
 import at.bernhardberger.tvhplayer.core.ConnectionUiState
 import at.bernhardberger.tvhplayer.core.MainStartupMessageKind
 import at.bernhardberger.tvhplayer.core.MainStartupPresentation
@@ -66,6 +67,7 @@ internal class LivePlayerServerWaitState(
     private val nowMillis: State<Long>,
     private val playerRecovery: State<Boolean>,
     private val sessionSeen: State<Boolean>,
+    private val passedZapKey: PassedZapKey = PassedZapKey(),
 ) {
     /** The observation the wait shows its channel logo for: its profile names the saved copy. */
     val artworkObservation: SessionObservation get() = observation.value
@@ -117,13 +119,28 @@ internal class LivePlayerServerWaitState(
     /**
      * Every non-system key but Back is consumed, down, repeats and up. A down opens a key
      * cycle, so the up of a key still held when the session arrives cannot activate the chrome.
+     *
+     * Once connected, a start can stall on the server, so the viewer can leave it for another
+     * channel: CH+/- and digits reach the player and replace the pending start, OK commits a
+     * number being entered, GUIDE goes on to the app, which opens the Guide (#53), and a channel
+     * schedule left open from the controls (a return from the background can restart its channel
+     * under it) keeps its keys. This overrides the "only Back" rule of #41 for the connected wait
+     * only; connecting still takes Back alone.
+     * A passed digit or CH key stays the wait's through its up: its repeats zap on as in playback.
      */
-    fun consumesKey(event: KeyEvent, layerState: LivePlayerLayerState): Boolean {
-        if (presentation !is MainStartupPresentation.Passive) return false
+    fun consumesKey(
+        event: KeyEvent,
+        layerState: LivePlayerLayerState,
+        numberEntryPending: Boolean = false,
+    ): Boolean {
+        val passive = presentation as? MainStartupPresentation.Passive ?: return false
         val native = event.nativeKeyEvent
         if (native.keyCode == AndroidKeyEvent.KEYCODE_BACK ||
             at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(native.keyCode)
         ) return false
+        if (passive.messageKind == MainStartupMessageKind.STARTING_TELEVISION &&
+            startingWaitPassesKey(native.keyCode, layerState.scheduleOpen, numberEntryPending)
+        ) return passedZapKey.consumesUp(native)
         trackOpeningKeyCycle(native, layerState)
         return true
     }
@@ -136,6 +153,35 @@ internal class LivePlayerServerWaitState(
     }
 
 }
+
+/**
+ * The digit or CH key whose down the connected wait passed to the player. It outlives the wait
+ * state a zap replaces, so the up of the key that zapped is still consumed.
+ */
+internal class PassedZapKey {
+    private var keyCode: Int? = null
+
+    /** Records a passed down; true for the up of the recorded key, which the wait consumes. */
+    fun consumesUp(native: AndroidKeyEvent): Boolean {
+        val code = native.keyCode
+        val zapKey = ChannelNavigation.directionForKeyCode(code) != null ||
+            ChannelNavigation.digitForKeyCode(code) != null
+        if (zapKey && native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) keyCode = code
+        val up = zapKey && native.action == AndroidKeyEvent.ACTION_UP && keyCode == code
+        if (up) keyCode = null
+        return up
+    }
+}
+
+/** The keys the connected starting wait leaves to the player: see [LivePlayerServerWaitState.consumesKey]. */
+internal fun startingWaitPassesKey(keyCode: Int, scheduleOpen: Boolean, numberEntryPending: Boolean): Boolean =
+    scheduleOpen ||
+        keyCode == AndroidKeyEvent.KEYCODE_GUIDE ||
+        ChannelNavigation.directionForKeyCode(keyCode) != null ||
+        ChannelNavigation.digitForKeyCode(keyCode) != null ||
+        numberEntryPending && keyCode in setOf(
+            AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER,
+        )
 
 @Composable
 internal fun rememberLivePlayerServerWait(
@@ -161,6 +207,7 @@ internal fun rememberLivePlayerServerWait(
     val connectionSettings = rememberUpdatedState(onOpenConnectionSettings)
     val now = remember(channelStartAtMillis) { mutableStateOf(SystemClock.elapsedRealtime()) }
     val recovery = rememberUpdatedState(playerRecovery)
+    val passedZapKey = remember(close) { PassedZapKey() }
     LaunchedEffect(channelStartAtMillis) {
         if (channelStartAtMillis != null) {
             delay((channelStartAtMillis + CHANNEL_START_CONNECTION_GRACE_MILLIS - now.value).coerceAtLeast(0L))
@@ -170,7 +217,7 @@ internal fun rememberLivePlayerServerWait(
     val state = remember(close, channelStartAtMillis, observation, connection) {
         LivePlayerServerWaitState(
             hasSession, observation, connection, close, reconnect, connectionSettings,
-            channelStartAtMillis, now, recovery, sessionSeen,
+            channelStartAtMillis, now, recovery, sessionSeen, passedZapKey,
         )
     }
     SideEffect {
@@ -183,6 +230,10 @@ internal fun rememberLivePlayerServerWait(
 /**
  * The wait of [state]: the channel, the connecting text and the player's busy ring, with no
  * action, then the player's recovery overlay with the catalog's actions once connecting failed.
+ *
+ * The screen draws it in two parts. The [surfaceLayer] draws the passive surface under the
+ * panels and number entry the connected wait's keys open (connecting closes them); the other
+ * part draws the connecting failure above everything the player shows, as before.
  */
 @Composable
 internal fun LivePlayerServerWait(
@@ -193,9 +244,10 @@ internal fun LivePlayerServerWait(
     motionEnabled: Boolean = ValueAnimator.areAnimatorsEnabled(),
     announceStatus: Boolean = true,
     freshStart: Boolean = false,
+    surfaceLayer: Boolean = false,
 ) {
     val presentation = state.presentation
-    val connecting = presentation is MainStartupPresentation.Passive
+    val connecting = surfaceLayer && presentation is MainStartupPresentation.Passive
     // Nothing here takes focus; the screen keeps it, so a key reaches no action behind the wait.
     LaunchedEffect(connecting) { if (connecting) runCatching { rootFocus.requestFocus() } }
     AnimatedVisibility(
@@ -222,6 +274,7 @@ internal fun LivePlayerServerWait(
             )
         }
     }
+    if (surfaceLayer) return
     val current = state.failure?.takeIf { presentation is MainStartupPresentation.Actionable }
     // The exit keeps the failure it showed, so its actions do not turn into a spinner while it fades.
     val failure = rememberLastShown(current)

@@ -275,6 +275,23 @@ channel is known and the app symbol until then. The glow appears with
 visible waiting feedback; the hidden grace period remains flat. Recovery focus, Back and key
 consumption keep their existing contracts.
 
+The live player's own Starting wait takes only Back while it connects (#41). Once
+connected, the owner's 2026-12-10 decision overrides that for a start the server
+stalls: CH+/- and digits reach the player. A zap or a number replaces the
+pending start and the wait stays up for the new channel; OK commits a number being
+entered, and Back clears the number before it leaves the player. GUIDE belongs to
+the app and opens the Guide, as during playback; the wait does not hold it back. A
+channel schedule sheet left open from the controls, which a return from the
+background can restart its channel under, keeps its keys and takes Back first.
+Every other key stays consumed. If the session drops (connecting or its failure), the sheet, Info,
+options and the number close with it. A start that never shows its first picture (or, for radio, never plays its
+audio) stops after two retunes (about a minute) with the channel's Playback stopped
+message (207); every automatic retune (recovery, stall, decoder or tunnelling
+retry, a reconnect, a resume or wake of the same channel, the screen's automatic
+retry) counts and cannot start it again past that limit. Only the viewer's own start of a channel, Retry or Stop refills the allowance;
+a stop after a lost connection does not. Once the start has presented, its later
+stalls use the ordinary recovery budget.
+
 Startup is one compact centered title card on the native-splash field
 `#0F1014`, within 48dp horizontal/32dp vertical safe bounds. No footer or
 dashboard. Branded waiting preserves the accepted symbol/wordmark composition,
