@@ -14,7 +14,6 @@ import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
-import at.bernhardberger.tvhplayer.core.PlayerForegroundLayer
 import at.bernhardberger.tvhplayer.core.PlayerForegroundContext
 import at.bernhardberger.tvhplayer.core.PlayerSeekPreviewPhase
 import kotlinx.coroutines.CoroutineScope
@@ -65,18 +64,10 @@ internal class LivePlayerLayerState(
         scheduleDetails = event
     }
 
-    private var scheduleReturnControls = true
-    private var scheduleReturnLayer = PlayerForegroundLayer.CONTROLS
-    private var scheduleReturnAction = "player-schedule"
     private var infoReturnControls = true
     private var railReturnControls = true
 
-    fun openSchedule(fromKey: Boolean = false) {
-        scheduleReturnControls = !fromKey || core.chrome.controlsVisible
-        scheduleReturnLayer = if (fromKey) at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext())
-            else PlayerForegroundLayer.CONTROLS
-        scheduleReturnAction = if (fromKey && core.chrome.controlsVisible) lastFocusedAction ?: "player-pause"
-            else "player-schedule"
+    fun openSchedule() {
         recordingConfirmationVisible = false
         scheduleDetails = null
         channelDrawerOpen = false
@@ -84,53 +75,20 @@ internal class LivePlayerLayerState(
         scheduleOpen = true
     }
 
-    fun closeSchedule(showControls: Boolean? = null) {
+    fun closeSchedule(showControls: Boolean = true) {
         scheduleOpen = false
         scheduleDetails = null
-        if (showControls == null) when (scheduleReturnLayer) {
-            PlayerForegroundLayer.INFO -> { core.reopenInfo(); return }
-            PlayerForegroundLayer.CHANNEL_DRAWER -> { channelDrawerOpen = true; return }
-            else -> Unit
-        }
-        if (showControls ?: scheduleReturnControls) {
-            core.restoreControl = scheduleReturnAction
+        if (showControls) {
+            core.restoreControl = "player-schedule"
             this.showControls()
         } else { core.restoreControl = null; core.chrome.hideControls() }
     }
 
-    /** Shared GUIDE action for the remote key and a companion entry on the visible live player. */
-    fun toggleSchedule(
-        foregroundLayer: PlayerForegroundLayer = at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext()),
-        openingKeyCode: Int? = null,
-        prepare: () -> Unit = {},
-    ) {
-        // Options own a preview/undo session; do not dispose it to cover it with Schedule.
-        if (core.optionsPage != null) return
-        if (foregroundLayer in setOf(PlayerForegroundLayer.RECOVERY, PlayerForegroundLayer.TERMINAL_ERROR,
-                PlayerForegroundLayer.CONFIRMATION)) return
-        openingKeyCode?.let(core::beginOpeningKeyCycle)
-        if (scheduleOpen) closeSchedule() else {
-            prepare()
-            openSchedule(fromKey = true)
-        }
-    }
-
-    /** Own GUIDE's whole cycle; navigation in the sheet must not become a player seek/reveal. */
-    fun handleScheduleKey(
-        event: KeyEvent,
-        foregroundLayer: PlayerForegroundLayer = at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext()),
-        prepare: () -> Unit = {},
-    ): Boolean? {
-        val code = event.nativeKeyEvent.keyCode
-        if (scheduleOpen && core.consumesRevealingKey(event)) return true
-        if (code == AndroidKeyEvent.KEYCODE_GUIDE) {
-            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                toggleSchedule(foregroundLayer, code, prepare)
-            }
-            if (event.type == KeyEventType.KeyUp) core.endOpeningKeyCycle(code)
-            return true
-        }
+    /** Navigation in the sheet must not become a player seek/reveal. */
+    fun handleScheduleKey(event: KeyEvent): Boolean? {
         if (!scheduleOpen) return null
+        if (core.consumesRevealingKey(event)) return true
+        val code = event.nativeKeyEvent.keyCode
         if (at.bernhardberger.tvhplayer.core.ChannelNavigation.digitForKeyCode(code) != null ||
             at.bernhardberger.tvhplayer.core.ChannelNavigation.directionForKeyCode(code) != null) {
             if (event.type == KeyEventType.KeyDown) closeSchedule(showControls = false)

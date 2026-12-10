@@ -307,11 +307,12 @@ fun adjacentChannelId(
    in the current ordered scope has a positive major channel number; Tvheadend
    reports unnumbered channels as `0`, which counts as unnumbered.
 5. The last successfully selected channel survives process death and reboot.
-6. When startup autoplay is enabled, a fresh app, HOME, boot, wake, or
-   GUIDE-appliance launch waits for connection and channel data, then plays the
+6. When startup autoplay is enabled, a fresh app, HOME, boot, or wake launch
+   waits for connection and channel data, then plays the
    persisted channel or the first channel. When it is disabled, a fresh app
-   opens the normal UI. If playback is already visible, the entry intent must
-   not restart it.
+   opens the normal UI. If playback is already visible, these launches must
+   not restart it. A GUIDE entry opens the Guide instead, including from
+   live playback.
 7. Back reveals the normal Tvheadend Player UI without an autoplay loop and keeps the
    foreground live or recording session and video surface warm behind a readable
    navigation scrim. Root Back may return to that warm fullscreen session once

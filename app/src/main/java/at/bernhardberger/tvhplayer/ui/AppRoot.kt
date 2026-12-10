@@ -864,15 +864,6 @@ fun AppRoot(
     val effectiveStartupPresentation = if (coldStartVisible) coldStart.presentation else startupPresentation
     val applianceLaunchActive =
         effectiveStartupPresentation != MainStartupPresentation.Inactive || revealingTarget != null
-    // Pending Guide replaces Entering and can remove its startup cover. Route against the
-    // foreground before that request, not a live destination exposed by the request itself.
-    var guideForegroundPlayer by remember(profileGeneration) { mutableStateOf<LivePlayerKey?>(null) }
-    SideEffect {
-        if (guideRequest == null) guideForegroundPlayer = visibleLivePlayer.takeUnless { applianceLaunchActive }
-    }
-    val guideInLivePlayer = visibleLivePlayer != null && guideForegroundPlayer == visibleLivePlayer &&
-        guideRequest?.request?.destination != ApplianceEntryDestination.RECORDINGS &&
-        effectiveStartupPresentation == MainStartupPresentation.Inactive && revealingTarget == null
     val navigationAllowed = when (val launchState = applianceLaunchState) {
         ApplianceLaunchState.Idle ->
             ((coldStartVisible && landingCatalogAvailable) || effectiveStartupPresentation == MainStartupPresentation.Inactive) &&
@@ -915,10 +906,8 @@ fun AppRoot(
         warm = backStack.isNotEmpty(),
         connectionSettingsVisible = currentDestination == SettingsKey(SettingsSection.CONNECTION),
     )
-    LaunchedEffect(guideRequest, guideEntryAction, currentDestination, guideInLivePlayer) {
+    LaunchedEffect(guideRequest, guideEntryAction, currentDestination) {
         val pending = guideRequest ?: return@LaunchedEffect
-        // The visible live player owns GUIDE, including its options/recovery no-op guards.
-        if (guideInLivePlayer) return@LaunchedEffect
         if (guideEntryAction == ApplianceGuideEntryAction.WAIT) return@LaunchedEffect
         if (!applianceLaunchRequests.cancel(pending)) return@LaunchedEffect
         when (guideEntryAction) {
@@ -1442,11 +1431,6 @@ fun AppRoot(
                     entry<LivePlayerKey> { destination ->
                         CompositionLocalProvider(LocalSessionChannelStepAllowed provides (currentDestination == destination)) {
                             LivePlayerRouteContent(
-                                guideEntryRequestId = guideRequest?.request?.id
-                                    ?.takeIf { currentDestination == destination && guideInLivePlayer },
-                                consumeGuideEntry = {
-                                    guideRequest?.let(applianceLaunchRequests::cancel) == true
-                                },
                                 onPlayRecording = { selection ->
                                     playerEntry.request(playbackSelectionScope) {
                                         browseSteps.withdrawPending()
@@ -1665,9 +1649,8 @@ fun AppRoot(
                     }
                     true
                 }
-                // The live player toggles its schedule sheet with GUIDE; every other screen opens
-                // the Guide, ahead of a layer that keeps unknown keys to itself.
-                android.view.KeyEvent.KEYCODE_GUIDE -> if (visibleLivePlayer != null) false else {
+                // Open the Guide ahead of any player layer that keeps unknown keys to itself.
+                android.view.KeyEvent.KEYCODE_GUIDE -> {
                     if (initialPress && currentDestination != GuideKey && navigationAllowed) {
                         playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
                         navigateTopLevel(GuideKey)

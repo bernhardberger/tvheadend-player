@@ -1466,13 +1466,10 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 ### Context menus and dialogs (accepted 2026-10-15)
 
 The live player's Schedule action opens a 480dp right sheet using the playback
-options frame, without dimming the remaining picture. GUIDE toggles it where
-the activity receives that key, except while a modal playback options sheet or
-quick list is open: GUIDE is consumed without interrupting its preview/undo
-session. Appliance entry routing is unchanged. Once the app has left setup
-and startup, GUIDE outside the live player
-opens the Guide from every screen, including the recordings player, and does
-nothing in the Guide itself. TV starts live TV on the last channel from every
+options frame, without dimming the remaining picture. Once the app has left
+setup and startup, GUIDE opens the Guide from every screen, including the live
+and recordings players, even with playback options or a quick list open. It
+does nothing in the Guide itself. TV starts live TV on the last channel from every
 screen and does nothing in the live player. The Recordings key opens Recordings
 the same way. Each of these keys is consumed for its whole press, repeats and
 release. The
@@ -1510,10 +1507,10 @@ the shared programme status line with Retry.
 OK opens the shared details page; Menu/hold OK opens the shared context menu.
 Back from details restores the source row and keeps the row the sheet opened on. From a
 browsed list row other than the opening row, Back focuses the selected day's tab without moving the list. From the
-opening row, the opening state or the tabs, Back closes the sheet and restores its
-origin (including the Schedule action for button entry). A held Back acts once. Focusing another day
+opening row, the opening state or the tabs, Back closes the sheet and returns
+focus to the Schedule action. A held Back acts once. Focusing another day
 tab still jumps the list to that day. Remote
-INFO, channel-rail shortcuts and GUIDE return to the layer from which they opened:
+INFO and channel-rail shortcuts return to the layer from which they opened:
 bare picture stays bare; visible controls return with a fresh auto-hide timeout.
 A fresh visit starts at
 the viewer's programme. The panel pauses controls auto-hide; channel keys and

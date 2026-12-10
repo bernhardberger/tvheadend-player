@@ -112,7 +112,7 @@ class HomeNavigationJourneyTest {
         }
     }
 
-    @Test fun warmGuideEntryTogglesScheduleWithoutLeavingLivePlayer() {
+    @Test fun warmGuideEntryOpensFullGuideFromLivePlayer() {
         compose.mainClock.autoAdvance = false
         fixture.app(autoStartPlayback = true)
         compose.runOnIdle {
@@ -125,22 +125,15 @@ class HomeNavigationJourneyTest {
             fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
         }
         fixture.settle()
-        compose.onNodeWithTag("channel-schedule-panel").assertExists()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
-        compose.runOnIdle { assertTrue(fixture.playerVisible) }
-        compose.runOnIdle {
-            fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
-        }
-        fixture.settle()
+        compose.onNodeWithTag("epg-screen").assertExists()
         compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.playerVisible)
+            assertFalse(fixture.playerVisible)
             assertEquals(ApplianceLaunchState.Idle, fixture.launchRequests.state.value)
         }
     }
 
-    @Test fun warmGuideEntryWithOptionsOpenKeepsOptionsAndDoesNotNavigate() {
+    @Test fun warmGuideEntryOpensFullGuideWithPlaybackOptionsOpen() {
         compose.mainClock.autoAdvance = false
         fixture.app(autoStartPlayback = true)
         compose.runOnIdle {
@@ -154,11 +147,11 @@ class HomeNavigationJourneyTest {
             fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
         }
         fixture.settle()
-        compose.onNodeWithTag("playback-options-title").assertExists()
+        compose.onNodeWithTag("epg-screen").assertExists()
+        compose.onNodeWithTag("playback-options-title").assertDoesNotExist()
         compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.playerVisible)
+            assertFalse(fixture.playerVisible)
             assertEquals(ApplianceLaunchState.Idle, fixture.launchRequests.state.value)
         }
     }

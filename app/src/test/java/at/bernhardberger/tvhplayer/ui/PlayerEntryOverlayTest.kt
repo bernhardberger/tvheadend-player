@@ -12,6 +12,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.SystemClock
+import android.view.KeyEvent as AndroidKeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
@@ -129,6 +131,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -188,15 +191,43 @@ class PlayerEntryOverlayTest {
             compose.onNodeWithTag("epg-screen").assertExists()
         }
 
+    @Test fun guideKeyOpensTheGuideFromLivePlaybackAndConsumesReleaseAndRepeats() {
+        app(programme = true, holdLive = true)
+        compose.onNodeWithTag("channel-row-1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
+        settle()
+        val downTime = SystemClock.uptimeMillis()
+        fun dispatchGuide(action: Int, repeatCount: Int) {
+            compose.runOnUiThread {
+                val event = AndroidKeyEvent(downTime, SystemClock.uptimeMillis(), action,
+                    AndroidKeyEvent.KEYCODE_GUIDE, repeatCount)
+                assertTrue("GUIDE action=$action repeat=$repeatCount was handled", view.dispatchKeyEvent(event))
+            }
+            settle()
+            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+        }
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 0)
+        compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(playerVisible) }
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 1)
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 2)
+        dispatchGuide(AndroidKeyEvent.ACTION_UP, 0)
+        assertEquals("the whole shortcut key cycle stays inside AppRoot", 0, unconsumedShortcutEvents)
+    }
+
     @Test fun tvKeyStartsTheLastChannelFromBrowseAndConsumesReleaseAndRepeats() =
         shortcutFromBrowse(android.view.KeyEvent.KEYCODE_TV) {
             compose.awaitScheduledWork(profileDispatcher) { playerVisible }
             compose.onNodeWithTag("player-page-first", useUnmergedTree = true).assertExists()
         }
 
-    /** A remote shortcut acts once from a browse screen and keeps its repeats and release. */
     private fun shortcutFromBrowse(keyCode: Int, arrived: () -> Unit) {
         app(programme = true, recordings = true)
+        assertShortcut(keyCode, arrived)
+    }
+
+    /** A remote shortcut acts once and keeps its repeats and release. */
+    private fun assertShortcut(keyCode: Int, arrived: () -> Unit) {
         compose.pressKey(Key(keyCode))
         settle()
         arrived()

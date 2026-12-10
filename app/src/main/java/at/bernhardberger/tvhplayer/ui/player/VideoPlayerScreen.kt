@@ -388,8 +388,6 @@ fun VideoPlayerScreen(
     onShowGuide: (ChannelId, EpgEventEntry?) -> Unit = { _, _ -> },
     onPlayRecording: ((at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection) -> Unit)? = null,
     connectionUiState: at.bernhardberger.tvhplayer.core.ConnectionUiState? = null,
-    guideEntryRequestId: Long? = null,
-    consumeGuideEntry: () -> Boolean = { false },
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
@@ -860,13 +858,6 @@ fun VideoPlayerScreen(
         remoteKeys.infoReturnAction = null
         layerState.core.restoreInfoFocus = false
         layerState.openInfo(fromKey)
-    }
-
-    fun prepareSchedule() {
-        if (timelineState.seekPending) timelineState.commitPendingSeek()
-        remoteKeys.channelNumberInput = ""
-        // A zap can close the schedule past a covered Info; closeInfo() sets the target again on a real return.
-        remoteKeys.infoReturnAction = null
     }
 
     fun dismissRecordingDialog() {
@@ -1377,15 +1368,6 @@ fun VideoPlayerScreen(
         if (confirmationVisible && validRecordConfirmation == null) dismissRecordingDialog()
         else if (!confirmationVisible) programmeActions.confirmation = null
     }
-    val guideEntry: @Composable () -> Unit = {
-        val requestLayer = guideEntryRequestId?.let { currentForegroundLayer() }
-        LaunchedEffect(guideEntryRequestId) {
-            if (requestLayer != null && consumeGuideEntry()) {
-                layerState.toggleSchedule(requestLayer, prepare = ::prepareSchedule)
-            }
-        }
-    }
-    guideEntry()
     val numberEntryFocus: @Composable () -> Unit = {
         val numberEntryUp = currentForegroundLayer() == PlayerForegroundLayer.NUMBER_ENTRY
         LaunchedEffect(numberEntryUp, layerState.core.chrome.controlsVisible) {
@@ -1662,7 +1644,7 @@ fun VideoPlayerScreen(
                         }))) return@onPreviewKeyEvent true
                 if (serverWait.consumesKey(event, layerState)) return@onPreviewKeyEvent true
                 val keyCode = event.nativeKeyEvent.keyCode
-                layerState.handleScheduleKey(event, foregroundLayer, ::prepareSchedule)?.let { return@onPreviewKeyEvent it }
+                layerState.handleScheduleKey(event)?.let { return@onPreviewKeyEvent it }
                 if (layerState.core.infoOpen || foregroundContext.confirmationVisible) {
                     if (layerState.core.consumesRevealingKey(event)) return@onPreviewKeyEvent true
                     // Details owns navigation; no playback or options key
@@ -2172,7 +2154,8 @@ fun VideoPlayerScreen(
             },
             onInfo = onInfo,
             onSchedule = {
-                prepareSchedule()
+                if (timelineState.seekPending) timelineState.commitPendingSeek()
+                remoteKeys.channelNumberInput = ""
                 layerState.openSchedule()
             },
             scheduleAvailable = rememberScheduleAvailable(

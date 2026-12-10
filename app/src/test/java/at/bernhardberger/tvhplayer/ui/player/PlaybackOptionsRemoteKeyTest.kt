@@ -216,13 +216,6 @@ class PlaybackOptionsRemoteKeyTest {
         assertTrue(player.audioAutomatic)
         assertEquals(1, automaticAudioRequests)
 
-        press(Key.Guide)
-        assertFalse(layerState.scheduleOpen)
-        assertEquals(PlaybackOptionsPage.AUDIO, layerState.core.optionsPage)
-        assertTrue(layerState.core.optionsQuickList)
-        compose.onNodeWithTag(AUTOMATIC_ROW).assertIsFocused()
-        assertTrue(player.audioOverrides().isEmpty())
-
         press(Key.Back)
         assertNull(layerState.core.optionsPage)
         assertEquals(1, automaticAudioRequests)
@@ -661,7 +654,6 @@ class PlaybackOptionsRemoteKeyTest {
                             if (backCycle.intercept(event, false, onBack, {})) {
                                 return@onPreviewKeyEvent true
                             }
-                            state.handleScheduleKey(event, foregroundLayer)?.let { return@onPreviewKeyEvent it }
                             state.core.handleOverlayKey(
                                 event = event,
                                 foregroundLayer = foregroundLayer,

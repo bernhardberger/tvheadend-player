@@ -97,11 +97,6 @@ internal class PlayerLayerState(
         infoOpen = true
     }
 
-    /** Info comes back as it was, under a screen layer that covered it. */
-    fun reopenInfo() {
-        infoOpen = true
-    }
-
     /**
      * Closes Info: [controls] true reveals the controls with focus on the Info button,
      * false hides them, null leaves the chrome to the screen layer Info returns to.

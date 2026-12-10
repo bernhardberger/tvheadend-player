@@ -33,19 +33,10 @@ import at.bernhardberger.tvhplayer.testutil.pressBack
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.testutil.tagExists
 import androidx.media3.common.Tracks
-import at.bernhardberger.tvheadend.sdk.core.CapabilityAccess
-import at.bernhardberger.tvheadend.sdk.core.Channel
-import at.bernhardberger.tvheadend.sdk.core.ChannelCatalog
 import at.bernhardberger.tvheadend.sdk.core.ChannelId
-import at.bernhardberger.tvheadend.sdk.core.ChannelRepositoryState
 import at.bernhardberger.tvheadend.sdk.core.DvrEntryState
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
-import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
-import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EventId
-import at.bernhardberger.tvheadend.sdk.core.ServerCapabilities
-import at.bernhardberger.tvheadend.sdk.core.SessionObservation
-import at.bernhardberger.tvheadend.sdk.core.SessionState
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionEvent
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -172,7 +163,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     }
 
     @Test fun holdBackOverScheduleContextMenuClosesOnlyTheMenu() = holdGoesBack({
-        key(Key.Guide); key(Key.Menu); assertTrue(exists("browse-context-menu"))
+        openSchedule(); key(Key.Menu); assertTrue(exists("browse-context-menu"))
     }) {
         assertFalse(exists("browse-context-menu"))
         assertTrue(exists("channel-schedule-panel"))
@@ -185,8 +176,17 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
     }) { assertFalse(exists("programme-details-page")); assertFalse(exists("player-actions")) }
 
     @Test fun holdBackOverScheduleClosesOnlySchedule() = holdGoesBack({
-        key(Key.Guide); assertTrue(exists("channel-schedule-panel"))
-    }) { assertFalse(exists("channel-schedule-panel")); assertFalse(exists("player-actions")) }
+        openSchedule(); assertTrue(exists("channel-schedule-panel"))
+    }) {
+        assertFalse(exists("channel-schedule-panel"))
+        compose.onNodeWithTag("player-schedule").assertIsFocused()
+    }
+
+    private fun openSchedule() {
+        key(Key.DirectionDown)
+        compose.onNodeWithTag("player-schedule").performSemanticsAction(SemanticsActions.RequestFocus)
+        key(Key.DirectionCenter)
+    }
 
     @Test fun holdBackOverOptionsClosesOnlyOptions() = holdGoesBack({
         key(Key.Menu); assertTrue(exists("playback-options-display"))
@@ -247,11 +247,13 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         var closes = 0
         screen(onClose = { closes++ })
         publishInfoRecording(DvrEntryState.RECORDING)
-        for (origin in listOf(Key.Info, Key.Guide)) {
-            key(origin)
-            if (origin == Key.Guide) {
+        for (fromSchedule in listOf(false, true)) {
+            if (fromSchedule) {
+                openSchedule()
                 compose.onNodeWithTag("schedule-row-11").assertIsFocused()
                 key(Key.DirectionCenter)
+            } else {
+                key(Key.Info)
             }
             compose.onNodeWithTag("details-stop").performSemanticsAction(SemanticsActions.RequestFocus)
             key(Key.DirectionCenter)
@@ -262,7 +264,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             assertEquals(0, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY })
             assertEquals(listOf("details-stop"), focused())
             key(Key.Back)
-            if (origin == Key.Guide) key(Key.Back)
+            if (fromSchedule) key(Key.Back)
         }
     }
 
@@ -290,7 +292,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         settle()
         key(Key.ChannelUp)
         assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
-        key(Key.Guide)
+        openSchedule()
         compose.onNodeWithTag("schedule-row-21").assertIsFocused()
         compose.onNodeWithTag("schedule-row-11").assertDoesNotExist()
         val playing = player.playWhenReady
@@ -300,25 +302,18 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         compose.onNodeWithTag("schedule-row-21").assertIsFocused()
         key(Key.Back)
         assertFalse(exists("channel-schedule-panel"))
-        assertFalse(exists("player-pause"))
-        key(Key.DirectionDown)
-        compose.onNodeWithTag("player-schedule").performSemanticsAction(SemanticsActions.RequestFocus)
-        key(Key.DirectionCenter)
-        compose.onNodeWithTag("schedule-row-21").assertIsFocused()
-        key(Key.Back)
         compose.onNodeWithTag("player-schedule").assertIsFocused()
     }
 
     @Test fun remoteOverlayBackReturnsToItsBareOrControlsOrigin() {
         screen()
-        val shortcuts = listOf(Key.Info, Key.Guide,
+        val shortcuts = listOf(Key.Info,
             Key(android.view.KeyEvent.KEYCODE_TV_CONTENTS_MENU),
             Key(android.view.KeyEvent.KEYCODE_TV_NUMBER_ENTRY), Key(android.view.KeyEvent.KEYCODE_BOOKMARK))
         for (shortcut in shortcuts) for (controls in listOf(false, true)) {
             if (controls) key(Key.DirectionDown)
             key(shortcut)
-            assertTrue("overlay opened for $shortcut", exists("programme-details-page") ||
-                exists("channel-schedule-panel") || railOpen())
+            assertTrue("overlay opened for $shortcut", exists("programme-details-page") || railOpen())
             key(Key.Back)
             assertEquals("origin restored for $shortcut", controls, exists("player-pause"))
             if (!controls) {
@@ -413,71 +408,13 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         assertEquals("Up reveals controls without activating Pause", changes, pauses)
     }
 
-    @Test fun bareInfoCoveredByGuideOrSelfClosingLeavesNoReturnFocus() {
+    @Test fun bareInfoSelfClosingLeavesNoReturnFocus() {
         screen()
-        key(Key.Info)
-        key(Key.Guide)
-        key(Key.Back)
-        assertTrue(exists("programme-details-page"))
-        key(Key.Back)
-        key(Key.DirectionDown)
-        compose.onNodeWithTag("player-pause").assertIsFocused()
-        key(Key.Back)
         key(Key.Info)
         key(Key.DirectionCenter) // Continue watching closes Info through its callback.
         assertFalse(exists("programme-details-page"))
         key(Key.DirectionDown)
         compose.onNodeWithTag("player-pause").assertIsFocused()
-    }
-
-    @Test fun infoUnderAGuideClosedByAZapLeavesNoReturnFocus() {
-        screen()
-        key(Key.DirectionDown)
-        key(Key.Info)
-        key(Key.Guide)
-        assertTrue(exists("channel-schedule-panel"))
-        key(Key.ChannelUp)
-        assertFalse(exists("channel-schedule-panel"))
-        assertFalse(exists("programme-details-page"))
-        key(Key.DirectionDown)
-        compose.onNodeWithTag("player-pause").assertIsFocused()
-    }
-
-    @Test fun guideFromControlsRestoresTheFocusedButton() {
-        screen()
-        key(Key.DirectionDown)
-        for (button in listOf("player-pause", "player-info", "player-settings", "player-schedule")) {
-            compose.onNodeWithTag(button).performSemanticsAction(SemanticsActions.RequestFocus)
-            settleFrames()
-            key(Key.Guide)
-            assertTrue(exists("channel-schedule-panel"))
-            key(Key.Back)
-            compose.onNodeWithTag(button).assertIsFocused()
-        }
-    }
-
-    @Test fun guideCancelsNumberEntryBeforeItsTimeoutCanTune() {
-        screen()
-        session.publish(SessionObservation.create(
-            sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
-            channelState = ChannelRepositoryState.Current(ChannelCatalog.create(listOf(
-                Channel.create(ChannelId(1), name = "Channel 1", number = 1),
-                Channel.create(ChannelId(2), name = "Channel 2", number = 2),
-                Channel.create(ChannelId(3), name = "Channel 20", number = 20),
-            ))),
-            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events = emptyList())),
-            dvrState = session.observation.value.dvrState,
-        ))
-        settleFrames()
-        val target = runtime.activeTarget.value
-        press(Key.Two) // A valid match with a longer candidate waits before tuning channel 2.
-        assertTrue(compose.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty())
-        assertEquals(target, runtime.activeTarget.value)
-        press(Key.Guide)
-        repeat(4) { settle() }
-        assertTrue(exists("channel-schedule-panel"))
-        assertTrue(compose.onAllNodesWithText("2").fetchSemanticsNodes().isEmpty())
-        assertEquals(target, runtime.activeTarget.value)
     }
 
     @Test fun downFromTheActionRowOpensRowsAndUpFromTheTopOrBackReturnsToTheAction() {

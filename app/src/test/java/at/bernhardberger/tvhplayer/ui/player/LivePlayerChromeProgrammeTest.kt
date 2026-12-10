@@ -231,10 +231,6 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         assertFalse(exists("two-column-first"))
         assertEquals(0, session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
         assertTrue(notices.state.value.pending.isEmpty())
-        key(Key.Guide)
-        assertTrue(exists("channel-schedule-panel"))
-        key(Key.Back)
-        assertTrue(exists("details-skip"))
         key(Key.Back)
         record.assertIsFocused()
 

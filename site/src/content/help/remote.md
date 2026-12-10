@@ -49,7 +49,7 @@ With nothing on screen:
 | Number keys | Type a channel number. OK or a short pause tunes it. |
 | Rewind / Fast forward | Rewinds or winds forward continuously. Press again to go faster, up to 32×. OK or Play continues from there. |
 | Record | Records the program. When it's already recording, it opens the program details with *Stop recording* focused. |
-| Guide | Shows this channel's schedule. |
+| Guide | Opens the Guide. |
 | Info | Shows the program details. |
 | Menu | Opens the playback options. |
 | Audio, Captions | Opens the list of audio tracks or subtitles. Press again to step through it. |
