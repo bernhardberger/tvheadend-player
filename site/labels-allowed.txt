@@ -73,3 +73,6 @@ watching that channel
 Become a tester
 Install
 Leave the program
+
+# Obtainium, which installs the companion
+Add app

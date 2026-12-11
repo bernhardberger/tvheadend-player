@@ -33,11 +33,19 @@ between releases.
 3. Install `tvheadend-player-<version>-appliance.apk` from the
    [latest release](https://github.com/bernhardberger/tvheadend-player/releases/latest)
    with [Obtainium](https://github.com/ImranR98/Obtainium) or `adb install`
-   from a computer. Obtainium needs the repository address,
-   `https://github.com/bernhardberger/tvheadend-player`; pick the
-   `-appliance.apk` when it asks. A downloader app or a file manager can
-   install it too, but on Android 13 and later the accessibility service may
-   then be blocked (see [Restricted by Android](#if-the-companion-says-restricted-by-android)).
+   from a computer. Obtainium isn't on Google Play: install it with
+   Downloader from
+   `https://github.com/ImranR98/Obtainium/releases/latest/download/app-release.apk`.
+   In Obtainium, choose *Add app*, enter
+   `https://github.com/bernhardberger/tvheadend-player` and pick the
+   `-appliance.apk` when it asks. Let Obtainium install apps when the TV asks;
+   on some TVs this opens a list of all apps, where you turn on Obtainium.
+
+   Downloader (code 7180979) or a file manager can install the companion too.
+   On Android 13 and later, Android then blocks its accessibility service, so
+   it can't open Tvheadend Player when the TV wakes or take over buttons until
+   you lift the block (see [Restricted by Android](#if-the-companion-says-restricted-by-android)).
+   The home app and updates work either way.
 4. Open Tvheadend Player Appliance from the app list. It shows what's still
    missing, and each row opens the Android settings page you need.
 5. Turn on the accessibility service *Tvheadend Player appliance entry*.

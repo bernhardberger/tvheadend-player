@@ -955,6 +955,7 @@ a[href^="http"]:not([href^="https://tvhplayer.bernhardberger.at"]):not(.store)::
 .dl-hash { overflow-wrap: anywhere; }
 .companion-actions .dl-more { flex-basis: 100%; margin-top: 0; }
 .companion-actions .dl-way { margin-right: 12px; }
+.dl-repo { font-size: 1.0625rem; color: var(--text); min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; }
 .dl .companion-actions { align-items: flex-end; }
 /* On the download page the companion is a footnote: no feature list, one screenshot */
 .companion--compact .companion-shots { padding-bottom: 0; }

@@ -18,6 +18,8 @@ const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 const host = 'tvhplayer.bernhardberger.at';
 // The app maker's page explains Downloader and links its Amazon Appstore and Google Play listings.
 const downloaderApp = 'https://www.aftvnews.com/downloader/';
+// Obtainium installs the companion without Android's restricted-settings block (#52).
+const obtainium = 'https://github.com/ImranR98/Obtainium';
 const spell = (code: string) => code.split('').join(' ');
 const tabs = [
   { id: 'google-tv', title: 'Android TV and Google TV', sub: 'From Google Play', icon: 'tv' },
@@ -115,8 +117,8 @@ const tabs = [
 
     <Companion compact>
       <div class="dl-way">
-        <span class="dl-action-label">Downloader code</span>
-        <span class="dl-code" aria-label={`Code ${spell(downloaderCodes.companion)}`}>{downloaderCodes.companion}</span>
+        <span class="dl-action-label">With Obtainium</span>
+        <code class="dl-addr dl-repo"><span>https://github.com/</span><wbr /><span>bernhardberger/</span><wbr /><span>tvheadend-player</span></code>
       </div>
       <div class="dl-way">
         <span class="dl-action-label">Or the APK</span>
@@ -126,7 +128,8 @@ const tabs = [
       <details class="dl-more">
         <summary>More</summary>
         <p>For Android TV and Google TV, and not on Google Play. Install Tvheadend Player first. The companion updates itself from the GitHub releases.</p>
-        <p>In Downloader you can also type <code class="dl-addr"><span>{host}</span><wbr /><span>{getCompanion}</span></code>.</p>
+        <p><a href={obtainium} target="_blank" rel="noopener">Obtainium</a> isn't on Google Play either: install it with <a href={downloaderApp} target="_blank" rel="noopener">Downloader</a> from <code class="dl-addr"><span>https://github.com/ImranR98/</span><wbr /><span>Obtainium/releases/</span><wbr /><span>latest/download/</span><wbr /><span>app-release.apk</span></code>. In Obtainium, choose <em>Add app</em>, enter the address above and pick the <code class="dl-addr"><span>-appliance.apk</span></code>. Let Obtainium install apps when the TV asks.</p>
+        <p>The APK is for <code>adb install</code> from a computer. Downloader installs the companion too, with the code <span class="dl-code-inline" aria-label={`Code ${spell(downloaderCodes.companion)}`}>{downloaderCodes.companion}</span> or <code class="dl-addr"><span>{host}</span><wbr /><span>{getCompanion}</span></code>, and so does a file manager. On Android 13 and later, Android then blocks the companion's accessibility service: Tvheadend Player doesn't open when the TV wakes, and the TV, Guide and Recordings buttons stay as they were. The home app and updates still work. Two ADB commands from a computer lift the block; the companion shows them, and <a href="/help/appliance/#if-the-companion-says-restricted-by-android">the setup guide</a> explains.</p>
         <p>{companion.name}, {mb(companion.size)}. SHA-256 <code class="dl-hash">{companion.sha256}</code></p>
       </details>
     </Companion>
