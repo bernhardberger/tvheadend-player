@@ -43,7 +43,7 @@ With nothing on screen:
 | Key | What it does |
 |---|---|
 | OK, Play/Pause | Pauses and resumes. This needs timeshift; without it, the app says why it can't pause. |
-| Left / Right | Jumps back 10 seconds or forward 30 seconds. Hold to take bigger steps. Needs timeshift. |
+| Left / Right | Jumps back 10 seconds or forward 30 seconds. Press again to add another step, or hold to take bigger steps. Needs timeshift. |
 | Up / Down | Shows the controls. |
 | CH+ / CH−, Next / Previous | Next or previous channel. |
 | Number keys | Type a channel number. OK or a short pause tunes it. |
@@ -55,6 +55,9 @@ With nothing on screen:
 | Audio, Captions | Opens the list of audio tracks or subtitles. Press again to step through it. |
 | Stop | Stops playback and closes the player. |
 | Back | Closes whatever is open. With nothing open, leaves the player. |
+
+Up and Down show the controls, like in other Android TV players, so they don't
+change channels. Use CH+ / CH−, or the quick zap rail described below.
 
 The controls have a row of buttons: *Pause*, *Stop playback*, *Record*,
 *Audio* (when there's more than one track), *Program details*, *Schedule* and
@@ -73,7 +76,8 @@ See [Pause and rewind: timeshift](/help/server-setup/#pause-and-rewind-timeshift
 
 The keys work as for live TV, with these differences:
 
-- Left and Right always jump: 10 seconds back or 30 seconds forward.
+- Left and Right always jump: 10 seconds back or 30 seconds forward, and
+  repeated presses add up.
 - **Up** from the seekbar opens the recording's marks, such as ad breaks,
   chapters and where the program starts. Left and Right move between them, and
   OK jumps there.
