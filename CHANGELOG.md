@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.9
+
+### Player
+
+- GUIDE now opens the Guide during live TV too, from the remote and through the Appliance companion. The channel's schedule stays on the *Schedule* button in the controls (#53).
+
+### Everywhere
+
+- When Channels opens before the channel list has loaded, or the list changes while it loads, focus still lands on the first channel.
+- A new timer while the channel list is missing shows *No channels* with *Done* focused, instead of an empty list.
+- When the Guide jumps back to now and there's nothing to show at that time, focus goes to the date.
+- On the page after switching servers, Left moves between its buttons again.
+- With a right-to-left system language, Settings, archive folders, Airings, program details, the side menu's playback controls, the error screen's buttons and the *Problems* list in Recordings follow the reading direction, and long titles show in full.
+
+### Appliance companion
+
+- The companion now also keeps Tvheadend Player up to date when you installed it from GitHub. If you installed the player from Google Play, Google Play keeps updating it. Automatic updates run while the TV is in standby; each app's update row checks and installs right away. *Include pre-releases* applies to both apps (#54).
+- If Android blocks the companion's accessibility service because it was installed from a downloaded APK, the companion says *Restricted by Android* and shows the two ADB commands that lift the block (#52).
+- The companion now has the same version number as the player, starting with 0.5.9.
+
 ## 0.5.8
 
 ### Player
