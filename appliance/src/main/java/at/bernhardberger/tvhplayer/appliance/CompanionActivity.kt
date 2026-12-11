@@ -2,8 +2,11 @@ package at.bernhardberger.tvhplayer.appliance
 
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -12,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PatternMatcher
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -31,9 +35,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.MaterialTheme
 import at.bernhardberger.tvhplayer.accessibility.ApplianceEntryAccessibilityService
 import at.bernhardberger.tvhplayer.appliance.update.CompanionUpdater
+import at.bernhardberger.tvhplayer.appliance.update.UpdateInstallReceiver
+import at.bernhardberger.tvhplayer.appliance.update.UpdatePolicy
 import at.bernhardberger.tvhplayer.appliance.update.UpdateResult
 import at.bernhardberger.tvhplayer.appliance.update.UpdateScreenState
 import at.bernhardberger.tvhplayer.appliance.update.UpdateStore
+import at.bernhardberger.tvhplayer.appliance.update.UpdateTarget
+import at.bernhardberger.tvhplayer.appliance.update.isPlayerPlayManaged
 import at.bernhardberger.tvhplayer.ui.TVHeadendPlayerTheme
 import kotlinx.coroutines.launch
 
@@ -45,11 +53,27 @@ class CompanionActivity : ComponentActivity() {
     private var installAllowed by mutableStateOf(false)
     private var defaultHome by mutableStateOf(false)
     private val updates by lazy { UpdateStore(this) }
+    private val playerUpdates by lazy { UpdateStore(this, UpdateTarget.PLAYER) }
     private var updateState by mutableStateOf(UpdateScreenState())
-    private var manualUpdateRequested = false
+    private var playerUpdateState by mutableStateOf(UpdateScreenState())
+    private var includePreReleases by mutableStateOf(false)
+    private var playerPlayManaged = false
+    private var manualUpdateRequested: UpdateTarget? = null
     private var foreground = false
-    private val updateListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        Handler(Looper.getMainLooper()).post { refreshUpdates() }
+    private val updateHandler = Handler(Looper.getMainLooper())
+    private val reconcileUpdateResults = Runnable(::refreshUpdates)
+    private val playerPackageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_PACKAGE_REMOVED && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            refreshPlayer()
+            refreshUpdates()
+        }
+    }
+    private val updateListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        updateHandler.post {
+            if (prefs == playerUpdates.preferences && key == "result") refreshPlayer()
+            refreshUpdates()
+        }
     }
     private val homeBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = Unit
@@ -59,8 +83,9 @@ class CompanionActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, homeBack)
         updates.reconcileInstalledVersion()
+        playerUpdates.reconcileInstalledVersion()
         updates.preferences.registerOnSharedPreferenceChangeListener(updateListener)
-        refreshUpdates()
+        playerUpdates.preferences.registerOnSharedPreferenceChangeListener(updateListener)
         refreshStatus()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -85,6 +110,8 @@ class CompanionActivity : ComponentActivity() {
                         hasSystemHome = systemHome != null,
                         update = updateState,
                         functions = functions,
+                        playerUpdate = playerUpdateState,
+                        includePreReleases = includePreReleases,
                     ),
                     capture = capture,
                     onRow = ::onRow,
@@ -111,20 +138,31 @@ class CompanionActivity : ComponentActivity() {
         super.onResume()
         foreground = true
         CompanionUpdater.manualForeground = true
+        // These are protected system broadcasts, scoped to the exact player package.
+        registerReceiver(playerPackageReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+            addDataSchemeSpecificPart(BuildConfig.PLAYER_PACKAGE, PatternMatcher.PATTERN_LITERAL)
+        })
         updates.reconcileInstalledVersion()
-        refreshUpdates()
+        playerUpdates.reconcileInstalledVersion()
         refreshStatus()
     }
 
     override fun onPause() {
         foreground = false
-        manualUpdateRequested = false
+        manualUpdateRequested = null
         CompanionUpdater.manualForeground = false
+        unregisterReceiver(playerPackageReceiver)
         super.onPause()
     }
 
     override fun onDestroy() {
         updates.preferences.unregisterOnSharedPreferenceChangeListener(updateListener)
+        playerUpdates.preferences.unregisterOnSharedPreferenceChangeListener(updateListener)
+        updateHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -134,29 +172,59 @@ class CompanionActivity : ComponentActivity() {
     }
 
     private fun refreshUpdates() {
-        updateState = UpdateScreenState(updates.automatic, updates.latestVersion, updates.lastCheck,
-            updates.result, updates.installerMessage)
-        if (foreground && manualUpdateRequested && updates.result == UpdateResult.PENDING_CONFIRMATION) {
-            CompanionUpdater.takeConfirmation()?.let {
-                manualUpdateRequested = false
-                if (updates.markManualConfirmation()) openScreen(it)
-                else updates.setResult(UpdateResult.INSTALLER_FAILURE)
-            }
+        val nextReconciliation = listOfNotNull(updates.reconcileInstall(), playerUpdates.reconcileInstall()).minOrNull()
+        updateHandler.removeCallbacks(reconcileUpdateResults)
+        nextReconciliation?.let { updateHandler.postDelayed(reconcileUpdateResults, it) }
+        fun snapshot(store: UpdateStore, other: UpdateStore): UpdateScreenState {
+            val result = store.result
+            val hidden = result == UpdateResult.PLAY_MANAGED || (!store.latestMatchesTrack && result.offersInstall)
+            val blocked = store.sessionId == -1 && other.sessionId != -1
+            return if (hidden) UpdateScreenState(automatic = store.automatic, blockedByOtherInstall = blocked)
+            else UpdateScreenState(store.automatic, store.latestVersion, store.lastCheck, result, store.installerMessage, blocked)
         }
+        updateState = snapshot(updates, playerUpdates)
+        playerUpdateState = when {
+            playerVersion == null -> UpdateScreenState()
+            playerPlayManaged -> UpdateScreenState(result = UpdateResult.PLAY_MANAGED)
+            else -> snapshot(playerUpdates, updates)
+        }
+        includePreReleases = updates.includePreReleases
+        if (foreground) manualUpdateRequested?.let(::openUpdateConfirmation)
     }
 
-    private fun updateNow() {
-        manualUpdateRequested = true
-        if (updates.result == UpdateResult.PENDING_CONFIRMATION) {
-            CompanionUpdater.takeConfirmation()?.let {
-                manualUpdateRequested = false
-                if (updates.markManualConfirmation()) openScreen(it)
-                else updates.setResult(UpdateResult.INSTALLER_FAILURE)
-                return
-            }
+    @Suppress("DEPRECATION") // Integer flags also support API 28.
+    private fun openUpdateConfirmation(target: UpdateTarget): Boolean = synchronized(CompanionUpdater) {
+        val store = if (target == UpdateTarget.COMPANION) updates else playerUpdates
+        if (!foreground) return false
+        store.reconcileInstall()
+        if (store.result != UpdateResult.PENDING_CONFIRMATION || !store.latestMatchesTrack) return false
+        val session = store.sessionId
+        if (session == -1) return false
+        if (target == UpdateTarget.PLAYER) {
+            val installed = try { packageManager.getPackageInfo(BuildConfig.PLAYER_PACKAGE, 0) }
+                catch (_: PackageManager.NameNotFoundException) { null }
+            if (installed == null || store.candidateVersion < 0 ||
+                UpdatePolicy.reachedCandidate(store.candidateVersion, installed.longVersionCode)) return false
+            if (!canUpdatePlayer()) return false
         }
-        // If Android reclaimed a pending confirmation, a fresh session supplies a fresh confirmation intent.
-        CompanionUpdater.check(this, manual = true)
+        if (CompanionUpdater.otherInstallIsLive(this, target)) return false
+        val confirmation = UpdateInstallReceiver.takeConfirmation(session) ?: return false
+        manualUpdateRequested = null
+        if (store.markManualConfirmation()) openScreen(confirmation)
+        true
+    }
+
+    private fun updateNow(target: UpdateTarget) {
+        if (!foreground || (target == UpdateTarget.PLAYER && !canUpdatePlayer())) return
+        manualUpdateRequested = target
+        if (openUpdateConfirmation(target)) return
+        CompanionUpdater.check(this, manualTarget = target)
+    }
+
+    private fun canUpdatePlayer(): Boolean = try {
+        playerVersion != null && !packageManager.isPlayerPlayManaged()
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun routeHome(intent: Intent, hasSavedState: Boolean) {
@@ -221,7 +289,9 @@ class CompanionActivity : ComponentActivity() {
                 Intent(Settings.ACTION_SETTINGS),
             )
             CompanionRow.AUTOMATIC -> updates.setAutomatic(!updates.automatic)
-            CompanionRow.UPDATE -> updateNow()
+            CompanionRow.PRE_RELEASES -> updates.setIncludePreReleases(!updates.includePreReleases)
+            CompanionRow.PLAYER_UPDATE -> updateNow(UpdateTarget.PLAYER)
+            CompanionRow.UPDATE -> updateNow(UpdateTarget.COMPANION)
         }
     }
 
@@ -252,12 +322,21 @@ class CompanionActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION") // Integer flags also support the minimum API 28.
-    private fun refreshStatus() {
-        playerVersion = try {
-            packageManager.getPackageInfo(BuildConfig.PLAYER_PACKAGE, 0).versionName.orEmpty()
+    private fun refreshPlayer() {
+        try {
+            val info = packageManager.getPackageInfo(BuildConfig.PLAYER_PACKAGE, 0)
+            playerPlayManaged = packageManager.isPlayerPlayManaged()
+            playerVersion = info.versionName.orEmpty().ifEmpty { info.longVersionCode.toString() }
         } catch (_: PackageManager.NameNotFoundException) {
-            null
+            playerVersion = null
+            playerPlayManaged = false
         }
+    }
+
+    @Suppress("DEPRECATION") // Integer flags also support the minimum API 28.
+    private fun refreshStatus() {
+        refreshPlayer()
+        refreshUpdates()
         val home = homeIntent()
         systemHome = packageManager.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)
             .map { it.activityInfo }

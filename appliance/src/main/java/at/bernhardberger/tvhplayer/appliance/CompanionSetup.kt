@@ -4,9 +4,12 @@ import at.bernhardberger.tvhplayer.appliance.update.UpdateResult
 import at.bernhardberger.tvhplayer.appliance.update.UpdateScreenState
 
 /** The focusable rows of the setup screen, top to bottom. */
-enum class CompanionRow { PLAYER, ACCESSIBILITY, HOME, SYSTEM_HOME, STARTUP, LIVE_TV, GUIDE, RECORDINGS, UNKNOWN_APPS, AUTOMATIC, UPDATE }
+enum class CompanionRow {
+    PLAYER, ACCESSIBILITY, HOME, SYSTEM_HOME, STARTUP, LIVE_TV, GUIDE, RECORDINGS,
+    UNKNOWN_APPS, AUTOMATIC, PRE_RELEASES, PLAYER_UPDATE, UPDATE,
+}
 
-enum class UpdateRowMode { CHECK, AVAILABLE, CHECKING, INSTALLING }
+enum class UpdateRowMode { CHECK, AVAILABLE, CHECKING, INSTALLING, PLAY_MANAGED }
 
 enum class UpdateFailure { COULD_NOT_CHECK, UPDATE_FAILED }
 
@@ -28,32 +31,13 @@ data class CompanionScreenState(
     val hasSystemHome: Boolean,
     val update: UpdateScreenState,
     val functions: CompanionFunctions = CompanionFunctions(),
+    val playerUpdate: UpdateScreenState = UpdateScreenState(),
+    val includePreReleases: Boolean = false,
 ) {
     val playerInstalled: Boolean get() = playerVersion != null
 
     /** The Google TV home row is the way out only while this app holds HOME and Back is consumed. */
     val showSystemHome: Boolean get() = defaultHome && hasSystemHome
-
-    /** The updater's newest-release version is recorded only after the archive passed validation. */
-    val updateMode: UpdateRowMode
-        get() = when {
-            update.result == UpdateResult.CHECKING -> UpdateRowMode.CHECKING
-            update.result == UpdateResult.INSTALLING -> UpdateRowMode.INSTALLING
-            update.latestVersion.isNotEmpty() && (update.result == UpdateResult.WAITING_STANDBY ||
-                update.result == UpdateResult.PENDING_CONFIRMATION) -> UpdateRowMode.AVAILABLE
-            else -> UpdateRowMode.CHECK
-        }
-
-    /** What the update row reports for a failed result, else null. A release that is not newer is no failure. */
-    val updateFailure: UpdateFailure?
-        get() = when (update.result) {
-            UpdateResult.NO_NETWORK, UpdateResult.RATE_LIMITED, UpdateResult.RELEASE_PROBLEM ->
-                UpdateFailure.COULD_NOT_CHECK
-            UpdateResult.HASH_MISMATCH, UpdateResult.WRONG_PACKAGE, UpdateResult.SIGNATURE_MISMATCH,
-            UpdateResult.INSTALL_PERMISSION, UpdateResult.INSTALLER_FAILURE, UpdateResult.STORAGE_FAILURE ->
-                UpdateFailure.UPDATE_FAILED
-            else -> null
-        }
 
     /** HOME is optional and never counted: on some TVs a third-party HOME cannot be made the default. */
     val unresolved: List<CompanionRow>
@@ -66,7 +50,7 @@ data class CompanionScreenState(
     val overall: CompanionOverall
         get() = when {
             !playerInstalled -> CompanionOverall.PlayerMissing
-            updateMode == UpdateRowMode.INSTALLING -> CompanionOverall.Updating
+            update.mode == UpdateRowMode.INSTALLING || playerUpdate.mode == UpdateRowMode.INSTALLING -> CompanionOverall.Updating
             unresolved.isNotEmpty() -> CompanionOverall.NeedsFix(unresolved.size, unresolved.first())
             else -> CompanionOverall.AllSet
         }
@@ -89,6 +73,33 @@ data class CompanionScreenState(
 
     /** The first unresolved row, else a pending or running update, else the player row. */
     val initialFocus: CompanionRow
-        get() = unresolved.firstOrNull()
-            ?: if (updateMode != UpdateRowMode.CHECK) CompanionRow.UPDATE else CompanionRow.PLAYER
+        get() = unresolved.firstOrNull() ?: when {
+            playerInstalled && !playerUpdate.blockedByOtherInstall && playerUpdate.mode in activeUpdateModes ->
+                CompanionRow.PLAYER_UPDATE
+            !update.blockedByOtherInstall && update.mode in activeUpdateModes -> CompanionRow.UPDATE
+            else -> CompanionRow.PLAYER
+        }
 }
+
+private val activeUpdateModes = setOf(UpdateRowMode.AVAILABLE, UpdateRowMode.CHECKING, UpdateRowMode.INSTALLING)
+
+/** A manual-only offer can show the release's tag before its APK has been downloaded. */
+internal val UpdateScreenState.mode: UpdateRowMode
+    get() = when {
+        result == UpdateResult.PLAY_MANAGED -> UpdateRowMode.PLAY_MANAGED
+        result == UpdateResult.CHECKING -> UpdateRowMode.CHECKING
+        result == UpdateResult.INSTALLING -> UpdateRowMode.INSTALLING
+        latestVersion.isNotEmpty() && result.offersInstall -> UpdateRowMode.AVAILABLE
+        else -> UpdateRowMode.CHECK
+    }
+
+/** A release that is not newer is no failure. */
+internal val UpdateScreenState.failure: UpdateFailure?
+    get() = when (result) {
+        UpdateResult.NO_NETWORK, UpdateResult.RATE_LIMITED, UpdateResult.RELEASE_PROBLEM ->
+            UpdateFailure.COULD_NOT_CHECK
+        UpdateResult.HASH_MISMATCH, UpdateResult.WRONG_PACKAGE, UpdateResult.SIGNATURE_MISMATCH,
+        UpdateResult.INSTALL_PERMISSION, UpdateResult.INSTALLER_FAILURE, UpdateResult.STORAGE_FAILURE ->
+            UpdateFailure.UPDATE_FAILED
+        else -> null
+    }

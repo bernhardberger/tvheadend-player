@@ -2,14 +2,18 @@ package at.bernhardberger.tvhplayer.appliance
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import android.os.PowerManager
+import android.os.SystemClock
 import at.bernhardberger.tvhplayer.appliance.update.CompanionUpdater
+import at.bernhardberger.tvhplayer.appliance.update.UpdatePolicy
 import at.bernhardberger.tvhplayer.appliance.update.UpdateResult
 import at.bernhardberger.tvhplayer.appliance.update.UpdateStore
+import at.bernhardberger.tvhplayer.appliance.update.UpdateTarget
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -34,7 +38,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** Enable only via the existing build-time feed, e.g. -Ptvhplayer.applianceUpdateFeed=http://127.0.0.1:18764/latest. */
+/** Opt-in fixture feed: set tvhplayer.applianceUpdateFeed to the loopback origin plus /releases/latest. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class CompanionUpdaterFeedTest {
@@ -48,11 +52,12 @@ class CompanionUpdaterFeedTest {
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private fun performCheck(context: Context, manual: Boolean = true, cancelled: AtomicBoolean = AtomicBoolean(false)) {
+    private fun performCheck(context: Context, manual: Boolean = true, cancelled: AtomicBoolean = AtomicBoolean(false),
+                             target: UpdateTarget = UpdateTarget.COMPANION) {
         val method = CompanionUpdater::class.java.getDeclaredMethod("performCheck",
-            Context::class.java, Boolean::class.javaPrimitiveType, AtomicBoolean::class.java)
+            Context::class.java, UpdateTarget::class.java, Boolean::class.javaPrimitiveType, AtomicBoolean::class.java)
         method.isAccessible = true
-        method.invoke(CompanionUpdater, context, manual, cancelled)
+        method.invoke(CompanionUpdater, context, target, manual, cancelled)
     }
 
     private fun prepareArchive(context: Context, newer: Boolean) {
@@ -90,14 +95,11 @@ class CompanionUpdaterFeedTest {
             assertEquals(1, server.count("/sums"))
 
             val installer = context.packageManager.packageInstaller
-            val stale = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-            UpdateStore(context).beforeCommit(stale, manual = false)
             server.expected = "ab".repeat(32)
             performCheck(context)
             assertEquals(UpdateResult.HASH_MISMATCH, UpdateStore(context).result)
             assertEquals(1, server.count("/apk"))
             assertFalse(File(context.cacheDir, "companion-update.apk").exists())
-            assertNull(installer.getSessionInfo(stale))
             assertTrue(installer.mySessions.isEmpty())
             for (names in listOf(emptyList(), listOf("one-appliance.apk", "two-appliance.apk"))) {
                 server.apkNames = names
@@ -121,7 +123,7 @@ class CompanionUpdaterFeedTest {
             val manualFinished = CountDownLatch(1)
             val automaticResult = AtomicReference<UpdateResult>()
             val partialRemoved = AtomicBoolean(false)
-            CompanionUpdater.check(context, manual = false) {
+            CompanionUpdater.check(context) {
                 automaticResult.set(UpdateStore(context).result)
                 partialRemoved.set(!File(context.cacheDir, "companion-update.apk").exists())
                 automaticFinished.countDown()
@@ -131,7 +133,7 @@ class CompanionUpdaterFeedTest {
                 shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(true)
                 CompanionUpdater.cancelAutomatic()
                 server.expected = hash(installed)
-                CompanionUpdater.check(context, manual = true) { manualFinished.countDown() }
+                CompanionUpdater.check(context, manualTarget = UpdateTarget.COMPANION) { manualFinished.countDown() }
                 assertTrue(automaticFinished.await(10, TimeUnit.SECONDS))
                 assertEquals(UpdateResult.NEVER, automaticResult.get())
                 assertTrue(partialRemoved.get())
@@ -167,17 +169,74 @@ class CompanionUpdaterFeedTest {
         }
     }
 
-    @Test fun wakeCancellationAndToggleOffAfterPersistenceAbandonInsteadOfCommitting() {
+    @Test fun expiredCompanionConfirmationSkipsTheSameStandbyDownloadButManualRetryCreatesANewSession() {
+        val feed = localFeed()
+        val context = RuntimeEnvironment.getApplication()
+        prepare(context)
+        prepareArchive(context, newer = true)
+        val power = shadowOf(context.getSystemService(PowerManager::class.java))
+        val store = UpdateStore(context)
+        Feed(feed).use { server ->
+            server.expected = hash(ByteArray(64) { 7 })
+            store.beforeCommit(9123, manual = false, candidateHash = server.expected)
+            store.setLatest("candidate")
+            store.setResult(UpdateResult.PENDING_CONFIRMATION)
+            assertNull(store.reconcileInstall(SystemClock.elapsedRealtime() + UpdatePolicy.INSTALL_RESULT_TIMEOUT_MILLIS))
+
+            power.setIsInteractive(false)
+            performCheck(context, manual = false)
+            assertEquals(1, server.count("/sums"))
+            assertEquals(0, server.count("/apk"))
+            assertEquals(UpdateResult.MANUAL_UPDATE_AVAILABLE, store.result)
+            assertEquals(-1, store.sessionId)
+
+            power.setIsInteractive(true)
+            CompanionUpdater.manualForeground = true
+            try {
+                performCheck(context)
+                assertEquals(1, server.count("/apk"))
+                assertNotEquals(-1, store.sessionId)
+                assertNotEquals(9123, store.sessionId)
+            } finally {
+                CompanionUpdater.manualForeground = false
+            }
+        }
+    }
+
+    @Test @Config(sdk = [34])
+    fun eligibilityChangesAfterPersistenceAbandonInsteadOfCommitting() {
         val feed = localFeed()
         val context = RuntimeEnvironment.getApplication()
         val power = context.getSystemService(PowerManager::class.java)
         Feed(feed).use { server ->
-            for (change in listOf("wake", "cancel", "toggle")) {
+            for (change in listOf("wake", "cancel", "toggle", "installer")) {
                 prepare(context)
                 prepareArchive(context, newer = true)
                 shadowOf(power).setIsInteractive(false)
                 server.expected = hash(ByteArray(64) { 7 })
-                val store = UpdateStore(context)
+                val target = if (change == "installer") UpdateTarget.PLAYER else UpdateTarget.COMPANION
+                val pm = shadowOf(context.packageManager)
+                val apk = if (target == UpdateTarget.PLAYER) "player-update.apk" else "companion-update.apk"
+                if (target == UpdateTarget.PLAYER) {
+                    val signing = context.packageManager.getPackageInfo(context.packageName, 0).signingInfo
+                    pm.installPackage(PackageInfo().apply {
+                        packageName = BuildConfig.PLAYER_PACKAGE
+                        setLongVersionCode(1)
+                        signingInfo = signing
+                        applicationInfo = ApplicationInfo().apply {
+                            packageName = BuildConfig.PLAYER_PACKAGE
+                            sourceDir = context.applicationInfo.sourceDir
+                        }
+                    })
+                    pm.setInstallSourceInfo(BuildConfig.PLAYER_PACKAGE, null, context.packageName)
+                    pm.setPackageArchiveInfo(File(context.cacheDir, apk).path, PackageInfo().apply {
+                        packageName = BuildConfig.PLAYER_PACKAGE
+                        setLongVersionCode(2)
+                        signingInfo = signing
+                    })
+                }
+                server.apkNames = listOf("fixture${target.assetSuffix}")
+                val store = UpdateStore(context, target)
                 val cancelled = AtomicBoolean(false)
                 var reachedPersistence = false
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -187,17 +246,18 @@ class CompanionUpdaterFeedTest {
                             "wake" -> shadowOf(power).setIsInteractive(true)
                             "cancel" -> cancelled.set(true)
                             "toggle" -> store.setAutomatic(false)
+                            "installer" -> pm.setInstallSourceInfo(BuildConfig.PLAYER_PACKAGE, null, "com.android.vending")
                         }
                     }
                 }
                 store.preferences.registerOnSharedPreferenceChangeListener(listener)
                 try {
-                    performCheck(context, manual = false, cancelled)
+                    performCheck(context, manual = false, cancelled, target)
                     assertTrue("Must reach pre-commit persistence for $change", reachedPersistence)
-                    assertEquals(change, UpdateResult.WAITING_STANDBY, store.result)
+                    assertEquals(change, if (change == "installer") UpdateResult.PLAY_MANAGED else UpdateResult.WAITING_STANDBY, store.result)
                     assertEquals(-1, store.sessionId)
                     assertTrue(context.packageManager.packageInstaller.mySessions.isEmpty())
-                    assertFalse(File(context.cacheDir, "companion-update.apk").exists())
+                    assertFalse(File(context.cacheDir, apk).exists())
                 } finally {
                     store.preferences.unregisterOnSharedPreferenceChangeListener(listener)
                 }
@@ -216,7 +276,7 @@ class CompanionUpdaterFeedTest {
         Feed(feed).use { server ->
             server.pauseLatest = true
             val finished = CountDownLatch(1)
-            CompanionUpdater.check(context, manual = false) { finished.countDown() }
+            CompanionUpdater.check(context) { finished.countDown() }
             try {
                 assertTrue(server.latestStarted.await(10, TimeUnit.SECONDS))
                 assertEquals(UpdateResult.CHECKING, store.result)
@@ -233,6 +293,127 @@ class CompanionUpdaterFeedTest {
         }
     }
 
+    @Test fun trackUsesLatestByDefaultAndOnlyPrefersANewerNonDraftPreRelease() {
+        val feed = localFeed()
+        val context = RuntimeEnvironment.getApplication()
+        val installed = prepare(context)
+        val store = UpdateStore(context)
+        Feed(feed).use { server ->
+            server.expected = hash(installed)
+            server.latestIsPreRelease = true
+            performCheck(context)
+            assertEquals(UpdateResult.RELEASE_PROBLEM, store.result)
+            assertEquals(1, server.count(feed.rawPath))
+            assertEquals(0, server.count("/releases?per_page=10"))
+            assertEquals(0, server.count("/sums"))
+
+            server.latestIsPreRelease = false
+            store.setIncludePreReleases(true)
+            performCheck(context)
+            assertEquals(UpdateResult.UP_TO_DATE, store.result)
+            assertEquals(2, server.count(feed.rawPath))
+            assertEquals(1, server.count("/releases?per_page=10"))
+            assertEquals(1, server.count("/preview-sums"))
+            assertEquals(0, server.count("/sums"))
+
+            server.previewPublishedAt = "2026-01-01T00:00:00Z"
+            performCheck(context)
+            assertEquals(UpdateResult.UP_TO_DATE, store.result)
+            assertEquals(1, server.count("/preview-sums"))
+            assertEquals(1, server.count("/sums"))
+            assertEquals(0, server.count("/ignored-sums"))
+        }
+    }
+
+    @Test @Config(sdk = [34])
+    fun playerCheckUsesItsOwnApkAndSignerSetAndStandbyLeavesForeignInstallsForManualUpdate() {
+        val feed = localFeed()
+        val context = RuntimeEnvironment.getApplication()
+        prepare(context)
+        prepareArchive(context, newer = true)
+        val companion = context.packageManager.getPackageInfo(context.packageName, 0)
+        val playerApk = File(context.cacheDir, "installed-player.apk").apply { writeText("installed player fixture") }
+        val installed = PackageInfo().apply {
+            packageName = BuildConfig.PLAYER_PACKAGE
+            applicationInfo = ApplicationInfo().apply { packageName = BuildConfig.PLAYER_PACKAGE; sourceDir = playerApk.path }
+            setLongVersionCode(20)
+            signingInfo = SigningInfo().also {
+                shadowOf(it).setSignatures(arrayOf(Signature("different player signer".toByteArray())))
+            }
+        }
+        shadowOf(context.packageManager).installPackage(installed)
+        shadowOf(context.packageManager).setInstallSourceInfo(BuildConfig.PLAYER_PACKAGE, null, "fixture.downloader")
+        val archive = PackageInfo().apply {
+            packageName = BuildConfig.PLAYER_PACKAGE
+            setLongVersionCode(maxOf(installed.longVersionCode, companion.longVersionCode) + 1)
+            signingInfo = companion.signingInfo
+        }
+        val archivePath = File(context.cacheDir, "player-update.apk").path
+        shadowOf(context.packageManager).setPackageArchiveInfo(archivePath, archive)
+        val player = UpdateStore(context, UpdateTarget.PLAYER)
+        Feed(feed).use { server ->
+            server.apkNames = listOf("fixture-play.apk")
+            server.expected = hash(playerApk.readBytes())
+            performCheck(context, target = UpdateTarget.PLAYER)
+            assertEquals(UpdateResult.UP_TO_DATE, player.result)
+            assertEquals(0, server.count("/apk"))
+
+            server.expected = hash(ByteArray(64) { 7 })
+            performCheck(context, target = UpdateTarget.PLAYER)
+            assertEquals(UpdateResult.SIGNATURE_MISMATCH, player.result)
+            assertEquals(1, server.count("/apk"))
+            assertEquals(-1, player.sessionId)
+            assertEquals(UpdateResult.NEVER, UpdateStore(context).result)
+
+            val pm = context.packageManager
+            fun runDueStandbyCheck() {
+                player.preferences.edit().remove("last_check").commit()
+                val finished = CountDownLatch(1)
+                CompanionUpdater.check(context) { finished.countDown() }
+                assertTrue(finished.await(5, TimeUnit.SECONDS))
+            }
+            shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+            server.apkNames = listOf("fixture-play.apk", "fixture-appliance.apk")
+            // Only the player differs from the release checksums; the companion need not download.
+            File(context.applicationInfo.sourceDir).writeBytes(ByteArray(64) { 7 })
+            runDueStandbyCheck()
+            assertEquals(1, server.count("/apk"))
+            assertTrue(pm.packageInstaller.mySessions.isEmpty())
+            assertEquals(-1, player.sessionId)
+            assertEquals(UpdateResult.MANUAL_UPDATE_AVAILABLE, player.result)
+            assertTrue(player.latestVersion.isNotBlank())
+            assertEquals(UpdateResult.UP_TO_DATE, UpdateStore(context).result)
+
+            shadowOf(pm).setInstallSourceInfo(BuildConfig.PLAYER_PACKAGE, null, context.packageName)
+            val companionStore = UpdateStore(context)
+            companionStore.preferences.edit().remove("last_check").commit()
+            companionStore.setResult(UpdateResult.NEVER)
+            archive.signingInfo = installed.signingInfo
+            shadowOf(pm).setPackageArchiveInfo(archivePath, archive)
+            player.beforeCommit(9123, manual = false, candidateVersion = archive.longVersionCode)
+            player.finishInstall(9123, UpdateResult.INSTALLER_FAILURE)
+            runDueStandbyCheck()
+            assertEquals(UpdateResult.UP_TO_DATE, companionStore.result)
+            val retrySession = player.sessionId
+            assertNotEquals(-1, retrySession)
+            assertEquals(2, server.count("/apk"))
+            player.discardInstall(retrySession, UpdateResult.INSTALLER_FAILURE)
+            assertEquals(-1, player.sessionId)
+
+            val rejected = pm.packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+            player.beforeCommit(rejected, manual = false, candidateHash = server.expected)
+            player.rejectAutomaticPlayerConfirmation(rejected)
+            val sumsRequests = server.count("/sums")
+            runDueStandbyCheck()
+            assertEquals(sumsRequests + 1, server.count("/sums"))
+            assertEquals(2, server.count("/apk"))
+            assertEquals(UpdateResult.MANUAL_UPDATE_AVAILABLE, player.result)
+            assertEquals(-1, player.sessionId)
+        }
+    }
+
     private class Feed(private val feed: URI) : Closeable {
         private val server = ServerSocket(feed.port, 8, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
         private val workers = Executors.newCachedThreadPool()
@@ -243,6 +424,8 @@ class CompanionUpdaterFeedTest {
         @Volatile var apkNames = listOf("fixture-appliance.apk")
         @Volatile var pauseApk = false
         @Volatile var pauseLatest = false
+        @Volatile var latestIsPreRelease = false
+        @Volatile var previewPublishedAt = "2026-01-03T00:00:00Z"
         val latestStarted = CountDownLatch(1)
         val releaseLatest = CountDownLatch(1)
         val apkStarted = CountDownLatch(1)
@@ -272,16 +455,27 @@ class CompanionUpdaterFeedTest {
             val path = reader.readLine().split(' ')[1]
             while (!reader.readLine().isNullOrEmpty()) { /* HTTP headers */ }
             requests.merge(path, 1, Int::plus)
+            fun release(publishedAt: String, sums: String, preview: Boolean): JSONObject {
+                val assets = JSONArray()
+                for (name in apkNames + "SHA256SUMS") assets.put(JSONObject()
+                    .put("name", name).put("browser_download_url", origin + if (name == "SHA256SUMS") sums else "/apk"))
+                return JSONObject().put("assets", assets).put("tag_name", "fixture")
+                    .put("prerelease", preview).put("published_at", publishedAt)
+            }
+            val latest = release("2026-01-02T00:00:00Z", "/sums", latestIsPreRelease)
             val body = when (path) {
                 feed.rawPath -> {
                     latestStarted.countDown()
                     if (pauseLatest) check(releaseLatest.await(10, TimeUnit.SECONDS))
-                    val assets = JSONArray()
-                    for (name in apkNames + "SHA256SUMS") assets.put(JSONObject()
-                        .put("name", name).put("browser_download_url", origin + if (name == "SHA256SUMS") "/sums" else "/apk"))
-                    JSONObject().put("assets", assets).toString().toByteArray()
+                    latest.toString().toByteArray()
                 }
-                "/sums" -> "$expected  fixture-appliance.apk\n".toByteArray()
+                "/releases?per_page=10" -> JSONArray()
+                    .put(release("2026-01-05T00:00:00Z", "/ignored-sums", true).put("draft", true))
+                    .put(release("2026-01-04T00:00:00Z", "/ignored-sums", false))
+                    .put(release(previewPublishedAt, "/preview-sums", true))
+                    .put(latest)
+                    .toString().toByteArray()
+                "/sums", "/preview-sums", "/ignored-sums" -> apkNames.joinToString("\n") { "$expected  $it" }.toByteArray()
                 "/apk" -> ByteArray(if (pauseApk) 65536 else 64) { 7 }
                 else -> error("Unexpected fixture request")
             }

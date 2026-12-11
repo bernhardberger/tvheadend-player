@@ -78,7 +78,7 @@ class CompanionScreenTest {
         update = UpdateScreenState(latestVersion = "0.5.0", result = UpdateResult.INSTALLING))
     private val failed = ready.copy(update = UpdateScreenState(result = UpdateResult.NO_NETWORK))
 
-    private fun show(initial: CompanionScreenState): (CompanionScreenState) -> Unit {
+    private fun show(initial: CompanionScreenState, initialFocus: CompanionRow = initial.initialFocus): (CompanionScreenState) -> Unit {
         var state by mutableStateOf(initial)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
@@ -87,6 +87,7 @@ class CompanionScreenTest {
                     CompanionScreen(
                         state = state,
                         onRow = { activated += it },
+                        initialFocus = initialFocus,
                         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                     )
                 }
@@ -143,7 +144,7 @@ class CompanionScreenTest {
     @Test fun updateAvailable() {
         show(available)
         compose.onNodeWithText("New").assertExists()
-        focused("Update now")
+        focused("Companion: Update now")
         save("en-font1.0-update-available")
     }
 
@@ -153,54 +154,60 @@ class CompanionScreenTest {
             .assertExists()
         compose.onAllNodesWithText("installs while the TV is in standby", substring = true)
             .assertCountEquals(0)
-        focused("Update now")
+        focused("Companion: Update now")
         save("en-font1.0-update-available-manual")
     }
 
     @Test fun updateInstalling() {
         show(installing)
         compose.onNodeWithText("Updating").assertExists()
-        focused("Updating to 0.5.0")
+        focused("Companion: Updating to 0.5.0")
         save("en-font1.0-updating")
     }
 
     @Test fun updateError() {
-        show(failed)
-        focused("Tvheadend Player")
-        // The message lives in the update row, below the fold; walk to it as the remote would.
-        repeat(10) { press(Key.DirectionDown) }
-        focused("Couldn't check for updates")
+        show(failed, CompanionRow.UPDATE)
+        focused("Companion: Couldn't check for updates")
         save("en-font1.0-update-error")
     }
 
     @Test fun automaticUpdatesFocused() {
-        show(ready)
-        repeat(9) { press(Key.DirectionDown) }
+        show(ready, CompanionRow.AUTOMATIC)
         focused("Automatic updates")
         save("en-font1.0-automatic-updates-focused")
     }
 
     @Test fun updateUpToDate() {
-        show(ready)
-        repeat(10) { press(Key.DirectionDown) }
-        focused("Check for updates")
+        val setState = show(ready, CompanionRow.UPDATE)
+        focused("Companion: Check for updates")
         save("en-font1.0-update-up-to-date-focused")
         // Focus back up keeps the list scrolled, so the resting update row shows in full.
         press(Key.DirectionUp)
-        focused("Automatic updates")
+        focused("Player: Check for updates")
         save("en-font1.0-update-up-to-date")
+        compose.runOnIdle {
+            setState(ready.copy(playerUpdate = UpdateScreenState(
+                result = UpdateResult.SUCCESS, installerMessage = "INSTALL_SUCCEEDED",
+            )))
+        }
+        compose.onNodeWithText("INSTALL_SUCCEEDED", substring = true).assertDoesNotExist()
+        compose.runOnIdle {
+            setState(ready.copy(playerUpdate = UpdateScreenState(
+                result = UpdateResult.INSTALLER_FAILURE, installerMessage = "install denied",
+            )))
+        }
+        compose.onNodeWithText("install denied", substring = true).assertExists()
     }
 
     @Test fun updateChecking() {
         show(ready.copy(update = UpdateScreenState(result = UpdateResult.CHECKING)))
-        focused("Checking…")
+        focused("Companion: Checking…")
         save("en-font1.0-checking")
     }
 
-    @Test fun updateAvailableWithAnotherRowFocused() {
-        show(available)
-        press(Key.DirectionUp)
-        focused("Automatic updates")
+    @Test fun updateAvailableWithPlayerRowInitiallyFocused() {
+        show(available, CompanionRow.PLAYER_UPDATE)
+        focused("Player: Check for updates")
         save("en-font1.0-update-available-other-focus")
     }
 
@@ -208,12 +215,13 @@ class CompanionScreenTest {
         show(toFix.copy(playerVersion = "0.4.2", installAllowed = true))
         focused("Accessibility service")
         for (title in listOf("HOME app", "Open when the TV turns on", "Open live TV", "Open the Guide",
-            "Open recordings", "Install unknown apps", "Automatic updates", "Check for updates")) {
+            "Open recordings", "Install unknown apps", "Automatic updates", "Include pre-releases",
+            "Player: Check for updates", "Companion: Check for updates")) {
             press(Key.DirectionDown)
             focused(title)
         }
         press(Key.DirectionUp)
-        focused("Automatic updates")
+        focused("Player: Check for updates")
     }
 
     @Test fun googleTvHomeRowAppearsOnlyAsTheDefaultHome() {
@@ -233,39 +241,64 @@ class CompanionScreenTest {
         focused("Accessibility service")
     }
 
+    @Test fun removingTheFocusedPlayerUpdateRowMovesFocusToTheCompanionUpdate() {
+        val set = show(ready, CompanionRow.PLAYER_UPDATE)
+        focused("Player: Check for updates")
+        set(ready.copy(playerVersion = null))
+        compose.waitForIdle()
+        focused("Companion: Check for updates")
+        press(Key.DirectionCenter)
+        assertEquals(listOf(CompanionRow.UPDATE), activated)
+    }
+
     @Test fun centerReportsTheFocusedRow() {
         show(toFix.copy(playerVersion = "0.4.2"))
         press(Key.DirectionCenter)
         assertEquals(listOf(CompanionRow.ACCESSIBILITY), activated)
     }
 
-    @Test fun automaticUpdatesIsASwitchWithItsState() {
+    @Test fun updateSwitchesExposeTheirIndependentState() {
         val set = show(ready)
-        fun node() = compose.onNodeWithText("Automatic updates").fetchSemanticsNode().config
-        assertEquals(Role.Switch, node()[SemanticsProperties.Role])
-        assertEquals(ToggleableState.On, node()[SemanticsProperties.ToggleableState])
-        set(ready.copy(update = ready.update.copy(automatic = false)))
+        fun node(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().config
+        for (title in listOf("Automatic updates", "Include pre-releases")) {
+            assertEquals(Role.Switch, node(title)[SemanticsProperties.Role])
+        }
+        assertEquals(ToggleableState.On, node("Automatic updates")[SemanticsProperties.ToggleableState])
+        assertEquals(ToggleableState.Off, node("Include pre-releases")[SemanticsProperties.ToggleableState])
+        set(ready.copy(update = ready.update.copy(automatic = false), includePreReleases = true))
         compose.waitForIdle()
-        assertEquals(ToggleableState.Off, node()[SemanticsProperties.ToggleableState])
+        assertEquals(ToggleableState.Off, node("Automatic updates")[SemanticsProperties.ToggleableState])
+        assertEquals(ToggleableState.On, node("Include pre-releases")[SemanticsProperties.ToggleableState])
     }
 
     @Test fun aBusyUpdateRowKeepsFocusAnnouncesAndIgnoresTheClick() {
         show(installing)
-        focused("Updating to 0.5.0")
-        val config = compose.onNodeWithText("Updating to 0.5.0").fetchSemanticsNode().config
+        focused("Companion: Updating to 0.5.0")
+        val config = compose.onNodeWithText("Companion: Updating to 0.5.0").fetchSemanticsNode().config
         assertEquals(LiveRegionMode.Polite, config[SemanticsProperties.LiveRegion])
         assertTrue(SemanticsProperties.Disabled in config)
         press(Key.DirectionCenter)
         assertTrue(activated.isEmpty())
-        focused("Updating to 0.5.0")
+        focused("Companion: Updating to 0.5.0")
     }
 
     @Test fun anIdleUpdateRowReportsTheClick() {
-        show(ready.copy(hasSystemHome = false))
-        repeat(9) { press(Key.DirectionDown) }
-        focused("Check for updates")
+        show(ready, CompanionRow.PLAYER_UPDATE)
+        focused("Player: Check for updates")
         press(Key.DirectionCenter)
-        assertEquals(listOf(CompanionRow.UPDATE), activated)
+        press(Key.DirectionDown)
+        focused("Companion: Check for updates")
+        press(Key.DirectionCenter)
+        assertEquals(listOf(CompanionRow.PLAYER_UPDATE, CompanionRow.UPDATE), activated)
+    }
+
+    @Test fun playManagedRowKeepsFocusButDoesNotRequestAnUpdate() {
+        show(ready.copy(playerUpdate = UpdateScreenState(result = UpdateResult.PLAY_MANAGED)), CompanionRow.PLAYER_UPDATE)
+        focused("Tvheadend Player")
+        press(Key.DirectionCenter)
+        assertTrue(activated.isEmpty())
+        press(Key.DirectionDown)
+        focused("Companion: Check for updates")
     }
 
     // ---- Functions: the section on the main screen, the function pages and the capture ----

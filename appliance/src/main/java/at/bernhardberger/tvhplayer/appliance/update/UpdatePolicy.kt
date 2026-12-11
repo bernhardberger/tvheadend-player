@@ -1,16 +1,31 @@
 package at.bernhardberger.tvhplayer.appliance.update
 
 import java.net.URI
+import java.net.URISyntaxException
+import java.time.Instant
+import java.time.format.DateTimeParseException
+
+enum class UpdateTarget(internal val preferencesName: String, internal val assetSuffix: String) {
+    COMPANION("companion_updates", "-appliance.apk"),
+    PLAYER("player_updates", "-play.apk"),
+}
 
 enum class UpdateResult {
     NEVER, CHECKING, UP_TO_DATE, NO_NETWORK, RATE_LIMITED, RELEASE_PROBLEM,
     HASH_MISMATCH, WRONG_PACKAGE, NOT_NEWER, SIGNATURE_MISMATCH, INSTALL_PERMISSION,
-    WAITING_STANDBY, INSTALLING, PENDING_CONFIRMATION, INSTALLER_FAILURE, STORAGE_FAILURE, SUCCESS,
+    WAITING_STANDBY, MANUAL_UPDATE_AVAILABLE, INSTALLING, PENDING_CONFIRMATION, INSTALLER_FAILURE, STORAGE_FAILURE,
+    SUCCESS, PLAY_MANAGED;
+
+    internal val offersInstall: Boolean
+        get() = this == WAITING_STANDBY || this == MANUAL_UPDATE_AVAILABLE || this == PENDING_CONFIRMATION
 }
 
 object UpdatePolicy {
     const val CHECK_INTERVAL_MILLIS = 6 * 60 * 60 * 1000L
     const val CONNECT_GUARD_MILLIS = 5 * 60 * 1000L
+    internal const val INSTALL_RESULT_TIMEOUT_MILLIS = 10 * 60 * 1000L
+    internal const val INSTALL_RESULT_EXTENSION_MILLIS = 3 * 60 * 1000L
+    internal const val INSTALL_RESULT_RECHECK_MILLIS = 60 * 1000L
 
     fun parseChecksums(text: String): Map<String, String> {
         val hashes = linkedMapOf<String, String>()
@@ -25,8 +40,24 @@ object UpdatePolicy {
         return hashes
     }
 
-    fun companionAsset(names: List<String>): String? = names.filter { it.endsWith("-appliance.apk") }
+    fun releaseAsset(target: UpdateTarget, names: List<String>): String? = names.filter { it.endsWith(target.assetSuffix) }
         .singleOrNull()
+
+    fun releaseListUrl(latest: String): String? {
+        val uri = try { URI(latest) } catch (_: URISyntaxException) { return null }
+        val latestPath = uri.rawPath ?: return null
+        if (!latestPath.endsWith("/latest") || uri.rawQuery != null || uri.rawFragment != null) return null
+        val path = latestPath.removeSuffix("/latest").ifEmpty { "/" }
+        return "${uri.scheme}://${uri.rawAuthority}$path?per_page=10"
+    }
+
+    internal fun preReleaseIsNewer(preReleasePublishedAt: String, latestPublishedAt: String): Boolean = try {
+        Instant.parse(preReleasePublishedAt) > Instant.parse(latestPublishedAt)
+    } catch (_: DateTimeParseException) {
+        false
+    }
+
+    fun isPlayManaged(installer: String?): Boolean = installer == "com.android.vending"
 
     fun isUpToDate(expectedHash: String, installedHash: String): Boolean =
         expectedHash.equals(installedHash, ignoreCase = true)
@@ -53,11 +84,14 @@ object UpdatePolicy {
 
     fun mayInstallAutomatically(enabled: Boolean, interactive: Boolean): Boolean = enabled && !interactive
 
+    internal fun mayInstallPlayerAutomatically(sdk: Int, installer: String?, companionPackage: String): Boolean =
+        sdk >= 31 && installer == companionPackage
+
     fun shouldLaunchOnConnect(interactive: Boolean, suppressConnect: Boolean): Boolean =
         interactive && !suppressConnect
 
-    fun completedSelfUpdate(fromVersion: Long, installedVersion: Long): Boolean =
-        fromVersion >= 0 && installedVersion > fromVersion
+    fun reachedCandidate(candidateVersion: Long, installedVersion: Long?): Boolean =
+        candidateVersion >= 0 && installedVersion != null && installedVersion >= candidateVersion
 
     fun isConnectGuardFresh(startedAt: Long, now: Long): Boolean =
         startedAt > 0 && now - startedAt in 0 until CONNECT_GUARD_MILLIS

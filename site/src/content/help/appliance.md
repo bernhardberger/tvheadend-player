@@ -78,9 +78,13 @@ another function uses, and it moves over.
 
 ## Updates
 
-The companion checks the GitHub releases and, with *Automatic updates* on,
-installs a new release only while the TV is in standby. *Check for updates*
-looks right away, and *Update now* installs a waiting update straight away.
+The companion checks GitHub for updates to itself and a sideloaded player.
+If you installed the player from Google Play, Google Play keeps it up to date.
+Automatic checks and installs run only while the TV is in standby.
+Press either app's update row to check and install a newer version
+right away. The companion installs it silently when Android allows it;
+otherwise, choose *Update now* and confirm when prompted.
+Turn on *Include pre-releases* to check for pre-releases for both apps.
 
 ## If the companion says Restricted by Android
 

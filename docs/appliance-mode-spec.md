@@ -77,15 +77,26 @@ in place to the companion and keeps its app-private data.
   shows whether the accessibility service is on. The accessibility disclosure
   lives on the companion screen, next to the service it describes.
 
-The companion checks GitHub's latest published release, validates `SHA256SUMS`,
-and installs only a newer APK for its own package signed by its current certificate.
+The companion checks GitHub for updates to itself and a sideloaded player. It
+skips a missing player and leaves a Google Play-managed player to Google Play.
+Each APK must match its `SHA256SUMS` entry, target the installed package, have
+a higher version code and match the installed APK's exact signer set.
 Automatic updates default on: screen-off schedules one network-constrained job,
-checks are at least six hours apart, and installation is deferred if the TV wakes.
-The companion screen offers the automatic-update switch and one update row that
-checks, shows installed and latest versions with the last result, and becomes
-Update now when a newer release is waiting. Android's install-unknown-apps grant is required; any
-installer confirmation waits for a manual Update now on that screen. A self-update
-does not launch the player when accessibility reconnects, or while the screen is off.
+checks are at least six hours apart per app, and installation is deferred if
+the TV wakes. The job normally checks the player first; after a player install
+it checks the companion in the same standby. When an automatic player run ends
+without the companion check, the next standby starts with the companion, and
+this turn survives process death. The job only downloads and installs a player
+update in standby on Android 12 or later when the companion is the player's
+installer of record. Otherwise it offers the update on the player row and
+continues to the companion check. If Android asks for a confirmation that
+standby can't give, the row offers **Update now** and standby skips that APK.
+The **Include pre-releases** switch is off by
+default and changes the release track for both apps. Each app has its own update
+row for versions, status and manual checks. Android's install-unknown-apps grant
+is required; installer confirmation waits for **Update now** on the affected
+app's row while the companion screen is in the foreground. A self-update does
+not launch the player when accessibility reconnects, or while the screen is off.
 Only the companion has package-install permissions; the player's existing network
 permission is unchanged.
 

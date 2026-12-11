@@ -2,6 +2,7 @@ package at.bernhardberger.tvhplayer.appliance
 
 import at.bernhardberger.tvhplayer.appliance.update.UpdatePolicy
 import at.bernhardberger.tvhplayer.appliance.update.UpdateResult
+import at.bernhardberger.tvhplayer.appliance.update.UpdateTarget
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,11 +18,17 @@ class UpdatePolicyTest {
         }
     }
 
-    @Test fun exactlyOneCompanionAssetIsRequired() {
-        assertNull(UpdatePolicy.companionAsset(listOf("player-play.apk", "SHA256SUMS")))
-        assertEquals("v1-appliance.apk", UpdatePolicy.companionAsset(listOf("v1-appliance.apk", "v1-play.apk")))
-        assertNull(UpdatePolicy.companionAsset(listOf("v1-appliance.apk", "v2-appliance.apk")))
-        assertNull(UpdatePolicy.companionAsset(listOf("v1-appliance.apk", "v1-appliance.apk")))
+    @Test fun exactlyOneAssetForTheTargetIsRequired() {
+        for ((target, suffix, other) in listOf(
+            Triple(UpdateTarget.COMPANION, "appliance", "play"),
+            Triple(UpdateTarget.PLAYER, "play", "appliance"),
+        )) {
+            val asset = "v1-$suffix.apk"
+            assertNull(UpdatePolicy.releaseAsset(target, listOf("v1-$other.apk", "SHA256SUMS")))
+            assertEquals(asset, UpdatePolicy.releaseAsset(target, listOf(asset, "v1-$other.apk")))
+            assertNull(UpdatePolicy.releaseAsset(target, listOf(asset, "v2-$suffix.apk")))
+            assertNull(UpdatePolicy.releaseAsset(target, listOf(asset, asset)))
+        }
     }
 
     @Test fun hashIdentitySkipsDownloadAndArchiveMustPassEveryGuard() {
@@ -51,6 +58,11 @@ class UpdatePolicyTest {
         assertTrue(UpdatePolicy.mayInstallAutomatically(true, false))
         assertFalse(UpdatePolicy.mayInstallAutomatically(true, true))
         assertFalse(UpdatePolicy.mayInstallAutomatically(false, false))
+        val companion = "example.companion"
+        assertTrue(UpdatePolicy.mayInstallPlayerAutomatically(31, companion, companion))
+        assertFalse(UpdatePolicy.mayInstallPlayerAutomatically(30, companion, companion))
+        assertFalse(UpdatePolicy.mayInstallPlayerAutomatically(31, "example.downloader", companion))
+        assertFalse(UpdatePolicy.mayInstallPlayerAutomatically(31, null, companion))
     }
 
     @Test fun connectGuardSuppressesPostUpdateAndAllStandbyLaunches() {
@@ -58,9 +70,6 @@ class UpdatePolicyTest {
         assertFalse(UpdatePolicy.shouldLaunchOnConnect(false, false))
         assertFalse(UpdatePolicy.shouldLaunchOnConnect(true, true))
         assertFalse(UpdatePolicy.shouldLaunchOnConnect(false, true))
-        assertTrue(UpdatePolicy.completedSelfUpdate(1, 2))
-        assertFalse(UpdatePolicy.completedSelfUpdate(1, 1))
-        assertFalse(UpdatePolicy.completedSelfUpdate(-1, 2))
         val now = 1_000_000L
         assertTrue(UpdatePolicy.isConnectGuardFresh(now, now))
         assertTrue(UpdatePolicy.isConnectGuardFresh(now - UpdatePolicy.CONNECT_GUARD_MILLIS + 1, now))
@@ -79,9 +88,15 @@ class UpdatePolicyTest {
 
     @Test fun releaseRejectsCleartextAndDebugAllowsOnlyConfiguredLoopbackOrigin() {
         val feed = "https://api.github.com/repos/example/player/releases/latest"
+        val list = requireNotNull(UpdatePolicy.releaseListUrl(feed))
+        assertEquals(feed.removeSuffix("/latest") + "?per_page=10", list)
+        assertTrue(UpdatePolicy.isAllowedUrl(list, false, feed))
         assertTrue(UpdatePolicy.isAllowedUrl("https://objects.githubusercontent.com/asset", false, feed))
         assertFalse(UpdatePolicy.isAllowedUrl("http://127.0.0.1/asset", false, feed))
         val local = "http://127.0.0.1:8080/latest"
+        val localList = requireNotNull(UpdatePolicy.releaseListUrl(local))
+        assertTrue(UpdatePolicy.isAllowedUrl(localList, true, local))
+        assertFalse(UpdatePolicy.isAllowedUrl(localList, false, local))
         assertTrue(UpdatePolicy.isAllowedUrl("http://127.0.0.1:8080/asset", true, local))
         assertFalse(UpdatePolicy.isAllowedUrl("http://127.0.0.1:8081/asset", true, local))
         assertFalse(UpdatePolicy.isAllowedUrl("http://10.0.2.2:8080/asset", true, local))

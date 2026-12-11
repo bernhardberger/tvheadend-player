@@ -36,12 +36,16 @@ signing key. Without uninstalling first, Android upgrades the old player in plac
 to the companion and keeps its app-private data.
 
 Companion updater asset contract: every published release must contain exactly one
-signed companion APK whose filename ends in `-appliance.apk`, and exactly one
+signed companion APK whose filename ends in `-appliance.apk`, exactly one
+signed player APK whose filename ends in `-play.apk`, and exactly one
 `SHA256SUMS` asset. Each nonblank checksum line is `<64 hex digits>  <filename>`
-(two spaces), with no duplicate filenames. The companion APK must have a checksum
+(two spaces), with no duplicate filenames. Both APKs must have a checksum
 entry. Missing or ambiguous assets, malformed checksums and hash mismatches prevent
-installation. The updater uses GitHub's `/releases/latest` endpoint, excluding
-drafts and prereleases. The companion takes its version from the player release:
+installation. By default the updater uses GitHub's `/releases/latest` endpoint,
+excluding drafts and pre-releases. With **Include pre-releases** on, it also reads
+`/releases?per_page=10` and uses the first non-draft pre-release only if its
+`published_at` is later than that of `/releases/latest`. Otherwise it still uses
+`/releases/latest`. The companion takes its version from the player release:
 `appliance/build.gradle.kts` reads `versionName` and `versionCode` from
 `app/build.gradle.kts` and adds 1000 to the code, so 0.5.9 (191) builds companion
 0.5.9 (1191). Every release therefore ships a newer companion, Obtainium matches it
@@ -52,8 +56,11 @@ The companion rejects a different package, a non-increasing version code or a di
 Debug builds may use `-Ptvhplayer.applianceUpdateFeed=<URL>` for a GitHub-shaped
 fixture feed; HTTP is restricted to `127.0.0.1` or `10.0.2.2` and the same origin
 for assets/redirects. Release builds accept HTTPS overrides only; an HTTP debug
-override leaves the release on the public HTTPS feed. The fixture APK must match
-the debug package and signing key.
+override leaves the release on the public HTTPS feed. Configure a URL ending in
+`/releases/latest` to serve a release object, and serve a newest-first array from
+`/releases?per_page=10` on the same origin. Set `published_at` on the stable
+release and the pre-release to exercise track selection. Each fixture APK must match its
+installed debug package and signer set; use a higher version code for an update.
 
 ## Version policy
 
@@ -303,10 +310,11 @@ repository can resolve to the upstream project on some machines.
 Once the app is on Play's production track, add `--prerelease` to
 `gh release create`: a build that is only on the beta track is a GitHub
 pre-release until it is [promoted](#promote-to-production). The README, the
-website and the companion updater follow `/releases/latest`, which skips
-pre-releases, so they keep showing the public version. A hotfix from
-`release/0.4` made after 0.5.9 is created with `--latest=false`: its companion
-version is lower, so installed companions would download it and refuse it.
+website and the companion updater's default track follow `/releases/latest`,
+which skips pre-releases, so they keep showing the public version. The companion
+can opt in to pre-releases for both apps. Publish hotfixes from `release/0.4`
+after 0.5.9 with `--latest=false`: they then replace neither `/releases/latest`
+nor the pre-release candidate, even if they appear first in the releases list.
 
 Do not publish before the owner approves; a published release and its assets can
 be cached or mirrored even if they are later deleted.

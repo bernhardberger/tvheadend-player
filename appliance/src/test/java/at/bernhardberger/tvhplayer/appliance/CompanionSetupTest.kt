@@ -84,10 +84,12 @@ class CompanionSetupTest {
             ready.copy(accessibilityStatus = CompanionServiceStatus.OFF, installAllowed = false).body)
         assertEquals(CompanionBody.UPDATING,
             ready.copy(installAllowed = false, update = UpdateScreenState(result = UpdateResult.INSTALLING)).body)
+        assertEquals(CompanionBody.UPDATING,
+            ready.copy(installAllowed = false, playerUpdate = UpdateScreenState(result = UpdateResult.INSTALLING)).body)
     }
 
     @Test fun failedResultsMapToTheirRowTitleAndOthersToNone() {
-        fun failure(result: UpdateResult) = ready.copy(update = UpdateScreenState(result = result)).updateFailure
+        fun failure(result: UpdateResult) = UpdateScreenState(result = result).failure
         listOf(UpdateResult.NO_NETWORK, UpdateResult.RATE_LIMITED, UpdateResult.RELEASE_PROBLEM).forEach {
             assertEquals(it.name, UpdateFailure.COULD_NOT_CHECK, failure(it))
         }
@@ -98,7 +100,7 @@ class CompanionSetupTest {
         listOf(
             UpdateResult.NEVER, UpdateResult.CHECKING, UpdateResult.UP_TO_DATE, UpdateResult.NOT_NEWER,
             UpdateResult.WAITING_STANDBY, UpdateResult.INSTALLING, UpdateResult.PENDING_CONFIRMATION,
-            UpdateResult.SUCCESS,
+            UpdateResult.SUCCESS, UpdateResult.PLAY_MANAGED,
         ).forEach { assertEquals(it.name, null, failure(it)) }
     }
 
@@ -110,15 +112,17 @@ class CompanionSetupTest {
 
     @Test fun updateModeFollowsTheRecordedResult() {
         fun mode(result: UpdateResult, latest: String = "") =
-            ready.copy(update = UpdateScreenState(result = result, latestVersion = latest)).updateMode
+            UpdateScreenState(result = result, latestVersion = latest).mode
         assertEquals(UpdateRowMode.CHECK, mode(UpdateResult.NEVER))
         assertEquals(UpdateRowMode.CHECK, mode(UpdateResult.UP_TO_DATE))
         assertEquals(UpdateRowMode.CHECK, mode(UpdateResult.NO_NETWORK))
         assertEquals(UpdateRowMode.CHECKING, mode(UpdateResult.CHECKING))
         assertEquals(UpdateRowMode.INSTALLING, mode(UpdateResult.INSTALLING, "0.5.0"))
         assertEquals(UpdateRowMode.AVAILABLE, mode(UpdateResult.WAITING_STANDBY, "0.5.0"))
+        assertEquals(UpdateRowMode.AVAILABLE, mode(UpdateResult.MANUAL_UPDATE_AVAILABLE, "0.5.0"))
         assertEquals(UpdateRowMode.AVAILABLE, mode(UpdateResult.PENDING_CONFIRMATION, "0.5.0"))
         assertEquals(UpdateRowMode.CHECK, mode(UpdateResult.WAITING_STANDBY))
+        assertEquals(UpdateRowMode.PLAY_MANAGED, mode(UpdateResult.PLAY_MANAGED))
     }
 
     @Test fun anAvailableOrRunningUpdateTakesFocusWhenNothingNeedsFixing() {
@@ -126,5 +130,9 @@ class CompanionSetupTest {
         assertEquals(CompanionRow.UPDATE, available.initialFocus)
         val running = ready.copy(update = UpdateScreenState(result = UpdateResult.CHECKING))
         assertEquals(CompanionRow.UPDATE, running.initialFocus)
+        assertEquals(CompanionRow.PLAYER_UPDATE, available.copy(playerUpdate = available.update).initialFocus)
+        val blocked = available.update.copy(blockedByOtherInstall = true)
+        assertEquals(CompanionRow.UPDATE, available.copy(playerUpdate = blocked).initialFocus)
+        assertEquals(CompanionRow.PLAYER, available.copy(update = blocked).initialFocus)
     }
 }
