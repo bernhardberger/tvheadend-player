@@ -56,6 +56,9 @@ With nothing on screen:
 | Stop | Stops playback and closes the player. |
 | Back | Closes whatever is open. With nothing open, leaves the player. |
 
+While a channel is still starting, CH+ / CH−, the number keys and Guide already
+work, so you don't have to wait for it to switch to another channel.
+
 Up and Down show the controls, like in other Android TV players, so they don't
 change channels. Use CH+ / CH−, or the quick zap rail described below.
 

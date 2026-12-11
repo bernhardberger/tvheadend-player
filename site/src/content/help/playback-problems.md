@@ -52,7 +52,9 @@ Most of these show in the middle of the picture. Choose another channel to move 
   **Configuration → Users → Access Entries**.
 - **Channel taken over.** A recording or a viewer with higher priority took the
   tuner.
-- **Playback stopped.** The server stopped sending the channel.
+- **Playback stopped.** The server stopped sending the channel, or never sent
+  its first picture. In that case the app tries twice more, for about a minute,
+  before it stops. Retry starts the channel again.
 - **Account limit reached.** The account is already using all the streams it's
   allowed. Stop watching on another device, or raise *Limit connections* in the
   account's access entry.
