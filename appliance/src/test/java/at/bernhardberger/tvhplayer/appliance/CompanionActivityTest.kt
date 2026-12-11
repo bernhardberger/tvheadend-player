@@ -58,6 +58,30 @@ class CompanionActivityTest {
         CompanionServiceState.setConnected(false)
     }
 
+    @Test @Config(sdk = [34]) fun okOnARestrictedServiceOpensSettingsButFirstShowsTheDisclosureOnceLifted() {
+        val context = RuntimeEnvironment.getApplication()
+        android.provider.Settings.Secure.putString(context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
+        val appOps = shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
+        fun restrict(mode: Int) =
+            appOps.setMode("android:access_restricted_settings", context.applicationInfo.uid, context.packageName, mode)
+        restrict(android.app.AppOpsManager.MODE_ERRORED)
+        val controller = Robolectric.buildActivity(CompanionActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        fun status() = ReflectionHelpers.callInstanceMethod<CompanionServiceStatus>(activity, "getAccessibilityStatus")
+        assertEquals(CompanionServiceStatus.RESTRICTED, status())
+        onRow(activity, CompanionRow.ACCESSIBILITY)
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+
+        restrict(android.app.AppOpsManager.MODE_ALLOWED) // The ADB command, run without the companion resuming.
+        onRow(activity, CompanionRow.ACCESSIBILITY)
+        assertEquals(CompanionServiceStatus.OFF, status())
+        assertNull(shadowOf(activity).nextStartedActivity)
+        onRow(activity, CompanionRow.ACCESSIBILITY)
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun disconnectingWhileResumedChangesOnToBlockedWithoutAResumeOrClick() {
         val context = RuntimeEnvironment.getApplication()
         val component = ComponentName(context, at.bernhardberger.tvhplayer.accessibility.ApplianceEntryAccessibilityService::class.java)

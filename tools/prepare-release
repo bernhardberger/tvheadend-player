@@ -52,7 +52,6 @@ temporary_dir="$(mktemp -d)"
 trap 'rm -rf "$temporary_dir"' EXIT
 
 cd "$ROOT_DIR"
-python3 tools/release_metadata.py check-companion-version "$ROOT_DIR"
 ./tools/verify --release
 # Release bytes are always built from scratch: a fresh JVM and no outputs restored from the build cache.
 ./gradlew clean :app:syncReleasedSdkEvidence :app:assemblePlayRelease :appliance:assembleRelease :app:bundlePlayRelease --no-daemon --no-build-cache

@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.appliance
 
+import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -7,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -63,7 +65,7 @@ class CompanionActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 CompanionServiceState.connected.collect { connected ->
-                    accessibilityStatus = companionServiceStatus(isAccessibilityServiceEnabled(), connected)
+                    accessibilityStatus = serviceStatus(connected)
                 }
             }
         }
@@ -194,6 +196,7 @@ class CompanionActivity : ComponentActivity() {
     }
 
     private fun onRow(row: CompanionRow) {
+        val wasRestricted = accessibilityStatus == CompanionServiceStatus.RESTRICTED
         refreshStatus()
         when (row) {
             CompanionRow.PLAYER ->
@@ -203,7 +206,8 @@ class CompanionActivity : ComponentActivity() {
                     Intent(Intent.ACTION_VIEW,
                         Uri.parse("https://play.google.com/store/apps/details?id=${BuildConfig.PLAYER_PACKAGE}")),
                 )
-            CompanionRow.ACCESSIBILITY -> openFirst(
+            // A lifted restriction first brings back the disclosure, which is read before turning the service on.
+            CompanionRow.ACCESSIBILITY -> if (!wasRestricted || accessibilityStatus == CompanionServiceStatus.RESTRICTED) openFirst(
                 Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
             CompanionRow.STARTUP -> FunctionStore(this).setStartup(!functions.startup).also { refreshStatus() }
             CompanionRow.LIVE_TV, CompanionRow.GUIDE, CompanionRow.RECORDINGS -> Unit // Opened as pages by the screen.
@@ -218,6 +222,26 @@ class CompanionActivity : ComponentActivity() {
             )
             CompanionRow.AUTOMATIC -> updates.setAutomatic(!updates.automatic)
             CompanionRow.UPDATE -> updateNow()
+        }
+    }
+
+    private fun serviceStatus(connected: Boolean): CompanionServiceStatus {
+        val enabled = isAccessibilityServiceEnabled()
+        return companionServiceStatus(enabled, connected, restricted = !enabled && restrictedSettings())
+    }
+
+    /**
+     * Whether Android's restricted settings keep this app from turning on its accessibility service.
+     * The installer sets them for an app installed from a downloaded file; only ADB or a reinstall
+     * through another installer lifts them.
+     */
+    private fun restrictedSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return try {
+            getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
+                RESTRICTED_SETTINGS_OP, applicationInfo.uid, packageName) == AppOpsManager.MODE_ERRORED
+        } catch (_: IllegalArgumentException) {
+            false // This Android does not know the restriction.
         }
     }
 
@@ -244,7 +268,7 @@ class CompanionActivity : ComponentActivity() {
                 it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
             }.thenBy { it.packageName }.thenBy { it.name })
             .firstOrNull()?.let { ComponentName(it.packageName, it.name) }
-        accessibilityStatus = companionServiceStatus(isAccessibilityServiceEnabled(), CompanionServiceState.connected.value)
+        accessibilityStatus = serviceStatus(CompanionServiceState.connected.value)
         functions = FunctionStore(this).functions
         installAllowed = packageManager.canRequestPackageInstalls()
         defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
@@ -254,3 +278,6 @@ class CompanionActivity : ComponentActivity() {
 
     private fun homeIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 }
+
+/** AppOpsManager.OPSTR_ACCESS_RESTRICTED_SETTINGS, which the SDK does not publish. */
+private const val RESTRICTED_SETTINGS_OP = "android:access_restricted_settings"

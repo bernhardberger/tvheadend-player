@@ -410,6 +410,26 @@ class CompanionScreenTest {
         save("functions-03-accessibility-blocked")
     }
 
+    @Test fun aRestrictedServiceShowsTheAdbCommandWithItsRowFocused() {
+        showContent(withButtons(service = CompanionServiceStatus.RESTRICTED))
+        compose.onNodeWithText("Restricted by Android").assertExists()
+        focused("Accessibility service")
+        compose.onNodeWithText("Restricted").assertExists()
+        val packageName = org.robolectric.RuntimeEnvironment.getApplication().packageName
+        compose.onNodeWithText("$packageName ACCESS_RESTRICTED_SETTINGS allow", substring = true).assertExists()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(CompanionRow.ACCESSIBILITY), activated)
+        save("functions-04-accessibility-restricted")
+    }
+
+    @Test fun aRestrictedServiceKeepsTheCommandWhileThePlayerIsMissing() {
+        show(playerMissing.copy(accessibilityStatus = CompanionServiceStatus.RESTRICTED))
+        compose.onNodeWithText("Player not installed").assertExists()
+        focused("Tvheadend Player")
+        compose.onNodeWithText("ACCESS_RESTRICTED_SETTINGS", substring = true).assertExists()
+        save("en-font1.0-restricted-player-missing")
+    }
+
     @Test fun anOffServiceNamesTheFunctionsAsPaused() {
         showContent(withButtons(service = CompanionServiceStatus.OFF))
         compose.onNodeWithText("Paused until the service is on").assertExists()

@@ -20,6 +20,14 @@ require(updateFeedUri.userInfo == null && updateFeedUri.fragment == null &&
 }
 val updateFeedLiteral = "\"${updateFeed.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
+// The companion ships with every release under that release's version, so Obtainium matches the
+// release tag and the self-updater sees each release as newer. The offset keeps codes above the
+// last independent companion code (1010) and the retired appliance player (170).
+val playerBuild = providers.fileContents(layout.projectDirectory.file("../app/build.gradle.kts")).asText.get()
+fun playerVersion(key: String): String = requireNotNull(
+    Regex("""^\s*$key\s*=\s*"?([0-9][^"\s]*)"?\s*$""", RegexOption.MULTILINE).find(playerBuild),
+) { "app/build.gradle.kts has no $key" }.groupValues[1]
+
 android {
     namespace = "at.bernhardberger.tvhplayer.appliance"
     compileSdk = 37
@@ -28,8 +36,8 @@ android {
         applicationId = "at.bernhardberger.tvhplayer.appliance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1010
-        versionName = "0.3.4"
+        versionCode = 1000 + playerVersion("versionCode").toInt()
+        versionName = playerVersion("versionName")
     }
     buildTypes {
         debug {

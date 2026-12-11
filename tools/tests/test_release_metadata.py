@@ -23,38 +23,19 @@ release_metadata = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release_metadata)
 SDK_VERSION, SDK_SOURCE_COMMIT = release_metadata.released_sdk_pin()
 COMPANION = {"applicationId": "at.bernhardberger.tvhplayer.appliance", "versionCode": 2, "versionName": "0.2.0"}
+# Companion 0.3.4, the last one versioned on its own; installed companions refuse anything not above it.
+LAST_INDEPENDENT_COMPANION_VERSION_CODE = 1010
 RETIRED_APPLIANCE_VERSION_CODE = runpy.run_path(str(ROOT / "tools/device"), run_name="device_tool")["RETIRED_APPLIANCE_VERSION_CODE"]
 
 
 class ReleaseMetadataTest(unittest.TestCase):
-    def test_companion_version_stays_above_retired_appliance_player(self):
-        source = (ROOT / "appliance/build.gradle.kts").read_text(encoding="utf-8")
-        code = int(re.search(r"^\s*versionCode\s*=\s*([0-9]+)\s*$", source, re.MULTILINE)[1])
-        self.assertGreater(code, RETIRED_APPLIANCE_VERSION_CODE)
-
-    def test_companion_version_guard_requires_increase_for_module_or_brand_changes(self):
-        inputs = ("appliance/", "brand/", "gradle/", "build.gradle.kts", "settings.gradle.kts", "gradle.properties")
-        for changed in inputs:
-            for current, accepted in ((1, False), (2, False), (3, True)):
-                with self.subTest(changed=changed, current=current), tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    (root / "appliance").mkdir()
-                    (root / "appliance/build.gradle.kts").write_text(f"    versionCode = {current}\n")
-                    results = ["not-a-release\nv0.4.5\nv0.4.4", "fixture", changed, "    versionCode = 2\n"]
-                    with patch.object(release_metadata.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, stdout=value) for value in results]) as runner:
-                        if accepted:
-                            release_metadata.check_companion_version(root)
-                        else:
-                            with self.assertRaisesRegex(ValueError, "changed since v0.4.5; increase companion versionCode"):
-                                release_metadata.check_companion_version(root)
-                        self.assertIn("v0.4.5:appliance/build.gradle.kts", runner.call_args.args[0])
-                        self.assertEqual(runner.call_args_list[2].args[0][-len(inputs):], list(inputs))
-
-    def test_companion_version_guard_skips_no_tag_pre_module_and_unchanged(self):
-        for outputs in (("",), ("v0.4.5", ""), ("v0.4.5", "fixture", "")):
-            with self.subTest(outputs=outputs), patch.object(release_metadata.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, stdout=value) for value in outputs]) as runner:
-                release_metadata.check_companion_version(Path("unused"))
-                self.assertEqual(runner.call_count, len(outputs))
+    def test_companion_version_stays_above_shipped_companions_and_retired_player(self):
+        companion = (ROOT / "appliance/build.gradle.kts").read_text(encoding="utf-8")
+        player = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        offset = int(re.search(r'^\s*versionCode\s*=\s*([0-9]+)\s*\+\s*playerVersion\("versionCode"\)', companion, re.MULTILINE)[1])
+        code = int(re.search(r"^\s*versionCode\s*=\s*([0-9]+)\s*$", player, re.MULTILINE)[1])
+        self.assertEqual(offset, 1000)
+        self.assertGreater(offset + code, max(LAST_INDEPENDENT_COMPANION_VERSION_CODE, RETIRED_APPLIANCE_VERSION_CODE))
 
     def test_companion_apk_requires_recorded_independent_identity(self):
         for identity in (COMPANION, {**COMPANION, "versionCode": 1}, {**COMPANION, "versionName": "0.1.0"}, {**COMPANION, "applicationId": "at.bernhardberger.tvhplayer"}):

@@ -19,6 +19,18 @@ class CompanionSetupTest {
         assertEquals(CompanionBody.BLOCKED, blocked.body)
         assertEquals(CompanionOverall.NeedsFix(1, CompanionRow.ACCESSIBILITY), blocked.overall)
     }
+
+    @Test fun restrictedIsOffUnderAndroidsRestrictionAndItsCommandOutranksOtherOpenItems() {
+        assertEquals(CompanionServiceStatus.RESTRICTED, companionServiceStatus(false, false, restricted = true))
+        assertEquals(CompanionServiceStatus.ON, companionServiceStatus(true, true, restricted = true))
+        val restricted = ready.copy(accessibilityStatus = CompanionServiceStatus.RESTRICTED)
+        assertEquals(CompanionOverall.NeedsFix(1, CompanionRow.ACCESSIBILITY), restricted.overall)
+        assertEquals(CompanionBody.RESTRICTED, restricted.body)
+        // A downloaded install usually also lacks the install permission; the command still shows.
+        val alsoInstall = restricted.copy(installAllowed = false)
+        assertEquals(CompanionOverall.NeedsFix(2, CompanionRow.ACCESSIBILITY), alsoInstall.overall)
+        assertEquals(CompanionBody.RESTRICTED, alsoInstall.body)
+    }
     private val ready = CompanionScreenState(
         playerVersion = "0.4.2",
         accessibilityStatus = CompanionServiceStatus.ON,

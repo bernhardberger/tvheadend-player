@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -201,7 +203,7 @@ fun CompanionScreen(
             Modifier.padding(top = TvSpacing12),
             trailing = when (state.accessibilityStatus) {
                 CompanionServiceStatus.ON -> null
-                CompanionServiceStatus.OFF -> { { PausedText(R.string.functions_paused_off) } }
+                CompanionServiceStatus.OFF, CompanionServiceStatus.RESTRICTED -> { { PausedText(R.string.functions_paused_off) } }
                 CompanionServiceStatus.BLOCKED -> { { PausedText(R.string.functions_paused_blocked) } }
             },
         )
@@ -222,6 +224,8 @@ private fun Guidance(state: CompanionScreenState) {
     GuidedStepGuidance(
         title = when {
             state.body == CompanionBody.BLOCKED -> stringResource(R.string.status_blocked_by_tv)
+            state.body == CompanionBody.RESTRICTED && (overall as? CompanionOverall.NeedsFix)?.count == 1 ->
+                stringResource(R.string.status_restricted_by_android)
             else -> when (overall) {
                 CompanionOverall.PlayerMissing -> stringResource(R.string.status_player_missing)
                 CompanionOverall.Updating -> stringResource(R.string.status_updating)
@@ -234,6 +238,7 @@ private fun Guidance(state: CompanionScreenState) {
             CompanionBody.PLAYER_MISSING -> stringResource(R.string.body_player_missing)
             CompanionBody.UPDATING -> stringResource(R.string.body_updating)
             CompanionBody.ACCESSIBILITY_OFF -> stringResource(R.string.body_accessibility_off)
+            CompanionBody.RESTRICTED -> stringResource(R.string.body_accessibility_restricted)
             CompanionBody.BLOCKED -> stringResource(R.string.body_accessibility_blocked)
             CompanionBody.INSTALL_UNKNOWN_OFF -> stringResource(R.string.body_install_unknown_off)
             CompanionBody.SEVERAL_OPEN -> stringResource(R.string.body_several_open)
@@ -253,7 +258,33 @@ private fun Guidance(state: CompanionScreenState) {
                 .padding(horizontal = TvSpacing16, vertical = 6.dp),
         )
     }
-    InfoCard(stringResource(R.string.disclosure_heading), stringResource(R.string.appliance_accessibility_disclosure))
+    // Both cards do not fit the pane, which the remote cannot scroll. The service cannot be turned on
+    // while it is restricted, so the disclosure returns once the command has lifted the restriction.
+    // Keyed to the service, not the body, so the command also shows while the player is missing.
+    if (state.accessibilityStatus == CompanionServiceStatus.RESTRICTED) RestrictedCommandCard()
+    else InfoCard(stringResource(R.string.disclosure_heading), stringResource(R.string.appliance_accessibility_disclosure))
+}
+
+/** The one ADB command that lifts Android's restricted settings for this app, and the way without a computer. */
+@Composable
+private fun RestrictedCommandCard() {
+    val packageName = LocalContext.current.packageName
+    CardBox(Modifier.padding(top = TvSpacing24)) {
+        // One Text per command, so a wrapped command does not read as two.
+        listOf("adb connect <tv-address>", "adb shell cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow")
+            .forEach { command ->
+                Text(
+                    "$ $command",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        Text(
+            stringResource(R.string.restricted_command_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** The rounded panel under the guidance text and the capture card's body. */
@@ -395,16 +426,19 @@ private fun AccessibilityRow(status: CompanionServiceStatus, modifier: Modifier,
         subtitle = stringResource(when (status) {
             CompanionServiceStatus.ON -> R.string.accessibility_on_hint
             CompanionServiceStatus.OFF -> R.string.accessibility_off_hint
+            CompanionServiceStatus.RESTRICTED -> R.string.accessibility_restricted_hint
             CompanionServiceStatus.BLOCKED -> R.string.accessibility_blocked_hint
         }),
         onClick = onClick,
         modifier = rowModifier,
         leadingIcon = { StatusIcon(statusIcon(enabled), enabled, focused) },
-        // Only the off state leads to a settings page; blocked is checked again in place.
-        trailingIcon = if (status == CompanionServiceStatus.OFF) R.drawable.ic_chevron_right else null,
+        // Off and restricted lead to the settings page where the service is turned on; blocked is checked again in place.
+        trailingIcon = if (status == CompanionServiceStatus.OFF || status == CompanionServiceStatus.RESTRICTED)
+            R.drawable.ic_chevron_right else null,
         trailingContent = { StatusText(stringResource(when (status) {
             CompanionServiceStatus.ON -> R.string.status_on
             CompanionServiceStatus.OFF -> R.string.status_turn_on
+            CompanionServiceStatus.RESTRICTED -> R.string.status_restricted
             CompanionServiceStatus.BLOCKED -> R.string.status_blocked
         })) },
     )

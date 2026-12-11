@@ -8,10 +8,14 @@ import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class CompanionServiceStatus { OFF, ON, BLOCKED }
+/**
+ * OFF: switched off. RESTRICTED: off, and Android's restricted settings keep it from being turned on,
+ * because the app came from a downloaded file. BLOCKED: switched on, but the TV keeps it from running.
+ */
+enum class CompanionServiceStatus { OFF, RESTRICTED, ON, BLOCKED }
 
-fun companionServiceStatus(enabled: Boolean, connected: Boolean): CompanionServiceStatus = when {
-    !enabled -> CompanionServiceStatus.OFF
+fun companionServiceStatus(enabled: Boolean, connected: Boolean, restricted: Boolean = false): CompanionServiceStatus = when {
+    !enabled -> if (restricted) CompanionServiceStatus.RESTRICTED else CompanionServiceStatus.OFF
     connected -> CompanionServiceStatus.ON
     else -> CompanionServiceStatus.BLOCKED
 }

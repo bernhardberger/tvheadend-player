@@ -41,13 +41,13 @@ signed companion APK whose filename ends in `-appliance.apk`, and exactly one
 (two spaces), with no duplicate filenames. The companion APK must have a checksum
 entry. Missing or ambiguous assets, malformed checksums and hash mismatches prevent
 installation. The updater uses GitHub's `/releases/latest` endpoint, excluding
-drafts and prereleases. Companion versions are independent: increment its
-`versionCode` in `appliance/build.gradle.kts` for each distributed companion build.
-`prepare-release` requires a higher companion `versionCode` when `appliance/`,
-`brand/`, `gradle/`, root `build.gradle.kts`, `settings.gradle.kts` or
-`gradle.properties` changed since the latest merged `v<versionName>` release tag. It skips
-this check if no release tag exists or that tag predates the companion module.
-An unchanged companion is attached to every player release without a version bump.
+drafts and prereleases. The companion takes its version from the player release:
+`appliance/build.gradle.kts` reads `versionName` and `versionCode` from
+`app/build.gradle.kts` and adds 1000 to the code, so 0.5.9 (191) builds companion
+0.5.9 (1191). Every release therefore ships a newer companion, Obtainium matches it
+to the release tag, and the self-updater reinstalls it in standby even when its
+sources did not change. Before 0.5.9 the companion had its own versions, last
+0.3.4 (1010).
 The companion rejects a different package, a non-increasing version code or a different signer.
 Debug builds may use `-Ptvhplayer.applianceUpdateFeed=<URL>` for a GitHub-shaped
 fixture feed; HTTP is restricted to `127.0.0.1` or `10.0.2.2` and the same origin
@@ -207,7 +207,7 @@ creates `build/release/unsigned/<version>/` containing:
 - exact released SDK source classifiers and the app-owned Media3/FFmpeg
   corresponding-source archive (see `decoder-ffmpeg/README.md`);
 - `release-manifest.json` with per-artifact application ID and role (`player` or
-  `companion`), independent player and companion versions, source commit, and hashes;
+  `companion`), the player and companion versions, source commit, and hashes;
 - `SHA256SUMS` covering the complete unsigned bundle.
 
 Transfer that directory to the signing host over an authenticated channel. Verify the
@@ -304,7 +304,9 @@ Once the app is on Play's production track, add `--prerelease` to
 `gh release create`: a build that is only on the beta track is a GitHub
 pre-release until it is [promoted](#promote-to-production). The README, the
 website and the companion updater follow `/releases/latest`, which skips
-pre-releases, so they keep showing the public version.
+pre-releases, so they keep showing the public version. A hotfix from
+`release/0.4` made after 0.5.9 is created with `--latest=false`: its companion
+version is lower, so installed companions would download it and refuse it.
 
 Do not publish before the owner approves; a published release and its assets can
 be cached or mirrored even if they are later deleted.

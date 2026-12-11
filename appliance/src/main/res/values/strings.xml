@@ -14,6 +14,9 @@
     <string name="body_player_missing">The functions have nothing to open. Install Tvheadend Player from Google Play.</string>
     <string name="body_accessibility_off">Turn on the accessibility service to use the functions set in this app.</string>
     <string name="status_blocked_by_tv">Blocked by this TV</string>
+    <string name="status_restricted_by_android">Restricted by Android</string>
+    <string name="body_accessibility_restricted">Android blocks the accessibility service of apps installed from a downloaded file. Run these commands from a computer, then turn it on.</string>
+    <string name="restricted_command_note">First turn on debugging in developer options. Help, and a way without a computer: tvhplayer.bernhardberger.at/help/appliance</string>
     <string name="body_accessibility_blocked">Switch the service off and on in Android settings. If that does not help, this TV may need a one-time auto-start permission over ADB.</string>
     <string name="body_install_unknown_off">Allow installing unknown apps so this app can install its own updates.</string>
     <string name="body_several_open">Fix the marked items so the functions work and updates install.</string>
@@ -88,6 +91,8 @@
     <string name="accessibility_on_hint">Needed for every function</string>
     <string name="accessibility_blocked_hint">On, but not running · Opens Android accessibility settings</string>
     <string name="status_blocked">Blocked</string>
+    <string name="accessibility_restricted_hint">Off · Needs ADB commands · Opens Android accessibility settings</string>
+    <string name="status_restricted">Restricted</string>
     <string name="accessibility_off_hint">Off · Opens Android accessibility settings</string>
     <string name="status_on">On</string>
     <string name="status_turn_on">Turn on</string>

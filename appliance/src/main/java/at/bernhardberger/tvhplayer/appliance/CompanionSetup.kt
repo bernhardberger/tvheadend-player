@@ -10,7 +10,7 @@ enum class UpdateRowMode { CHECK, AVAILABLE, CHECKING, INSTALLING }
 
 enum class UpdateFailure { COULD_NOT_CHECK, UPDATE_FAILED }
 
-enum class CompanionBody { PLAYER_MISSING, UPDATING, ACCESSIBILITY_OFF, BLOCKED, INSTALL_UNKNOWN_OFF, SEVERAL_OPEN, ALL_SET }
+enum class CompanionBody { PLAYER_MISSING, UPDATING, ACCESSIBILITY_OFF, RESTRICTED, BLOCKED, INSTALL_UNKNOWN_OFF, SEVERAL_OPEN, ALL_SET }
 
 sealed interface CompanionOverall {
     data object PlayerMissing : CompanionOverall
@@ -77,7 +77,9 @@ data class CompanionScreenState(
             CompanionOverall.PlayerMissing -> CompanionBody.PLAYER_MISSING
             CompanionOverall.Updating -> CompanionBody.UPDATING
             CompanionOverall.AllSet -> CompanionBody.ALL_SET
+            // The restriction needs a computer, so it is named even when other items are open too.
             is CompanionOverall.NeedsFix -> when {
+                accessibilityStatus == CompanionServiceStatus.RESTRICTED -> CompanionBody.RESTRICTED
                 overall.count > 1 -> CompanionBody.SEVERAL_OPEN
                 overall.first == CompanionRow.ACCESSIBILITY ->
                     if (accessibilityStatus == CompanionServiceStatus.BLOCKED) CompanionBody.BLOCKED else CompanionBody.ACCESSIBILITY_OFF

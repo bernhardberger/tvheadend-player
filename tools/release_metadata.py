@@ -517,33 +517,6 @@ def validate_companion_apk(apk: Path, aapt: Path, manifest: dict[str, Any]) -> N
         raise ValueError("companion APK identity does not match release manifest")
 
 
-def check_companion_version(repository: Path) -> None:
-    def git(*arguments: str) -> str:
-        return subprocess.run(["git", "-C", str(repository), *arguments], check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v*").splitlines()
-    tags = [tag for tag in tags if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)]
-    if not tags:
-        return
-    previous = tags[0]
-    path = "appliance/build.gradle.kts"
-    if not git("ls-tree", previous, "--", path):
-        return
-    if not git("diff", "--name-only", previous, "--", "appliance/", "brand/", "gradle/",
-               "build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
-        return
-    old = git("show", f"{previous}:{path}")
-    current = (repository / path).read_text(encoding="utf-8")
-    def code(source: str) -> int:
-        match = re.search(r"^\s*versionCode\s*=\s*([0-9]+)\s*$", source, re.MULTILINE)
-        if match is None:
-            raise ValueError("unable to read companion versionCode")
-        return int(match[1])
-    if code(current) <= code(old):
-        raise ValueError(f"companion sources or build inputs changed since {previous}; increase companion versionCode in {path}")
-
-
 def validate_entry_points(manifest: ET.Element, role: str) -> None:
     if role not in APPLICATION_IDS:
         raise ValueError("unknown APK role")
@@ -834,9 +807,6 @@ def _parser() -> argparse.ArgumentParser:
     companion.add_argument("--aapt", required=True, type=Path)
     companion.add_argument("--manifest", required=True, type=Path)
     companion.set_defaults(handler=lambda args: validate_companion_apk(args.apk, args.aapt, _load_manifest(args.manifest)))
-    version = subparsers.add_parser("check-companion-version")
-    version.add_argument("repository", type=Path)
-    version.set_defaults(handler=lambda args: check_companion_version(args.repository))
     return parser
 
 
