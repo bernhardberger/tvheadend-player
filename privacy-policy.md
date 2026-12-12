@@ -12,9 +12,9 @@ The app stores the following data in its Android app-private storage:
 - Tvheadend server host and HTSP port
 - The Tvheadend username and password, each encrypted with AES-GCM using a
   non-exportable Android Keystore key
-- App and playback settings: language, clock format, channel groups and the
-  selected group, audio and subtitle choices, the selected stream profile, and
-  whether to start playback when the app opens
+- App and playback settings: language, clock format, what OK does in the Guide,
+  channel groups and the selected group, audio and subtitle choices, the
+  selected stream profile, and whether to start playback when the app opens
 - The last-played channel and a short list of recently played channels
 - Accent colors taken from channel logos
 

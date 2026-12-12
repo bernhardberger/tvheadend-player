@@ -399,6 +399,9 @@
     <string name="settings_general">Generali</string>
     <string name="settings_channel_numbers">Numeri dei canali</string>
     <string name="settings_channel_numbers_help">Disattiva se il telecomando non ha tasti numerici</string>
+    <string name="settings_guide_program_selection">Selezione di un programma nella guida</string>
+    <string name="settings_guide_program_selection_help">Scegli cosa succede quando selezioni un programma in onda.</string>
+    <string name="settings_guide_show_details">Mostra dettagli</string>
     <string name="settings_channel_tags_nav">Gruppi di canali</string>
     <string name="settings_channel_tags_last_enabled">Obbligatorio: almeno un gruppo deve restare attivo</string>
     <string name="player_info">Info</string>

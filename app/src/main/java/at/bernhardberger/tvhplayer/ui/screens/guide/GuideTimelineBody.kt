@@ -130,13 +130,13 @@ internal fun GuideTimelineBody(
         event: EpgEventEntry,
         listState: LazyListState,
     ) -> Unit,
-    onOpenProgrammeDetails: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
+    onSelectProgramme: (scope: ChannelScopeState, channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
     onOpenProgrammeContextMenu: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
 ) {
     // Keep row callbacks stable when the viewport changes. Actions still use the
     // latest handlers, with the scope and observation of the row that fired them.
     val focusProgramme = rememberUpdatedState(onProgrammeFocused)
-    val openDetails = rememberUpdatedState(onOpenProgrammeDetails)
+    val selectProgramme = rememberUpdatedState(onSelectProgramme)
     val openContextMenu = rememberUpdatedState(onOpenProgrammeContextMenu)
     TabContent(
         motion = motion,
@@ -299,9 +299,9 @@ internal fun GuideTimelineBody(
                             observation.linkedRecordingForEvent(event)?.takeUnless(::recordingWasRemoved)
                         }
                     },
-                    onOpenDetails = {
+                    onSelectProgramme = {
                         if (!owner.isCurrent) return@TimelineChannelRow
-                        openDetails.value(channelIndex, it, observation)
+                        selectProgramme.value(channelScopeState, channelIndex, it, observation)
                     },
                     onOpenContextMenu = {
                         if (!owner.isCurrent) return@TimelineChannelRow

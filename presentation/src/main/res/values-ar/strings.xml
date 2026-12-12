@@ -456,6 +456,9 @@
     <string name="settings_general">عام</string>
     <string name="settings_channel_numbers">أرقام القنوات</string>
     <string name="settings_channel_numbers_help">يمكن تعطيلها إذا لم يكن بجهاز التحكم أزرار أرقام</string>
+    <string name="settings_guide_program_selection">اختيار برنامج في دليل البرامج</string>
+    <string name="settings_guide_program_selection_help">يمكن تحديد ما يحدث عند اختيار برنامج يُعرض الآن.</string>
+    <string name="settings_guide_show_details">عرض التفاصيل</string>
     <string name="settings_channel_tags_nav">مجموعات القنوات</string>
     <string name="settings_channel_tags_last_enabled">مطلوب — يجب إبقاء مجموعة واحدة على الأقل مفعّلة</string>
     <string name="player_info">حول</string>

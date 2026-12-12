@@ -380,6 +380,9 @@
     <string name="settings_general">Γενικά</string>
     <string name="settings_channel_numbers">Αριθμοί καναλιών</string>
     <string name="settings_channel_numbers_help">Απενεργοποίησε αν το τηλεχειριστήριο δεν έχει αριθμητικά πλήκτρα</string>
+    <string name="settings_guide_program_selection">Επιλογή εκπομπής στον Οδηγό</string>
+    <string name="settings_guide_program_selection_help">Διάλεξε τι θα συμβαίνει όταν επιλέγεις μια εκπομπή που προβάλλεται τώρα.</string>
+    <string name="settings_guide_show_details">Εμφάνιση λεπτομερειών</string>
     <string name="settings_channel_tags_nav">Ομάδες καναλιών</string>
     <string name="settings_channel_tags_last_enabled">Απαιτείται — τουλάχιστον μία ομάδα πρέπει να παραμένει ενεργή</string>
     <string name="player_info">Πληροφορίες</string>

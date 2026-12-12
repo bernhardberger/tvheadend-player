@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Guide
+
+- To watch a program that's on now with one press of OK, choose *Start watching* under *Settings → General → Program selection in the Guide*. OK still opens details for past and upcoming programs (#56).
+
 ## 0.5.9
 
 ### Player

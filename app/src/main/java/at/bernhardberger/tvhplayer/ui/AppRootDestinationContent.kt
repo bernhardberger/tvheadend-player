@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvhplayer.settings.ChannelsView
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.GuideView
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -167,6 +168,7 @@ internal fun GuideRouteContent(
     onGenreChange: (ProgrammeCategory) -> Unit,
     browseReturn: Boolean = false,
     view: GuideView,
+    programSelection: GuideProgramSelection,
     connectionUiState: ConnectionUiState,
     connectionFailure: ConnectionUiState? = connectionUiState,
     onRetry: () -> Unit,
@@ -180,6 +182,7 @@ internal fun GuideRouteContent(
         ContentContainer(modifier = Modifier.profileLayout("guide")) {
             BrowsingScopeContent(channelsVm, initialFocusEnabled) { EpgGridScreen(
                 guideActive = guideActive,
+                programSelection = programSelection,
                 channelViewModel = channelsVm,
                 contentPadding = contentPadding,
                 initialFocusEnabled = initialFocusEnabled,

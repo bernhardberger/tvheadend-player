@@ -99,8 +99,9 @@ pick one, and OK opens it.
   recording.
 - **Channels** lists your channels with what's on. *View options* switches
   between three layouts and between program pictures and channel logos.
-- **Guide** is the program grid. OK on a program opens its details, where you
-  can watch or record it.
+- **Guide** is the program grid. By default, OK opens details, where you can
+  watch or record the program. You can also [set OK to start watching](/help/settings/#general)
+  when the program is on now.
 - **Recordings** has three tabs: *Browse* for what you recorded, *Schedule*
   for what's recording now and coming up, and *Problems* for recordings that
   failed or were canceled.

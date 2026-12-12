@@ -380,6 +380,9 @@
     <string name="settings_general">Allmänt</string>
     <string name="settings_channel_numbers">Kanalnummer</string>
     <string name="settings_channel_numbers_help">Stäng av om fjärrkontrollen saknar sifferknappar</string>
+    <string name="settings_guide_program_selection">Programval i tv-guiden</string>
+    <string name="settings_guide_program_selection_help">Välj vad som händer när du väljer ett program som visas just nu.</string>
+    <string name="settings_guide_show_details">Visa detaljer</string>
     <string name="settings_channel_tags_nav">Kanalgrupper</string>
     <string name="settings_channel_tags_last_enabled">Krävs — minst en grupp måste vara på</string>
     <string name="player_info">Info</string>

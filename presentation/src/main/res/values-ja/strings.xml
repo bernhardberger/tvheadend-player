@@ -361,6 +361,9 @@
     <string name="settings_general">一般</string>
     <string name="settings_channel_numbers">チャンネル番号</string>
     <string name="settings_channel_numbers_help">リモコンに数字ボタンがない場合はオフにしてください</string>
+    <string name="settings_guide_program_selection">番組表での番組選択</string>
+    <string name="settings_guide_program_selection_help">放送中の番組を選んだときの動作を設定してください。</string>
+    <string name="settings_guide_show_details">詳細を表示</string>
     <string name="settings_channel_tags_nav">チャンネルグループ</string>
     <string name="settings_channel_tags_last_enabled">必須 — 少なくとも1つのグループをオンにする必要があります</string>
     <string name="player_info">情報</string>

@@ -380,6 +380,9 @@
     <string name="settings_general">Yleiset</string>
     <string name="settings_channel_numbers">Kanavanumerot</string>
     <string name="settings_channel_numbers_help">Poista käytöstä, jos kaukosäätimessä ei ole numeropainikkeita</string>
+    <string name="settings_guide_program_selection">Ohjelman valinta ohjelmaoppaassa</string>
+    <string name="settings_guide_program_selection_help">Valitse, mitä tapahtuu, kun valitset parhaillaan esitettävän ohjelman.</string>
+    <string name="settings_guide_show_details">Näytä tiedot</string>
     <string name="settings_channel_tags_nav">Kanavaryhmät</string>
     <string name="settings_channel_tags_last_enabled">Pakollinen — vähintään yhden ryhmän on oltava käytössä</string>
     <string name="player_info">Tiedot</string>

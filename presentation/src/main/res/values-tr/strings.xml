@@ -380,6 +380,9 @@
     <string name="settings_general">Genel</string>
     <string name="settings_channel_numbers">Kanal numaraları</string>
     <string name="settings_channel_numbers_help">Kumandanızda rakam tuşları yoksa kapatın</string>
+    <string name="settings_guide_program_selection">Rehberde program seçimi</string>
+    <string name="settings_guide_program_selection_help">Yayında olan bir programı seçtiğinizde ne olacağını belirleyin.</string>
+    <string name="settings_guide_show_details">Ayrıntıları göster</string>
     <string name="settings_channel_tags_nav">Kanal grupları</string>
     <string name="settings_channel_tags_last_enabled">Gerekli — en az bir grup açık kalmalıdır</string>
     <string name="player_info">Bilgi</string>
