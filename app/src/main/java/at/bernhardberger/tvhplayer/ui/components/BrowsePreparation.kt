@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,26 +43,37 @@ internal val LocalBrowsePreparationContext = staticCompositionLocalOf<CoroutineC
  * display. Its requestKey lets consumers distinguish retained from current data.
  * An explicit requestKey must stay stable within a request and have fresh identity
  * for each replacement, including A→B→A, so retained data cannot appear current.
+ * [lookup] may supply a complete projection synchronously for a new request.
+ * Only the data is reused; publication belongs to the new request.
  */
 @Composable
 internal fun <I, T> rememberPreparedBrowseData(
     authority: Any?,
     input: I,
     requestKey: Any? = authority,
+    lookup: ((I) -> T?)? = null,
     prepare: suspend (I) -> T,
 ): PreparedBrowseData<I, T>? {
     val preparationContext = LocalBrowsePreparationContext.current
     val latestInput = rememberUpdatedState(input)
     val latestPrepare = rememberUpdatedState(prepare)
     var result by remember(authority) { mutableStateOf<PreparedBrowseData<I, T>?>(null) }
+    val published = result
+    val hit = if (published == null || published.requestKey != requestKey) {
+        lookup?.invoke(input)?.let { PreparedBrowseData<I, T>(input, it, requestKey) }
+    } else null
+    // Retain a hit only after this composition commits, just like a worker result.
+    if (hit != null) SideEffect { result = hit }
     LaunchedEffect(authority, requestKey, preparationContext) {
         snapshotFlow { latestInput.value }.conflate().collect { captured ->
+            val current = result
+            if (current != null && current.requestKey == requestKey && current.input == captured) return@collect
             val calculate = latestPrepare.value
             val prepared = withContext(preparationContext) { calculate(captured) }
             result = PreparedBrowseData(captured, prepared, requestKey)
         }
     }
-    return result
+    return hit ?: published
 }
 
 /**

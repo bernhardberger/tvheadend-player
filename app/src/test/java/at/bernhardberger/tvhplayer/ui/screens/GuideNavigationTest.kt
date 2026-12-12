@@ -786,6 +786,26 @@ class GuideNavigationTest : GuideScreenFixture() {
         preparationPress(back = false)
     }
 
+    @Test fun preparedNeighbourCanPanWhileTheWorkerIsBusy() {
+        show()
+        key(Key.DirectionDown)
+        try {
+            compose.runOnIdle { preparationContext = StandardTestDispatcher() }
+            compose.waitForIdle()
+            releasePreparation()
+            keyWhilePreparing(Key.DirectionRight)
+            releasePreparation()
+            compose.onNodeWithText(title(1, 1)).assertIsFocused()
+            val before = checkNotNull(position.position.value).windowStartSec
+            // No worker step after the key: the next programme already has a window.
+            keyWhilePreparing(Key.DirectionRight)
+            compose.onNodeWithText(title(1, 2)).assertIsFocused()
+            assertNotEquals(before, checkNotNull(position.position.value).windowStartSec)
+        } finally {
+            releasePreparation()
+        }
+    }
+
     @Test fun burstBeforeTheFirstPanFrameReplaysOnlyTheLastDirection() {
         show()
         key(Key.DirectionDown)

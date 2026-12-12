@@ -17,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvhplayer.ui.components.BrowsePreparationPending
+import at.bernhardberger.tvhplayer.ui.components.LocalBrowsePreparationContext
 import at.bernhardberger.tvhplayer.ui.components.rememberPreparedBrowseData
 
 import androidx.activity.compose.BackHandler
@@ -253,6 +254,16 @@ private data class GuideIndexPresentation(
     val eventIds: Set<EventId>,
 )
 
+// One completed window, read and replaced only on the UI thread. Preparing it
+// never changes the displayed window, requests coverage or moves focus.
+private class GuidePanPreview {
+    var ready: Pair<GuideIndexInput, GuideIndexPresentation>? = null
+
+    fun lookup(input: GuideIndexInput): GuideIndexPresentation? = ready?.takeIf {
+        it.first.events === input.events && it.first == input
+    }?.second
+}
+
 // Bookkeeping only: this is never rendered or accepted as completed positioning.
 private val emptyGuideIndex = TimelineEpgEventIndex(emptyMap(), emptySet())
 
@@ -484,7 +495,7 @@ fun EpgGridScreen(
     )
     val preparationAuthority = currentSession ?: observation.epgSnapshotForDisplay
     val indexAuthority = remember(preparationAuthority, windowStartSec) { Any() }
-    val preparedIndex = rememberPreparedBrowseData(preparationAuthority, indexInput, requestKey = indexAuthority) { input ->
+    suspend fun prepareIndex(input: GuideIndexInput): GuideIndexPresentation {
         val preparationContext = currentCoroutineContext()
         val index = profileTrace("P44:guideIndex") {
             indexTimelineEventsByChannel(
@@ -496,8 +507,14 @@ fun EpgGridScreen(
         }
         val eventIds = mutableSetOf<EventId>()
         index.visibleEventsByChannel.values.forEach { events -> events.mapTo(eventIds) { it.id } }
-        GuideIndexPresentation(index, eventIds)
+        return GuideIndexPresentation(index, eventIds)
     }
+    val worker = LocalBrowsePreparationContext.current
+    val preview = remember(preparationAuthority, worker, indexInput.snapshot) { GuidePanPreview() }
+    val preparedIndex = rememberPreparedBrowseData(
+        preparationAuthority, indexInput, requestKey = indexAuthority,
+        lookup = preview::lookup, prepare = ::prepareIndex,
+    )
     // A completed publication for this window can be displayed even while newer
     // metadata is queued. Requiring the newest revision would starve entry under churn.
     val indexCurrent = preparedIndex?.requestKey == indexAuthority
@@ -624,6 +641,26 @@ fun EpgGridScreen(
         focusTrackWidthPx, with(density) { focusStartInset.toPx() }, with(density) { focusEndInset.toPx() },
         windowBounds.earliestStartSec, windowBounds.latestStartSec, nowSecProvider(),
     )
+    LaunchedEffect(
+        preview, indexInput, projectionBehind, selectedTarget, focusRows, mayFocusProgramme,
+        guideActive, focusTrackWidthPx, focusStartInset, focusEndInset,
+    ) {
+        if (projectionBehind || !guideActive || !mayFocusProgramme) return@LaunchedEffect
+        val target = selectedTarget ?: return@LaunchedEffect
+        val row = focusRows.getOrNull(target.channelIndex)?.events?.sortedBy { it.start } ?: return@LaunchedEffect
+        val current = row.indexOfFirst { it.id == target.eventId }
+        if (current < 0) return@LaunchedEffect
+        // Only a neighbour already in this row can pan without a coverage request.
+        val neighbours = listOfNotNull(row.getOrNull(current + 1), row.getOrNull(current - 1))
+        val start = neighbours.firstNotNullOfOrNull { neighbour ->
+            focusWindowFor(neighbour).takeIf { it != indexInput.windowStartSec }
+        } ?: return@LaunchedEffect
+        val next = indexInput.copy(windowStartSec = start, windowEndSec = start + visibleWindowSec)
+        if (preview.lookup(next) == null) {
+            preview.ready = next to withContext(worker) { prepareIndex(next) }
+        }
+    }
+
     fun channelPageRange(channelIndex: Int): IntRange {
         if (channels.isEmpty()) return 0 until 0
         val boundedIndex = channelIndex.coerceIn(channels.indices)
