@@ -114,8 +114,11 @@ internal fun settingsGeneralLevels(
             settingsRow("channel-numbers", stringResource(R.string.settings_channel_numbers),
                 supporting = stringResource(R.string.settings_channel_numbers_help),
                 checked = settings.showChannelNumbers, onClick = onToggleChannelNumbers),
-            settingsRow(GUIDE_SELECTION_LEVEL, guideSelectionTitle,
-                guideSelections.first { it.first == settings.guideProgramSelection }.second, child = GUIDE_SELECTION_LEVEL),
+            settingsRow(
+                GUIDE_SELECTION_LEVEL, guideSelectionTitle,
+                guideSelections.first { it.first == settings.guideProgramSelection }.second,
+                child = GUIDE_SELECTION_LEVEL,
+            ),
             settingsRow("clear-cache", stringResource(R.string.clear_cache),
                 supporting = usage, announcement = announcement,
                 busy = clearState == CacheClearState.CLEARING,

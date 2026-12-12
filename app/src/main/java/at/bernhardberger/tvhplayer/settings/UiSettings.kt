@@ -35,6 +35,8 @@ data class UiSettings(
 
 fun resolvePlaybackAutoStart(storedValue: Boolean?): Boolean = storedValue ?: false
 
+// Keep a typed write per preference so changing one setting never rewrites another.
+@Suppress("TooManyFunctions")
 class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
     constructor(context: Context) : this(context.dataStore)
     private object Keys {

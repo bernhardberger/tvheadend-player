@@ -2114,8 +2114,9 @@ fun EpgGridScreen(
                     }
                 },
                 onSelectProgramme = select@{ frameScope, channelIndex, event, frameObservation ->
-                    if (realizedTarget != selectedTarget || frontierRequest != null ||
-                        channelFocusRequest != null || windowFocusRequest != null ||
+                    val focusPending = frontierRequest != null || channelFocusRequest != null ||
+                        windowFocusRequest != null
+                    if (focusPending || realizedTarget != selectedTarget ||
                         channelViewModel.scope.value != frameScope
                     ) return@select
                     if (programSelection == GuideProgramSelection.START_WATCHING) {
@@ -2123,11 +2124,9 @@ fun EpgGridScreen(
                         // not the Guide's five-second clock or a replacement at the same position.
                         val now = System.currentTimeMillis() / 1000L
                         val current = channelViewModel.observation.value
-                        val airing = current.event(event.id)
+                        val airing = current.event(event.id)?.takeIf { it.isRunning(now) }
                         val channel = event.channelId?.let(current::channel)
-                        if (channel != null && airing != null && airing.channelId == channel.id &&
-                            event.isRunning(now) && airing.isRunning(now)
-                        ) {
+                        if (channel != null && airing?.channelId == channel.id && event.isRunning(now)) {
                             onPlay(channel.id, channel.name.orEmpty())
                             return@select
                         }
