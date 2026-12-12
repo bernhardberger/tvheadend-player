@@ -130,7 +130,12 @@ internal fun GuideTimelineBody(
         event: EpgEventEntry,
         listState: LazyListState,
     ) -> Unit,
-    onSelectProgramme: (scope: ChannelScopeState, channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
+    onSelectProgramme: (
+        scope: ChannelScopeState,
+        channelIndex: Int,
+        event: EpgEventEntry,
+        observation: SessionObservation,
+    ) -> Unit,
     onOpenProgrammeContextMenu: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
 ) {
     // Keep row callbacks stable when the viewport changes. Actions still use the
