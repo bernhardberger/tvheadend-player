@@ -191,10 +191,22 @@ internal data class QuickZapPreviewSnapshot(
     val nowRecording: DvrEntry? = null,
 )
 
+@Composable
+internal fun rememberQuickZapPreviewChannel(
+    channels: List<Channel>,
+    active: Boolean,
+    scrolling: Boolean,
+    selectedId: () -> ChannelId?,
+): Channel? {
+    // Do not subscribe to the selection while the preview is hidden.
+    val id = rememberUnlessHeld(scrolling) { if (active) selectedId() else null }
+    return remember(channels, id) { if (id == null) null else channels.firstOrNull { it.id == id } }
+}
+
 /**
  * Passive preview of the focused quick-zap card, bottom-anchored in a fixed slot so neither the
  * tray nor the cards move with the preview's length. A press crossfades to the new card's
- * preview; while [scrolling] it hides until focus rests.
+ * preview; a null channel hides it until focus rests.
  */
 @Composable
 internal fun QuickZapTrayPreview(
@@ -205,12 +217,10 @@ internal fun QuickZapTrayPreview(
     modifier: Modifier = Modifier,
     /** Without artwork and summary. */
     compact: Boolean = false,
-    scrolling: Boolean = false,
     nextRecording: DvrEntry? = null,
     nowRecording: DvrEntry? = null,
 ) {
-    val settledId = rememberUnlessHeld(channel?.id, scrolling)
-    val snapshot = channel?.takeIf { it.id == settledId }?.let {
+    val snapshot = channel?.let {
         val programmeTitle = event?.title?.takeIf(String::isNotBlank)
         QuickZapPreviewSnapshot(
             channelId = it.id,

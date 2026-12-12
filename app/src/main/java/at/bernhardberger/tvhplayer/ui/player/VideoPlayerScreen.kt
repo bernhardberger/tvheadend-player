@@ -2204,11 +2204,9 @@ fun VideoPlayerScreen(
             @Composable {
                 val previewNowSec = quickZap.clock(liveClock)()
                 val active = LocalQuickZapRailActive.current
-                val selectedChannel = if (active) {
-                    val id = selectedId
-                    remember(channels, id) { channels.firstOrNull { it.id == id } }
-                } else null
-                val scrolling = rememberLastShown(if (active) channelBrowser.scrolling else null) ?: false
+                val selectedChannel = rememberQuickZapPreviewChannel(
+                    channels, active, scrolling = active && channelBrowser.scrolling,
+                ) { selectedId }
                 val data = rememberLastShown(if (active) {
                     remember(observationState, selectedChannel, previewNowSec) {
                         derivedStateOf(structuralEqualityPolicy()) {
@@ -2224,10 +2222,14 @@ fun VideoPlayerScreen(
                 val (previewChannel, previewEvent, previewNext) = data ?: Triple(null, null, null)
                 val marks = rememberLastShown(if (active) {
                     val nowRecording = remember(observationState, previewEvent) {
-                        derivedStateOf(PlayerRecordingMarkPolicy) { observation.runningRecordingForEvent(previewEvent) }
+                        derivedStateOf(PlayerRecordingMarkPolicy) {
+                            previewEvent?.let { observation.runningRecordingForEvent(it) }
+                        }
                     }.value
                     val nextRecording = remember(observationState, previewNext) {
-                        derivedStateOf(PlayerRecordingMarkPolicy) { observation.nextRecordingForEvent(previewNext) }
+                        derivedStateOf(PlayerRecordingMarkPolicy) {
+                            previewNext?.let { observation.nextRecordingForEvent(it) }
+                        }
                     }.value
                     nowRecording to nextRecording
                 } else null)
@@ -2236,7 +2238,6 @@ fun VideoPlayerScreen(
                     previewNext,
                     previewNowSec,
                     Modifier.padding(horizontal = at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin),
-                    scrolling = scrolling,
                     nextRecording = marks?.second,
                     nowRecording = marks?.first)
             }

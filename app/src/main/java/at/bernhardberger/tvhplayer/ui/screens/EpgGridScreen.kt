@@ -491,8 +491,9 @@ fun EpgGridScreen(
                 ensureActive = { preparationContext.ensureActive() },
             )
         }
-        GuideIndexPresentation(index, index.visibleEventsByChannel.values
-            .flatMapTo(mutableSetOf()) { events -> events.map { it.id } })
+        val eventIds = mutableSetOf<EventId>()
+        index.visibleEventsByChannel.values.forEach { events -> events.mapTo(eventIds) { it.id } }
+        GuideIndexPresentation(index, eventIds)
     }
     // A completed publication for this window can be displayed even while newer
     // metadata is queued. Requiring the newest revision would starve entry under churn.
@@ -583,19 +584,23 @@ fun EpgGridScreen(
     val focusRows = rememberFocusRows()
     @Composable
     fun edgeContent(): Pair<Boolean, Boolean> {
-    val edgeEvents = remember(preparedIndex, orderedChannelIds) {
-        val ids = orderedChannelIds.toSet()
-        preparedIndex?.input?.let { input ->
-            input.events.filter { it.channelId in ids }
-        }.orEmpty()
-    }
-    val earlierContent = edgeEvents.any {
-        it.start.epochSeconds < windowStartSec && it.stop.epochSeconds > windowBounds.earliestStartSec
-    }
-    val laterContent = edgeEvents.any {
-        it.stop.epochSeconds > windowEndSec && it.start.epochSeconds < windowBounds.latestStartSec + visibleWindowSec
-    }
-    return earlierContent to laterContent
+        // A window shift publishes a new index over the same programmes. Only
+        // changes to the displayed catalogue or scope need a fresh full-list filter.
+        val preparedEvents = preparedIndex?.input?.events.orEmpty()
+        val edgeEvents = remember(preparedEvents, orderedChannelIds) {
+            val ids = orderedChannelIds.toSet()
+            preparedEvents.filter { it.channelId in ids }
+        }
+        return remember(edgeEvents, windowBounds, windowStartSec, windowEndSec) {
+            val earlierContent = edgeEvents.any {
+                it.start.epochSeconds < windowStartSec && it.stop.epochSeconds > windowBounds.earliestStartSec
+            }
+            val laterContent = edgeEvents.any {
+                it.stop.epochSeconds > windowEndSec &&
+                    it.start.epochSeconds < windowBounds.latestStartSec + visibleWindowSec
+            }
+            earlierContent to laterContent
+        }
     }
     val (earlierContent, laterContent) = edgeContent()
     val (focusStartInset, focusEndInset) = guideFocusInsets(earlierContent, laterContent, layoutDirection == LayoutDirection.Rtl)
@@ -1594,7 +1599,8 @@ fun EpgGridScreen(
             preparationNavigation.clear()
             return true
         }
-        if (!indexCurrent) {
+        // A second key can arrive after a synchronous pan but before recomposition.
+        if (!indexCurrent || preparedIndex?.input?.windowStartSec != windowStartSec) {
             preparationNavigation.press(direction)
             return true
         }
@@ -1743,13 +1749,15 @@ fun EpgGridScreen(
                 }
                 val event = focusRows.getOrNull(next.channelIndex)?.events
                     ?.firstOrNull { it.id == next.eventId }
-                if (mayFocusProgramme && event != null &&
-                    focusWindowFor(event) == windowStartSec &&
-                    channelListState.layoutInfo.visibleItemsInfo.any { it.index == next.channelIndex }
-                ) {
-                    // Attached, visible cells can accept native focus in this key dispatch.
-                    // Window/coverage/virtualized targets retain the effect-driven handoff.
-                    eventFocusRequesters[next.eventId]?.let { runCatching { it.requestFocus() } }
+                if (mayFocusProgramme && event != null) {
+                    val targetWindow = focusWindowFor(event)
+                    if (targetWindow != windowStartSec) {
+                        // Begin preparing the pan with the selection, rather than spending
+                        // a frame on the old window. The effect still owns focus after it lands.
+                        if (retainGridFocus()) windowStartSec = targetWindow
+                    } else if (next.channelIndex in visibleIndices) {
+                        eventFocusRequesters[next.eventId]?.let { runCatching { it.requestFocus() } }
+                    }
                 }
                 return true
             }

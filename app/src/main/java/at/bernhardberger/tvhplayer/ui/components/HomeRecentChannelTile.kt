@@ -80,13 +80,14 @@ internal fun HomeRecentChannelTile(
             border = embeddedProgressCardBorder(),
         ) {
             Box(Modifier.fillMaxSize()) {
-                ChannelAccentFill(channel.icon, channel.id, Modifier.fillMaxSize())
+                val accent = rememberChannelAccentTarget(channel.icon, channel.id)
+                ChannelAccentFill(accent, Modifier.fillMaxSize())
                 if (channel.icon != null) {
                     PiconBox(
                         channel.icon,
                         Modifier.align(Alignment.Center)
                             .fillMaxWidth(0.72f),
-                        ground = channelAccentGround(channel.icon, channel.id, depth = 0.5f),
+                        ground = channelAccentGround(accent, depth = 0.5f),
                     )
                 }
                 if (channelRecording) RecordingBadge(DvrEntryState.RECORDING,

@@ -336,7 +336,9 @@ class HomeNavigationJourneyTest {
                 stop = Instant.fromEpochSeconds(1_900_000_000L + id * 3600 + 1800))
         })
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.focus("home-upcoming-0")
+        fixture.key(Key.DirectionRight)
+        repeat(2) { fixture.key(Key.DirectionDown) }
+        compose.onNodeWithTag("home-upcoming-0").assertIsFocused()
         repeat(8) { fixture.key(Key.DirectionRight) }
         compose.onNodeWithTag("home-upcoming-8").assertIsFocused()
         fixture.key(Key.Enter)
@@ -389,7 +391,9 @@ class HomeNavigationJourneyTest {
             stop = Instant.fromEpochSeconds(1_900_001_800))
         fixture.app(scheduled = listOf(scheduled))
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.focus("home-upcoming-0")
+        fixture.key(Key.DirectionRight)
+        repeat(2) { fixture.key(Key.DirectionDown) }
+        compose.onNodeWithTag("home-upcoming-0").assertIsFocused()
         fixture.key(Key.DirectionRight)
         compose.onNodeWithTag("home-all-scheduled").assertIsFocused()
         fixture.key(Key.Enter)
@@ -409,7 +413,9 @@ class HomeNavigationJourneyTest {
     @Test fun dvrOnlyUpdateReachesHomeWithoutRecomposingAppRoot() {
         fixture.app()
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.settle()
+        fixture.key(Key.DirectionRight)
+        fixture.key(Key.DirectionDown)
+        compose.onNodeWithTag("home-genre-0").assertIsFocused()
         compose.onNodeWithTag("home-upcoming-0").assertDoesNotExist()
         val reports = compose.runOnIdle { fixture.playerVisibilityReports }
 

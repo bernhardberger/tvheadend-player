@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -131,6 +133,11 @@ internal fun GuideTimelineBody(
     onOpenProgrammeDetails: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
     onOpenProgrammeContextMenu: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
 ) {
+    // Keep row callbacks stable when the viewport changes. Actions still use the
+    // latest handlers, with the scope and observation of the row that fired them.
+    val focusProgramme = rememberUpdatedState(onProgrammeFocused)
+    val openDetails = rememberUpdatedState(onOpenProgrammeDetails)
+    val openContextMenu = rememberUpdatedState(onOpenProgrammeContextMenu)
     TabContent(
         motion = motion,
         selectedKey = selectedKey,
@@ -260,7 +267,10 @@ internal fun GuideTimelineBody(
         ) {
             itemsIndexed(channels, key = { _, channel -> channel.id.value }) {
                     channelIndex, channel ->
-                val selected = rememberTabReader(frame.selected)()
+                val selection = rememberTabReader(frame.selected)
+                val selectedEventId = remember(selection, channelIndex) {
+                    derivedStateOf { selection()?.takeIf { it.channelIndex == channelIndex }?.eventId }
+                }.value
                 val coveragePending = rememberTabReader { frame.coveragePending(channel.id) }()
                 val coverage = rememberTabReader { frame.coverage(channel.id) }()
                 TimelineChannelRow(
@@ -269,7 +279,7 @@ internal fun GuideTimelineBody(
                     number = ChannelNavigation.numberForId(
                         orderedChannelIds, channelNumbers, channel.id,
                     ),
-                    selectedEventId = selected?.takeIf { it.channelIndex == channelIndex }?.eventId,
+                    selectedEventId = selectedEventId,
                     channelPlayback = if (channel.id == watchedChannel) playback else ChannelPlaybackIndicator.NONE,
                     eventFocusRequesters = eventFocusRequesters,
                     windowStartSec = renderedWindowStartSec,
@@ -282,7 +292,7 @@ internal fun GuideTimelineBody(
                     coverage = coverage,
                     onFocused = { event ->
                         if (!owner.isCurrent) return@TimelineChannelRow
-                        onProgrammeFocused(channelScopeState, channelIndex, channel.id, event, channelListState)
+                        focusProgramme.value(channelScopeState, channelIndex, channel.id, event, channelListState)
                     },
                     recordingForEvent = { event ->
                         profileTrace("P48:guideRecordingLookup") {
@@ -291,11 +301,11 @@ internal fun GuideTimelineBody(
                     },
                     onOpenDetails = {
                         if (!owner.isCurrent) return@TimelineChannelRow
-                        onOpenProgrammeDetails(channelIndex, it, observation)
+                        openDetails.value(channelIndex, it, observation)
                     },
                     onOpenContextMenu = {
                         if (!owner.isCurrent) return@TimelineChannelRow
-                        onOpenProgrammeContextMenu(channelIndex, it, observation)
+                        openContextMenu.value(channelIndex, it, observation)
                     },
                     visibleRowWidthPx = LocalBrowseCullWidthPx.current?.minus(
                         with(LocalDensity.current) {

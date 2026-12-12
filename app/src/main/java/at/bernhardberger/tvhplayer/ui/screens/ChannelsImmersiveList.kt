@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.CardContainerDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
 import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
 import at.bernhardberger.tvheadend.sdk.core.Channel
@@ -164,7 +163,6 @@ import at.bernhardberger.tvhplayer.ui.player.programmeFactsSegments
 import kotlin.time.Instant
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
-import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.transformations
 import at.bernhardberger.tvhplayer.ui.components.rememberProgrammeImageRequest
@@ -177,6 +175,7 @@ import at.bernhardberger.tvhplayer.ui.components.rememberPictureLoad
 import at.bernhardberger.tvhplayer.ui.components.rememberProgrammePicture
 import at.bernhardberger.tvhplayer.ui.components.ChannelAccentFill
 import at.bernhardberger.tvhplayer.ui.components.channelAccentGround
+import at.bernhardberger.tvhplayer.ui.components.rememberChannelAccentTarget
 import at.bernhardberger.tvhplayer.ui.components.PiconBox
 import at.bernhardberger.tvhplayer.ui.components.ArtworkCornerLogo
 import at.bernhardberger.tvhplayer.ui.components.ArtworkChannelName
@@ -531,7 +530,6 @@ internal fun ChannelsRowCard(
     val session = LocalArtworkContext.current.currentSession
     var logoFailed by remember(channel.icon, session) { mutableStateOf(false) }
     val art = running?.let(::programmeArtwork)?.takeIf { programmePicture && session != null }
-    val context = LocalPlatformContext.current
     val textHeight = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() } +
         ImmersiveCardTextBottom
     // A picture card has no text on it, so no scrim.
@@ -564,12 +562,13 @@ internal fun ChannelsRowCard(
             val pictureLogo = channel.icon.takeUnless { logoFailed && name != null }
             val onLogoError = { logoFailed = true }
             if (artLoad.needsFallback) {
-                ChannelAccentFill(channel.icon, channel.id, Modifier.fillMaxSize())
+                val accent = rememberChannelAccentTarget(channel.icon, channel.id)
+                ChannelAccentFill(accent, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().padding(top = ImmersiveCardLogoInset, bottom = textHeight + ImmersiveCardLogoInset),
                     contentAlignment = Alignment.Center) {
                     val pictureHeight = width * 9f / 16f
                     val ground = channelAccentGround(
-                        channel.icon, channel.id, depth = (pictureHeight - textHeight) / 2 / pictureHeight,
+                        accent, depth = (pictureHeight - textHeight) / 2 / pictureHeight,
                     )
                     val logo = Modifier.fillMaxWidth(ImmersiveCardLogoWidthFraction)
                         .fillMaxHeight().testTag("$tag-picon")
@@ -578,27 +577,18 @@ internal fun ChannelsRowCard(
                         textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     else PiconBox(pictureLogo, logo, ground = ground, onError = onLogoError)
                 }
-            }
-            val lineModifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = ImmersiveCardTextBottom)
-                .mutedTextPastRowStart()
-            // Without a picture the logo leads; beside picture cards its programme stays quiet.
-            val lineColor = if (programmePicture) TvTextColors.secondary else TvTextColors.primary
-            if (artLoad.needsFallback) CompositionLocalProvider(LocalContentColor provides lineColor) {
-                ProvideTextStyle(MaterialTheme.typography.titleSmall.copy(color = lineColor)) {
-                    Row(lineModifier, verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val textModifier = Modifier.weight(1f)
-                        when {
-                            // The strip shows how far along it is; the headline gives the focused card's times.
-                            programme != null -> Text(programme, textModifier.testTag("$tag-now"), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                            programmeLoading -> SkeletonLine(textModifier.testTag("$tag-loading"))
-                            else -> Text(stringResource(R.string.no_epg), textModifier.testTag("$tag-now"),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                val lineModifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = ImmersiveCardTextBottom)
+                    .mutedTextPastRowStart()
+                // Without a picture the logo leads; beside picture cards its programme stays quiet.
+                val lineColor = if (programmePicture) TvTextColors.secondary else TvTextColors.primary
+                if (programme == null && programmeLoading) {
+                    CompositionLocalProvider(LocalContentColor provides lineColor) {
+                        SkeletonLine(lineModifier.testTag("$tag-loading"), style = MaterialTheme.typography.titleSmall)
                     }
-                }
+                } else Text(programme ?: stringResource(R.string.no_epg), lineModifier.testTag("$tag-now"),
+                    style = MaterialTheme.typography.titleSmall, color = lineColor, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
             if (artModel != null && !artLoad.failed) AsyncImage(artRequest, contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().testTag("$tag-art"),
@@ -632,15 +622,11 @@ internal fun ChannelsRowCard(
                 color = progressColor(watchingIndicator(running, nowSec).isPlayingItem, recording != null),
                 height = TvCardProgressStripHeight)
         },
-        title = {
-            if (!channelName) return@StandardProgrammeCard
-            // Start-aligned like the kit's content block.
-            // The card's content colour: muted, and white on the focused card, so the eye goes there.
+        title = if (!channelName) null else ({
             Text(channelTitleText(channel.visibleChannelNumber, channel.name.orEmpty()),
                 Modifier.fillMaxWidth().padding(top = ImmersiveCardLabelGap).testTag("$tag-identity"),
                 style = at.bernhardberger.tvhplayer.ui.components.channelCaptionStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        subtitle = {},
+        }),
         contentColor = CardContainerDefaults.contentColor(contentColor = TvTextColors.secondary,
             focusedContentColor = TvTextColors.primary),
     )

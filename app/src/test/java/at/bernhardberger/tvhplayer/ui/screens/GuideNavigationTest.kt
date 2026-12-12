@@ -786,6 +786,28 @@ class GuideNavigationTest : GuideScreenFixture() {
         preparationPress(back = false)
     }
 
+    @Test fun burstBeforeTheFirstPanFrameReplaysOnlyTheLastDirection() {
+        show()
+        key(Key.DirectionDown)
+        key(Key.DirectionRight)
+        focused(title(1, 1))
+        // The first Right starts a pan. Deliver the entire burst before a frame:
+        // pressKey's usual 50ms would let Down navigate the newly prepared rows.
+        val autoAdvance = compose.mainClock.autoAdvance
+        try {
+            compose.mainClock.autoAdvance = false
+            compose.onRoot().performKeyInput {
+                for (key in listOf(Key.DirectionRight, Key.DirectionDown, Key.DirectionRight)) {
+                    keyDown(key)
+                    keyUp(key)
+                }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = autoAdvance
+        }
+        focused(title(1, 3))
+    }
+
     @Test fun backDuringWindowIndexPreparationDropsThePendingDirection() {
         preparationPress(back = true)
     }

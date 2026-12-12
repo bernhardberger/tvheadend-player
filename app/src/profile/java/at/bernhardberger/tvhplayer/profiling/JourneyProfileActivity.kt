@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import at.bernhardberger.tvheadend.sdk.android.TvheadendServerProfileStore
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileWriteResult
 import at.bernhardberger.tvheadend.sdk.core.EpgCoverageAcquisitionResult
+import at.bernhardberger.tvheadend.sdk.core.TvheadendSession
 import at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi
 import at.bernhardberger.tvheadend.sdk.media3.TvheadendLiveStartBuffer
 import at.bernhardberger.tvheadend.sdk.media3.createTvheadendLoadControl
@@ -35,6 +36,7 @@ import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
 import at.bernhardberger.tvhplayer.settings.ChannelsLayout
 import at.bernhardberger.tvhplayer.settings.ChannelsView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.GuidePositionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
@@ -71,6 +73,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 
 /** Isolated SDK-domain fixtures feeding the unchanged production screens and state owners. */
 @OptIn(DelicateCoilApi::class, ExperimentalTvheadendApi::class)
@@ -140,98 +145,107 @@ class JourneyProfileActivity : AppCompatActivity() {
             val lastPlayed = LastPlayedChannelStore(this@JourneyProfileActivity)
             // The fixture shows no server artwork: its own plain loader replaces the app's for this activity.
             SingletonImageLoader.setUnsafe(ImageLoader(this@JourneyProfileActivity).also { images = it })
-            setContent {
-                val backStack = rememberAppNavBackStack(when (journey) {
-                    "guide" -> GuideKey
-                    "channels" -> ChannelsKey
-                    else -> HomeKey
+            val dependencies = koinApplication {
+                modules(module {
+                    single<TvheadendSession> { session }
+                    single { notices }
+                    single { UiSettingsStore(this@JourneyProfileActivity) }
                 })
-                val route = backStack.last()
-                val browseBack = remember { mutableStateOf<() -> Unit>({ finish() }) }
-                BackHandler { browseBack.value() }
-                TVHeadendPlayerTheme {
-                    SideRail(
-                        rootRoute = AppDestination.HOME,
-                        currentRoute = route.destination,
-                        availableDestinations = setOf(
-                            AppDestination.HOME, AppDestination.CHANNELS, AppDestination.GUIDE, AppDestination.RECORDINGS,
-                        ),
-                        onRootBack = { finish() },
-                        onBackHandlerChanged = { browseBack.value = it },
-                        onNavigate = {
-                            backStack.navigateTopLevel(when (it) {
-                                AppDestination.HOME -> HomeKey
-                                AppDestination.GUIDE -> GuideKey
-                                AppDestination.RECORDINGS -> RecordingsKey
-                                else -> ChannelsKey
-                            })
-                        },
-                    ) { padding, drawerActive ->
-                        NavDisplay(
-                            backStack = backStack,
-                            onBack = { browseBack.value() },
-                            entryDecorators = listOf(
-                                rememberSaveableStateHolderNavEntryDecorator(),
-                                rememberViewModelStoreNavEntryDecorator(),
+            }
+            setContent {
+                KoinIsolatedContext(dependencies) {
+                    val backStack = rememberAppNavBackStack(when (journey) {
+                        "guide" -> GuideKey
+                        "channels" -> ChannelsKey
+                        else -> HomeKey
+                    })
+                    val route = backStack.last()
+                    val browseBack = remember { mutableStateOf<() -> Unit>({ finish() }) }
+                    BackHandler { browseBack.value() }
+                    TVHeadendPlayerTheme {
+                        SideRail(
+                            rootRoute = AppDestination.HOME,
+                            currentRoute = route.destination,
+                            availableDestinations = setOf(
+                                AppDestination.HOME, AppDestination.CHANNELS, AppDestination.GUIDE, AppDestination.RECORDINGS,
                             ),
-                            sceneStrategies = listOf(rememberSidebarGuideSceneStrategy(drawerActive, route)),
-                            transitionSpec = { appDestinationContentTransform() },
-                            popTransitionSpec = { appDestinationContentTransform() },
-                            entryProvider = entryProvider {
-                                entry<HomeKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.HOME)) {
-                                    BrowsingScopeContent(catalog, !drawerActive && route == HomeKey) {
-                                        HomeScreen(
-                                            contentPadding = padding,
-                                            initialFocusEnabled = !drawerActive && route == HomeKey,
-                                            channelsVm = catalog,
-                                            playingChannelId = null,
-                                            playingRecordingId = null,
-                                            onPlay = { _, _ -> }, onPlayRecording = { _, _ -> },
-                                            onReturnToRecording = { _, _ -> false }, onShowGuide = { _, _ -> },
-                                            onGenre = { backStack.navigateTopLevel(GuideKey) },
-                                            onRecordings = { _, _ -> backStack.navigateTopLevel(RecordingsKey) },
-                                            lastPlayedStore = lastPlayed,
-                                            profileOwner = profiles,
-                                            lastUpdateTime = 0L, // The fixture has no app update to announce.
-                                        )
-                                    }
-                                }
-                                entry<GuideKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.GUIDE)) {
-                                    DisposableEffect(Unit) {
-                                        guideCompositionEntries++
-                                        onDispose { }
-                                    }
-                                    BrowsingScopeContent(catalog, !drawerActive && route == GuideKey) { EpgGridScreen(
-                                        contentPadding = padding, initialFocusEnabled = !drawerActive && route == GuideKey,
-                                        channelViewModel = catalog, selection = selection, session = session,
-                                        playerSession = runtime, lastPlayedStore = lastPlayed,
-                                        guidePositionStore = guidePosition,
-                                        onPlay = { _, _ -> },
-                                    ) }
-                                }
-                                 entry<RecordingsKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.RECORDINGS)) {
-                                     RecordingsScreen(
-                                         contentPadding = padding,
-                                         initialFocusEnabled = !drawerActive && route == RecordingsKey,
-                                         backEnabled = !drawerActive && route == RecordingsKey,
-                                         session = session,
-                                     )
-                                }
-                                entry<ChannelsKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.CHANNELS)) {
-                                    DisposableEffect(Unit) {
-                                        channelCompositionEntries++
-                                        onDispose { }
-                                    }
-                                    BrowsingScopeContent(catalog, !drawerActive && route == ChannelsKey) { ChannelsScreen(
-                                        contentPadding = padding, initialFocusEnabled = !drawerActive && route == ChannelsKey,
-                                        channelViewModel = catalog, selection = selection,
-                                        playingChannelId = null, connectionUiState = ConnectionUiState.Ready,
-                                        onRetryConnection = {}, onOpenConnectionSettings = {}, onPlay = { _, _ -> },
-                                        view = ChannelsView(ChannelsLayout.LIST),
-                                    ) }
-                                }
+                            onRootBack = { finish() },
+                            onBackHandlerChanged = { browseBack.value = it },
+                            onNavigate = {
+                                backStack.navigateTopLevel(when (it) {
+                                    AppDestination.HOME -> HomeKey
+                                    AppDestination.GUIDE -> GuideKey
+                                    AppDestination.RECORDINGS -> RecordingsKey
+                                    else -> ChannelsKey
+                                })
                             },
-                        )
+                        ) { padding, drawerActive ->
+                            NavDisplay(
+                                backStack = backStack,
+                                onBack = { browseBack.value() },
+                                entryDecorators = listOf(
+                                    rememberSaveableStateHolderNavEntryDecorator(),
+                                    rememberViewModelStoreNavEntryDecorator(),
+                                ),
+                                sceneStrategies = listOf(rememberSidebarGuideSceneStrategy(drawerActive, route)),
+                                transitionSpec = { appDestinationContentTransform() },
+                                popTransitionSpec = { appDestinationContentTransform() },
+                                entryProvider = entryProvider {
+                                    entry<HomeKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.HOME)) {
+                                        BrowsingScopeContent(catalog, !drawerActive && route == HomeKey) {
+                                            HomeScreen(
+                                                contentPadding = padding,
+                                                initialFocusEnabled = !drawerActive && route == HomeKey,
+                                                channelsVm = catalog,
+                                                playingChannelId = null,
+                                                playingRecordingId = null,
+                                                onPlay = { _, _ -> }, onPlayRecording = { _, _ -> },
+                                                onReturnToRecording = { _, _ -> false }, onShowGuide = { _, _ -> },
+                                                onGenre = { backStack.navigateTopLevel(GuideKey) },
+                                                onRecordings = { _, _ -> backStack.navigateTopLevel(RecordingsKey) },
+                                                lastPlayedStore = lastPlayed,
+                                                profileOwner = profiles,
+                                                lastUpdateTime = 0L, // The fixture has no app update to announce.
+                                            )
+                                        }
+                                    }
+                                    entry<GuideKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.GUIDE)) {
+                                        DisposableEffect(Unit) {
+                                            guideCompositionEntries++
+                                            onDispose { }
+                                        }
+                                        BrowsingScopeContent(catalog, !drawerActive && route == GuideKey) { EpgGridScreen(
+                                            contentPadding = padding, initialFocusEnabled = !drawerActive && route == GuideKey,
+                                            channelViewModel = catalog, selection = selection, session = session,
+                                            playerSession = runtime, lastPlayedStore = lastPlayed,
+                                            guidePositionStore = guidePosition,
+                                            onPlay = { _, _ -> },
+                                        ) }
+                                    }
+                                     entry<RecordingsKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.RECORDINGS)) {
+                                         RecordingsScreen(
+                                             contentPadding = padding,
+                                             initialFocusEnabled = !drawerActive && route == RecordingsKey,
+                                             backEnabled = !drawerActive && route == RecordingsKey,
+                                             session = session,
+                                         )
+                                    }
+                                    entry<ChannelsKey>(metadata = mapOf(SIDEBAR_SCENE_DESTINATION to AppDestination.CHANNELS)) {
+                                        DisposableEffect(Unit) {
+                                            channelCompositionEntries++
+                                            onDispose { }
+                                        }
+                                        BrowsingScopeContent(catalog, !drawerActive && route == ChannelsKey) { ChannelsScreen(
+                                            contentPadding = padding, initialFocusEnabled = !drawerActive && route == ChannelsKey,
+                                            channelViewModel = catalog, selection = selection,
+                                            playingChannelId = null, connectionUiState = ConnectionUiState.Ready,
+                                            onRetryConnection = {}, onOpenConnectionSettings = {}, onPlay = { _, _ -> },
+                                            view = ChannelsView(ChannelsLayout.LIST),
+                                        ) }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

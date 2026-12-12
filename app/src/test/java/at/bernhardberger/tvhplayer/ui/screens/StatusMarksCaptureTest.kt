@@ -480,12 +480,11 @@ class StatusMarksCaptureTest(
                     runningRecordingForEvent = observation::runningRecordingForEvent)
             },
             preview = {
-                val previewChannel = channels.first { it.id == selected }
+                val previewChannel = rememberQuickZapPreviewChannel(channels, true, state.scrolling) { selected }
                 val nowEvent = current.first { it.channelId == selected }
                 val nextEvent = next.first { it.channelId == selected }
                 QuickZapTrayPreview(previewChannel, nowEvent, nextEvent, captureNow,
                     Modifier.padding(horizontal = TvGridHorizontalMargin),
-                    scrolling = state.scrolling,
                     nextRecording = observation.nextRecordingForEvent(nextEvent),
                     nowRecording = observation.runningRecordingForEvent(nowEvent))
             },

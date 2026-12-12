@@ -5,6 +5,7 @@
     <application android:name="android.app.Application" tools:replace="android:name">
         <profileable android:shell="true" />
         <activity android:name=".ui.MainActivity" tools:node="remove" />
+        <activity-alias android:name=".ui.ApplianceEntryActivity" tools:node="remove" />
         <activity android:name=".profiling.RailProfileActivity"
             android:exported="true" />
         <activity android:name=".profiling.JourneyProfileActivity"

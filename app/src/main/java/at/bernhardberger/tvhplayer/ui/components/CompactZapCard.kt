@@ -43,9 +43,7 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.CompactCard
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import at.bernhardberger.tvheadend.sdk.core.ChannelIcon
 import at.bernhardberger.tvheadend.sdk.core.Channel
-import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.ui.common.formatDurationMinutes
@@ -157,11 +155,13 @@ internal fun CompactZapCard(
             .returnToFullScreenAction(playbackIndicator.isPlayingItem),
         image = {
             Box(Modifier.fillMaxWidth().height(imageHeight).background(TvSurfaceColors.containerLowest)) {
+                val accent = if (onAccent && !showArtwork) rememberChannelAccentTarget(channel.icon, channel.id)
+                    else null
                 if (artworkModel != null && !artworkFailed) AsyncImage(
                     model = artworkModel, contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().testTag("$tag-art"), onError = { artworkFailed = true },
-                ) else if (onAccent) ChannelAccentFill(channel.icon, channel.id, Modifier.fillMaxSize())
+                ) else if (accent != null) ChannelAccentFill(accent, Modifier.fillMaxSize())
                 if (!showArtwork || logoOverArt) Box(
                     // The room reaches into the title's leading, so the logo centres between the card's
                     // top and the title's letters rather than above its line box. The inset keeps a
@@ -183,7 +183,7 @@ internal fun CompactZapCard(
                         // On the logo card's colour it is inked for that colour at its middle.
                         ground = when {
                             logoOverArt -> null
-                            onAccent -> channelAccentGround(channel.icon, channel.id,
+                            accent != null -> channelAccentGround(accent,
                                 depth = ((imageHeight - textBlockHeight) / 2 + CompactZapLogoTop) / imageHeight)
                             else -> TvSurfaceColors.containerLowest
                         },
@@ -330,8 +330,8 @@ private val CompactZapLogoTop = 6.dp
  * to, fading down from the top to [bottomShare] of its strength, by default out toward the text.
  */
 @Composable
-internal fun ChannelAccentFill(piconPath: ChannelIcon?, channelId: ChannelId, modifier: Modifier = Modifier, bottomShare: Float = 0f) {
-    val accent = rememberChannelAccent(piconPath, channelId)
+internal fun ChannelAccentFill(target: Color, modifier: Modifier = Modifier, bottomShare: Float = 0f) {
+    val accent = animatedChannelAccent(target)
     val top = accent.copy(alpha = CompactZapAccentAlpha).toArgb()
     val bottom = accent.copy(alpha = CompactZapAccentAlpha * bottomShare).toArgb()
     Box(modifier.unditheredGradient { size ->
@@ -344,9 +344,8 @@ internal fun ChannelAccentFill(piconPath: ChannelIcon?, channelId: ChannelId, mo
  * [PiconBox]'s ground. The settled colour, so a crossfading fill does not ink the logo anew every frame.
  */
 @Composable
-internal fun channelAccentGround(piconPath: ChannelIcon?, channelId: ChannelId, depth: Float, bottomShare: Float = 0f): Color =
-    rememberChannelAccent(piconPath, channelId, onSettled = {})
-        .copy(alpha = CompactZapAccentAlpha * (1f - (1f - bottomShare) * depth.coerceIn(0f, 1f)))
+internal fun channelAccentGround(target: Color, depth: Float, bottomShare: Float = 0f): Color =
+    target.copy(alpha = CompactZapAccentAlpha * (1f - (1f - bottomShare) * depth.coerceIn(0f, 1f)))
         .compositeOver(TvSurfaceColors.containerLowest)
 
 private const val CompactZapAccentAlpha = 0.48f

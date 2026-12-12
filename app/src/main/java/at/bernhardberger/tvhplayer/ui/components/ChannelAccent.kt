@@ -56,6 +56,17 @@ fun rememberChannelAccent(
     channelId: ChannelId,
     onSettled: (() -> Unit)? = null,
 ): Color {
+    val target = rememberChannelAccentTarget(piconPath, channelId, onSettled)
+    return if (onSettled != null) target else animatedChannelAccent(target)
+}
+
+/** Share one lookup between the fading fill and the logo inked for its final colour. */
+@Composable
+internal fun rememberChannelAccentTarget(
+    piconPath: ChannelIcon?,
+    channelId: ChannelId,
+    onSettled: (() -> Unit)? = null,
+): Color {
     val context = LocalContext.current
     val accents = LocalChannelAccents.current
     val artwork = LocalArtworkContext.current
@@ -71,15 +82,16 @@ fun rememberChannelAccent(
         currentOnSettled?.invoke()
     }
 
-    val target = Color(0xFF000000.toInt() or rgb)
-    if (onSettled != null) return target
-    val animated by animateColorAsState(
+    return Color(0xFF000000.toInt() or rgb)
+}
+
+@Composable
+internal fun animatedChannelAccent(target: Color): Color =
+    animateColorAsState(
         targetValue = target,
         animationSpec = tween(durationMillis = 320),
         label = "channelAccent",
-    )
-    return animated
-}
+    ).value
 
 /**
  * The opaque backdrop for a programme without a picture: [logoGlowPixels], a soft glow from the
