@@ -380,6 +380,9 @@
     <string name="settings_general">Algemeen</string>
     <string name="settings_channel_numbers">Zendernummers</string>
     <string name="settings_channel_numbers_help">Zet uit als je afstandsbediening geen cijfertoetsen heeft</string>
+    <string name="settings_guide_program_selection">Programmakeuze in de tv-gids</string>
+    <string name="settings_guide_program_selection_help">Kies wat er gebeurt als je een programma selecteert dat nu wordt uitgezonden.</string>
+    <string name="settings_guide_show_details">Details tonen</string>
     <string name="settings_channel_tags_nav">Zendergroepen</string>
     <string name="settings_channel_tags_last_enabled">Verplicht — minstens één groep moet ingeschakeld blijven</string>
     <string name="player_info">Info</string>

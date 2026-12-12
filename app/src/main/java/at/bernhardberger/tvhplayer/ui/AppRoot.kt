@@ -1326,6 +1326,7 @@ fun AppRoot(
                             onGenreChange = { guideGenre = it },
                             browseReturn = recordingPlayerReturnToGuide,
                             view = uiSettings.guideView,
+                            programSelection = uiSettings.guideProgramSelection,
                             connectionUiState = connectionUiState,
                             connectionFailure = browseConnectionFailure,
                             onRetry = retryBrowseConnection,

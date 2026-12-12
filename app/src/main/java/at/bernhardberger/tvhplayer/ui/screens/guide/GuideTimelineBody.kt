@@ -128,7 +128,7 @@ internal fun GuideTimelineBody(
         event: EpgEventEntry,
         listState: LazyListState,
     ) -> Unit,
-    onOpenProgrammeDetails: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
+    onSelectProgramme: (scope: ChannelScopeState, channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
     onOpenProgrammeContextMenu: (channelIndex: Int, event: EpgEventEntry, observation: SessionObservation) -> Unit,
 ) {
     TabContent(
@@ -289,9 +289,9 @@ internal fun GuideTimelineBody(
                             observation.linkedRecordingForEvent(event)?.takeUnless(::recordingWasRemoved)
                         }
                     },
-                    onOpenDetails = {
+                    onSelectProgramme = {
                         if (!owner.isCurrent) return@TimelineChannelRow
-                        onOpenProgrammeDetails(channelIndex, it, observation)
+                        onSelectProgramme(channelScopeState, channelIndex, it, observation)
                     },
                     onOpenContextMenu = {
                         if (!owner.isCurrent) return@TimelineChannelRow

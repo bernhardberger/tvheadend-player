@@ -380,6 +380,9 @@
     <string name="settings_general">Általános</string>
     <string name="settings_channel_numbers">Csatornaszámok</string>
     <string name="settings_channel_numbers_help">Kapcsold ki, ha a távirányítón nincsenek számgombok</string>
+    <string name="settings_guide_program_selection">Műsor kiválasztása a műsorújságban</string>
+    <string name="settings_guide_program_selection_help">Állítsd be, mi történjen, amikor egy éppen adásban lévő műsort választasz.</string>
+    <string name="settings_guide_show_details">Részletek megjelenítése</string>
     <string name="settings_channel_tags_nav">Csatornacsoportok</string>
     <string name="settings_channel_tags_last_enabled">Kötelező — legalább egy csoportnak bekapcsolva kell maradnia</string>
     <string name="player_info">Információ</string>

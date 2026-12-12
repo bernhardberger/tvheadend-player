@@ -133,6 +133,7 @@ import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.ui.common.clockWidthSamples
+import at.bernhardberger.tvhplayer.ui.common.isRunning
 import at.bernhardberger.tvhplayer.ui.common.programmeCategoryLabel
 import at.bernhardberger.tvhplayer.ui.tvGenreColors
 import at.bernhardberger.tvhplayer.core.TimelineEpgEventIndex
@@ -155,6 +156,7 @@ import at.bernhardberger.tvhplayer.ui.screens.guide.GuideTimelineBody
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideTimePanel
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideViewOptionsPanel
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideFilterPanel
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.ui.TvBrowseLeadingInset
@@ -272,6 +274,7 @@ fun EpgGridScreen(
     initialFocusEnabled: Boolean = true,
     guideActive: Boolean = true,
     view: GuideView = GuideView(),
+    programSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS,
     genre: ProgrammeCategory = ProgrammeCategory.ALL,
     channelViewModel: ChannelsViewModel,
     selection: ChannelSelectionStore = koinInject(),
@@ -2110,15 +2113,27 @@ fun EpgGridScreen(
                         }
                     }
                 },
-                onOpenProgrammeDetails = details@{ channelIndex, event, frameObservation ->
+                onSelectProgramme = select@{ frameScope, channelIndex, event, frameObservation ->
                     if (realizedTarget != selectedTarget || frontierRequest != null ||
-                        channelFocusRequest != null || windowFocusRequest != null
-                    ) return@details
+                        channelFocusRequest != null || windowFocusRequest != null ||
+                        channelViewModel.scope.value != frameScope
+                    ) return@select
+                    if (programSelection == GuideProgramSelection.START_WATCHING) {
+                        // Check both the displayed airing and the latest schedule at the press,
+                        // not the Guide's five-second clock or a replacement at the same position.
+                        val now = System.currentTimeMillis() / 1000L
+                        val current = channelViewModel.observation.value
+                        val airing = current.event(event.id)
+                        val channel = event.channelId?.let(current::channel)
+                        if (channel != null && airing != null && airing.channelId == channel.id &&
+                            event.isRunning(now) && airing.isRunning(now)
+                        ) {
+                            onPlay(channel.id, channel.name.orEmpty())
+                            return@select
+                        }
+                    }
                     releaseProgrammeFocus()
-                    selectedTarget = EpgFocusTarget(
-                        channelIndex,
-                        event.id,
-                    )
+                    selectedTarget = EpgFocusTarget(channelIndex, event.id)
                     detailsEvent = event
                     detailsObservation = frameObservation
                     showContextMenu = false

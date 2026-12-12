@@ -399,6 +399,9 @@
     <string name="settings_general">General</string>
     <string name="settings_channel_numbers">Números de canal</string>
     <string name="settings_channel_numbers_help">Desactiva si tu mando no tiene teclas numéricas</string>
+    <string name="settings_guide_program_selection">Selección de programas en la guía</string>
+    <string name="settings_guide_program_selection_help">Elige qué ocurre al seleccionar un programa que se está emitiendo.</string>
+    <string name="settings_guide_show_details">Mostrar detalles</string>
     <string name="settings_channel_tags_nav">Grupos de canales</string>
     <string name="settings_channel_tags_last_enabled">Obligatorio: al menos un grupo debe seguir activado</string>
     <string name="player_info">Info</string>

@@ -67,6 +67,10 @@ class SettingsVisualEvidenceTest {
     @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_EN_XA)
     fun pseudoEnXaSettingsDepthStaysVisible() = settingsDepthStaysVisible(PseudoLocaleEvidence.EN_XA)
 
+    @Category(VisualCapture::class)
+    @Test @Config(qualifiers = PseudoLocaleEvidence.QUALIFIERS_ZH_HANT)
+    fun traditionalChineseSettingsDepth() = settingsDepthStaysVisible(PseudoLocaleEvidence.ZH_HANT)
+
     @OptIn(ExperimentalTestApi::class)
     private fun settingsDepthStaysVisible(locale: String) {
         compose.setContent {
@@ -80,7 +84,8 @@ class SettingsVisualEvidenceTest {
                 }
             }
         }
-        PseudoLocaleEvidence.assertGenerated(locale, view)
+        if (locale == PseudoLocaleEvidence.ZH_HANT) PseudoLocaleEvidence.assertLocalized(locale, view)
+        else PseudoLocaleEvidence.assertGenerated(locale, view)
         val column = compose.onNodeWithTag("depth-active")
         val root = column.fetchSemanticsNode().boundsInRoot
         assertTrue(root.width > 0f)
@@ -109,6 +114,11 @@ class SettingsVisualEvidenceTest {
         assertPage("system", "language")
         compose.pressKey(towardStart)
         compose.onNodeWithTag("settings-row-$LANGUAGE_LEVEL").assertIsFocused().assertIsDisplayed()
+        repeat(3) { compose.pressKey(Key.DirectionDown) }
+        assertPage("guide-program-selection", "guide-selection-preview")
+        compose.pressKey(towardEnd)
+        assertPage("SHOW_DETAILS", "guide-selection")
+        compose.pressKey(towardStart)
         compose.pressKey(towardStart)
         general.assertIsFocused().assertIsDisplayed()
         repeat(6) { compose.pressKey(Key.DirectionDown) }
@@ -269,7 +279,7 @@ class SettingsVisualEvidenceTest {
         capture("$prefix-root-middle-focus", middleFocus = true, writeImages = captures)
         compose.pressKey(Key.DirectionUp)
         compose.pressKey(Key.DirectionCenter)
-        if (fontScale == 1f) assertRowTops(76f, 144f, 212f, if (locale == "de") 289f else 280f)
+        if (fontScale == 1f) assertRowTops(76f, 144f, 212f, 280f, 348f)
         capture("$prefix-general", writeImages = captures)
         compose.pressKey(Key.DirectionDown)
         capture("$prefix-general-middle-focus", middleFocus = true, writeImages = captures)
@@ -284,6 +294,10 @@ class SettingsVisualEvidenceTest {
         compose.pressKey(Key.Back)
         compose.pressKey(Key.DirectionDown)
         compose.pressKey(Key.DirectionDown)
+        capture("$prefix-guide-selection-preview", writeImages = captures)
+        compose.pressKey(Key.DirectionRight)
+        capture("$prefix-guide-selection", writeImages = captures)
+        compose.pressKey(Key.Back)
         compose.pressKey(Key.DirectionDown)
         val row = compose.onNodeWithText(cacheLabel)
         row.assertIsFocused()

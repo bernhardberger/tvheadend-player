@@ -399,6 +399,9 @@
     <string name="settings_general">כללי</string>
     <string name="settings_channel_numbers">מספרי ערוצים</string>
     <string name="settings_channel_numbers_help">יש לכבות אם אין בשלט כפתורי ספרות</string>
+    <string name="settings_guide_program_selection">בחירת תוכנית במדריך</string>
+    <string name="settings_guide_program_selection_help">אפשר לקבוע מה יקרה כשבוחרים תוכנית שמשודרת עכשיו.</string>
+    <string name="settings_guide_show_details">הצגת פרטים</string>
     <string name="settings_channel_tags_nav">קבוצות ערוצים</string>
     <string name="settings_channel_tags_last_enabled">נדרש — לפחות קבוצה אחת חייבת להישאר פעילה</string>
     <string name="player_info">מידע</string>

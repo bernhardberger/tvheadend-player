@@ -359,6 +359,9 @@
     <string name="recording_ad_break_skipped">Ad break skipped</string>
     <string name="settings_channel_numbers">Channel numbers</string>
     <string name="settings_channel_numbers_help">Turn off if your remote has no number keys</string>
+    <string name="settings_guide_program_selection">Program selection in the Guide</string>
+    <string name="settings_guide_program_selection_help">Choose what happens when you select a program that\'s on now.</string>
+    <string name="settings_guide_show_details">Show details</string>
     <string name="player_full_screen">Full screen</string>
     <string name="stop">Stop</string>
     <string name="warm_playback_setting">While browsing</string>

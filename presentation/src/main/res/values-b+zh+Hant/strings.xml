@@ -361,6 +361,9 @@
     <string name="settings_general">一般</string>
     <string name="settings_channel_numbers">頻道號碼</string>
     <string name="settings_channel_numbers_help">遙控器沒有數字鍵時請關閉</string>
+    <string name="settings_guide_program_selection">節目表中的節目選取</string>
+    <string name="settings_guide_program_selection_help">設定選取正在播出的節目時要執行的動作。</string>
+    <string name="settings_guide_show_details">顯示詳細資料</string>
     <string name="settings_channel_tags_nav">頻道群組</string>
     <string name="settings_channel_tags_last_enabled">必要 — 至少須開啟一個群組</string>
     <string name="player_info">資訊</string>

@@ -418,6 +418,9 @@
     <string name="settings_general">Obecné</string>
     <string name="settings_channel_numbers">Čísla kanálů</string>
     <string name="settings_channel_numbers_help">Vypni, pokud ovladač nemá číselná tlačítka</string>
+    <string name="settings_guide_program_selection">Výběr pořadu v Programu</string>
+    <string name="settings_guide_program_selection_help">Zvol, co se stane, když vybereš právě vysílaný pořad.</string>
+    <string name="settings_guide_show_details">Zobrazit podrobnosti</string>
     <string name="settings_channel_tags_nav">Skupiny kanálů</string>
     <string name="settings_channel_tags_last_enabled">Povinné — alespoň jedna skupina musí zůstat zapnutá</string>
     <string name="player_info">Informace</string>

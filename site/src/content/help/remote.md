@@ -31,8 +31,10 @@ differently.
 
 - In **Channels**, OK starts watching the focused channel.
 - In the **Guide**, Left and Right move through time and Up and Down through
-  channels. OK opens the program's details. Back jumps back to now; pressed
-  again, it moves to the side menu.
+  channels. OK opens the program's details by default. To watch what's on now
+  with one press, set *Program selection in the Guide* to *Start watching*
+  in [Settings → General](/help/settings/#general). Back jumps back to now;
+  pressed again, it moves to the side menu.
 - On **Home**, OK opens the focused card: a channel starts playing, a recording
   or genre opens.
 

@@ -77,7 +77,7 @@ class GuideHistoryCompositionTest {
                             events = events.filter { it.channelId == ChannelId(channel) }, hasCachedEvents = true,
                             connectionUiState = ConnectionUiState.Ready,
                             coveragePending = false, recordingForEvent = { null }, onFocused = {},
-                            onOpenDetails = { details = true },
+                            onSelectProgramme = { details = true },
                         ) }
                     }
                 }

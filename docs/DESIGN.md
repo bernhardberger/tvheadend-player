@@ -1333,6 +1333,10 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   window and channel viewport left in Guide. Guide permits navigation into the preceding six hours of
   retained programme metadata. Left/Right navigate programmes; Up/Down preserve
   the time anchor; Now returns to the current schedule.
+- Short OK in the Guide opens details by default. In Settings → General →
+  Program selection in the Guide, *Start watching* makes short OK on a programme
+  airing now act like Watch. Past and future programmes still open details.
+  Hold OK or press Menu for the context menu, including Program details.
 - Past programmes use SDK-owned display history. No historical coverage request
   or fabricated event fills missing data. History accumulates from received EPG;
   a cold start or new session may have none.

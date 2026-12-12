@@ -16,12 +16,15 @@ import at.bernhardberger.tvhplayer.core.DvrArchiveSort
 import at.bernhardberger.tvhplayer.core.DvrArchiveView
 import at.bernhardberger.tvhplayer.core.HomeSectionKind
 
+enum class GuideProgramSelection { SHOW_DETAILS, START_WATCHING }
+
 data class UiSettings(
     val autoStartPlayback: Boolean = false,
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
     val recordingProfileId: DvrConfigId? = null,
     val channelsView: ChannelsView = ChannelsView(),
     val guideView: GuideView = GuideView(),
+    val guideProgramSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS,
     val showChannelNumbers: Boolean = true,
     val hiddenHomeSections: Set<HomeSectionKind> = emptySet(),
     val whatsNewSeenVersion: Int? = null,
@@ -48,6 +51,7 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
         val GUIDE_ROWS = stringPreferencesKey("guideRowDensity")
         val GUIDE_HEADLINE = booleanPreferencesKey("guideHeadline")
         val GUIDE_GENRE_COLORS = booleanPreferencesKey("guideGenreColors")
+        val GUIDE_PROGRAM_SELECTION = stringPreferencesKey("guideProgramSelection")
         val RECORDINGS_GROUPING = stringPreferencesKey("recordingsGrouping")
         val RECORDINGS_SORT = stringPreferencesKey("recordingsSort")
         val RECORDINGS_SHOW = stringPreferencesKey("recordingsShow")
@@ -72,6 +76,9 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
             displayRefreshRate = preferences[Keys.DISPLAY_REFRESH_RATE]?.toFloatOrNull()
                 ?.takeIf { it.isFinite() && it > 0f },
             showChannelNumbers = preferences[Keys.SHOW_CHANNEL_NUMBERS] ?: true,
+            guideProgramSelection = GuideProgramSelection.entries.firstOrNull {
+                it.name == preferences[Keys.GUIDE_PROGRAM_SELECTION]
+            } ?: GuideProgramSelection.SHOW_DETAILS,
             hiddenHomeSections = HomeSectionKind.entries.filterTo(mutableSetOf()) {
                 preferences[Keys.homeSection(it)] == false
             },
@@ -115,6 +122,10 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setShowChannelNumbers(show: Boolean) {
         dataStore.edit { it[Keys.SHOW_CHANNEL_NUMBERS] = show }
+    }
+
+    suspend fun setGuideProgramSelection(selection: GuideProgramSelection) {
+        dataStore.edit { it[Keys.GUIDE_PROGRAM_SELECTION] = selection.name }
     }
 
     suspend fun setHomeSectionVisible(section: HomeSectionKind, visible: Boolean) {

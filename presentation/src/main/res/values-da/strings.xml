@@ -380,6 +380,9 @@
     <string name="settings_general">Generelt</string>
     <string name="settings_channel_numbers">Kanalnumre</string>
     <string name="settings_channel_numbers_help">Slå fra, hvis din fjernbetjening ikke har talknapper</string>
+    <string name="settings_guide_program_selection">Programvalg i tv-guiden</string>
+    <string name="settings_guide_program_selection_help">Vælg, hvad der skal ske, når du vælger et program, der vises lige nu.</string>
+    <string name="settings_guide_show_details">Vis detaljer</string>
     <string name="settings_channel_tags_nav">Kanalgrupper</string>
     <string name="settings_channel_tags_last_enabled">Påkrævet — mindst én gruppe skal være slået til</string>
     <string name="player_info">Info</string>

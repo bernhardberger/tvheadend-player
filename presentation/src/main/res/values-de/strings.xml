@@ -265,6 +265,9 @@
     <string name="player_scrub_backward">Zurückspulen, %1$d-fache Geschwindigkeit</string>
     <string name="settings_channel_numbers">Kanalnummern</string>
     <string name="settings_channel_numbers_help">Ausschalten, wenn die Fernbedienung keine Zifferntasten hat</string>
+    <string name="settings_guide_program_selection">Sendungsauswahl im TV-Programm</string>
+    <string name="settings_guide_program_selection_help">Lege fest, was passiert, wenn du eine laufende Sendung auswählst.</string>
+    <string name="settings_guide_show_details">Details anzeigen</string>
     <string name="player_full_screen">Vollbild</string>
     <string name="stop">Stopp</string>
     <string name="warm_playback_setting">Beim Stöbern</string>

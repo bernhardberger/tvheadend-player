@@ -361,6 +361,9 @@
     <string name="settings_general">일반</string>
     <string name="settings_channel_numbers">채널 번호</string>
     <string name="settings_channel_numbers_help">리모컨에 숫자 버튼이 없으면 꺼 주세요</string>
+    <string name="settings_guide_program_selection">편성표에서 프로그램 선택</string>
+    <string name="settings_guide_program_selection_help">방송 중인 프로그램을 선택했을 때의 동작을 설정해 주세요.</string>
+    <string name="settings_guide_show_details">상세 정보 표시</string>
     <string name="settings_channel_tags_nav">채널 그룹</string>
     <string name="settings_channel_tags_last_enabled">필수 — 하나 이상의 그룹은 켜져 있어야 합니다</string>
     <string name="player_info">정보</string>

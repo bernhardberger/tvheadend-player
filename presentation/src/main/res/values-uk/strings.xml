@@ -418,6 +418,9 @@
     <string name="settings_general">Загальні</string>
     <string name="settings_channel_numbers">Номери каналів</string>
     <string name="settings_channel_numbers_help">Вимкніть, якщо на пульті немає цифрових кнопок</string>
+    <string name="settings_guide_program_selection">Вибір передачі в телепрограмі</string>
+    <string name="settings_guide_program_selection_help">Виберіть, що відбуватиметься, коли ви вибираєте передачу, яка зараз в ефірі.</string>
+    <string name="settings_guide_show_details">Показати відомості</string>
     <string name="settings_channel_tags_nav">Групи каналів</string>
     <string name="settings_channel_tags_last_enabled">Обов’язково — принаймні одна група має залишатися ввімкненою</string>
     <string name="player_info">Інформація</string>

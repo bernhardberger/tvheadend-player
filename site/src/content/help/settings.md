@@ -15,6 +15,10 @@ reach for.
 - *Clock format*: *Follow system*, *12-hour (8:15 PM)* or *24-hour (20:15)*.
 - *Channel numbers*: on by default. Turn it off if your remote has no number
   keys, and the app stops showing them.
+- *Program selection in the Guide*: choose what OK does for a program that's
+  on now. *Show details* is the default. *Start watching* takes you straight
+  to the channel. To see the details instead, hold OK and choose *Program details*.
+  OK always opens details for past and upcoming programs.
 - *Clear cache*: deletes the channel logos and program pictures the app has
   saved, so it loads them again from the server. Use it after you changed
   logos in Tvheadend.

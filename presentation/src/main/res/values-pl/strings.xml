@@ -418,6 +418,9 @@
     <string name="settings_general">Ogólne</string>
     <string name="settings_channel_numbers">Numery kanałów</string>
     <string name="settings_channel_numbers_help">Wyłącz, jeśli pilot nie ma przycisków numerycznych</string>
+    <string name="settings_guide_program_selection">Wybór programu w Programie TV</string>
+    <string name="settings_guide_program_selection_help">Wybierz, co ma się stać po wybraniu programu, który jest teraz nadawany.</string>
+    <string name="settings_guide_show_details">Pokaż szczegóły</string>
     <string name="settings_channel_tags_nav">Grupy kanałów</string>
     <string name="settings_channel_tags_last_enabled">Wymagane — co najmniej jedna grupa musi pozostać włączona</string>
     <string name="player_info">Informacje</string>

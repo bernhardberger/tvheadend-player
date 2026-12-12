@@ -399,6 +399,9 @@
     <string name="settings_general">Geral</string>
     <string name="settings_channel_numbers">Números dos canais</string>
     <string name="settings_channel_numbers_help">Desative se o controle remoto não tiver botões numéricos</string>
+    <string name="settings_guide_program_selection">Seleção de programas no guia</string>
+    <string name="settings_guide_program_selection_help">Escolha o que acontece ao selecionar um programa que está no ar.</string>
+    <string name="settings_guide_show_details">Mostrar detalhes</string>
     <string name="settings_channel_tags_nav">Grupos de canais</string>
     <string name="settings_channel_tags_last_enabled">Obrigatório — pelo menos um grupo precisa ficar ativado</string>
     <string name="player_info">Informações</string>

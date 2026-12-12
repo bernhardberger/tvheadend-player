@@ -79,6 +79,19 @@ class UiSettingsTest {
             at.bernhardberger.tvhplayer.core.HomeSectionKind.ON_NOW), store.settings.first().hiddenHomeSections)
     }
 
+    @Test fun guideSelectionPersistsIndependentlyOfViewOptions() = kotlinx.coroutines.test.runTest {
+        val data = InMemoryPreferencesDataStore()
+        val store = UiSettingsStore(data)
+        assertEquals(GuideProgramSelection.SHOW_DETAILS, store.settings.first().guideProgramSelection)
+        store.setGuideProgramSelection(GuideProgramSelection.START_WATCHING)
+        store.setGuideView(GuideView(headline = false))
+        val reopened = UiSettingsStore(data)
+        assertEquals(GuideProgramSelection.START_WATCHING, reopened.settings.first().guideProgramSelection)
+        reopened.setGuideProgramSelection(GuideProgramSelection.SHOW_DETAILS)
+        assertEquals(GuideProgramSelection.SHOW_DETAILS, store.settings.first().guideProgramSelection)
+        assertFalse(store.settings.first().guideView.headline)
+    }
+
     @Test fun channelNumbersDefaultToOnAndPersistAcrossStoreRecreation() = kotlinx.coroutines.test.runTest {
         val data = InMemoryPreferencesDataStore()
         val store = UiSettingsStore(data)

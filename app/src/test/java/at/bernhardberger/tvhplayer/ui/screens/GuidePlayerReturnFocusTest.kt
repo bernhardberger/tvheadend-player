@@ -67,6 +67,7 @@ import at.bernhardberger.tvheadend.sdk.testing.FakeSessionCall
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
@@ -111,6 +112,7 @@ class GuidePlayerReturnFocusTest {
     private lateinit var back: OnBackPressedDispatcher
     private lateinit var view: View
     private var playRequests = 0
+    private var requestedChannel: ChannelId? = null
     private lateinit var settingsApplication: org.koin.core.KoinApplication
 
     @Test fun heldBackSurvivesPastWindowReplacementBeforeReturningToNow() {
@@ -193,9 +195,14 @@ class GuidePlayerReturnFocusTest {
 
     @Test fun genreEntryStartsAtNowAndFocusesFirstMatchingChannel() {
         guide(PlayerReturnFocus(ChannelId(1), ChannelId(1)),
+            programSelection = GuideProgramSelection.START_WATCHING,
             genreRequest = at.bernhardberger.tvhplayer.core.ProgrammeCategory.SPORT)
         focused("Channel 2 hour 0")
         compose.runOnIdle { assertEquals(0, playRequests) }
+        compose.pressKey(Key.DirectionCenter)
+        assertEquals(1, playRequests)
+        assertEquals(ChannelId(2), requestedChannel)
+        compose.onNodeWithTag("programme-details-page").assertDoesNotExist()
     }
 
     @Test fun genreEntryWithoutPlayerReturnWinsOverUnsettledPreferredChannelCoverage() {
@@ -221,7 +228,7 @@ class GuidePlayerReturnFocusTest {
     @Config(qualifiers = "en-w960dp-h540dp-land-xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun contextMenuHoldReleaseBackMenuAndWatchRunningProgramme() {
-        guide(PlayerReturnFocus(ChannelId(1), ChannelId(1)))
+        guide(PlayerReturnFocus(ChannelId(1), ChannelId(1)), programSelection = GuideProgramSelection.START_WATCHING)
         focused("Channel 1 hour 0")
         val row = compose.onNodeWithText("Channel 1 hour 0")
         fun event(action: Int, repeat: Int = 0) = KeyEvent(android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_DPAD_CENTER, repeat))
@@ -260,8 +267,12 @@ class GuidePlayerReturnFocusTest {
 
     @Test fun programmeRequestFromChannelsLandsOnFutureProgramme() {
         val programme = event(2, 3)
-        guide(PlayerReturnFocus(ChannelId(2), ChannelId(2), programme.id, programme.start.epochSeconds))
+        guide(PlayerReturnFocus(ChannelId(2), ChannelId(2), programme.id, programme.start.epochSeconds),
+            programSelection = GuideProgramSelection.START_WATCHING)
         focused("Channel 2 hour 3")
+        compose.pressKey(Key.DirectionCenter)
+        compose.onNodeWithTag("programme-details-page").assertExists()
+        assertEquals(0, playRequests)
     }
 
     @Test fun missingProgrammeRequestFallsBackToChannelAtNow() {
@@ -314,8 +325,12 @@ class GuidePlayerReturnFocusTest {
     }
 
     @Test fun playingChannelOutsideScopeKeepsBrowsePosition() {
-        guide(PlayerReturnFocus(playingChannelId = ChannelId(99), originChannelId = ChannelId(1)))
+        guide(PlayerReturnFocus(playingChannelId = ChannelId(99), originChannelId = ChannelId(1)),
+            programSelection = GuideProgramSelection.START_WATCHING)
         focused("Channel 1 hour -2")
+        compose.pressKey(Key.DirectionCenter)
+        compose.onNodeWithTag("programme-details-page").assertExists()
+        assertEquals(0, playRequests)
     }
 
     @Test fun offlineGuideOkOpensDetailsWhoseWatchPlaysTheChannel() {
@@ -383,6 +398,7 @@ class GuidePlayerReturnFocusTest {
     }
 
     private fun guide(request: PlayerReturnFocus?, channelsLoaded: Boolean = true, offline: Boolean = false,
+        programSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS,
         genreRequest: at.bernhardberger.tvhplayer.core.ProgrammeCategory? = null,
         settledCoverage: Boolean = true, upcomingSport: Boolean = false,
         coverageContext: CoroutineDispatcher = Dispatchers.Default): FakeTvheadendSession {
@@ -423,10 +439,11 @@ class GuidePlayerReturnFocusTest {
                     initialFocusEnabled = focusEnabled,
                     // Grid focus only: the headline would repeat the focused title.
                     view = GuideView(headline = false),
+                    programSelection = programSelection,
                     channelViewModel = model, session = session, playerSession = runtime,
                     selection = ChannelSelectionStore(), guidePositionStore = position,
                     lastPlayedStore = LastPlayedChannelStore(context),
-                    playerReturn = playerReturn, onPlay = { _, _ -> playRequests++ },
+                    playerReturn = playerReturn, onPlay = { id, _ -> requestedChannel = id; playRequests++ },
                     genre = genreRequest ?: at.bernhardberger.tvhplayer.core.ProgrammeCategory.ALL,
                     genreEntryRequest = genreRequest,
                     notices = notices,

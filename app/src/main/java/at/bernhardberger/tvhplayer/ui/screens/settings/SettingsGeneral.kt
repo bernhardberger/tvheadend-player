@@ -17,6 +17,7 @@ import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.core.cacheSizeMegabytes
 import at.bernhardberger.tvhplayer.settings.AppLanguage
 import at.bernhardberger.tvhplayer.settings.ClockFormat
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.ui.SettingsSection
@@ -31,6 +32,7 @@ import java.util.Locale
 
 internal const val LANGUAGE_LEVEL = "app-language"
 internal const val CLOCK_FORMAT_LEVEL = "clock-format"
+private const val GUIDE_SELECTION_LEVEL = "guide-program-selection"
 
 @Composable
 internal fun settingsGeneralLevels(
@@ -57,6 +59,10 @@ internal fun settingsGeneralLevels(
             }
         },
         onToggleChannelNumbers = { scope.launch { settingsStore.setShowChannelNumbers(!settings.showChannelNumbers) } },
+        onSelectGuideProgram = { selection ->
+            navigation.pop()
+            scope.launch { settingsStore.setGuideProgramSelection(selection) }
+        },
         onClearCache = storageViewModel::clearCache,
         onSelectClockFormat = { format ->
             navigation.pop()
@@ -76,6 +82,7 @@ internal fun settingsGeneralLevels(
     onClearCache: () -> Unit,
     onSelectClockFormat: (ClockFormat) -> Unit = {},
     onToggleChannelNumbers: () -> Unit = {},
+    onSelectGuideProgram: (GuideProgramSelection) -> Unit = {},
 ): List<DepthLevel> {
     val clockFormats = listOf(
         ClockFormat.SYSTEM to stringResource(R.string.language_follow_system),
@@ -83,6 +90,11 @@ internal fun settingsGeneralLevels(
         ClockFormat.TWENTY_FOUR_HOUR to stringResource(R.string.clock_format_24_hour),
     )
     val clockFormatTitle = stringResource(R.string.settings_clock_format)
+    val guideSelectionTitle = stringResource(R.string.settings_guide_program_selection)
+    val guideSelections = listOf(
+        GuideProgramSelection.SHOW_DETAILS to stringResource(R.string.settings_guide_show_details),
+        GuideProgramSelection.START_WATCHING to stringResource(R.string.home_start_watching),
+    )
     val languages = listOf<Pair<AppLanguage, CharSequence>>(
         AppLanguage.SYSTEM to stringResource(R.string.language_follow_system)) +
         AppLanguage.shipped.map { it to it.nativeLabel() }
@@ -102,6 +114,8 @@ internal fun settingsGeneralLevels(
             settingsRow("channel-numbers", stringResource(R.string.settings_channel_numbers),
                 supporting = stringResource(R.string.settings_channel_numbers_help),
                 checked = settings.showChannelNumbers, onClick = onToggleChannelNumbers),
+            settingsRow(GUIDE_SELECTION_LEVEL, guideSelectionTitle,
+                guideSelections.first { it.first == settings.guideProgramSelection }.second, child = GUIDE_SELECTION_LEVEL),
             settingsRow("clear-cache", stringResource(R.string.clear_cache),
                 supporting = usage, announcement = announcement,
                 busy = clearState == CacheClearState.CLEARING,
@@ -114,6 +128,11 @@ internal fun settingsGeneralLevels(
         settingsLevel(CLOCK_FORMAT_LEVEL, clockFormatTitle, clockFormats.map { (format, label) ->
             settingsRow(format.name, label, selected = format == settings.clockFormat, onClick = { onSelectClockFormat(format) })
         }, initialItemId = settings.clockFormat.name),
+        settingsLevel(GUIDE_SELECTION_LEVEL, guideSelectionTitle, guideSelections.map { (selection, label) ->
+            settingsRow(selection.name, label, selected = selection == settings.guideProgramSelection,
+                onClick = { onSelectGuideProgram(selection) })
+        }, initialItemId = settings.guideProgramSelection.name,
+            description = stringResource(R.string.settings_guide_program_selection_help)),
     )
 }
 
