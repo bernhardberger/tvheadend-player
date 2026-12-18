@@ -1,1 +1,5 @@
-The GUIDE button now opens the Guide while you watch live TV too. If the server never sends a channel's picture, the player stops after about a minute instead of staying on Starting, and while a channel starts, CH+/CH−, the number keys and GUIDE already work. Focus lands where the remote expects it in a few more places, also with right-to-left languages. All changes: github.com/bernhardberger/tvheadend-player/blob/main/CHANGELOG.md
+Want to watch a live program with one press of OK? Choose “Start watching” in Settings → General → Program selection in the Guide. OK still opens details for past and upcoming programs.
+
+If you leave the Guide open overnight, it returns to what’s on now once the old listings expire. After standby, the player requests missing listings for current programs.
+
+When Tvheadend supplies the details, the subtitle list now shows teletext page numbers and identifies captions.

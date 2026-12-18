@@ -1,1 +1,5 @@
-Die GUIDE-Taste öffnet jetzt auch beim Fernsehen den Guide. Wenn der Server das Bild eines Senders nie liefert, hört der Player nach etwa einer Minute auf, statt bei „Wird gestartet“ zu bleiben. Während ein Sender startet, funktionieren CH+/CH−, die Zifferntasten und GUIDE schon. Der Fokus landet an weiteren Stellen dort, wo man ihn erwartet, auch bei Sprachen, die von rechts nach links laufen. Alle Änderungen: github.com/bernhardberger/tvheadend-player/blob/main/CHANGELOG.md
+Mit OK direkt zur laufenden Sendung wechseln? Wähle unter Einstellungen → Allgemein → Sendungsauswahl im TV-Programm „Jetzt ansehen“. Bei vergangenen und kommenden Sendungen öffnet OK weiterhin die Details.
+
+Bleibt das TV-Programm über Nacht offen, springt es zurück zur aktuellen Uhrzeit, sobald die alten Einträge abgelaufen sind. Nach dem Standby fragt der Player fehlende Daten zu laufenden Sendungen erneut ab.
+
+Die Untertitelliste zeigt Teletextseiten an, wenn Tvheadend sie übermittelt.
