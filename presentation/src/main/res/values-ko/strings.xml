@@ -807,6 +807,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d채널</string>
     <string name="track_clear_dialogue">선명한 대사</string>
+    <string name="track_captions">청각 장애인용 자막</string>
     <string name="timeshift_behind_live">실시간보다 %1$s 전</string>
     <string name="timeshift_reconnect_live">서버가 이전 위치를 확인하지 못했습니다. 실시간 TV로 돌아왔습니다.</string>
     <string name="timeshift_unavailable">이 서버 또는 스트림 프로필에서는 타임시프트를 사용할 수 없습니다</string>

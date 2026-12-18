@@ -816,6 +816,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d Kanäle</string>
     <string name="track_clear_dialogue">Klare Sprache</string>
+    <string name="track_captions">Untertitel für Hörgeschädigte</string>
     <string name="timeshift_behind_live">%1$s hinter Live</string>
     <string name="timeshift_reconnect_live">Der Server konnte die vorherige Position nicht bestätigen. Zur Live-Sendung zurückgekehrt.</string>
     <string name="timeshift_unavailable">Timeshift ist für diesen Server oder dieses Stream-Profil nicht verfügbar</string>

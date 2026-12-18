@@ -72,10 +72,14 @@ class TrackPreferencesTest {
         val shadow = org.robolectric.Shadows.shadowOf(manager)
         shadow.setEnabled(true)
         shadow.setLocale(java.util.Locale.GERMAN)
-        val text = listOf("fr", "de").map { language ->
-            Format.Builder().setId(language).setLanguage(language).setSampleMimeType(MimeTypes.TEXT_VTT)
-                .setRoleFlags(C.ROLE_FLAG_CAPTION).build()
-        }
+        fun cues(id: String, language: String, role: Int = 0) = Format.Builder()
+            .setId(id).setLanguage(language).setSampleMimeType(MimeTypes.APPLICATION_MEDIA3_CUES)
+            .setRoleFlags(role).build()
+        val text = listOf(
+            cues("ordinary", "de"),
+            cues("fr", "fr", C.ROLE_FLAG_CAPTION),
+            cues("de", "de", C.ROLE_FLAG_CAPTION),
+        )
         val explicit = trackPreferences(defaults, PlayerSettings(subtitleLanguage = "fr"))
         try {
             assertEquals("fr", selectWithParameters(text, explicit, trackType = C.TRACK_TYPE_TEXT))

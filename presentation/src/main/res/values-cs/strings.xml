@@ -912,6 +912,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Počet kanálů: %1$d</string>
     <string name="track_clear_dialogue">Srozumitelný dialog</string>
+    <string name="track_captions">Titulky pro neslyšící</string>
     <string name="timeshift_behind_live">%1$s za živým vysíláním</string>
     <string name="timeshift_reconnect_live">Server nemohl potvrdit předchozí pozici. Přehrávání se vrátilo k živému vysílání.</string>
     <string name="timeshift_unavailable">Časový posun není pro tento server nebo profil streamu dostupný</string>

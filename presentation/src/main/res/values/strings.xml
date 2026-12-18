@@ -1026,6 +1026,7 @@
     <string name="track_channels_count">%1$d channels</string>
     <!-- Audio track feature: an audio mix that makes speech easier to understand. Max 22. -->
     <string name="track_clear_dialogue">Clear dialogue</string>
+    <string name="track_captions">Captions</string>
     <string name="timeshift_behind_live">%1$s behind live</string>
     <string name="timeshift_reconnect_live">The server couldn’t confirm the previous position. Returned to live TV.</string>
     <string name="timeshift_unavailable">Timeshift is unavailable for this server or stream profile</string>

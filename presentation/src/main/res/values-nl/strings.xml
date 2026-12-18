@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d audiokanalen</string>
     <string name="track_clear_dialogue">Duidelijke dialogen</string>
+    <string name="track_captions">Ondertiteling voor slechthorenden</string>
     <string name="timeshift_behind_live">%1$s achter live</string>
     <string name="timeshift_reconnect_live">De server kon de vorige positie niet bevestigen. Teruggekeerd naar live-tv.</string>
     <string name="timeshift_unavailable">Timeshift is niet beschikbaar voor deze server of dit streamprofiel</string>

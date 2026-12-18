@@ -507,9 +507,9 @@ class ReleaseMetadataTest(unittest.TestCase):
         metadata = (ROOT / "tools/release_metadata.py").read_text(encoding="utf-8")
 
         self.assertNotIn('git -C "$SDK_ROOT" archive', prepare)
-        self.assertIn('SDK_VERSION="0.41.0"', prepare)
+        self.assertIn('SDK_VERSION="0.42.0"', prepare)
         self.assertIn(
-            'SDK_SOURCE_COMMIT="20a8e3d1e856496aa55ef08de40bef7605d60295"',
+            'SDK_SOURCE_COMMIT="edfe2069a77d23bdbca5d3bff71289f39eff8c69"',
             prepare,
         )
         self.assertIn(":app:syncReleasedSdkEvidence", prepare)

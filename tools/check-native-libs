@@ -16,20 +16,20 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK_COORDINATE = "at.bernhardberger.tvheadend:sdk-media3:0.41.0"
-SDK_VERSION = "0.41.0"
+SDK_COORDINATE = "at.bernhardberger.tvheadend:sdk-media3:0.42.0"
+SDK_VERSION = "0.42.0"
 EVIDENCE_DIRECTORY = ROOT / "app/build/released-sdk-evidence"
 SDK_AAR_NAME = f"sdk-media3-{SDK_VERSION}.aar"
 NATIVE_DIRECTORY = ROOT / "decoder-ffmpeg"
 PROVENANCE = json.loads((NATIVE_DIRECTORY / "provenance.json").read_text())
 FFMPEG_SOURCES_NAME = PROVENANCE["sourceArchive"]
-EXPECTED_AAR_SHA256 = "acdfcb8e2a457c5a5da1de1b07b02359b12995bd90b1e01e022d76f75cfe6814"
+EXPECTED_AAR_SHA256 = "4cefbfe0d8be1e82ae2ce17507b776bc3aaf9dd15e3d5343cdcb82c41c44359c"
 EXPECTED_FFMPEG_SOURCES_SHA256 = PROVENANCE["sourceArchiveSha256"]
 EXPECTED_STANDARD_SOURCE_SHA256 = {
     f"sdk-android-{SDK_VERSION}-sources.jar": "3914e27de1dbd4ea66ed0607088165c1fdd1621eee62ab50aba5f0eda9ac173b",
-    f"sdk-core-{SDK_VERSION}-sources.jar": "eff0aad5df75a4fd75da8f1e8831f338ad2003cf61a911584ae2b6facff6f60c",
-    f"sdk-media3-{SDK_VERSION}-sources.jar": "9d14eb5519d5dc0c1a5b63f624f4b201feb31464c060043bcdbd0119e168a66c",
-    f"sdk-playback-{SDK_VERSION}-sources.jar": "aa1fbe4c89662ceb18d19951d8ed835472c5166f21d4f540f35a2672407e2fe1",
+    f"sdk-core-{SDK_VERSION}-sources.jar": "00a44e6e64716572bc3e4636357c118d098485a5808d48b0bfce05f720d8c1ec",
+    f"sdk-media3-{SDK_VERSION}-sources.jar": "f203d8e103ce466faeafffdc31678f5b4149b3d144316e8090f7a6ba04a6f774",
+    f"sdk-playback-{SDK_VERSION}-sources.jar": "b1404bc6d84b5217f6cb240afed351f951148ebcbb6bc0c27cb5bcdf89274b68",
 }
 # Same rule as app/build.gradle.kts and tools/prepare-release: a release is a plain X.Y.Z; a
 # development build is a timestamped X.Y.Z-yyyyMMdd.HHmmss-N snapshot. A floating -SNAPSHOT is

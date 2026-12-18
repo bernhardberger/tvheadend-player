@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d äänikanavaa</string>
     <string name="track_clear_dialogue">Selkeä puhe</string>
+    <string name="track_captions">Tekstitys kuulovammaisille</string>
     <string name="timeshift_behind_live">%1$s suoran lähetyksen jäljessä</string>
     <string name="timeshift_reconnect_live">Palvelin ei voinut vahvistaa aiempaa kohtaa. Palattiin suoraan TV-lähetykseen.</string>
     <string name="timeshift_unavailable">Ajansiirto ei ole käytettävissä tällä palvelimella tai suoratoistoprofiililla</string>

@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d csatorna</string>
     <string name="track_clear_dialogue">Tiszta párbeszéd</string>
+    <string name="track_captions">Felirat hallássérülteknek</string>
     <string name="timeshift_behind_live">%1$s késés az élőhöz képest</string>
     <string name="timeshift_reconnect_live">A szerver nem tudta megerősíteni az előző pozíciót. A lejátszás visszatért az élő adáshoz.</string>
     <string name="timeshift_unavailable">Az időeltolás nem érhető el ehhez a szerverhez vagy adatfolyamprofilhoz</string>

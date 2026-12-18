@@ -345,6 +345,7 @@ private fun rememberPlaybackTrackChoices(currentTracks: Tracks): PlaybackTrackCh
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val audioDescription = stringResource(R.string.audio_description)
     val clearDialogue = stringResource(R.string.track_clear_dialogue)
+    val captions = stringResource(R.string.track_captions)
     return remember(
         currentTracks,
         unknownLanguage,
@@ -357,6 +358,7 @@ private fun rememberPlaybackTrackChoices(currentTracks: Tracks): PlaybackTrackCh
         locale,
         audioDescription,
         clearDialogue,
+        captions,
     ) {
         PlaybackTrackChoices(
             audio = collectTracks(
@@ -375,6 +377,7 @@ private fun rememberPlaybackTrackChoices(currentTracks: Tracks): PlaybackTrackCh
             subtitles = collectTracks(
                 tracks = currentTracks,
                 trackType = C.TRACK_TYPE_TEXT,
+                captionsLabel = captions,
                 unknownLanguageLabel = unknownLanguage,
                 multipleLanguagesLabel = multipleLanguages,
                 monoLabel = mono,

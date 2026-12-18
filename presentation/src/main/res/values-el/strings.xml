@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d κανάλια</string>
     <string name="track_clear_dialogue">Καθαρός διάλογος</string>
+    <string name="track_captions">Υπότιτλοι για βαρήκοους</string>
     <string name="timeshift_behind_live">%1$s πίσω από τα ζωντανά</string>
     <string name="timeshift_reconnect_live">Ο διακομιστής δεν μπόρεσε να επιβεβαιώσει την προηγούμενη θέση. Έγινε επιστροφή στη ζωντανή τηλεόραση.</string>
     <string name="timeshift_unavailable">Η χρονική μετατόπιση δεν είναι διαθέσιμη για αυτόν τον διακομιστή ή το προφίλ ροής</string>

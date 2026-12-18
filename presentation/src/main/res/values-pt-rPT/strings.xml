@@ -821,6 +821,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d canais</string>
     <string name="track_clear_dialogue">Diálogos nítidos</string>
+    <string name="track_captions">Legendas para surdos</string>
     <string name="timeshift_behind_live">%1$s atrás do direto</string>
     <string name="timeshift_reconnect_live">O servidor não conseguiu confirmar a posição anterior. A reprodução voltou à televisão em direto.</string>
     <string name="timeshift_unavailable">O timeshift não está disponível neste servidor ou perfil de transmissão</string>

@@ -912,6 +912,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Каналов: %1$d</string>
     <string name="track_clear_dialogue">Чёткие диалоги</string>
+    <string name="track_captions">Субтитры для слабослышащих</string>
     <string name="timeshift_behind_live">На %1$s позади эфира</string>
     <string name="timeshift_reconnect_live">Сервер не смог подтвердить предыдущую позицию. Выполнен возврат к прямому эфиру.</string>
     <string name="timeshift_unavailable">Отложенный просмотр недоступен для этого сервера или профиля потока</string>

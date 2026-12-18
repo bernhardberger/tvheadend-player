@@ -877,6 +877,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d canale</string>
     <string name="track_clear_dialogue">Dialog clar</string>
+    <string name="track_captions">Subtitrări pentru hipoacuzici</string>
     <string name="timeshift_behind_live">Cu %1$s în urmă</string>
     <string name="timeshift_reconnect_live">Serverul nu a putut confirma poziția anterioară. S-a revenit la televiziunea în direct.</string>
     <string name="timeshift_unavailable">Redarea decalată nu este disponibilă pentru acest server sau profil de flux</string>

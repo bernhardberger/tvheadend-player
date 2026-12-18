@@ -387,15 +387,15 @@ fun EpgGridScreen(
     )
 
     val guideZoneId = remember { ZoneId.systemDefault() }
-    val openedAtSec = remember { System.currentTimeMillis() / 1000L }
-    val coverageWindowBounds = remember(openedAtSec, guideZoneId) {
-        guideWindowBounds(openedAtSec, guideZoneId)
+    val nowSecProvider = rememberCurrentEpochSeconds()
+    // The Guide can stay mounted through standby. Only the hour changes the navigation bounds.
+    val coverageWindowBounds by remember(nowSecProvider, guideZoneId) {
+        derivedStateOf { guideWindowBounds(nowSecProvider(), guideZoneId) }
     }
     val windowBounds = remember(coverageWindowBounds, visibleWindowSec) {
         // Narrower text-driven capacity must not shorten the domain's seven-day horizon.
         coverageWindowBounds.copy(latestStartSec = coverageWindowBounds.latestStartSec + GUIDE_VISIBLE_WINDOW_SEC - visibleWindowSec)
     }
-    val nowSecProvider = rememberCurrentEpochSeconds()
     // Player Back re-enters on the playing channel at wall-clock now. Outside the current
     // scope it keeps the prior browse position instead of changing the scope. Each
     // distinct return is positioned once, when the channel rows are available.
@@ -433,7 +433,7 @@ fun EpgGridScreen(
     var windowStartSec by remember {
         mutableLongStateOf(
             restoredTimelinePosition?.windowStartSec?.takeIf { playerReturnChannelId == null }
-                ?: guideNowWindowStart(openedAtSec, windowBounds, guideZoneId)
+                ?: guideNowWindowStart(nowSecProvider(), windowBounds, guideZoneId)
         )
     }
     val windowEndSec = windowStartSec + visibleWindowSec
@@ -1567,7 +1567,6 @@ fun EpgGridScreen(
         val preferredChannelId = channels.getOrNull(channelIndex)?.id ?: return
         val boundedTargetSec = windowBounds.constrain(targetSec)
         clearAllCoverage()
-        programmeFocusOwned = true
         pendingInitialChannelIndex = channelIndex
         selectUnanchored(null)
         windowStartSec = boundedTargetSec
@@ -1593,6 +1592,25 @@ fun EpgGridScreen(
         }
         jumpToWindow(guideNowWindowStart(nowSec, windowBounds, guideZoneId), channelId, onNow,
             focusSec = nowSec, atNow = true)
+    }
+
+    fun shouldLeaveExpiredWindow(): Boolean {
+        if (windowStartSec >= windowBounds.earliestStartSec) return false
+        val ready = guideActive && initialPositionDone && currentSession != null && channels.isNotEmpty()
+        val unobstructed = detailsEvent == null && !showTimePanel && openPanel == null
+        // A wholly expired window can move before the listings catch up. For a partial
+        // window, wait for the latest listings before deciding there's nothing left to read.
+        val expired = windowEndSec <= windowBounds.earliestStartSec ||
+            (!projectionBehind && focusRows.all { it.events.isEmpty() })
+        return ready && unobstructed && expired
+    }
+
+    if (shouldLeaveExpiredWindow()) {
+        LaunchedEffect(currentSession, windowStartSec, windowBounds) {
+            // Reconciliation may have picked a different row after the focused cell expired.
+            val lastChannel = lastFocusedEvent?.channelId?.takeIf { it in orderedChannelIds }
+            jumpToNow(lastChannel ?: selectedTarget?.channelIndex?.let(channels::getOrNull)?.id)
+        }
     }
 
     /**
@@ -2221,6 +2239,7 @@ fun EpgGridScreen(
             eventFocusRequesters = eventFocusRequesters,
             onShowGuide = { channelId, programme ->
                 restoreDetailsFocus = false
+                programmeFocusOwned = true
                 val available = programme?.id?.let(observation::event)?.takeIf {
                     it.channelId == channelId &&
                         it.start.epochSeconds in windowBounds.earliestStartSec..windowBounds.latestStartSec

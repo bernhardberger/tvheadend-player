@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d lydkanaler</string>
     <string name="track_clear_dialogue">Tydelig tale</string>
+    <string name="track_captions">Teksting for hørselshemmede</string>
     <string name="timeshift_behind_live">%1$s bak direkte</string>
     <string name="timeshift_reconnect_live">Serveren kunne ikke bekrefte den forrige posisjonen. Gikk tilbake til direkte-TV.</string>
     <string name="timeshift_unavailable">Tidsforskyvning er utilgjengelig for denne serveren eller strømmeprofilen</string>

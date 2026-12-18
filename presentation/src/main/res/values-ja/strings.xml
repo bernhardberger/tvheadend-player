@@ -807,6 +807,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$dチャンネル</string>
     <string name="track_clear_dialogue">クリアなセリフ</string>
+    <string name="track_captions">聴覚障害者向け字幕</string>
     <string name="timeshift_behind_live">ライブから%1$s前</string>
     <string name="timeshift_reconnect_live">サーバーで以前の位置を確認できませんでした。ライブテレビに戻りました。</string>
     <string name="timeshift_unavailable">このサーバーまたはストリームプロファイルではタイムシフトを利用できません</string>

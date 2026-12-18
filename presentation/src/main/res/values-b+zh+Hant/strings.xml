@@ -779,6 +779,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d聲道</string>
     <string name="track_clear_dialogue">清晰對白</string>
+    <string name="track_captions">聽障字幕</string>
     <string name="timeshift_behind_live">落後直播%1$s</string>
     <string name="timeshift_reconnect_live">伺服器無法確認先前位置。已返回電視直播。</string>
     <string name="timeshift_unavailable">此伺服器或串流設定檔無法使用時移</string>

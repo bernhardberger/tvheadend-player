@@ -982,6 +982,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">عدد قنوات الصوت: %1$d</string>
     <string name="track_clear_dialogue">حوار واضح</string>
+    <string name="track_captions">ترجمة لضعاف السمع</string>
     <string name="timeshift_behind_live">متأخر عن البث المباشر بـ %1$s</string>
     <string name="timeshift_reconnect_live">لم يؤكّد الخادم الموضع السابق. عاد التشغيل إلى البث المباشر.</string>
     <string name="timeshift_unavailable">الإزاحة الزمنية غير متاحة مع هذا الخادم أو ملف البث</string>

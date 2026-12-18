@@ -912,6 +912,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Liczba kanałów: %1$d</string>
     <string name="track_clear_dialogue">Wyraźne dialogi</string>
+    <string name="track_captions">Napisy dla niesłyszących</string>
     <string name="timeshift_behind_live">%1$s za transmisją na żywo</string>
     <string name="timeshift_reconnect_live">Serwer nie mógł potwierdzić poprzedniej pozycji. Przywrócono telewizję na żywo.</string>
     <string name="timeshift_unavailable">Przesunięcie w czasie jest niedostępne dla tego serwera lub profilu strumienia</string>

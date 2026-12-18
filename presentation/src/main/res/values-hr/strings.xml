@@ -877,6 +877,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Broj kanala: %1$d</string>
     <string name="track_clear_dialogue">Jasan dijalog</string>
+    <string name="track_captions">Titlovi za nagluhe</string>
     <string name="timeshift_behind_live">%1$s iza prijenosa uživo</string>
     <string name="timeshift_reconnect_live">Poslužitelj nije mogao potvrditi prethodni položaj. Reprodukcija se vratila na TV uživo.</string>
     <string name="timeshift_unavailable">Vremenski pomak nije dostupan za ovaj poslužitelj ili profil toka</string>

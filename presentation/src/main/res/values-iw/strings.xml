@@ -877,6 +877,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d ערוצי שמע</string>
     <string name="track_clear_dialogue">דיבור ברור</string>
+    <string name="track_captions">כתוביות לכבדי שמיעה</string>
     <string name="timeshift_behind_live">%1$s מאחורי השידור החי</string>
     <string name="timeshift_reconnect_live">השרת לא אישר את המיקום הקודם. הניגון חזר לשידור החי.</string>
     <string name="timeshift_unavailable">השהיית שידור חי אינה זמינה בשרת או בפרופיל הזרמה זה</string>

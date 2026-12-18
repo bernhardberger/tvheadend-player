@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.5.10
 
 ### Guide
 
 - To watch a program that's on now with one press of OK, choose *Start watching* under *Settings → General → Program selection in the Guide*. OK still opens details for past and upcoming programs (#56).
+- If you leave the Guide open overnight, it jumps back to what's on now once the old listings expire (#58).
+- After standby, the player reconnects if Tvheadend stops responding and requests missing listings for programs that are on now.
+
+### Playback
+
+- On servers that send the extra track information, you can tell captions apart from regular subtitles and see teletext page numbers. The player skips narration tracks that need to be mixed with the main audio.
+- In *Stats for nerds → Stream path + debug details*, live TV now shows the DVB component tags, subtitle types and teletext pages that Tvheadend reports.
 
 ## 0.5.9
 

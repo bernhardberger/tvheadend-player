@@ -66,6 +66,36 @@ class AudioTrackRoleLabelTest {
         assertTrue(labels[1].endsWith(" • Klare Sprache"))
     }
 
+    @Test
+    fun subtitleChoicesDistinguishCaptionsAndTeletextPagesAfterTranscoding() {
+        fun subtitle(id: String, page: String?, codecs: String?, caption: Boolean) = Tracks.Group(
+            TrackGroup(id, Format.Builder()
+                .setSampleMimeType(MimeTypes.APPLICATION_MEDIA3_CUES)
+                .setContainerMimeType(MimeTypes.VIDEO_MP2T)
+                .setCodecs(codecs)
+                .setLanguage("de")
+                .setLabel(page)
+                .setRoleFlags(if (caption) C.ROLE_FLAG_CAPTION else 0)
+                .build()),
+            false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(false),
+        )
+        val tracks = Tracks(listOf(
+            subtitle("plain", "777", null, false),
+            subtitle("accessible", "888", null, true),
+            subtitle("dvb", null, MimeTypes.APPLICATION_DVBSUBS, true),
+            subtitle("legacy", null, null, false),
+            subtitle("other", "777", MimeTypes.TEXT_VTT, false),
+        ))
+        val choices = collectTracks(tracks, C.TRACK_TYPE_TEXT)
+        assertEquals(listOf("Teletext 777", "Teletext 888", "DVB", "Teletext", null), choices.map { it.secondaryLabel })
+        assertTrue(choices[0].label.contains("777"))
+        assertFalse(choices[4].label.contains("777"))
+        assertEquals(choices[0].headline, choices[3].headline)
+        assertEquals(choices[1].headline, choices[2].headline)
+        assertFalse(choices[0].headline == choices[1].headline)
+        assertEquals(choices[0].headline, choices[1].overline)
+    }
+
     private fun audioGroup(id: String, roleFlags: Int, selected: Boolean = false): Tracks.Group =
         Tracks.Group(
             TrackGroup(

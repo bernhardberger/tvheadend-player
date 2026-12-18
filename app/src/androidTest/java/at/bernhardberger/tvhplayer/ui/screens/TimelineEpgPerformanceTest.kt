@@ -89,7 +89,7 @@ class TimelineEpgPerformanceTest {
                         events = events, hasCachedEvents = true,
                         connectionUiState = ConnectionUiState.Ready, coveragePending = false,
                         recordingForEvent = { null },
-                        onFocused = { if (owner.isCurrent) focused += it.id }, onOpenDetails = {},
+                        onFocused = { if (owner.isCurrent) focused += it.id }, onSelectProgramme = {},
                     )
                 }
             }
@@ -147,7 +147,7 @@ class TimelineEpgPerformanceTest {
                             events = events,
                             hasCachedEvents = true,
                             connectionUiState = ConnectionUiState.Ready, coveragePending = false,
-                            recordingForEvent = { null }, onFocused = {}, onOpenDetails = {},
+                            recordingForEvent = { null }, onFocused = {}, onSelectProgramme = {},
                             visibleRowWidthPx = with(LocalDensity.current) { visibleWidth.value.roundToPx() },
                         )
                     }
@@ -186,7 +186,7 @@ class TimelineEpgPerformanceTest {
                         event = programme.value, channel = channel, recording = null,
                         nowSec = 0, selected = false, focusRequester = requester,
                         formattingZone = formattingZone,
-                        onFocused = {}, onOpenDetails = {},
+                        onFocused = {}, onSelectProgramme = {},
                     )
                 }
             }
@@ -242,7 +242,7 @@ class TimelineEpgPerformanceTest {
                         TimelineProgrammeCell(
                             event = first, channel = channel, recording = null,
                             nowSec = 0, formattingZone = formattingZone, selected = false,
-                            focusRequester = selectedFocus, onFocused = {}, onOpenDetails = {},
+                            focusRequester = selectedFocus, onFocused = {}, onSelectProgramme = {},
                         )
                     }
                     Box(
@@ -251,7 +251,7 @@ class TimelineEpgPerformanceTest {
                         TimelineProgrammeCell(
                             event = second, channel = channel, recording = null,
                             nowSec = 0, formattingZone = formattingZone, selected = false,
-                            focusRequester = selectedFocus, onFocused = {}, onOpenDetails = {},
+                            focusRequester = selectedFocus, onFocused = {}, onSelectProgramme = {},
                         )
                     }
                 }

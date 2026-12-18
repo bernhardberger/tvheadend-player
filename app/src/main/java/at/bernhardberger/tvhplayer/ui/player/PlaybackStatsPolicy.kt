@@ -1,5 +1,7 @@
 package at.bernhardberger.tvhplayer.ui.player
 
+import at.bernhardberger.tvheadend.sdk.playback.LiveTrackDiagnostics
+import at.bernhardberger.tvheadend.sdk.playback.SubscriptionStreamType
 import at.bernhardberger.tvhplayer.di.PlayerStatsLevel
 import at.bernhardberger.tvhplayer.playback.AppPlaybackDiagnostics
 import at.bernhardberger.tvhplayer.playback.AppPlaybackSource
@@ -15,6 +17,41 @@ internal fun presentedStatsLevel(level: PlayerStatsLevel, lowerChromeShown: Bool
     if (level == PlayerStatsLevel.DEBUG && lowerChromeShown) PlayerStatsLevel.STREAM_PATH else level
 
 internal enum class StreamPathStep { TUNER, SERVER, APP, DECODER, SCREEN }
+
+/** Leave room for the stream path. Subtitle descriptors take priority over tag-only entries. */
+internal fun trackDebugRows(diagnostics: AppPlaybackDiagnostics): List<String> {
+    if (diagnostics.source != AppPlaybackSource.LIVE_TV) return emptyList()
+    val tracks = diagnostics.live?.tracks.orEmpty()
+    val (descriptors, tags) = tracks.partition {
+        it.teletextPage != null || it.teletextType != null || it.subtitlingType != null
+    }
+    val groups = descriptors.chunked(1) + tags.chunked(2)
+    val visible = if (groups.size > 5) groups.take(4) else groups
+    val hidden = tracks.size - visible.sumOf { it.size }
+    return buildList {
+        visible.forEach { group -> add(group.joinToString(" • ") { it.debugLabel() }) }
+        if (hidden > 0) add("+$hidden more")
+    }
+}
+
+private val LiveTrackDiagnostics.trackName: String
+    get() = when (type) {
+        SubscriptionStreamType.DVB_SUBTITLE -> "DVB subtitles"
+        SubscriptionStreamType.TEXT_SUBTITLE ->
+            if (teletextPage != null || teletextType != null) "Teletext subtitles" else "Text"
+        SubscriptionStreamType.TELETEXT -> "Teletext"
+        SubscriptionStreamType.H264 -> "H.264"
+        SubscriptionStreamType.H265 -> "HEVC"
+        SubscriptionStreamType.MPEG2_VIDEO -> "MPEG-2"
+        SubscriptionStreamType.MPEG2_AUDIO -> "MP2"
+        else -> type.toString()
+    }
+
+private fun LiveTrackDiagnostics.debugLabel(): String {
+    val page = teletextPage?.let { if (type == SubscriptionStreamType.TELETEXT) "initial page $it" else "page $it" }
+    val descriptor = (subtitlingType ?: teletextType)?.let { "type 0x${it.toString(16).uppercase().padStart(2, '0')}" }
+    return listOfNotNull(trackName, componentTag?.let { "tag $it" }, descriptor, page).joinToString(" · ")
+}
 
 internal data class StatsWindow(
     val uncorrected: Long = 0,

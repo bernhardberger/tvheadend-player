@@ -842,6 +842,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d ses kanalı</string>
     <string name="track_clear_dialogue">Net konuşma</string>
+    <string name="track_captions">İşitme engelliler için altyazı</string>
     <string name="timeshift_behind_live">Canlı yayının %1$s gerisinde</string>
     <string name="timeshift_reconnect_live">Sunucu önceki konumu doğrulayamadı. Canlı TV yayınına dönüldü.</string>
     <string name="timeshift_unavailable">Bu sunucu veya akış profili için zaman kaydırma kullanılamıyor</string>

@@ -877,6 +877,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d canali</string>
     <string name="track_clear_dialogue">Dialoghi chiari</string>
+    <string name="track_captions">Sottotitoli per non udenti</string>
     <string name="timeshift_behind_live">%1$s dietro la diretta</string>
     <string name="timeshift_reconnect_live">Il server non ha potuto confermare la posizione precedente. Ritorno alla televisione in diretta.</string>
     <string name="timeshift_unavailable">La riproduzione differita non è disponibile per questo server o profilo di streaming</string>
