@@ -13,6 +13,10 @@
 - On servers that send the extra track information, you can tell captions apart from regular subtitles and see teletext page numbers. The player skips narration tracks that need to be mixed with the main audio.
 - In *Stats for nerds → Stream path + debug details*, live TV now shows the DVB component tags, subtitle types and teletext pages that Tvheadend reports.
 
+### Appliance companion
+
+- Fixed a crash on startup when Android 16 blocks the companion from checking whether accessibility settings are restricted.
+
 ## 0.5.9
 
 ### Player

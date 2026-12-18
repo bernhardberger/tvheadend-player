@@ -20,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +58,24 @@ class CompanionActivityTest {
             ReflectionHelpers.callInstanceMethod<CompanionServiceStatus>(controller.get(), "getAccessibilityStatus"))
         controller.pause().stop().destroy()
         CompanionServiceState.setConnected(false)
+    }
+
+    @Implements(android.app.AppOpsManager::class)
+    class DeniedAppOps {
+        @Implementation
+        fun unsafeCheckOpNoThrow(op: String, uid: Int, packageName: String): Int =
+            throw SecurityException("App-op lookup denied")
+    }
+
+    @Test @Config(sdk = [34], shadows = [DeniedAppOps::class])
+    fun deniedRestrictionLookupLeavesTheServiceOffAndSettingsReachable() {
+        val controller = Robolectric.buildActivity(CompanionActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        assertEquals(CompanionServiceStatus.OFF,
+            ReflectionHelpers.callInstanceMethod<CompanionServiceStatus>(activity, "getAccessibilityStatus"))
+        onRow(activity, CompanionRow.ACCESSIBILITY)
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        controller.pause().stop().destroy()
     }
 
     @Test @Config(sdk = [34]) fun okOnARestrictedServiceOpensSettingsButFirstShowsTheDisclosureOnceLifted() {

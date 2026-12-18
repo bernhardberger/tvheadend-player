@@ -312,6 +312,9 @@ class CompanionActivity : ComponentActivity() {
                 RESTRICTED_SETTINGS_OP, applicationInfo.uid, packageName) == AppOpsManager.MODE_ERRORED
         } catch (_: IllegalArgumentException) {
             false // This Android does not know the restriction.
+        } catch (_: SecurityException) {
+            // Android 16 can deny the lookup itself. Only MODE_ERRORED confirms a restriction.
+            false
         }
     }
 
