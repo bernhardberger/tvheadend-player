@@ -1,5 +1,3 @@
-Want to watch a live program with one press of OK? Choose “Start watching” in Settings → General → Program selection in the Guide. OK still opens details for past and upcoming programs.
+Press GUIDE in the Guide or DVR in Recordings to return to the channel or recording you were watching. A paused recording stays paused. If nothing is playing, you stay on the page.
 
-If you leave the Guide open overnight, it returns to what’s on now once the old listings expire. After standby, the player requests missing listings for current programs.
-
-When Tvheadend supplies the details, the subtitle list now shows teletext page numbers and identifies captions.
+With the side menu open, GUIDE and DVR take you into their respective pages. You can also press OK on Guide or Recordings to enter the page.

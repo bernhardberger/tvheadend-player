@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.11
+
+- Press GUIDE in the Guide or DVR in Recordings to return to the channel or recording you were watching. A paused recording stays paused. If nothing is playing, you stay on the page (#59).
+- With the side menu open, GUIDE and DVR take you into their respective pages. You can also press OK on *Guide* or *Recordings* to enter the page.
+
 ## 0.5.10
 
 ### Guide

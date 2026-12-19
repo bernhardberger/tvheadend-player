@@ -1,5 +1,3 @@
-Mit OK direkt zur laufenden Sendung wechseln? Wähle unter Einstellungen → Allgemein → Sendungsauswahl im TV-Programm „Jetzt ansehen“. Bei vergangenen und kommenden Sendungen öffnet OK weiterhin die Details.
+Drücke im TV-Programm GUIDE oder in den Aufnahmen DVR, um zum laufenden Sender oder zur Aufnahme zurückzukehren. Eine pausierte Aufnahme bleibt pausiert. Wenn nichts läuft, bleibst du auf der Seite.
 
-Bleibt das TV-Programm über Nacht offen, springt es zurück zur aktuellen Uhrzeit, sobald die alten Einträge abgelaufen sind. Nach dem Standby fragt der Player fehlende Daten zu laufenden Sendungen erneut ab.
-
-Die Untertitelliste zeigt Teletextseiten an, wenn Tvheadend sie übermittelt.
+Bei geöffnetem Seitenmenü wechselst du mit GUIDE ins TV-Programm und mit DVR zu den Aufnahmen. Du kannst auch im Menü „TV-Programm“ oder „Aufnahmen“ auswählen und OK drücken.
