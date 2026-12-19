@@ -1488,13 +1488,17 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 
 The live player's Schedule action opens a 480dp right sheet using the playback
 options frame, without dimming the remaining picture. Once the app has left
-setup and startup, GUIDE opens the Guide from every screen, including the live
-and recordings players, even with playback options or a quick list open. It
-does nothing in the Guide itself. TV starts live TV on the last channel from every
-screen and does nothing in the live player. The Recordings key opens Recordings
-the same way. Each of these keys is consumed for its whole press, repeats and
-release. The
-recordings player has no Schedule action. The reusable column owns no tuning or
+setup and startup, GUIDE opens the Guide and DVR opens Recordings, including
+from either player with playback options or a quick list open. While the drawer
+has focus, either shortcut enters its page, even if the drawer already previews
+it. OK on Guide or Recordings also enters that page. Once inside the page,
+pressing its shortcut returns to full screen on the current channel or recording
+without restarting playback. If nothing is playing, focus stays put. Browse
+confirmation dialogs keep focus. Back still unwinds the usual layers.
+TV starts live TV on the last channel from every screen and does nothing in the
+live player. Each shortcut consumes the whole press, including repeats and release.
+
+The recordings player has no Schedule action. The reusable column owns no tuning or
 playback: its caller supplies events, viewer position, recording marks and actions.
 The sheet header carries the picon, the `channelTitleText` title in the options
 sheet's `titleLarge` and the clock in `titleMedium` at the tertiary alpha, on the

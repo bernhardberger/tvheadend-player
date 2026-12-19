@@ -167,6 +167,7 @@ class PlayerEntryOverlayTest {
     private lateinit var session: FakeTvheadendSession
     private lateinit var runtime: AppPlaybackRuntime
     private lateinit var playerSettings: PlayerSettingsStore
+    private val launchRequests = ApplianceLaunchRequests()
     private var playerVisible = false
     private var unconsumedCenterUps = 0
     private var unconsumedShortcutEvents = 0
@@ -186,10 +187,16 @@ class PlayerEntryOverlayTest {
             compose.onNodeWithTag("recording-list-entry-7").assertExists()
         }
 
-    @Test fun guideKeyOpensTheGuideFromBrowseAndConsumesReleaseAndRepeats() =
+    @Test fun guideKeyOpensTheGuideFromBrowseAndConsumesReleaseAndRepeats() {
         shortcutFromBrowse(android.view.KeyEvent.KEYCODE_GUIDE) {
             compose.onNodeWithTag("epg-screen").assertExists()
         }
+        val focus = compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen")))
+        val before = focus.fetchSemanticsNode().id
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        assertEquals(before, focus.fetchSemanticsNode().id)
+        assertFalse(playerVisible)
+    }
 
     @Test fun guideKeyOpensTheGuideFromLivePlaybackAndConsumesReleaseAndRepeats() {
         app(programme = true, holdLive = true)
@@ -212,7 +219,56 @@ class PlayerEntryOverlayTest {
         dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 1)
         dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 2)
         dispatchGuide(AndroidKeyEvent.ACTION_UP, 0)
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK }
+        val epoch = runtime.videoPresentation.value.epoch
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        assertTrue(playerVisible)
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK })
+        assertEquals(epoch, runtime.videoPresentation.value.epoch)
         assertEquals("the whole shortcut key cycle stays inside AppRoot", 0, unconsumedShortcutEvents)
+    }
+
+    @Test fun guideAndOkEnterFromTheDrawerBeforeGuideReturnsToTheRecording() {
+        recordingRow()
+        val selection = runtime.recordingSelection.value
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK }
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-recordings").assertIsFocused()
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+        for (enter in listOf(Key.DirectionCenter, Key(AndroidKeyEvent.KEYCODE_GUIDE))) {
+            compose.onNodeWithTag("nav-epg").requestFocus()
+            settle()
+            compose.onNodeWithTag("nav-epg").assertIsFocused()
+            key(enter)
+            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+        }
+        compose.runOnIdle { launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE) }
+        settle()
+        assertTrue(playerVisible)
+        assertEquals(selection, runtime.recordingSelection.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK })
+    }
+
+    @Test fun dvrEntersRecordingsFromTheDrawerAndReturnsToPlaybackOnlyFromContent() {
+        recordingRow()
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK }
+        compose.runOnIdle { runtime.setSessionPlayWhenReady(false) { true } }
+        settle()
+        compose.runOnIdle { assertFalse(runtime.player.playWhenReady) }
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-recordings").assertIsFocused()
+        key(Key(AndroidKeyEvent.KEYCODE_DVR))
+        compose.onNode(isFocused() and !hasAnyAncestor(hasTestTag("global-drawer-surface"))).assertExists()
+        assertFalse(playerVisible)
+        assertShortcut(AndroidKeyEvent.KEYCODE_DVR) { assertTrue(playerVisible) }
+        leavePlayer()
+        key(Key(AndroidKeyEvent.KEYCODE_DVR))
+        assertTrue("A new DVR press still works after a warm return", playerVisible)
+        compose.runOnIdle { assertFalse(runtime.player.playWhenReady) }
+        assertEquals(AppPlaybackTarget.Recording(DvrEntryId(7)), runtime.activeTarget.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK })
     }
 
     @Test fun tvKeyStartsTheLastChannelFromBrowseAndConsumesReleaseAndRepeats() =
@@ -824,7 +880,7 @@ class PlayerEntryOverlayTest {
                         AppRoot(
                             startupState = MainStartupState.Ready(server, autoStartPlayback = false),
                             runtimeServerSettings = server,
-                            applianceLaunchRequests = ApplianceLaunchRequests(),
+                            applianceLaunchRequests = launchRequests,
                             onPlayerVisibilityChanged = { playerVisible = it },
                             onRequestExit = {},
                             debugVideoBackdropVisible = syntheticVideo,

@@ -363,11 +363,12 @@ class HomeNavigationJourneyTest {
         fixture.focus("nav-channels")
         repeat(2) { fixture.key(Key.DirectionDown) }
         compose.onNodeWithTag("nav-recordings").assertIsFocused()
-        fixture.key(Key.Enter)
-        // The fixture has no recordings, so Right from the rail lands on the first tab itself.
-        fixture.key(Key.DirectionRight)
-        compose.onNodeWithTag("recordings-mode-archive").assertIsFocused()
-        leftEntersTheRailOnRecordings()
+        // With no recordings, both OK and Right enter the first tab directly.
+        for (enter in listOf(Key.Enter, Key.DirectionRight)) {
+            fixture.key(enter)
+            compose.onNodeWithTag("recordings-mode-archive").assertIsFocused()
+            leftEntersTheRailOnRecordings()
+        }
     }
 
     private fun leftEntersTheRailOnRecordings() {

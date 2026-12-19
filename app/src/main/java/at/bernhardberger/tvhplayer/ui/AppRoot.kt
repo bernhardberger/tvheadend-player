@@ -900,6 +900,14 @@ fun AppRoot(
     // before returning to the player so root Back cannot loop. Player Back alone
     // does not re-arm.
     val warmReturn = playbackOrchestrator.warmReturn
+    val browseShortcutHandler = remember { mutableStateOf<(AppDestination) -> Boolean>({ false }) }
+    fun browseShortcut(destination: AppNavKey) {
+        if (showRail && browseShortcutHandler.value(destination.destination)) return
+        if (currentDestination == destination) return
+        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
+        if (backStack.isEmpty()) navigationStartDestination = destination
+        navigateTopLevel(destination)
+    }
     val guideEntryAction = ApplianceEntryPolicy.guideEntryAction(
         connectionState = connectionUiState,
         readiness = currentChannelReadiness,
@@ -915,11 +923,7 @@ fun AppRoot(
                 coldStart.settle()
                 val destination = if (pending.request.destination == ApplianceEntryDestination.RECORDINGS)
                     RecordingsKey else GuideKey
-                if (currentDestination != destination) {
-                    playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                    if (backStack.isEmpty()) navigationStartDestination = destination
-                    navigateTopLevel(destination)
-                }
+                browseShortcut(destination)
             }
             ApplianceGuideEntryAction.DROP,
             ApplianceGuideEntryAction.WAIT -> Unit
@@ -1087,17 +1091,18 @@ fun AppRoot(
             else -> Unit
         }
     }
-    val returnToWarmPlayer: (() -> Unit) -> Unit = { onUnavailable ->
+    fun returnToWarmPlayer(onUnavailable: () -> Unit, explicit: Boolean = false) {
         playerEntry.request(playbackSelectionScope) {
             browseSteps.withdrawPending()
             browseSteps.joinStart()
             if (browseStop?.isCompleted == false) return@request
             val (channelId, recordingId) = playingNow()
+            // Full screen and the page shortcuts still work after Back has spent its one return.
+            if (explicit) playbackOrchestrator.browseNavigationSelected(channelId, recordingId)
             if (!playbackOrchestrator.canReturnToPlayer(channelId, recordingId)) {
                 onUnavailable()
                 return@request
             }
-            playbackOrchestrator.browseNavigationSelected(channelId, recordingId)
             when (val target = playbackOrchestrator.consumeWarmPlayerTarget(
                 activeChannelId = channelId,
                 activeRecordingId = recordingId,
@@ -1632,10 +1637,9 @@ fun AppRoot(
                 return@onPreviewKeyEvent true
             }
             when (key.keyCode) {
-                android.view.KeyEvent.KEYCODE_DVR -> {
-                    if (initialPress && currentDestination != RecordingsKey && navigationAllowed) {
-                        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                        navigateTopLevel(RecordingsKey)
+                android.view.KeyEvent.KEYCODE_DVR, android.view.KeyEvent.KEYCODE_GUIDE -> {
+                    if (initialPress && navigationAllowed) {
+                        browseShortcut(if (key.keyCode == android.view.KeyEvent.KEYCODE_DVR) RecordingsKey else GuideKey)
                     }
                     true
                 }
@@ -1647,14 +1651,6 @@ fun AppRoot(
                             ApplianceEntryDestination.LIVE,
                             isPlayerVisible = visibleLivePlayer != null,
                         )
-                    }
-                    true
-                }
-                // Open the Guide ahead of any player layer that keeps unknown keys to itself.
-                android.view.KeyEvent.KEYCODE_GUIDE -> {
-                    if (initialPress && currentDestination != GuideKey && navigationAllowed) {
-                        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                        navigateTopLevel(GuideKey)
                     }
                     true
                 }
@@ -1772,6 +1768,7 @@ fun AppRoot(
                         rootBackPriority = applianceLaunchActive,
                         onRootBack = handleRootBack,
                         onBackHandlerChanged = { browseBackHandler.value = it },
+                        onShortcutHandlerChanged = { browseShortcutHandler.value = it },
                         onNavigate = { destination ->
                             if (currentDestination?.destination == destination) {
                                 focusManager.moveFocus(FocusDirection.Right)
@@ -1827,7 +1824,7 @@ fun AppRoot(
                             playbackObservation.eventAt(channelId, kotlin.time.Instant.fromEpochSeconds(atSec))
                         },
                         // The same warm return as Continue watching: the player opens on what plays.
-                        onOpenNowPlaying = { returnToWarmPlayer {} },
+                        onOpenNowPlaying = { returnToWarmPlayer(onUnavailable = {}, explicit = true) },
                         content = { contentPadding, drawerActive ->
                             content(contentPadding, drawerActive, contentAllowed, railBackStack)
                         },

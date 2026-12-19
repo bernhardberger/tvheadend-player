@@ -323,7 +323,9 @@ fun adjacentChannelId(
    persisted channel or the first channel. When it is disabled, a fresh app
    opens the normal UI. If playback is already visible, these launches must
    not restart it. A GUIDE entry opens the Guide instead, including from
-   live playback.
+   live playback. Once browsing, forwarded GUIDE and DVR presses follow the
+   same focus rules as the remote keys: enter the page from the drawer or
+   return from that page to active playback.
 7. Back reveals the normal Tvheadend Player UI without an autoplay loop and keeps the
    foreground live or recording session and video surface warm behind a readable
    navigation scrim. Root Back may return to that warm fullscreen session once

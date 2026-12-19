@@ -261,6 +261,7 @@ internal fun SideRail(
     rootBackPriority: Boolean = false,
     connectionDegraded: Boolean = false,
     onBackHandlerChanged: ((() -> Unit) -> Unit) = {},
+    onShortcutHandlerChanged: (((AppDestination) -> Boolean) -> Unit) = {},
     /** What plays behind browse; the controls below it act on that target. */
     nowPlaying: RailNowPlaying? = null,
     programmeAt: (ChannelId, Long) -> EpgEvent? = { _, _ -> null },
@@ -439,6 +440,36 @@ internal fun SideRail(
         // drawer. That entry goes to the page instead; the rail is only entered by the viewer's moves.
         val contentFocus = remember { FocusRequester() }
         val awayFromRail = if (LocalLayoutDirection.current == LayoutDirection.Ltr) FocusDirection.Right else FocusDirection.Left
+        var enterRoute by remember { mutableStateOf<AppDestination?>(null) }
+        fun enterPage(route: AppDestination) {
+            requestRoute(route)
+            enterRoute = route
+        }
+        // A shortcut can select a different page. Wait for its content before leaving the drawer.
+        LaunchedEffect(enterRoute, currentRoute, requestedRoute, drawerState.currentValue) {
+            val route = enterRoute ?: return@LaunchedEffect
+            if (drawerState.currentValue == DrawerValue.Open && requestedRoute == route) {
+                if (currentRoute != route) return@LaunchedEffect
+                contentFocus.requestFocus(awayFromRail)
+            }
+            enterRoute = null
+        }
+        SideEffect {
+            onShortcutHandlerChanged { route ->
+                when {
+                    layering.modalScrims.isNotEmpty() -> true
+                    drawerState.currentValue == DrawerValue.Open -> {
+                        enterPage(route)
+                        true
+                    }
+                    currentRoute == route -> {
+                        if (nowPlaying != null) onOpenNowPlaying()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
         var enteringContent by remember { mutableStateOf(false) }
         NavigationDrawer(
             modifier = Modifier
@@ -566,7 +597,11 @@ internal fun SideRail(
                         key(item.route) {
                             NavigationDrawerItem(
                                 selected = selectedRoute == item.route,
-                                onClick = { requestRoute(item.route) },
+                                onClick = {
+                                    if (drawerState.currentValue == DrawerValue.Open &&
+                                        (item.route == AppDestination.GUIDE || item.route == AppDestination.RECORDINGS)
+                                    ) enterPage(item.route) else requestRoute(item.route)
+                                },
                                 leadingContent = { PinnedRailIcon(item.icon) },
                                 colors = drawerColors,
                                 modifier = Modifier
