@@ -1639,7 +1639,8 @@ fun AppRoot(
             when (key.keyCode) {
                 android.view.KeyEvent.KEYCODE_DVR, android.view.KeyEvent.KEYCODE_GUIDE -> {
                     if (initialPress && navigationAllowed) {
-                        browseShortcut(if (key.keyCode == android.view.KeyEvent.KEYCODE_DVR) RecordingsKey else GuideKey)
+                        val isDvr = key.keyCode == android.view.KeyEvent.KEYCODE_DVR
+                        browseShortcut(if (isDvr) RecordingsKey else GuideKey)
                     }
                     true
                 }
