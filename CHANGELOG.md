@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.12
+
+- When you open the Guide during live TV, the highlight now lands on the program you're watching if the channel is in the selected group. Press Up or Down to browse nearby channels right away (#60).
+
 ## 0.5.11
 
 - Press GUIDE in the Guide or DVR in Recordings to return to the channel or recording you were watching. A paused recording stays paused. If nothing is playing, you stay on the page (#59).

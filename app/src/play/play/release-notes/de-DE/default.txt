@@ -1,3 +1,1 @@
-Drücke im TV-Programm GUIDE oder in den Aufnahmen DVR, um zum laufenden Sender oder zur Aufnahme zurückzukehren. Eine pausierte Aufnahme bleibt pausiert. Wenn nichts läuft, bleibst du auf der Seite.
-
-Bei geöffnetem Seitenmenü wechselst du mit GUIDE ins TV-Programm und mit DVR zu den Aufnahmen. Du kannst auch im Menü „TV-Programm“ oder „Aufnahmen“ auswählen und OK drücken.
+Wenn du beim Fernsehen das TV-Programm öffnest, ist die laufende Sendung jetzt direkt markiert, sofern der Sender zur ausgewählten Gruppe gehört. Mit den Pfeiltasten nach oben und unten kannst du sofort sehen, was auf den benachbarten Sendern läuft.
