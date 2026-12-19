@@ -211,7 +211,7 @@ class PlayerEntryOverlayTest {
                 assertTrue("GUIDE action=$action repeat=$repeatCount was handled", view.dispatchKeyEvent(event))
             }
             settle()
-            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+            compose.onNode(hasText("Ridge Light") and hasAnyAncestor(hasTestTag("epg-channel-row-1"))).assertIsFocused()
         }
         dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 0)
         compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()

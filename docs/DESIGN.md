@@ -1326,6 +1326,9 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   or the last channel focused in Guide when playback is absent or outside the active
   group. With neither available in the group, it falls back to last played, selected,
   then the first channel. It keeps the group and genre filter, not the remembered time.
+  When the playing channel is in the group, focus lands on its programme airing
+  now so Up and Down move straight to neighbouring channels. If the listings
+  arrive after the viewer has moved to the header, focus stays in the header.
   Changing groups within Guide likewise prefers the last focused Guide channel over
   last played when playback is absent or outside the new group. Rail trips within
   the same destination and closing panels or details keep the exact spot. Live-player

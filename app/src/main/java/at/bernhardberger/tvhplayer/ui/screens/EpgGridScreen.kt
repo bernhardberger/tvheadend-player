@@ -1036,8 +1036,9 @@ fun EpgGridScreen(
         if (target != null && (!waitForEntryProgramme || coverageRequest == null)) {
             selectAtNow(target)
         }
-        // A return that waited for rows reclaims entry from the empty-state fallback.
-        if (playerReturnChannelId != null || genreProgramme != null) programmeFocusOwned = true
+        // Claim focus once on entry, never when a later listing or group change moves the selection.
+        val liveEntry = destinationEntryPending && pendingPlayerReturn == null && channelId == playingChannelId
+        if (liveEntry || playerReturnChannelId != null || genreProgramme != null) programmeFocusOwned = true
         positionedPlayerReturn = pendingPlayerReturn
         pendingRestoredPosition = null
         destinationEntryPending = false
@@ -1893,21 +1894,21 @@ fun EpgGridScreen(
         val settingsScope = rememberCoroutineScope()
         BrowsePreparationPending(initialFocusEnabled, ready = preparedIndex != null,
             onPendingFocus = {
-                // Cold entry starts on the header; a player return enters its programme.
+                // Start on the header until positioning resolves an in-group live channel.
                 preparationEntryToScope = (!initialPositionDone && pendingPlayerReturn == null) || !programmeFocusOwned
                 realizedTarget = null
                 if (preparationEntryToScope) programmeFocusOwned = false
             },
             onReadyFocus = {
-                if (!indexCurrent || !channelScopeState.settingsLoaded ||
-                    channelViewModel.scope.value != channelScopeState
-                ) false else if (preparationEntryToScope && !programmeFocusOwned) {
-                    programmeFocusOwned = false
-                    focusGuideHeader()
-                } else {
-                    selectedTarget?.eventId?.let(eventFocusRequesters::get)?.let {
-                        runCatching { it.requestFocus() }.getOrDefault(false)
-                    } ?: focusGuideHeader()
+                val programme = selectedTarget?.eventId?.let(eventFocusRequesters::get)
+                when {
+                    !indexCurrent || !channelScopeState.settingsLoaded ||
+                        channelViewModel.scope.value != channelScopeState -> false
+                    preparationEntryToScope && !programmeFocusOwned -> focusGuideHeader()
+                    programme != null -> runCatching { programme.requestFocus() }.getOrDefault(false)
+                    // The grid owns entry while listings load or a scroll brings the cell into view.
+                    programmeFocusOwned && (windowFocusRequest != null || selectedTarget != null) -> retainGridFocus()
+                    else -> focusGuideHeader()
                 }
             },
             handoffKey = Triple(channelScopeState, selectedTarget, indexCurrent),

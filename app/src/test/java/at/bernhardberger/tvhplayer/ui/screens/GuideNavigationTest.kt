@@ -322,15 +322,21 @@ class GuideNavigationTest : GuideScreenFixture() {
 
     @Test fun openingWithWarmPlaybackOverridesRememberedChannelAndTime() {
         rememberTomorrow()
-        show(lastOffset = 26, playingChannel = ChannelId(5))
-        key(Key.DirectionDown)
-        focused(title(5, 0))
+        show(lastOffset = 26, headline = true, scale = 1.3f, playingChannel = ChannelId(12))
+        focused(title(12, 0))
+        assertReadableFocus()
         assertEquals(hour - 1800, position.position.value?.windowStartSec)
+        key(Key.DirectionUp)
+        focused(title(11, 0))
+        key(Key.DirectionDown)
+        focused(title(12, 0))
+        assertEquals(0, playbackRequests)
     }
 
     @Test fun openingWithPlayingChannelOutsideGroupUsesRememberedChannelAtNow() {
         rememberTomorrow()
         show(lastOffset = 26, playingChannel = ChannelId(1), groupWithoutFirst = true, activeGroup = ChannelTagId(2))
+        dateFocused()
         key(Key.DirectionDown)
         focused(title(2, 0))
         assertEquals(hour - 1800, position.position.value?.windowStartSec)
@@ -341,18 +347,32 @@ class GuideNavigationTest : GuideScreenFixture() {
         position.save(GuidePosition(ChannelId(2), EventId(234), hour + 86400, hour + 86400, 0))
     }
 
-    @Test fun openingWaitsForTheRememberedChannelsProgrammeWithoutTakingHeaderFocus() {
+    @Test fun openingWaitsForTheRememberedChannelsProgrammeWithoutTakingHeaderFocus() =
+        openingWithDelayedProgramme(playing = false)
+
+    @Test fun openingFocusesThePlayingChannelsProgrammeWhenItArrives() =
+        openingWithDelayedProgramme(playing = true)
+
+    @Test fun leavingTheGridWhileThePlayingChannelLoadsKeepsHeaderFocus() =
+        openingWithDelayedProgramme(playing = true, moveToHeader = true)
+
+    private fun openingWithDelayedProgramme(playing: Boolean, moveToHeader: Boolean = false) {
         position.save(GuidePosition(ChannelId(3), EventId(334), hour + 86400, hour + 86400, 0))
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         try {
-            show(history = false, initialCoverage = false, beforeCoverageBatch = { _, _ ->
-                entered.complete(Unit)
-                release.await()
-            })
+            show(history = false, initialCoverage = false, playingChannel = if (playing) ChannelId(3) else null,
+                beforeCoverageBatch = { _, _ ->
+                    entered.complete(Unit)
+                    release.await()
+                })
             runAcquisition()
             assertTrue("Initial acquisition reached the held fake", entered.isCompleted)
-            dateFocused()
+            if (playing) tagFocused("epg-programme-viewport") else dateFocused()
+            if (moveToHeader) {
+                key(Key.DirectionUp)
+                dateFocused()
+            }
             val event = EpgEvent.create(EventId(310), ChannelId(3), Instant.fromEpochSeconds(hour),
                 Instant.fromEpochSeconds(hour + 3600), title = title(3, 0))
             val snapshot = EpgSnapshot.create(events = checkNotNull(session.observation.value.epgSnapshotForDisplay).events + event, coverages = (1L..12L).map {
@@ -360,8 +380,11 @@ class GuideNavigationTest : GuideScreenFixture() {
             })
             publishEvents(snapshot.events, snapshot, covered = true)
             compose.runOnIdle { release.complete(Unit) }
-            dateFocused()
-            key(Key.DirectionDown)
+            if (!playing || moveToHeader) {
+                awaitGuideWork { compose.onAllNodesWithText(title(3, 0)).fetchSemanticsNodes().isNotEmpty() }
+                dateFocused()
+                key(Key.DirectionDown)
+            }
             focused(title(3, 0))
             assertEquals(hour - 1800, position.position.value?.windowStartSec)
         } finally {

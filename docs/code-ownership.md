@@ -73,8 +73,11 @@ and bridges native focus while cells are replaced; programme focus acknowledges
 selection and saves the shared browse position. Hidden-screen initialization does
 not write that position. An OK press begun during a handoff stays consumed through
 its release, even when the replacement cell has become ready.
-Channels and Guide enter through their active scope tab; content Back returns to
-that tab before the global drawer. Already-attached Guide neighbours receive
+Channels enters through its active scope tab; content Back returns to that tab
+before the global drawer.
+`EpgGridScreen` gives the programme grid focus on entry when the playing channel
+is in the active group. The viewport holds focus while its listings load; moving
+to the header releases that claim. Already-attached Guide neighbours receive
 native focus in the key dispatch, while new windows retain the viewport bridge.
 `SidebarGuideScene.kt` owns vertical slide-and-fade transitions between Channels,
 Guide, Recordings and Settings. Settings owns a saveable arbitrary-depth stack in

@@ -414,7 +414,7 @@ abstract class GuideScreenFixture {
                 compose.onNodeWithTag("guide-date-button").assertExists()
                 compose.onNodeWithTag("guide-date-button").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
             }
-            dateFocused()
+            if (playingChannel == null) dateFocused() else compose.waitForIdle()
             assertNotNull("The fixture must exercise a current SDK capability, not cached-only rows", model.observation.value.currentSession)
             // Drive entry acquisition before counting later navigation requests.
             if (entryCoverage && beforeCoverageBatch == null) {
