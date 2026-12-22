@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -450,7 +451,9 @@ internal fun SideRail(
             val route = enterRoute ?: return@LaunchedEffect
             if (drawerState.currentValue == DrawerValue.Open && requestedRoute == route) {
                 if (currentRoute != route) return@LaunchedEffect
-                contentFocus.requestFocus(awayFromRail)
+                // The outgoing page can still be nearest and refuses focus; ask until the new page takes it.
+                var frames = 0
+                do withFrameNanos { } while (!contentFocus.requestFocus(awayFromRail) && ++frames < ENTER_PAGE_FRAMES)
             }
             enterRoute = null
         }
@@ -1093,3 +1096,6 @@ private fun BrowseViewport(
         }
     }
 }
+
+/** How long entering a page waits for it to take focus from the page it replaces. */
+private const val ENTER_PAGE_FRAMES = 30

@@ -230,38 +230,41 @@ class PlayerEntryOverlayTest {
         assertEquals("the whole shortcut key cycle stays inside AppRoot", 0, unconsumedShortcutEvents)
     }
 
-    @Test fun okOnTheWatchedProgramWorksAfterEnteringTheGuideFromTheRailWithOk() =
-        okAfterReturningToTheGuideFromSettings(Key.DirectionCenter)
+    @Test fun railEntryWithOkLeavesTheGuideReady() = everyPageEntersAReadyGuide("nav-epg", Key.DirectionCenter)
+    @Test fun railEntryWithRightLeavesTheGuideReady() = everyPageEntersAReadyGuide("nav-epg", Key.DirectionRight)
+    @Test fun guideKeyInTheRailLeavesTheGuideReady() = everyPageEntersAReadyGuide(null, Key(AndroidKeyEvent.KEYCODE_GUIDE))
 
-    @Test fun okOnTheWatchedProgramWorksAfterEnteringTheGuideFromTheRailWithRight() =
-        okAfterReturningToTheGuideFromSettings(Key.DirectionRight)
-
-    /** Issue 61: the focused program ignored OK until focus had moved away and back. */
-    private fun okAfterReturningToTheGuideFromSettings(enterGuide: Key) {
+    /** From each page the watched program has focus and OK acts on it at once, without a move first (#61). */
+    private fun everyPageEntersAReadyGuide(railItem: String?, enter: Key) {
         app(programme = true, holdLive = true, guideSelection = GuideProgramSelection.START_WATCHING, everyChannel = true)
         compose.onNodeWithTag("channel-row-3").performSemanticsAction(SemanticsActions.OnClick)
         compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
         settle()
-        val watched = compose.onNode(hasText("Ridge Light") and hasAnyAncestor(hasTestTag("epg-channel-row-3")))
+        val rail = listOf("nav-home", "nav-channels", "nav-epg", "nav-recordings", "nav-settings")
+        fun inRail() = rail.indexOfFirst { compose.onAllNodes(hasTestTag(it) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        fun moveInRail(item: String) {
+            val steps = rail.indexOf(item) - inRail()
+            repeat(kotlin.math.abs(steps)) { key(if (steps > 0) Key.DirectionDown else Key.DirectionUp) }
+            compose.onNodeWithTag(item).assertIsFocused()
+        }
         key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
-        watched.assertIsFocused()
-        key(Key.Back)
-        compose.onNodeWithTag("nav-epg").assertIsFocused()
-        key(Key.DirectionDown)
-        key(Key.DirectionDown)
-        compose.onNodeWithTag("nav-settings").assertIsFocused()
-        key(Key.DirectionCenter)
-        key(Key.Back)
-        compose.onNodeWithTag("nav-settings").assertIsFocused()
-        key(Key.DirectionUp)
-        key(Key.DirectionUp)
-        compose.onNodeWithTag("nav-epg").assertIsFocused()
-        key(enterGuide)
-        watched.assertIsFocused()
-        assertFalse(playerVisible)
-        key(Key.DirectionCenter)
-        assertTrue("OK on the focused program returns to its channel", playerVisible)
-        assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
+        for (page in rail - "nav-epg") {
+            key(Key.Back)
+            moveInRail(page)
+            // Visit the page, so the Guide is entered fresh from it.
+            key(Key.DirectionRight)
+            assertEquals("$page was entered", -1, inRail())
+            key(if (page == "nav-settings") Key.Back else Key.DirectionLeft)
+            moveInRail(railItem ?: page)
+            key(enter)
+            val focused = compose.onAllNodes(isFocused() and hasText("Ridge Light") and
+                hasAnyAncestor(hasTestTag("epg-channel-row-3"))).fetchSemanticsNodes().size
+            assertEquals("the watched program has focus after $page", 1, focused)
+            key(Key.DirectionCenter)
+            assertTrue("OK returns to the channel after $page", playerVisible)
+            assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
+            key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        }
     }
 
     @Test fun guideAndOkEnterFromTheDrawerBeforeGuideReturnsToTheRecording() {
