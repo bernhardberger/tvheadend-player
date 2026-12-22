@@ -102,6 +102,7 @@ import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
 import at.bernhardberger.tvhplayer.settings.ChannelsLayout
 import at.bernhardberger.tvhplayer.settings.ChannelsView
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
 import at.bernhardberger.tvhplayer.settings.ServerSettings
@@ -227,6 +228,40 @@ class PlayerEntryOverlayTest {
         assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK })
         assertEquals(epoch, runtime.videoPresentation.value.epoch)
         assertEquals("the whole shortcut key cycle stays inside AppRoot", 0, unconsumedShortcutEvents)
+    }
+
+    @Test fun okOnTheWatchedProgramWorksAfterEnteringTheGuideFromTheRailWithOk() =
+        okAfterReturningToTheGuideFromSettings(Key.DirectionCenter)
+
+    @Test fun okOnTheWatchedProgramWorksAfterEnteringTheGuideFromTheRailWithRight() =
+        okAfterReturningToTheGuideFromSettings(Key.DirectionRight)
+
+    /** Issue 61: the focused program ignored OK until focus had moved away and back. */
+    private fun okAfterReturningToTheGuideFromSettings(enterGuide: Key) {
+        app(programme = true, holdLive = true, guideSelection = GuideProgramSelection.START_WATCHING, everyChannel = true)
+        compose.onNodeWithTag("channel-row-3").performSemanticsAction(SemanticsActions.OnClick)
+        compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
+        settle()
+        val watched = compose.onNode(hasText("Ridge Light") and hasAnyAncestor(hasTestTag("epg-channel-row-3")))
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        watched.assertIsFocused()
+        key(Key.Back)
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        compose.onNodeWithTag("nav-settings").assertIsFocused()
+        key(Key.DirectionCenter)
+        key(Key.Back)
+        compose.onNodeWithTag("nav-settings").assertIsFocused()
+        key(Key.DirectionUp)
+        key(Key.DirectionUp)
+        compose.onNodeWithTag("nav-epg").assertIsFocused()
+        key(enterGuide)
+        watched.assertIsFocused()
+        assertFalse(playerVisible)
+        key(Key.DirectionCenter)
+        assertTrue("OK on the focused program returns to its channel", playerVisible)
+        assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
     }
 
     @Test fun guideAndOkEnterFromTheDrawerBeforeGuideReturnsToTheRecording() {
@@ -802,9 +837,11 @@ class PlayerEntryOverlayTest {
     }
 
     private fun app(programme: Boolean, recordings: Boolean = false, mode: WarmPlaybackMode = WarmPlaybackMode.ON,
-        syntheticVideo: Boolean = false, channelsLayout: ChannelsLayout = ChannelsLayout.LIST, holdLive: Boolean = false) {
+        syntheticVideo: Boolean = false, channelsLayout: ChannelsLayout = ChannelsLayout.LIST, holdLive: Boolean = false,
+        guideSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS, everyChannel: Boolean = false) {
         // The app reads the wall clock to find the programme on air, so it spans every time.
-        val event = EpgEvent.create(EventId(1), ChannelId(1), AIRS_FROM, AIRS_UNTIL, title = "Ridge Light")
+        val events = (if (!programme) emptyList() else if (everyChannel) listOf(1L, 2L, 3L) else listOf(1L))
+            .map { EpgEvent.create(EventId(it), ChannelId(it), AIRS_FROM, AIRS_UNTIL, title = "Ridge Light") }
         val entries = if (recordings) listOf(7L, 8L).map { id -> DvrEntry.create(
             DvrEntryId(id), title = "Recording $id", state = DvrEntryState.COMPLETED,
             start = AIRS_FROM, stop = AIRS_FROM + 3600.seconds, folder = emptyList(), playPosition = 754.seconds,
@@ -814,7 +851,7 @@ class PlayerEntryOverlayTest {
         session = FakeTvheadendSession(SessionObservation.create(
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
             channelState = ChannelRepositoryState.Current(catalog),
-            epgState = EpgRepositoryState.Current(EpgSnapshot.create(if (programme) listOf(event) else emptyList())),
+            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events)),
             dvrState = DvrRepositoryState.Current(DvrSnapshot.create(entries)),
             recordingProgressCapability = RecordingProgressCapability.SUPPORTED,
         )).apply {
@@ -849,11 +886,15 @@ class PlayerEntryOverlayTest {
         val dependencies = module {
             includes(at.bernhardberger.tvhplayer.testutil.playerStatsTestModule())
             single<TvheadendSession> { session }
+            single<CoroutineScope>(qualifier = org.koin.core.qualifier.named("application")) { scope }
             single { runtime }
             single { profiles }
             single { settings }
             single { ChannelTagSettingsStore(playerData) }
-            single { UiSettingsStore(InMemoryData()).apply { runBlocking { setChannelsView(ChannelsView(channelsLayout)) } } }
+            single { UiSettingsStore(InMemoryData()).apply { runBlocking {
+                setChannelsView(ChannelsView(channelsLayout))
+                setGuideProgramSelection(guideSelection)
+            } } }
             single { LastPlayedChannelStore(playerData) }
             single { ChannelSelectionStore() }
             single { GuidePositionStore() }

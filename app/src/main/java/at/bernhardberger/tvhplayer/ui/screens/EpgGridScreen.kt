@@ -2150,12 +2150,16 @@ fun EpgGridScreen(
                 },
                 // The scope and list state are the focused row's frame; windowStartSec is the live window.
                 onProgrammeFocused = focused@{ frameScope, channelIndex, channelId, event, frameListState ->
-                    if (!initialFocusEnabled || channelViewModel.scope.value != frameScope) return@focused
+                    val target = EpgFocusTarget(channelIndex, event.id)
+                    // From the rail, focus reaches the selected cell before the shell reports the drawer closed.
+                    // Asking a focused cell for focus again reports nothing, so this arrival must count.
+                    if (!initialFocusEnabled && target != selectedTarget ||
+                        channelViewModel.scope.value != frameScope
+                    ) return@focused
                     profileTrace("P44:focus:guide") {
                         if (BuildConfig.PROFILE_TRACE) {
                             profileTrace("P48:focus:guide:${channelId.value}:${event.id.value}") { }
                         }
-                        val target = EpgFocusTarget(channelIndex, event.id)
                         val settled = realizedTarget == selectedTarget
                         realizedTarget = target
                         if (settled || !programmeFocusOwned || selectedTarget == null) {
