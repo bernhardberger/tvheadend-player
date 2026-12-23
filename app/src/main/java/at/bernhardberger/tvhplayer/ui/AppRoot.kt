@@ -693,11 +693,12 @@ fun AppRoot(
             },
         )
     }
-    val backStack = rememberAppNavBackStack(
+    val restoredBackStack = rememberAppNavBackStack(
         *listOfNotNull(navigationStartDestination).toTypedArray(),
     )
-    remember(backStack) {
-        if (startsOver) backStack.clear()
+    // Emptied before the first frame, so another profile's saved page never shows.
+    val backStack = remember(restoredBackStack) {
+        restoredBackStack.apply { if (startsOver) clear() }
     }
     // A launch already under way owns this start; Back may end it before the effect below is done.
     val startsOverWithLaunch = remember { applianceLaunchRequests.state.value != ApplianceLaunchState.Idle }
