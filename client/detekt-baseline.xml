@@ -5,6 +5,7 @@
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!foreground || selection.currentSession === current || epoch == null || _activeTarget.value != AppPlaybackTarget.Live(selection.channelId) || activeLiveProfileGeneration != profileOwner.configurationGeneration.value</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!isAttached() || !foreground || epoch == null || epoch != activeTargetEpoch || _activeTarget.value !is AppPlaybackTarget.Recording</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!pausedSeekSuperseded(arrival, intent, epoch) &amp;&amp; player.currentMediaItem === item &amp;&amp; !player.playWhenReady &amp;&amp; latestConfirmation() != PausedSeekConfirmation.FRAME_RENDERED</ID>
+    <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!recovering &amp;&amp; _activeTarget.value == null || publishRetryStarting &amp;&amp; viewerRetry &amp;&amp; healthyActiveTarget() == null</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!recovering &amp;&amp; _activeTarget.value == null || viewerRetry &amp;&amp; healthyActiveTarget() == null</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$!recovers &amp;&amp; !(liveZap &amp;&amp; freshDecoderPerZap &amp;&amp; _activeTarget.value is AppPlaybackTarget.Live)</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$epoch != null &amp;&amp; audioInterruptions.interruption == null &amp;&amp; targetCommands.isOpen() &amp;&amp; livePauseController.awaitsFirstPicture(epoch, livePauseController.currentLivePauseAvailability())</ID>
@@ -16,10 +17,12 @@
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$result.disposition == TimeshiftCommandDisposition.NOT_ACCEPTED &amp;&amp; foreground &amp;&amp; audioInterruptions.interruption == null &amp;&amp; targetCommands.isOpen()</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$result?.isStarted != true &amp;&amp; result != PlaybackTargetResult.DEPARTED &amp;&amp; generation == playbackRequests.get() &amp;&amp; !isPlaybackIntentStopped(generation) &amp;&amp; healthyActiveTarget() is AppPlaybackTarget.Live &amp;&amp; livePlaybackObservation.value is LivePlaybackObservation.Active</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$stallPolling || !targetCommands.isOpen() || !player.playWhenReady || state != Player.STATE_BUFFERING &amp;&amp; state != Player.STATE_READY</ID>
+    <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$targetCommands.isOpen() &amp;&amp; currentRequest() &amp;&amp; !stillEligible() &amp;&amp; _activeTarget.value == null</ID>
     <ID>ComplexCondition:AppPlaybackRuntime.kt:AppPlaybackRuntime$targetInstallationInProgress || coordinator.playerCleanupPending.value || state != Player.STATE_BUFFERING &amp;&amp; state != Player.STATE_READY || recoveryPlaybackBlocked(epoch) || player.currentMediaItem.let { it == null || it !== ownedMediaItem } || bufferRecovery != null || liveRecovery.deferredRecovery != null || liveRecovery.interruptedRecovery != null || presentation.state.value.let { it is AppPlaybackState.Recovering || it is AppPlaybackState.Failed }</ID>
     <ID>ComplexCondition:BrowseContextActions.kt:!canModifyRecordings || !recordingPlaybackOffered(admission) || admission is RecordingPlaybackAdmission.Growing || entry.state == DvrEntryState.MISSED</ID>
     <ID>ComplexCondition:ForegroundPlaybackLifecycle.kt:ForegroundPlaybackLifecycle$activeTarget is AppPlaybackTarget.Live &amp;&amp; activeTargetEpoch != null &amp;&amp; timeshiftAvailable &amp;&amp; keepLimit &gt; Duration.ZERO &amp;&amp; interactive</ID>
     <ID>ComplexCondition:GuideCoverageRequestOwner.kt:GuideCoverageRequestOwner$existing != null &amp;&amp; existing.windowStartSec == windowStartSec &amp;&amp; existing.job.isActive &amp;&amp; orderedChannelIds.all { requests[it] === existing }</ID>
+    <ID>ComplexCondition:PhoneSetupHttp.kt:request.host != authority || (request.method == "POST" &amp;&amp; request.origin != null &amp;&amp; request.origin != origin)</ID>
     <ID>ComplexCondition:PlaybackAudioTracks.kt:PlaybackAudioTracks$targetInstallationInProgress() || audioOutputChanging || interruptionMuted() || !targetCommands.isOpen()</ID>
     <ID>ComplexCondition:PlaybackStallWatch.kt:PlaybackStallWatch$!sample.playing || counters == null || since == null || counters !== pictureCounters || sample.renderedFrames != pictureFrames || sample.positionMillis &lt; picturePosition</ID>
     <ID>ComplexCondition:PlayerBackKeyCycle.kt:PlayerBackKeyCycle$tracking &amp;&amp; !held &amp;&amp; startedWithHoldAllowed &amp;&amp; holdAllowed</ID>
@@ -42,6 +45,8 @@
     <ID>CyclomaticComplexMethod:AppPlaybackError.kt:@OptIn(ExperimentalTvheadendApi::class) fun recordingErrorCondition: AppErrorCondition?</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$@OptIn(ExperimentalTvheadendApi::class) private suspend fun playRecordingLocked: PlaybackTargetResult?</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$@OptIn(ExperimentalTvheadendApi::class) private suspend fun refreshPausedSeekPictureLocked</ID>
+    <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$fun enterPlayerScreen: Long?</ID>
+    <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$fun onAppBackgrounded</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$fun onRecoveryRequired</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$fun setSessionPlayWhenReady: Job</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$fun stopFromSession: Job</ID>
@@ -52,6 +57,12 @@
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun playLive: PlaybackTargetResult?</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun retryLiveRetirementLocked: Boolean</ID>
     <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun startLiveSelection: PlaybackTargetResult?</ID>
+    <ID>CyclomaticComplexMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$suspend fun retrySimpleLive: PlaybackTargetResult?</ID>
+    <ID>CyclomaticComplexMethod:AppProfileOwner.kt:AppProfileOwner$private suspend fun readSelectedConnection: ServerProfileReadResult</ID>
+    <ID>CyclomaticComplexMethod:AppProfileOwner.kt:AppProfileOwner$private suspend fun removeProfile: ServerProfileWriteResult</ID>
+    <ID>CyclomaticComplexMethod:AppProfileOwner.kt:AppProfileOwner$private suspend fun switchActiveLocked: ServerProfileWriteResult</ID>
+    <ID>CyclomaticComplexMethod:AppProfileOwner.kt:AppProfileOwner$suspend fun retrySimpleConnection</ID>
+    <ID>CyclomaticComplexMethod:AppProfileOwner.kt:AppProfileOwner$suspend fun useUserProfile: UserProfile?</ID>
     <ID>CyclomaticComplexMethod:AudioInterruptionController.kt:AudioInterruptionController$private suspend fun handleAudioInterruptionLocked</ID>
     <ID>CyclomaticComplexMethod:AudioInterruptionController.kt:AudioInterruptionController$suspend fun playWithAudioFocusLocked: TimeshiftCommandResult</ID>
     <ID>CyclomaticComplexMethod:BrowseContextActions.kt:@OptIn(ExperimentalTvheadendApi::class) fun recordingContextActions: List&lt;BrowseContextAction&gt;</ID>
@@ -60,6 +71,9 @@
     <ID>CyclomaticComplexMethod:ForegroundPlaybackLifecycle.kt:ForegroundPlaybackLifecycle$fun onForegrounded: ForegroundPlaybackAction</ID>
     <ID>CyclomaticComplexMethod:LivePauseController.kt:LivePauseController$suspend fun resolvePendingLivePauseLocked: Boolean</ID>
     <ID>CyclomaticComplexMethod:LogoInk.kt:fun inkFadingLogoParts: IntArray?</ID>
+    <ID>CyclomaticComplexMethod:PhoneSetupHttp.kt:internal fun readPhoneRequest: PhoneRequestRead</ID>
+    <ID>CyclomaticComplexMethod:PhoneSetupHttp.kt:internal fun routePhoneRequest: PhoneRouteReply</ID>
+    <ID>CyclomaticComplexMethod:PhoneSetupMessage.kt:private fun readSubmission: PhoneSetupSubmission?</ID>
     <ID>CyclomaticComplexMethod:PlayerHelpers.kt:fun collectTracks: List&lt;UiTrack&gt;</ID>
     <ID>CyclomaticComplexMethod:PlayerSettings.kt:fun normalizePreferenceLanguage: String?</ID>
     <ID>CyclomaticComplexMethod:ProfilePlayback.kt:private fun avcCoding: String</ID>
@@ -74,8 +88,10 @@
     <ID>CyclomaticComplexMethod:TimelineEpgPolicy.kt:fun moveTimelineEpgFocus: TimelineEpgFocusMove</ID>
     <ID>CyclomaticComplexMethod:TrackLabelPolicy.kt:fun humanCodecName: String?</ID>
     <ID>LargeClass:AppPlaybackRuntime.kt:AppPlaybackRuntime</ID>
+    <ID>LargeClass:AppProfileOwner.kt:AppProfileOwner : ConnectionProfileEditor</ID>
     <ID>LongMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$@OptIn(ExperimentalTvheadendApi::class) private suspend fun playRecordingLocked: PlaybackTargetResult?</ID>
     <ID>LongMethod:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun playLive: PlaybackTargetResult?</ID>
+    <ID>LongMethod:AppProfileOwner.kt:AppProfileOwner$private suspend fun switchActiveLocked: ServerProfileWriteResult</ID>
     <ID>LongMethod:ConnectionNoticeSource.kt:ConnectionNoticeSource$suspend fun run: Unit</ID>
     <ID>LongMethod:LogoInk.kt:fun inkFadingLogoParts: IntArray?</ID>
     <ID>LongMethod:SessionPlaybackPlayer.kt:SessionPlaybackPlayer$suspend fun observe</ID>
@@ -294,6 +310,7 @@
     <ID>MaxLineLength:TrackPreferences.kt:AudioFormatPreference.PREFER_STEREO -&gt; arrayOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG_L2, MimeTypes.AUDIO_MPEG)</ID>
     <ID>MaxLineLength:VideoDisplayMode.kt:(!matchesVideoRate(base.refreshRate, rate) &amp;&amp; base.alternativeRefreshRates.none { matchesVideoRate(it, rate) })</ID>
     <ID>MaxLineLength:VideoFrameRate.kt:internal</ID>
+    <ID>NestedBlockDepth:PhoneSetupServer.kt:PhoneSetupServer$private fun serve</ID>
     <ID>ReturnCount:AppPlaybackError.kt:fun AppPlaybackState.deviceFaultDetail: String?</ID>
     <ID>ReturnCount:AppPlaybackModels.kt:fun currentLivePlaybackSelection: LivePlaybackSelection?</ID>
     <ID>ReturnCount:AppPlaybackModels.kt:fun currentRecordingPlaybackSelection: RecordingPlaybackSelection?</ID>
@@ -314,6 +331,9 @@
     <ID>ReturnCount:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun resumeBufferRecoveryLocked</ID>
     <ID>ReturnCount:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun retryLiveRetirementLocked: Boolean</ID>
     <ID>ReturnCount:AppPlaybackRuntime.kt:AppPlaybackRuntime$private suspend fun stopPlayback: PlaybackStopResult</ID>
+    <ID>ReturnCount:AppProfileOwner.kt:AppProfileOwner$private suspend fun readSelectedConnection: ServerProfileReadResult</ID>
+    <ID>ReturnCount:AppProfileOwner.kt:AppProfileOwner$private suspend fun removeProfile: ServerProfileWriteResult</ID>
+    <ID>ReturnCount:AppProfileOwner.kt:AppProfileOwner$private suspend fun switchActiveLocked: ServerProfileWriteResult</ID>
     <ID>ReturnCount:AudioInterruptionController.kt:AudioInterruptionController$private suspend fun handleAudioInterruptionLocked</ID>
     <ID>ReturnCount:AudioInterruptionController.kt:AudioInterruptionController$suspend fun playWithAudioFocusLocked: TimeshiftCommandResult</ID>
     <ID>ReturnCount:ChannelSchedulePolicy.kt:fun scheduleHistoryStart: Long?</ID>
@@ -324,6 +344,13 @@
     <ID>ReturnCount:LiveRecoveryAttempts.kt:internal fun currentLiveRecoveryFence: LiveRecoveryFence?</ID>
     <ID>ReturnCount:LogoInk.kt:fun inkFadingLogoParts: IntArray?</ID>
     <ID>ReturnCount:NoticeCenter.kt:NoticeCenter$@Synchronized fun show: Boolean</ID>
+    <ID>ReturnCount:PhoneSetupHttp.kt:internal fun readPhoneRequest: PhoneRequestRead</ID>
+    <ID>ReturnCount:PhoneSetupHttp.kt:internal fun routePhoneRequest: PhoneRouteReply</ID>
+    <ID>ReturnCount:PhoneSetupHttp.kt:private fun openPhoneSubmission: PhoneRouteReply</ID>
+    <ID>ReturnCount:PhoneSetupMessage.kt:fun field: String?</ID>
+    <ID>ReturnCount:PhoneSetupMessage.kt:private fun readSubmission: PhoneSetupSubmission?</ID>
+    <ID>ReturnCount:PhoneSetupServer.kt:PhoneSetupServer$private fun serveOne: Boolean</ID>
+    <ID>ReturnCount:PhoneSetupServer.kt:PhoneSetupServer.Companion$fun start: PhoneSetupServer?</ID>
     <ID>ReturnCount:PlaybackAudioTracks.kt:PlaybackAudioTracks$fun onTrackSelectionParametersChanged</ID>
     <ID>ReturnCount:PlaybackAudioTracks.kt:PlaybackAudioTracks$suspend fun loadStoredAudioLocked: PlaybackTargetResult?</ID>
     <ID>ReturnCount:PlaybackErrorClassification.kt:internal fun classifyPlaybackError: String?</ID>
@@ -363,8 +390,11 @@
     <ID>ReturnCount:VideoDisplayMode.kt:fun nextBaseMode: DisplayModeSpec?</ID>
     <ID>ReturnCount:VideoFrameRate.kt:VideoFrameRateEstimator$@Synchronized fun estimate: Float?</ID>
     <ID>ReturnCount:VideoFrameRate.kt:VideoFrameRateEstimator$@Synchronized fun onFrame</ID>
+    <ID>ThrowsCount:AppProfileOwner.kt:AppProfileOwner$private suspend fun recoverServerProfile</ID>
+    <ID>ThrowsCount:PhoneSetupHttp.kt:private fun readHttpLine: String</ID>
     <ID>TooGenericExceptionCaught:AppProfileOwner.kt:AppProfileOwner$error: Exception</ID>
     <ID>TooGenericExceptionCaught:AppProfileOwner.kt:AppProfileOwner$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AppProfileOwner.kt:AppProfileOwner$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:AppProfileOwner.kt:AppProfileOwner$recoveryError: Throwable</ID>
     <ID>TooGenericExceptionCaught:SdkRuntimeOwner.kt:error: Throwable</ID>
     <ID>TooManyFunctions:AppPlaybackRuntime.kt:AppPlaybackRuntime</ID>
@@ -380,6 +410,8 @@
     <ID>TooManyFunctions:StartupBufferController.kt:StartupBufferController : ListenerAnalyticsListener</ID>
     <ID>TooManyFunctions:TimelineEpgPolicy.kt:at.bernhardberger.tvhplayer.core.TimelineEpgPolicy.kt</ID>
     <ID>TooManyFunctions:TimeshiftPresentationPolicy.kt:at.bernhardberger.tvhplayer.core.TimeshiftPresentationPolicy.kt</ID>
+    <ID>TooManyFunctions:UserProfileStore.kt:UserProfileStore</ID>
+    <ID>TooManyFunctions:UserProfileStore.kt:at.bernhardberger.tvhplayer.settings.UserProfileStore.kt</ID>
     <ID>TopLevelPropertyNaming:ProgrammeAgeRating.kt:// Long enough for FSK, FSF, PEGI, BBFC, MPAA and similar codes. private const val MaxRatingCodeLength = 6</ID>
     <ID>TopLevelPropertyNaming:TimelineEpgPolicy.kt:private const val GuideNowLeadSec = 30 * 60L</ID>
     <ID>UnusedParameter:StartupBufferController.kt:StartupBufferController$committed: Boolean</ID>

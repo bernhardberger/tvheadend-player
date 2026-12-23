@@ -122,7 +122,8 @@ internal fun SettingsScreen(
     }
     UserProfileSettings(navigation, users, profileOwner, onUseUserProfile, isCurrent) {
             profileLevels, editor, closeEditor, dialog, closeDialog ->
-        SettingsScreenNavigation(navigation, levels + profileLevels, initialFocusEnabled, contentPadding, backEnabled, isCurrent,
+        SettingsScreenNavigation(
+            navigation, levels + profileLevels, initialFocusEnabled, contentPadding, backEnabled, isCurrent,
             setup = editor ?: servers.setupContent(backEnabled && isCurrent && initialFocusEnabled, onGoHome),
             onCloseSetup = if (editor != null) closeEditor else servers::closeSetup,
             dialog = dialog ?: servers.dialogContent(),

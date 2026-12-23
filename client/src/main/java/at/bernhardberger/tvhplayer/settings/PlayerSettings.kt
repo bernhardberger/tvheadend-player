@@ -241,7 +241,9 @@ class PlayerSettingsStore(
     }
 
     suspend fun setAudioLanguages(languages: List<String>) {
-        dataStore.edit { it.setUserPreference(Keys.AUDIO_LANGUAGES, normalizeAudioLanguages(languages).joinToString(",")) }
+        dataStore.edit {
+            it.setUserPreference(Keys.AUDIO_LANGUAGES, normalizeAudioLanguages(languages).joinToString(","))
+        }
     }
 
     suspend fun setAudioLanguageSlot(slot: Int, language: String?) {
@@ -391,11 +393,13 @@ class PlayerSettingsStore(
 
         fun decodePlayerSettings(p: Preferences): PlayerSettings {
             return PlayerSettings(
-                adBreakMode = AdBreakMode.entries.firstOrNull { it.name == p.userPreference(Keys.AD_BREAK_MODE) } ?: AdBreakMode.ASK,
+                adBreakMode = AdBreakMode.entries.firstOrNull { it.name == p.userPreference(Keys.AD_BREAK_MODE) }
+                    ?: AdBreakMode.ASK,
                 skipCuts = p.userPreference(Keys.SKIP_CUTS) ?: true,
                 offerProgramStart = p.userPreference(Keys.OFFER_PROGRAM_START) ?: true,
                 continueAutomatically = p.userPreference(Keys.CONTINUE_AUTOMATICALLY) == true,
-                skipLanding = SkipLanding.entries.firstOrNull { it.name == p.userPreference(Keys.SKIP_LANDING) } ?: SkipLanding.END,
+                skipLanding = SkipLanding.entries.firstOrNull { it.name == p.userPreference(Keys.SKIP_LANDING) }
+                    ?: SkipLanding.END,
                 audioLanguages = normalizeAudioLanguages(p.userPreference(Keys.AUDIO_LANGUAGES)?.split(',').orEmpty()),
                 audioFormat = runCatching { p[Keys.AUDIO_FORMAT]?.let(AudioFormatPreference::valueOf) }
                     .getOrNull() ?: AudioFormatPreference.AUTOMATIC,
@@ -405,7 +409,8 @@ class PlayerSettingsStore(
                 frameRateSwitching = resolveFrameRateSwitching(p[Keys.FRAME_RATE_SWITCHING]),
                 tunnelingEnabled = p[Keys.TUNNELING_ENABLED] ?: false,
                 audioPassthroughEnabled = p[Keys.AUDIO_PASSTHROUGH_ENABLED] ?: true,
-                keepChannelMinutes = p.userPreference(Keys.KEEP_CHANNEL_MINUTES)?.takeIf { it in keepChannelMinuteChoices } ?: 20,
+                keepChannelMinutes =
+                    p.userPreference(Keys.KEEP_CHANNEL_MINUTES)?.takeIf { it in keepChannelMinuteChoices } ?: 20,
                 warmPlaybackMode = WarmPlaybackMode.entries.firstOrNull { it.name == p[Keys.WARM_PLAYBACK_MODE] }
                     ?: WarmPlaybackMode.ON,
                 startupBufferMillis = p[Keys.STARTUP_BUFFER_MILLIS]

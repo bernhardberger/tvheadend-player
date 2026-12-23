@@ -198,7 +198,8 @@ class PhoneSetupServer private constructor(
                 secrets.clear()
                 return null
             }
-            val server = PhoneSetupServer(listener, "${address.hostAddress}:${listener.localPort}", secrets, page.copyOf(), assets)
+            val server = PhoneSetupServer(
+                listener, "${address.hostAddress}:${listener.localPort}", secrets, page.copyOf(), assets)
             thread(name = "phone-setup", isDaemon = true) { server.serve() }
             return server
         }

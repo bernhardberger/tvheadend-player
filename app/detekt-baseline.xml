@@ -3,7 +3,13 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:AppConnectionViewModel.kt:AppConnectionViewModel$state is SessionState.Unavailable &amp;&amp; (state.reason.recoveryDisposition == SessionRecoveryDisposition.EXPLICIT_RETRY || allowAutomaticBackoff &amp;&amp; state.reason.recoveryDisposition == SessionRecoveryDisposition.AUTOMATIC_BACKOFF)</ID>
+    <ID>ComplexCondition:AppRoot.kt:!startupChooser &amp;&amp; !applianceLaunchActive &amp;&amp; navigationAllowed &amp;&amp; routingIsCurrent()</ID>
+    <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || warmPlaybackMode == null || (!simpleGuide &amp;&amp; warmPlaybackMode == WarmPlaybackMode.OFF)</ID>
     <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || warmPlaybackMode == null || warmPlaybackMode == WarmPlaybackMode.OFF</ID>
+    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; !startupChooser &amp;&amp; !settingsOnly &amp;&amp; noServerInUse &amp;&amp; routingIsCurrent()</ID>
+    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; (startsOver || redirectedBrowseEntry || deferredBackAction != DeferredResolvingBackAction.NONE)</ID>
+    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; awaitingSimpleConnection &amp;&amp; activeUser?.currentConnectionId != null &amp;&amp; !noServerInUse &amp;&amp; routingIsCurrent()</ID>
+    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; visibleLivePlayer != null &amp;&amp; (!isDvr || viewingPolicy.recordings)</ID>
     <ID>ComplexCondition:AppRoot.kt:startupReveal != null &amp;&amp; revealingTarget == null || revealingTarget?.matchesPlayerKey(currentDestination) == false || applianceLaunchState is ApplianceLaunchState.Pending || (applianceLaunchState is ApplianceLaunchState.Entering &amp;&amp; enteringLaunchTarget != revealingTarget)</ID>
     <ID>ComplexCondition:ChannelDrawer.kt:it.isFocused &amp;&amp; ownsInput() &amp;&amp; (focusedCatalog.isEmpty() || focusedCatalog == ids)</ID>
     <ID>ComplexCondition:ChannelSchedule.kt:!entered &amp;&amp; openingEventId == null || removed != null &amp;&amp; removed.id == openingEventId</ID>
@@ -14,6 +20,7 @@
     <ID>ComplexCondition:EpgGridScreen.kt:!guideActive || !indexCurrent || initialPositionDone || channels.isEmpty() || focusRows.size != channels.size</ID>
     <ID>ComplexCondition:EpgGridScreen.kt:!indexCurrent || !channelScopeState.settingsLoaded || channelViewModel.scope.value != channelScopeState || coverageTagId != channelScope.activeTagId || !initialPositionDone</ID>
     <ID>ComplexCondition:EpgGridScreen.kt:!indexCurrent || !initialPositionDone || focusRows.size != channels.size || channels.isEmpty()</ID>
+    <ID>ComplexCondition:EpgGridScreen.kt:(!simpleMode || simpleRecordings) &amp;&amp; initialPress &amp;&amp; programmeFocusOwned &amp;&amp; !panelOpen</ID>
     <ID>ComplexCondition:EpgGridScreen.kt:current != null &amp;&amp; lastFocusedEvent?.let { it.id == current.eventId &amp;&amp; it.stop.epochSeconds &lt;= nowSecProvider() } == true &amp;&amp; focusRows.getOrNull(current.channelIndex)?.events?.none { it.id == current.eventId } != false</ID>
     <ID>ComplexCondition:EpgGridScreen.kt:destinationEntryPending &amp;&amp; pendingPlayerReturn == null &amp;&amp; (target == null || waitForEntryProgramme) &amp;&amp; coverageRequest != null</ID>
     <ID>ComplexCondition:EpgGridScreen.kt:frontierRequest != null || pendingFrontierOrigin != null || channelFocusRequest != null || windowFocusRequest != null</ID>
@@ -29,14 +36,20 @@
     <ID>ComplexCondition:HomeScreen.kt:!menu &amp;&amp; !recordingIsRunning(entry) &amp;&amp; capability != null &amp;&amp; (action == RecordingOpenAction.START_OVER || action == RecordingOpenAction.RESUME)</ID>
     <ID>ComplexCondition:MainActivity.kt:MainStartupActivityKeyDispatcher$action == KeyEvent.ACTION_DOWN &amp;&amp; repeatCount == 0 &amp;&amp; contract.mode is MainStartupKeyMode.Actionable &amp;&amp; keyCode.isStartupActivationKey()</ID>
     <ID>ComplexCondition:PiconBox.kt:loaded &amp;&amp; transformation == null &amp;&amp; groundArgb != null &amp;&amp; inkSize != null &amp;&amp; prefetchGround != null</ID>
+    <ID>ComplexCondition:PlaybackOptionsSheet.kt:!leaveFocused &amp;&amp; !leaveConfirmationVisible &amp;&amp; (focusedPage == null || requesters.none { it.first == focusedPage })</ID>
     <ID>ComplexCondition:PlaybackOptionsSheet.kt:contentState != PlaybackTrackContentState.AVAILABLE &amp;&amp; !(quick &amp;&amp; offered &amp;&amp; contentState == PlaybackTrackContentState.EMPTY)</ID>
     <ID>ComplexCondition:PlayerActionRow.kt:tag == "player-pause" &amp;&amp; pauseUnavailableReason != null || tag == "player-schedule" &amp;&amp; !scheduleAvailable</ID>
     <ID>ComplexCondition:PlayerChromeControls.kt:(delta &lt; 0 &amp;&amp; target &lt; recordingRange.positionMs) || (delta &gt; 0 &amp;&amp; target &gt; recordingRange.positionMs)</ID>
+    <ID>ComplexCondition:PlayerErrorSurfaces.kt:!stillOwned() || !enabledNow || requesting || inProgress</ID>
     <ID>ComplexCondition:PlayerMotion.kt:!open &amp;&amp; visibility.isIdle &amp;&amp; !visibility.currentState &amp;&amp; retention.shown != null</ID>
+    <ID>ComplexCondition:PlayerRecordings.kt:choice != null || (selectedId != null &amp;&amp; focusedOnce &amp;&amp; focus == selectedId)</ID>
     <ID>ComplexCondition:PlayerTimeline.kt:!programmeWindow &amp;&amp; rewindableStartFraction != null &amp;&amp; currentProgress != null &amp;&amp; programmeTargetAvailable != false</ID>
     <ID>ComplexCondition:PlayerTimelinePresentationState.kt:LiveTimelinePresentationState$disposed || generation !== sourceGeneration || epoch != generation.positionSampleEpoch || generation.positionCommandsInFlight != 0</ID>
     <ID>ComplexCondition:PlayerTimelinePresentationState.kt:LiveTimelinePresentationState$pending?.acceptedSeek != null &amp;&amp; result.timingKnown &amp;&amp; pending.mappingTimeline?.describesSameSegment(result.timeline) == true &amp;&amp; result.playbackSeek === pending.acceptedSeek</ID>
     <ID>ComplexCondition:ProgrammeArtwork.kt:model == null || load.failed || (channelIcon != null &amp;&amp; load.needsFallback)</ID>
+    <ID>ComplexCondition:ProgrammeDetailsHost.kt:simpleMode &amp;&amp; !simpleRecordings || showContextMenu || pendingAction != null || pageOverlay</ID>
+    <ID>ComplexCondition:ProgrammeDetailsHost.kt:simpleMode &amp;&amp; action != BrowseContextAction.WATCH &amp;&amp; action != BrowseContextAction.DETAILS &amp;&amp; !(simpleShowGuide &amp;&amp; action == BrowseContextAction.SHOW_GUIDE) &amp;&amp; !(simpleRecordings &amp;&amp; simpleRecordingAction(action))</ID>
+    <ID>ComplexCondition:ProgrammeDetailsHost.kt:simpleMode &amp;&amp; retainPlayerSnapshot &amp;&amp; action == BrowseContextAction.WATCH &amp;&amp; watchingChannel != null &amp;&amp; programme.channelId == watchingChannel</ID>
     <ID>ComplexCondition:ProgrammeDetailsLayout.kt:!trapFocus &amp;&amp; ((delta &lt; 0 &amp;&amp; !scroll.canScrollBackward) || (delta &gt; 0 &amp;&amp; !scroll.canScrollForward))</ID>
     <ID>ComplexCondition:QuickZapPresentation.kt:!built[0] || !shown &amp;&amp; !expanded &amp;&amp; channelPeek == null</ID>
     <ID>ComplexCondition:RecordingsContent.kt:failure == null &amp;&amp; !stoppedEarly &amp;&amp; !watched &amp;&amp; timeLeft == null &amp;&amp; rule == null &amp;&amp; partialSize == null</ID>
@@ -53,6 +66,8 @@
     <ID>ComplexCondition:VideoPlayerScreen.kt:!contentAllowed &amp;&amp; !(startupOutcomeDelivered &amp;&amp; startupTarget != null &amp;&amp; initialStartupTarget == startupTarget)</ID>
     <ID>ComplexCondition:VideoPlayerScreen.kt:!screenActive || serverWait.presentation != null &amp;&amp; playbackRuntime.activeTarget.value == null || screenEntry == null</ID>
     <ID>ComplexCondition:VideoPlayerScreen.kt:initialStartupTarget == target &amp;&amp; !initialPlaybackAdopted &amp;&amp; !startupOutcomeDelivered &amp;&amp; selection != null &amp;&amp; intent != null</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:requestCurrent &amp;&amp; screenActive &amp;&amp; started == screenStarts &amp;&amp; !stillOwned() &amp;&amp; result?.isStarted != true</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:serverWait.presentation is MainStartupPresentation.Passive &amp;&amp; !layerState.scheduleOpen &amp;&amp; !layerState.recordingsOpen &amp;&amp; remoteKeys.channelNumberInput.isEmpty()</ID>
     <ID>CyclomaticComplexMethod:AppErrorText.kt:@StringRes internal fun AppErrorCondition.hintRes: Int?</ID>
     <ID>CyclomaticComplexMethod:AppErrorText.kt:@StringRes internal fun AppErrorCondition.titleRes: Int</ID>
     <ID>CyclomaticComplexMethod:AppErrorText.kt:@StringRes private fun AppErrorCondition.reasonRes: Int</ID>
@@ -76,6 +91,8 @@
     <ID>CyclomaticComplexMethod:ChannelsScreen.kt:@OptIn( androidx.compose.foundation.ExperimentalFoundationApi::class, at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class, ) @Composable internal fun ChannelsScreenContent</ID>
     <ID>CyclomaticComplexMethod:ColdStart.kt:@Composable internal fun rememberColdStart: ColdStart</ID>
     <ID>CyclomaticComplexMethod:CompactZapCard.kt:@Composable internal fun CompactZapCard</ID>
+    <ID>CyclomaticComplexMethod:ConnectionSetupSteps.kt:@Composable internal fun ConnectionSetupFlow</ID>
+    <ID>CyclomaticComplexMethod:ConnectionSetupSteps.kt:@Composable private fun SignInStep</ID>
     <ID>CyclomaticComplexMethod:DepthNavigation.kt:@Composable @OptIn(ExperimentalFoundationApi::class) private fun DepthStripPane</ID>
     <ID>CyclomaticComplexMethod:DepthNavigation.kt:@Composable fun DepthNavigation</ID>
     <ID>CyclomaticComplexMethod:DetailsBackdropContrast.kt:internal fun measuredDetailsDim: Float</ID>
@@ -98,6 +115,7 @@
     <ID>CyclomaticComplexMethod:HomeScreen.kt:@Composable @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) internal fun HomeScreen</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt:@Composable @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) internal fun HomeScreenContent</ID>
     <ID>CyclomaticComplexMethod:JourneyProfileActivity.kt:JourneyProfileActivity$override fun onCreate</ID>
+    <ID>CyclomaticComplexMethod:LivePlayerServerWait.kt:@Composable internal fun LivePlayerServerWait</ID>
     <ID>CyclomaticComplexMethod:MainStartupKeyCycleOwner.kt:MainStartupKeyCycleOwner$fun keyEvent: MainStartupKeyDecision</ID>
     <ID>CyclomaticComplexMethod:MainStartupPresentation.kt:fun mainStartupPresentation: MainStartupPresentation</ID>
     <ID>CyclomaticComplexMethod:PiconBox.kt:@Composable fun PiconBox</ID>
@@ -105,6 +123,7 @@
     <ID>CyclomaticComplexMethod:PlaybackOptionsSheet.kt:@Composable internal fun PlaybackOptionRow</ID>
     <ID>CyclomaticComplexMethod:PlaybackOptionsSheet.kt:@Composable internal fun PlaybackOptionsSheet</ID>
     <ID>CyclomaticComplexMethod:PlaybackOptionsSheet.kt:@Composable internal fun PlaybackOptionsSheetContent</ID>
+    <ID>CyclomaticComplexMethod:PlaybackOptionsSheet.kt:@Composable private fun PlaybackOptionsRoot</ID>
     <ID>CyclomaticComplexMethod:PlaybackOptionsSheet.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ColumnScope.TrackOptionsPage</ID>
     <ID>CyclomaticComplexMethod:PlaybackSeekbar.kt:@Composable fun PlaybackSeekbar</ID>
     <ID>CyclomaticComplexMethod:PlaybackStatsOverlay.kt:@Composable internal fun PlaybackStatsOverlay</ID>
@@ -116,13 +135,16 @@
     <ID>CyclomaticComplexMethod:PlayerChromeBarStatus.kt:internal fun PlayerChromeTimeline.Live.barPresentation: LiveBarPresentation</ID>
     <ID>CyclomaticComplexMethod:PlayerChromeControls.kt:@Composable internal fun PlayerChromeControls</ID>
     <ID>CyclomaticComplexMethod:PlayerErrorSurfaces.kt:@Composable internal fun LivePlayerAlertOverlay</ID>
+    <ID>CyclomaticComplexMethod:PlayerErrorSurfaces.kt:@Composable internal fun rememberSimpleRetry: SimpleRetry</ID>
     <ID>CyclomaticComplexMethod:PlayerInfoBar.kt:@Composable fun PlayerInfoBar</ID>
+    <ID>CyclomaticComplexMethod:PlayerRecordings.kt:@OptIn(ExperimentalTvheadendApi::class, ExperimentalFoundationApi::class) @Composable internal fun PlayerRecordings</ID>
     <ID>CyclomaticComplexMethod:PlayerTimeline.kt:@Composable fun PlayerTimelineBar</ID>
     <ID>CyclomaticComplexMethod:PlayerTimeline.kt:@Composable fun PlayerTimelineBlock</ID>
     <ID>CyclomaticComplexMethod:PlayerTimelinePresentationState.kt:LiveTimelinePresentationState$fun queueRelativeSeek</ID>
     <ID>CyclomaticComplexMethod:PlayerTimelinePresentationState.kt:LiveTimelinePresentationState$suspend fun sampleTimeshiftPresentation: AppTimeshiftState?</ID>
     <ID>CyclomaticComplexMethod:PlayerTopIdentity.kt:@Composable private fun RecentRow</ID>
     <ID>CyclomaticComplexMethod:PlayerVideoSurface.kt:@OptIn(UnstableApi::class) @Composable fun PlayerVideoSurface</ID>
+    <ID>CyclomaticComplexMethod:ProfileChooserScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ProfileChooserScreen</ID>
     <ID>CyclomaticComplexMethod:ProgrammeDetailsHost.kt:@OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) @Composable internal fun ProgrammeDetailsHost</ID>
     <ID>CyclomaticComplexMethod:ProgrammeDetailsLayout.kt:@Composable internal fun ScrollReadingBox</ID>
     <ID>CyclomaticComplexMethod:ProgrammeDetailsPage.kt:@Composable private fun DetailsActions</ID>
@@ -146,6 +168,9 @@
     <ID>CyclomaticComplexMethod:RecordingsScreen.kt:@OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) @Composable internal fun RecordingsScreenContent</ID>
     <ID>CyclomaticComplexMethod:SettingsAbout.kt:@Composable internal fun AboutReadingDialog</ID>
     <ID>CyclomaticComplexMethod:SettingsDepthRows.kt:internal fun settingsRow</ID>
+    <ID>CyclomaticComplexMethod:SettingsUserProfiles.kt:@Composable internal fun UserProfileSettings</ID>
+    <ID>CyclomaticComplexMethod:SettingsUserProfiles.kt:@Composable internal fun settingsUserProfileLevels: List&lt;DepthLevel&gt;</ID>
+    <ID>CyclomaticComplexMethod:SetupPhone.kt:@Composable internal fun PhoneSetupPanel</ID>
     <ID>CyclomaticComplexMethod:SetupWelcome.kt:@Composable internal fun SetupWelcome</ID>
     <ID>CyclomaticComplexMethod:SideRail.kt:@Composable internal fun SideRail</ID>
     <ID>CyclomaticComplexMethod:SideRail.kt:@Composable private fun DrawerNowPlayingControls</ID>
@@ -178,6 +203,7 @@
     <ID>LongMethod:ChannelsScreen.kt:@Composable fun ChannelBrowseContent</ID>
     <ID>LongMethod:ChannelsScreen.kt:@OptIn( androidx.compose.foundation.ExperimentalFoundationApi::class, at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class, ) @Composable internal fun ChannelsScreenContent</ID>
     <ID>LongMethod:CompactZapCard.kt:@Composable internal fun CompactZapCard</ID>
+    <ID>LongMethod:ConnectionSetupSteps.kt:@Composable private fun SignInStep</ID>
     <ID>LongMethod:DepthNavigation.kt:@Composable @OptIn(ExperimentalFoundationApi::class) private fun DepthStripPane</ID>
     <ID>LongMethod:DepthNavigation.kt:@Composable fun DepthNavigation</ID>
     <ID>LongMethod:EpgGridContent.kt:@Composable internal fun TimelineChannelRow</ID>
@@ -211,15 +237,19 @@
     <ID>LongMethod:PlaybackOptionsSheet.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ColumnScope.TrackOptionsPage</ID>
     <ID>LongMethod:PlaybackSeekbar.kt:@Composable fun PlaybackSeekbar</ID>
     <ID>LongMethod:PlaybackStatsOverlay.kt:@Composable internal fun PlaybackStatsOverlay</ID>
+    <ID>LongMethod:PlayerActionRow.kt:@Composable internal fun PlayerActionRow</ID>
     <ID>LongMethod:PlayerChannelBrowser.kt:@Composable internal fun PlayerChannelBrowser</ID>
+    <ID>LongMethod:PlayerChannelSchedule.kt:@Composable @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) internal fun PlayerChannelSchedule</ID>
     <ID>LongMethod:PlayerChrome.kt:@Composable internal fun PlayerChrome</ID>
     <ID>LongMethod:PlayerChromeControls.kt:@Composable internal fun PlayerChromeControls</ID>
+    <ID>LongMethod:PlayerRecordings.kt:@OptIn(ExperimentalTvheadendApi::class, ExperimentalFoundationApi::class) @Composable internal fun PlayerRecordings</ID>
     <ID>LongMethod:PlayerTimeline.kt:@Composable fun PlayerTimelineBar</ID>
     <ID>LongMethod:PlayerTimeline.kt:@Composable fun PlayerTimelineBlock</ID>
     <ID>LongMethod:PlayerTimelinePresentationState.kt:LiveTimelinePresentationState$fun queueRelativeSeek</ID>
     <ID>LongMethod:PlayerTopIdentity.kt:@Composable internal fun PlayerTopIdentity</ID>
     <ID>LongMethod:PlayerTopIdentity.kt:@Composable private fun RecentRow</ID>
     <ID>LongMethod:PlayerVideoSurface.kt:@OptIn(UnstableApi::class) @Composable fun PlayerVideoSurface</ID>
+    <ID>LongMethod:ProfileChooserScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ProfileChooserScreen</ID>
     <ID>LongMethod:ProgrammeDetailsHost.kt:@OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) @Composable internal fun ProgrammeDetailsHost</ID>
     <ID>LongMethod:ProgrammeDetailsPage.kt:@Composable private fun DetailsInformation</ID>
     <ID>LongMethod:ProgrammeDetailsPage.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun ProgrammeDetailsPage</ID>
@@ -241,6 +271,9 @@
     <ID>LongMethod:RecordingsScreen.kt:@Composable fun RecordingDetails</ID>
     <ID>LongMethod:RecordingsScreen.kt:@OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) @Composable internal fun RecordingsScreenContent</ID>
     <ID>LongMethod:SettingsDepthRows.kt:internal fun settingsRow</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable internal fun SettingsScreen</ID>
+    <ID>LongMethod:SettingsUserProfiles.kt:@Composable internal fun UserProfileSettings</ID>
+    <ID>LongMethod:SettingsUserProfiles.kt:@Composable internal fun settingsUserProfileLevels: List&lt;DepthLevel&gt;</ID>
     <ID>LongMethod:SetupWelcome.kt:@Composable internal fun SetupWelcome</ID>
     <ID>LongMethod:SideRail.kt:@Composable internal fun SideRail</ID>
     <ID>LongMethod:SideRail.kt:@Composable private fun NavigationDrawerScope.DrawerNowPlaying</ID>
@@ -925,6 +958,7 @@
     <ID>MaxLineLength:WatchingProgress.kt:watchingIndicator(event, nowSec) != ChannelPlaybackIndicator.NONE || programmeBehindLive(event) &amp;&amp; event.isRunning(nowSec)</ID>
     <ID>MaxLineLength:WhatsNewPolicy.kt:)</ID>
     <ID>NestedBlockDepth:HomeScreen.kt:@Composable @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class) internal fun HomeScreenContent</ID>
+    <ID>ReturnCount:AppRoot.kt:suspend fun changeUser</ID>
     <ID>ReturnCount:ApplianceLaunchRequests.kt:ApplianceLaunchRequests$@Synchronized fun resolve: ApplianceLaunchTarget?</ID>
     <ID>ReturnCount:ChannelNavigation.kt:ChannelNavigation$fun adjacentId: ChannelId?</ID>
     <ID>ReturnCount:ChannelNavigation.kt:ChannelNavigation$fun entryReadiness: ChannelNumberEntryReadiness</ID>
@@ -948,6 +982,7 @@
     <ID>ReturnCount:GuideViewport.kt:internal fun guideFocusWindowStart: Long</ID>
     <ID>ReturnCount:HomeActivityCard.kt:@Composable private fun activityTimesLine: String</ID>
     <ID>ReturnCount:HomeSectionsPolicy.kt:fun homeInitialFocus: HomeFocusKey?</ID>
+    <ID>ReturnCount:LivePlayerLayerState.kt:LivePlayerLayerState$fun handleRecordingsKey: Boolean</ID>
     <ID>ReturnCount:LivePlayerLayerState.kt:LivePlayerLayerState$fun handleScheduleKey: Boolean?</ID>
     <ID>ReturnCount:LivePlayerServerWait.kt:LivePlayerServerWaitState$fun consumesKey: Boolean</ID>
     <ID>ReturnCount:MainActivity.kt:MainStartupActivityKeyDispatcher$fun dispatch: Boolean</ID>
@@ -955,6 +990,7 @@
     <ID>ReturnCount:MainStartupLoadingFeedback.kt:MainStartupLoadingTiming$fun elapsedMillis: Long</ID>
     <ID>ReturnCount:MainStartupPresentation.kt:fun coldStartPresentation: MainStartupPresentation</ID>
     <ID>ReturnCount:MainStartupPresentation.kt:fun mainStartupPresentation: MainStartupPresentation</ID>
+    <ID>ReturnCount:MainStartupPresentation.kt:internal fun MainStartupPresentation.withoutConnectionSettings: MainStartupPresentation</ID>
     <ID>ReturnCount:NavigationEdgeFade.kt:NavigationTabOverflowState$fun availableFadeWidthPx: Float</ID>
     <ID>ReturnCount:NavigationEdgeFade.kt:NavigationTabOverflowState$fun trailingHintWidthPx: Float</ID>
     <ID>ReturnCount:PlaybackKeyPolicy.kt:fun playerKeyAction: PlayerKeyAction</ID>
@@ -976,6 +1012,7 @@
     <ID>ReturnCount:SideRail.kt:@Composable internal fun Modifier.browseScreenBackdrop: Modifier</ID>
     <ID>ReturnCount:TestCredentialProvisioner.kt:TestCredentialProvisioner$private fun readPayload: TestCredentialPayload?</ID>
     <ID>ReturnCount:TestCredentialProvisioner.kt:internal fun validateTestCredentialPayload: TestCredentialPayload?</ID>
+    <ID>ReturnCount:VideoPlayerScreen.kt:fun recordProgramme</ID>
     <ID>ReturnCount:VideoPlayerScreen.kt:fun tuneAdjacentChannel: Boolean</ID>
     <ID>ReturnCount:VideoPlayerScreen.kt:fun: Boolean</ID>
     <ID>ReturnCount:VideoPlayerScreen.kt:internal fun CoroutineScope.scheduleChannelZap: Job?</ID>

@@ -130,7 +130,8 @@ internal class PhoneSetupPage(
         val configuration = context.resources.configuration
         val saved = prefill.takeIf { mode == SetupMode.EDIT }
         val options = if (mode == SetupMode.PASSWORD) "" else found.take(8).mapIndexed { index, server ->
-            """<option value="${index + 1}" data-host="${escape(server.host.take(255))}" data-port="${server.port}">${escape(server.name.take(160))}</option>"""
+            """<option value="${index + 1}" data-host="${escape(server.host.take(255))}" """ +
+                """data-port="${server.port}">${escape(server.name.take(160))}</option>"""
         }.joinToString("")
         val fields = mapOf(
             "locale_tag" to configuration.locales[0].toLanguageTag(),

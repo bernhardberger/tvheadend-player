@@ -310,7 +310,8 @@ internal fun LivePlayerRouteContent(
     onGuideReturnConsumed: () -> Unit = {},
     returningToRecording: DvrEntryId? = null,
     onRecordingReturnConsumed: () -> Unit = {},
-    onPlayFromRecordings: (suspend (ChannelId, RecordingPlaybackSelection, RecordingPlaybackStart, () -> Unit) -> Boolean)? = null,
+    onPlayFromRecordings:
+        (suspend (ChannelId, RecordingPlaybackSelection, RecordingPlaybackStart, () -> Unit) -> Boolean)? = null,
     onLeaveSimpleMode: () -> Unit = {},
     onSimpleReconnect: suspend (() -> Boolean) -> Unit,
 ) {

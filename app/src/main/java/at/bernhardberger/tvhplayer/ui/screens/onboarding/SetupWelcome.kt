@@ -204,7 +204,8 @@ internal fun SetupWelcome(
         )
         if (onWelcome && !showPhone) {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = WelcomeActionBottom)) {
-                WelcomeContinue(state, Modifier.graphicsLayer { alpha = reveal.value }, hasPhone = false, focus = tvFocus)
+                WelcomeContinue(
+                    state, Modifier.graphicsLayer { alpha = reveal.value }, hasPhone = false, focus = tvFocus)
             }
         }
     }

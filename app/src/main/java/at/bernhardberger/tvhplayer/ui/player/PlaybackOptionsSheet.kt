@@ -750,7 +750,8 @@ private fun PlaybackOptionsRoot(
     var leaveFocused by remember { mutableStateOf(false) }
     var restoreLeaveFocus by remember { mutableStateOf(false) }
     LaunchedEffect(requesters.map { it.first }) {
-        if (!leaveFocused && !leaveConfirmationVisible && (focusedPage == null || requesters.none { it.first == focusedPage })) {
+        if (!leaveFocused && !leaveConfirmationVisible &&
+            (focusedPage == null || requesters.none { it.first == focusedPage })) {
             val target = requesters.lastOrNull { it.first.ordinal <= initialPage.ordinal } ?: requesters.first()
             androidx.compose.runtime.withFrameNanos { }
             target.second.requestFocus()

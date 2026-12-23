@@ -97,7 +97,8 @@ internal fun PlayerRecordings(
             start != null -> onPlay(RecordingPlaybackSelection(owner, id), start) { showUnavailable(id) }
             action == RecordingOpenAction.RESUME_CHOICE -> choice = id
             else -> onPlay(RecordingPlaybackSelection(owner, id),
-                if (action == RecordingOpenAction.RESUME) RecordingPlaybackStart.RESUME else RecordingPlaybackStart.START_OVER,
+                if (action == RecordingOpenAction.RESUME) RecordingPlaybackStart.RESUME
+                    else RecordingPlaybackStart.START_OVER,
             ) { showUnavailable(id) }
         }
     }
@@ -131,7 +132,8 @@ internal fun PlayerRecordings(
                                 val channel = entry.channelId?.let(observation::channel)
                                 RecordingListRow(
                                     entry = entry, piconPath = channel?.icon,
-                                    resumePosition = offeredResumePosition(observation.recordingPlaybackAdmission(entry)),
+                                    resumePosition =
+                                        offeredResumePosition(observation.recordingPlaybackAdmission(entry)),
                                     selected = false, focusTarget = index == selectedIndex, selectedFocus = rowFocus,
                                     modifier = Modifier.playerListRowFocus(index, entries.lastIndex),
                                     onFocused = { focus = entry.id },

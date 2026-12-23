@@ -325,7 +325,8 @@ private val movedUserKeys = setOf(
     "recordingsGrouping", "recordingsSort", "recordingsShow", "recordingsRecordingNowFolder",
 )
 private val movedUserKeyPrefixes = listOf("homeSection", "channelsProgramArt", "channelsChannelNames")
-private val movedConnectionKeys = setOf("activeTag", "visibleScopes", "lastChannel", "recentChannels", "recentRecordings")
+private val movedConnectionKeys =
+    setOf("activeTag", "visibleScopes", "lastChannel", "recentChannels", "recentRecordings")
 private val movedTrackKeys = listOf(
     "explicit_audio_choices_v1", "channel_subtitle_choices_v1", "recording_audio_choices_v1",
     "recording_subtitle_choices_v1",

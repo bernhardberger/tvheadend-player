@@ -523,7 +523,8 @@ private fun PhoneEntryAction(state: ConnectionSetupState, requester: FocusReques
         ),
         icon = AppR.drawable.ic_smartphone,
         onClick = state::enterPhone,
-        modifier = Modifier.focusRequester(requester).onFocusChanged { onFocus(it.isFocused) }.testTag("setup-phone-entry"),
+        modifier =
+            Modifier.focusRequester(requester).onFocusChanged { onFocus(it.isFocused) }.testTag("setup-phone-entry"),
     )
 }
 
@@ -645,7 +646,11 @@ private fun FailureStep(state: ConnectionSetupState, failure: SetupFailure) {
     val reason = if (failure.showsHint) text.paragraph(failure.condition) else text.reason(failure.condition)
     val failureBody = if (state.mode.keepsSavedConnection)
         stringResource(R.string.onboarding_edit_failure_body, reason) else reason
-    val body = if (state.phoneCanRetry) "$failureBody\n${stringResource(R.string.phone_setup_correct_on_phone)}" else failureBody
+    val body = if (state.phoneCanRetry) {
+        "$failureBody\n${stringResource(R.string.phone_setup_correct_on_phone)}"
+    } else {
+        failureBody
+    }
     val actions = failure.actionsFor(state.mode)
     var focused by remember(actions) { mutableStateOf(actions.firstOrNull()) }
     GuidedStepCenteredLayout(

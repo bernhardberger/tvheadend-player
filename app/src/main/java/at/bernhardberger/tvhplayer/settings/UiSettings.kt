@@ -66,11 +66,14 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
         UiSettings(
             whatsNewSeenVersion = preferences[Keys.WHATS_NEW_SEEN_VERSION],
             recordingsView = DvrArchiveView(
-                grouping = DvrArchiveGrouping.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_GROUPING) }
+                grouping = DvrArchiveGrouping.entries
+                    .firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_GROUPING) }
                     ?: DvrArchiveGrouping.FLAT,
-                sort = DvrArchiveSort.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SORT) }
+                sort = DvrArchiveSort.entries
+                    .firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SORT) }
                     ?: DvrArchiveSort.NEWEST,
-                show = DvrArchiveShow.entries.firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SHOW) }
+                show = DvrArchiveShow.entries
+                    .firstOrNull { it.name == preferences.userPreference(Keys.RECORDINGS_SHOW) }
                     ?: DvrArchiveShow.ALL,
                 recordingNowFolder = preferences.userPreference(Keys.RECORDINGS_RECORDING_NOW) ?: true,
             ),
@@ -88,7 +91,8 @@ class UiSettingsStore(private val dataStore: DataStore<Preferences>) {
             },
             recordingProfileId = preferences[Keys.RECORDING_PROFILE]?.takeIf(String::isNotBlank)?.let(::DvrConfigId),
             channelsView = resolveChannelsView(
-                preferences.userPreference(Keys.CHANNELS_LAYOUT), { preferences.userPreference(Keys.channelsChannelNames(it)) },
+                preferences.userPreference(Keys.CHANNELS_LAYOUT),
+                { preferences.userPreference(Keys.channelsChannelNames(it)) },
             ) { preferences.userPreference(Keys.channelsProgramArt(it)) },
             guideView = resolveGuideView(
                 preferences.userPreference(Keys.GUIDE_ROWS), preferences.userPreference(Keys.GUIDE_HEADLINE),

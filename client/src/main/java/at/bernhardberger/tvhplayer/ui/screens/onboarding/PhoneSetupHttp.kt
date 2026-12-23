@@ -163,7 +163,8 @@ internal fun routePhoneRequest(
             }
             else -> PhoneRouteReply(404, state)
         }
-        "POST" -> if (suffix == "/submit") openPhoneSubmission(request.body, secrets, state) else PhoneRouteReply(404, state)
+        "POST" -> if (suffix == "/submit") openPhoneSubmission(request.body, secrets, state)
+            else PhoneRouteReply(404, state)
         else -> PhoneRouteReply(404, state)
     }
 }

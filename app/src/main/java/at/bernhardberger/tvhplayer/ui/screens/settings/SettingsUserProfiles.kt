@@ -60,7 +60,8 @@ internal fun settingsUserProfileLevels(
             profiles.profiles.forEach { profile ->
                 val row = userProfileRowId(profile.id)
                 val active = profile.id == profiles.active?.id
-                val modeInfo = if (active) stringResource(R.string.settings_profiles_in_use_mode, modeLabel(profile.mode))
+                val modeInfo =
+                    if (active) stringResource(R.string.settings_profiles_in_use_mode, modeLabel(profile.mode))
                     else modeLabel(profile.mode)
                 val info = if (profile.currentConnectionId == null)
                     stringResource(R.string.settings_profiles_no_connection, modeInfo) else modeInfo
@@ -96,12 +97,15 @@ internal fun settingsUserProfileLevels(
                     onClick = { if (!switching) onUse(profile.id) }))
                 add(settingsRow("profile-name", stringResource(R.string.settings_profiles_name), profile.name,
                     icon = AppR.drawable.ic_edit, onClick = { onEditName(profile.id) }))
-                add(settingsRow("profile-mode", mode, modeLabel(profile.mode), child = modeLevel, icon = AppR.drawable.ic_tune))
+                add(settingsRow(
+                    "profile-mode", mode, modeLabel(profile.mode), child = modeLevel, icon = AppR.drawable.ic_tune))
                 if (profile.mode == UserProfileMode.SIMPLE) {
-                    add(settingsRow("profile-pause-and-rewind", stringResource(R.string.settings_profiles_pause_and_rewind),
+                    add(settingsRow(
+                        "profile-pause-and-rewind", stringResource(R.string.settings_profiles_pause_and_rewind),
                         supporting = stringResource(R.string.settings_profiles_pause_and_rewind_description),
                         icon = AppR.drawable.ic_pause,
-                        checked = profile.pauseAndRewind, onClick = { onPauseAndRewind(profile.id, !profile.pauseAndRewind) }))
+                        checked = profile.pauseAndRewind,
+                        onClick = { onPauseAndRewind(profile.id, !profile.pauseAndRewind) }))
                     add(settingsRow("profile-guide", stringResource(R.string.nav_epg),
                         supporting = stringResource(R.string.settings_profiles_guide_description),
                         icon = AppR.drawable.ic_event,
@@ -203,8 +207,11 @@ internal fun UserProfileSettings(
                 question = stringResource(R.string.settings_profiles_remove_question),
                 subject = ConfirmationSubject.Rule(AppR.drawable.ic_person, profile.name, modeLabel(profile.mode)),
                 sentence = stringResource(R.string.settings_profiles_remove_description),
-                safe = ConfirmationChoice(stringResource(R.string.settings_profiles_keep), AppR.drawable.ic_close, "keep-user-profile"),
-                action = ConfirmationChoice(stringResource(R.string.settings_profiles_remove), AppR.drawable.ic_delete_outlined, "confirm-remove-user-profile"),
+                safe = ConfirmationChoice(
+                    stringResource(R.string.settings_profiles_keep), AppR.drawable.ic_close, "keep-user-profile"),
+                action = ConfirmationChoice(
+                    stringResource(R.string.settings_profiles_remove), AppR.drawable.ic_delete_outlined,
+                    "confirm-remove-user-profile"),
                 onDismiss = closeDialog,
                 onConfirm = {
                     closeDialog()
@@ -232,7 +239,8 @@ internal fun UserProfileNameEditor(
     var saving by remember { mutableStateOf(false) }
     SettingsNameEditor(
         initialName = edited?.name.orEmpty(),
-        title = stringResource(if (edited == null) R.string.settings_profiles_add else R.string.settings_profiles_rename),
+        title =
+            stringResource(if (edited == null) R.string.settings_profiles_add else R.string.settings_profiles_rename),
         body = stringResource(R.string.settings_profiles_name_guidance),
         fieldLabel = stringResource(R.string.settings_profiles_name),
         fieldTag = "user-profile-name-field",

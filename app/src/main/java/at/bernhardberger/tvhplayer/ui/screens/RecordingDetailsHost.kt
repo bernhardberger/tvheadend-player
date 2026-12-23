@@ -14,6 +14,7 @@ import at.bernhardberger.tvhplayer.core.*
 import at.bernhardberger.tvhplayer.notices.*
 import at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection
 import at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeDetailsPage
 import at.bernhardberger.tvhplayer.ui.components.LocalWatchingTarget
@@ -52,7 +53,7 @@ internal fun RecordingDetailsHost(
     backEnabled: Boolean = true,
     visibilityAlpha: State<Float>? = null,
     onRuleEditorActive: (Boolean) -> Unit = {},
-    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
 ) {
     val departing = LocalPlayerEntryHandoff.current?.departing == true
     val entryPending = rememberPlayerEntryPending()
@@ -77,7 +78,8 @@ internal fun RecordingDetailsHost(
     }
     val channel = opened.channelId?.let(displayObservation::channel)
     val playing = capability != null && playingId == opened.id
-    val canModify = !viewingPolicy.simpleMode && capability != null && (displayObservation.sessionState as? SessionState.Ready)
+    val canModify = !viewingPolicy.simpleMode && capability != null &&
+        (displayObservation.sessionState as? SessionState.Ready)
         ?.capabilities?.dvrWrite == CapabilityAccess.ALLOWED
     val actions = recordingDetailsActions(opened, admission, canModify,
         channel != null, playing = playing, nowSec = displayNowSec,

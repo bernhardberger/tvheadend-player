@@ -7,11 +7,33 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -27,7 +49,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -102,10 +132,12 @@ internal fun ProfileChooserScreen(
                 val ids = profiles.profiles.map { it.id }
                 val focusers = remember(ids) { ids.associateWith { FocusRequester() } }
                 val colorIndices = remember(ids) { avatarColors(ids) }
-                val activeLabel = stringResource(if (atStartup) R.string.profile_chooser_last_used else R.string.settings_profiles_active)
+                val activeLabel = stringResource(
+                    if (atStartup) R.string.profile_chooser_last_used else R.string.settings_profiles_active)
                 val add = remember { FocusRequester() }
                 val canAdd = profiles.active?.currentConnectionId != null
-                val addUnavailable = if (canAdd) null else stringResource(R.string.settings_profiles_add_needs_connection)
+                val addUnavailable = if (canAdd) null
+                    else stringResource(R.string.settings_profiles_add_needs_connection)
                 val avatar = focusers[focusedId] ?: focusers[profiles.active?.id] ?: focusers.values.firstOrNull()
                 LaunchedEffect(initialFocusEnabled, ids, editing) {
                     if (initialFocusEnabled) {
@@ -127,7 +159,8 @@ internal fun ProfileChooserScreen(
                         bottom = contentPadding.calculateBottomPadding()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(R.string.profile_chooser_title), style = MaterialTheme.typography.headlineMedium,
+                    Text(
+                        stringResource(R.string.profile_chooser_title), style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(scrollInsets).semantics { heading() })
                     Spacer(Modifier.height(32.dp))
@@ -141,7 +174,8 @@ internal fun ProfileChooserScreen(
                         val platform = LocalBringIntoViewSpec.current
                         val density = LocalDensity.current
                         val slotPx = with(density) { slotWidth.roundToPx() }
-                        val safePx = with(density) { maxWidth.roundToPx() - scrollStart.roundToPx() - scrollEnd.roundToPx() }
+                        val safePx =
+                            with(density) { maxWidth.roundToPx() - scrollStart.roundToPx() - scrollEnd.roundToPx() }
                         val bringIntoView = remember(platform, density, scrollInsets, direction) {
                             with(density) {
                                 InsetBringIntoViewSpec(platform, scrollInsets.calculateLeftPadding(direction).toPx(),
@@ -152,7 +186,8 @@ internal fun ProfileChooserScreen(
                             Row(Modifier.horizontalScroll(scroll).focusGroup().padding(scrollInsets)) {
                                 profiles.profiles.forEachIndexed { index, profile ->
                                     key(profile.id) {
-                                        ProfileAvatarChoice(profile, activeLabel.takeIf { profile.id == profiles.active?.id },
+                                        ProfileAvatarChoice(
+                                            profile, activeLabel.takeIf { profile.id == profiles.active?.id },
                                             colorIndices.getValue(profile.id), slotWidth,
                                             showCaption = {
                                                 // Leave avatar-only hints at the edges, not clipped labels.
@@ -181,7 +216,8 @@ internal fun ProfileChooserScreen(
                     }
                     if (addUnavailable != null) {
                         Text(addUnavailable, modifier = Modifier.clearAndSetSemantics {},
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                     if (pending != null) {
                         Text(stringResource(R.string.profile_chooser_switching),
@@ -231,7 +267,8 @@ private fun ProfileAvatarChoice(
         }.testTag("profile-chooser-${profile.id}"),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent)) {
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent, focusedContainerColor = Color.Transparent)) {
         Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.height(170.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val size = if (focused) 152.dp else 120.dp

@@ -82,7 +82,8 @@ internal class PlaybackSubtitleTracks(
         }
         return when {
             !targetCommands.isOpen() -> PlaybackTargetResult.SHUT_DOWN
-            profileOwner.serverProfile.value !== profile || profileOwner.playbackUserConnection != profileId || !canApply() ->
+            profileOwner.serverProfile.value !== profile || profileOwner.playbackUserConnection != profileId ||
+                !canApply() ->
                 PlaybackTargetResult.NOT_READY
             else -> {
                 selection.useProfile(profile, player)

@@ -8,6 +8,7 @@ import at.bernhardberger.tvheadend.sdk.core.*
 import at.bernhardberger.tvhplayer.core.*
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import at.bernhardberger.tvhplayer.ui.LocalWarmPlayback
 import at.bernhardberger.tvhplayer.ui.WarmPlaybackScrim
 import at.bernhardberger.tvhplayer.ui.components.ProgrammeDetailsPage
@@ -102,7 +103,7 @@ internal fun RecordingPlayerDetails(
     onPlayRecording: (at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection, at.bernhardberger.tvheadend.sdk.media3.RecordingPlaybackStart) -> Unit,
     onClose: () -> Unit,
     onShowGuide: (ChannelId, EpgEvent?) -> Unit = { _, _ -> },
-    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
 ) {
     PlayerDetailsSurface {
         at.bernhardberger.tvhplayer.ui.screens.RecordingDetailsHost(

@@ -201,7 +201,9 @@ internal fun PlayerChromeControls(
     val skipShown = actions.skip != null
     val guideShown = actions.onGuide != null
     val recordingsShown = actions.onRecordings != null
-    LaunchedEffect(actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown, initialFocus, guideShown, recordingsShown) {
+    LaunchedEffect(
+        actions.active, restoreFocus, seekable, pausable, pageActive, audioShown, skipShown, initialFocus, guideShown,
+        recordingsShown) {
         if (actions.active && pageActive) {
             val target = when (restoreFocus) {
                 null -> null

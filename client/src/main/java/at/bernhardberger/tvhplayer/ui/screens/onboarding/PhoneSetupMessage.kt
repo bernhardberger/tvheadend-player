@@ -38,7 +38,8 @@ internal class PhoneSetupSecrets(token: ByteArray, private val key: ByteArray, v
 
     fun accepts(token: String): Boolean = MessageDigest.isEqual(tokenBytes, token.encodeToByteArray())
 
-    fun url(authority: String): String = "http://$authority/s/${tokenBytes.decodeToString()}#${base64Url.encodeToString(key)}"
+    fun url(authority: String): String =
+        "http://$authority/s/${tokenBytes.decodeToString()}#${base64Url.encodeToString(key)}"
 
     fun open(body: ByteArray): PhoneMessage {
         val plaintext = try {

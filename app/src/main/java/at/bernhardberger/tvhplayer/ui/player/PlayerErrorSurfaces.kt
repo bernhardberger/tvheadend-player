@@ -183,7 +183,8 @@ internal fun LivePlayerAlertOverlay(
         // Whatever retries by itself shows the ring; the error icon is for alerts that need the viewer.
         busy = simpleMode || shown is LivePlayerAlert.Recovering || condition == AppErrorCondition.RECONNECTING,
         footnote = last?.second,
-        actions = actions.filter { it != AppErrorAction.CONNECTION_SETTINGS || onConnectionSettings != null }.map { action ->
+        actions =
+            actions.filter { it != AppErrorAction.CONNECTION_SETTINGS || onConnectionSettings != null }.map { action ->
             TvRecoveryAction(text.label(action)) {
                 when (action) {
                     AppErrorAction.RETRY -> when {
@@ -315,7 +316,8 @@ internal fun rememberSimpleRetry(
         2 -> 20_000L
         else -> 30_000L
     } else null
-    val seconds = rememberReconnectSeconds(ownership to attempt.takeIf { running }, retryDelayMillis, running) { request(false) }
+    val seconds =
+        rememberReconnectSeconds(ownership to attempt.takeIf { running }, retryDelayMillis, running) { request(false) }
     return SimpleRetry(seconds, requesting || inProgress) { request(true) }
 }
 

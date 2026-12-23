@@ -82,7 +82,8 @@ internal class ForegroundPlaybackLifecycle {
         if (!foreground) return ForegroundPlaybackAction.None
         foreground = false
         if (simpleLiveChannel != null) {
-            backgroundedTarget = BackgroundedPlaybackTarget.Live(simpleLiveChannel, intent = targetIntent, simple = true)
+            backgroundedTarget =
+                BackgroundedPlaybackTarget.Live(simpleLiveChannel, intent = targetIntent, simple = true)
             return if (activeTarget is AppPlaybackTarget.Live) ForegroundPlaybackAction.StopLive
             else ForegroundPlaybackAction.None
         }

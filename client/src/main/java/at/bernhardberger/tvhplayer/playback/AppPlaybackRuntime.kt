@@ -1159,11 +1159,13 @@ class AppPlaybackRuntime(
         targetCommands.readIfOpen {
             val (failure, failureIntent) = publishedLiveFailure ?: return@readIfOpen null
             failure.takeIf {
-                it === state && it === presentation.state.value && ownsLiveOutcome(channel, intent, it.target, failureIntent)
+                it === state && it === presentation.state.value &&
+                    ownsLiveOutcome(channel, intent, it.target, failureIntent)
             }
         }
 
-    private fun ownsLiveOutcome(channel: ChannelId, minimumIntent: Long?, target: AppPlaybackTarget?, intent: Long): Boolean =
+    private fun ownsLiveOutcome(
+        channel: ChannelId, minimumIntent: Long?, target: AppPlaybackTarget?, intent: Long): Boolean =
         target is AppPlaybackTarget.Live && !isPlaybackIntentStopped(intent) &&
             ownsCurrentLiveOutcome(channel, minimumIntent, target, intent, playbackRequests.get())
 
@@ -1421,7 +1423,8 @@ class AppPlaybackRuntime(
         startupBuffer?.targetInstalling(live = true)
         backgroundRecordingEpoch = null
         // Read before the SDK can replace the player's source for this install.
-        val install = LiveInstallAttribution(sourceGeneration = playerSources, selection = selection, intent = attemptIntent)
+        val install =
+            LiveInstallAttribution(sourceGeneration = playerSources, selection = selection, intent = attemptIntent)
         liveInstall = install
         val result = try { installTargetForPresentation(
             expectedPresentationEpoch = expectedPresentationEpoch,
@@ -1445,7 +1448,8 @@ class AppPlaybackRuntime(
                     stopOtherKindBeforeInstall(live = true, expectedPresentationEpoch)
                     stopForFreshDecoder(recoveryFence, liveZap = true)
                     if (!offerOwnerMatches()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
-                    installLiveTarget(selection, liveOptions, offer, expectedPresentationEpoch, stillEligible, retainInterruptionMute)
+                    installLiveTarget(
+                        selection, liveOptions, offer, expectedPresentationEpoch, stillEligible, retainInterruptionMute)
                 }
             },
             onStarted = started@{
@@ -1795,7 +1799,8 @@ class AppPlaybackRuntime(
             val adoptsRecording = recordingId != null && _recordingSelection.value?.recordingId == recordingId &&
                 _activeTarget.value == AppPlaybackTarget.Recording(recordingId)
             val adoptsLiveFailure = returningFromLiveGuide != null && publishedLiveFailure?.let { (failure, generation) ->
-                failure === presentation.state.value && failure.target == AppPlaybackTarget.Live(returningFromLiveGuide) &&
+                failure === presentation.state.value &&
+                    failure.target == AppPlaybackTarget.Live(returningFromLiveGuide) &&
                     generation == current
             } == true
             when {
@@ -2331,7 +2336,8 @@ class AppPlaybackRuntime(
                 val simpleLiveChannel = if (simpleContinuation) {
                     attemptedChannel
                         ?: (_activeTarget.value as? AppPlaybackTarget.Live)?.channelId
-                        ?: ((presentation.state.value as? AppPlaybackState.Failed)?.target as? AppPlaybackTarget.Live)?.channelId
+                        ?: (presentation.state.value as? AppPlaybackState.Failed)
+                            ?.let { it.target as? AppPlaybackTarget.Live }?.channelId
                 } else null
                 // A failed attempt can own the current channel without a committed subscription.
                 // Do not remember it under the intent of a newer, queued channel choice.
@@ -3389,7 +3395,9 @@ class AppPlaybackRuntime(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {
-                publishAttributedFailure(AppPlaybackState.Failed(AppPlaybackFailureReason.OTHER, target = obligation.target), obligation.intent)
+                publishAttributedFailure(
+                    AppPlaybackState.Failed(AppPlaybackFailureReason.OTHER, target = obligation.target),
+                    obligation.intent)
                 return false
             }
             when (result.outcome) {
@@ -3399,13 +3407,16 @@ class AppPlaybackRuntime(
                     if (epoch != null && activeTargetEpoch == epoch &&
                         player.currentMediaItem === ownedMediaItem
                     ) presentationEpoch.publishIfCurrent(epoch) {
-                        publishAttributedFailure(AppPlaybackState.Failed(AppPlaybackFailureReason.OTHER, target = obligation.target), obligation.intent)
+                        publishAttributedFailure(
+                            AppPlaybackState.Failed(AppPlaybackFailureReason.OTHER, target = obligation.target),
+                            obligation.intent)
                     }
                     return false
                 }
                 else -> {
                     publishAttributedFailure(recoveryExhaustedState(result,
-                        PlaybackRecoveryReason.LIVE_BUFFER_EXHAUSTED_RETIREMENT_FAILED, obligation.target), obligation.intent)
+                        PlaybackRecoveryReason.LIVE_BUFFER_EXHAUSTED_RETIREMENT_FAILED, obligation.target),
+                        obligation.intent)
                     return false
                 }
             }

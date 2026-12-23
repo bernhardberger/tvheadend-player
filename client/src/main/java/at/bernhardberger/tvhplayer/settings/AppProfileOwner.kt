@@ -272,7 +272,8 @@ class AppProfileOwner(
         label: String?,
     ) {
         validateServerAddress(host, htspPort)
-        submit(SavePasswordServerCommand(host, htspPort, username, password, ServerProfileSummary.normalizeLabel(label)))
+        submit(
+            SavePasswordServerCommand(host, htspPort, username, password, ServerProfileSummary.normalizeLabel(label)))
     }
 
     override suspend fun clearProfile() {
@@ -327,7 +328,8 @@ class AppProfileOwner(
 
     /**
      * Another profile already stores this login, so the active profile shares it. [password] replaces
-     * the stored one only when setup signed in with it (even if that session has dropped since) or the stored one can't be read;
+     * the stored one only when setup signed in with it (even if that session has dropped since) or the stored one
+     * can't be read;
      * "Save anyway" after a failed test must not break the connection for the other profile.
      */
     private suspend fun attachStored(
@@ -607,13 +609,18 @@ class AppProfileOwner(
                                         // The user selection did not commit. The SDK's prior stored
                                         // selection can differ from the prior logical connection.
                                         val rollbackFailed = persisted && (previousStoredId == null ||
-                                            profileStore.setActive(previousStoredId) !is ServerProfileWriteResult.Applied)
-                                        if (persisted && user == null) playerSettings.userProfiles.selectConnection(previousId)
+                                            profileStore.setActive(previousStoredId) !is
+                                                 ServerProfileWriteResult.Applied)
+                                        if (persisted && user == null) {
+                                            playerSettings.userProfiles.selectConnection(previousId)
+                                        }
                                         publishStoredProfiles()
                                         applyServerProfile(if (rollbackFailed && previousId != null)
                                             ServerProfileReadResult.Unavailable else previous)
                                         if (committed) mutableConfigurationGeneration.value += 1
-                                        if (rollbackFailed) postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
+                                        if (rollbackFailed) {
+                                            postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
+                                        }
                                         if (caller.isActive) reportSwitch(noticeCenter, onOutcome, failureNotice)
                                     } else {
                                         restoreSwitch(persisted, previousId, previous,
@@ -899,7 +906,8 @@ class AppProfileOwner(
             if (id == null) check(refreshAfterWrite(profileStore.setActive(it)) is ServerProfileWriteResult.Applied)
             return@withLock
         }
-        val result = if (id == null) profileStore.addPassword(host, htspPort, username, password, label, activate = true)
+        val result =
+            if (id == null) profileStore.addPassword(host, htspPort, username, password, label, activate = true)
         else profileStore.updatePassword(
             id, host, htspPort, username, password, label ?: list.profiles.find { it.id == id }?.label,
         )
@@ -1107,7 +1115,8 @@ class AppProfileOwner(
     ) {
         if (!disconnected) endPlaybackAuthority()
         val user = if (readback is ServerProfileReadResult.Available) playerSettings.userProfiles.active() else null
-        val profile = if (readback is ServerProfileReadResult.Available && readback.id.value != user?.currentConnectionId)
+        val profile =
+            if (readback is ServerProfileReadResult.Available && readback.id.value != user?.currentConnectionId)
             ServerProfileReadResult.Unavailable else readback
         val id = (profile as? ServerProfileReadResult.Available)?.id
         when (profile) {

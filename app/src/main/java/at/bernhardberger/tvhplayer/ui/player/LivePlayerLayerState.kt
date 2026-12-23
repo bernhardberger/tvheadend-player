@@ -189,7 +189,10 @@ internal class LivePlayerLayerState(
         return true
     }
 
-    /** In Simple mode GUIDE toggles the schedule and owns its whole cycle; navigation in the sheet must not become a player seek/reveal. */
+    /**
+     * In Simple mode GUIDE toggles the schedule and owns its whole cycle; navigation in the sheet must not become a
+     * player seek/reveal.
+     */
     fun handleScheduleKey(
         event: KeyEvent,
         foregroundLayer: PlayerForegroundLayer = at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext()),

@@ -132,7 +132,8 @@ internal class LivePlayerServerWaitState(
      * channel: CH+/- and digits reach the player and replace the pending start, OK commits a
      * number being entered, GUIDE goes on to the app, which opens the Guide (#53; in Simple mode
      * the channel's schedule), and a schedule or Simple mode's recordings list left open (a return
-     * from the background can restart its channel under it) keeps its keys. This overrides the "only Back" rule of #41 for the connected wait
+     * from the background can restart its channel under it) keeps its keys. This overrides the "only Back" rule of #41
+     * for the connected wait
      * only; connecting still takes Back alone.
      * A passed digit or CH key stays the wait's through its up: its repeats zap on as in playback.
      */
@@ -147,7 +148,8 @@ internal class LivePlayerServerWaitState(
             at.bernhardberger.tvhplayer.ui.startup.startupSystemKey(native.keyCode)
         ) return false
         if (passive.messageKind == MainStartupMessageKind.STARTING_TELEVISION &&
-            startingWaitPassesKey(native.keyCode, layerState.scheduleOpen || layerState.recordingsOpen, numberEntryPending)
+            startingWaitPassesKey(
+                native.keyCode, layerState.scheduleOpen || layerState.recordingsOpen, numberEntryPending)
         ) return passedZapKey.consumesUp(native)
         trackOpeningKeyCycle(native, layerState)
         return true

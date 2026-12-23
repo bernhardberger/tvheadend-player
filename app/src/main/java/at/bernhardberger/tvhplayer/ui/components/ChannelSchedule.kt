@@ -311,7 +311,8 @@ internal fun PlayerListPanelColumn(modifier: Modifier = Modifier, content: @Comp
 
 @Composable
 internal fun PlayerListPanelHeader(content: @Composable RowScope.() -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = PlayerListTextKeyline, end = PlayerListTextKeyline, top = PlaybackPanelHeaderTop),
+    Modifier.fillMaxWidth().padding(
+        start = PlayerListTextKeyline, end = PlayerListTextKeyline, top = PlaybackPanelHeaderTop),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TvSpacing12),
     content = content,
 )

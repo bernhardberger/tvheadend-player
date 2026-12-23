@@ -3,6 +3,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 
 import at.bernhardberger.tvhplayer.core.GlanceBadgeKind
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import at.bernhardberger.tvhplayer.ui.components.PlaybackOptionsOverlayFrame
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
 
@@ -127,7 +128,7 @@ fun RecordingPlayerScreen(
     playerSettingsStore: PlayerSettingsStore = koinInject(),
     playNextPending: Boolean = false,
     onPlayNext: (RecordingPlayNextPress, () -> Unit) -> Unit = { _, _ -> },
-    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
 ) {
     val simpleMode = viewingPolicy.simpleMode
     val playerSettings by playerSettingsStore.playerSettings.collectAsStateWithLifecycle(PlayerSettings())

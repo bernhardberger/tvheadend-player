@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.ui.player
 
+import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import at.bernhardberger.tvhplayer.ui.screens.postRecordUnavailable
 
 import at.bernhardberger.tvhplayer.ui.screens.currentDvrConfigurations
@@ -398,7 +399,7 @@ fun VideoPlayerScreen(
     onPlayRecording: ((at.bernhardberger.tvhplayer.playback.RecordingPlaybackSelection) -> Unit)? = null,
     connectionUiState: at.bernhardberger.tvhplayer.core.ConnectionUiState? = null,
     statsStore: at.bernhardberger.tvhplayer.di.PlayerStatsStore = koinInject(),
-    viewingPolicy: at.bernhardberger.tvhplayer.settings.ViewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(),
+    viewingPolicy: ViewingPolicy = ViewingPolicy(),
     returningFromGuide: Boolean = false,
     onGuideReturnConsumed: () -> Unit = {},
     returningToRecording: at.bernhardberger.tvheadend.sdk.core.DvrEntryId? = null,
@@ -548,7 +549,8 @@ fun VideoPlayerScreen(
     // The bar's schedule and the info bar's programme both follow it (nowDescribesPlayback).
     val liveStart = liveStartUndisturbed && !livePaused
     val timeshiftConfirmed by rememberUpdatedState(confirmedPlayingChannelId != null)
-    fun effectiveTimeshiftState() = if (pauseAndRewind && timeshiftConfirmed) sampledTimeshiftState else AppTimeshiftState()
+    fun effectiveTimeshiftState() = if (pauseAndRewind && timeshiftConfirmed) sampledTimeshiftState
+        else AppTimeshiftState()
     var requestedLiveSelection by remember { mutableStateOf<LivePlaybackSelection?>(null) }
     val authorizedLiveSelection by remember(observationState, currentChannelId) {
         derivedStateOf(structuralEqualityPolicy()) {
@@ -1610,7 +1612,8 @@ fun VideoPlayerScreen(
         enabled = simpleMode && screenActive && genuineRecovery,
         inProgress = (currentSession != null && playbackState is AppPlaybackState.Starting &&
             currentSubscriptionFailure == null) ||
-            (connectionUiState == ConnectionUiState.Connecting && observation.sessionState != SessionState.Disconnected) ||
+            (connectionUiState == ConnectionUiState.Connecting &&
+                observation.sessionState != SessionState.Disconnected) ||
             connectionUiState == ConnectionUiState.SyncingChannels,
         presented = requestPresented,
         resumeAbandoned = abandonedWhileStarted == screenStarts && screenActive && !requestPresented,
@@ -1625,7 +1628,8 @@ fun VideoPlayerScreen(
                 onSimpleReconnect { stillOwned() && !playerClose.requested && !layerState.recordingStartInstalling }
             else -> {
                 val result = playbackRuntime.retrySimpleLive(currentChannelId, viewerRetry) {
-                    stillOwned() && request == liveRequestToken && !playerClose.requested && !layerState.recordingStartInstalling
+                    stillOwned() && request == liveRequestToken && !playerClose.requested &&
+                        !layerState.recordingStartInstalling
                 }
                 val requestCurrent = request == liveRequestToken && !playerClose.requested
                 if (requestCurrent && screenActive && started == screenStarts && !stillOwned() && result?.isStarted != true) {
@@ -1744,7 +1748,8 @@ fun VideoPlayerScreen(
         )
         if (!layerState.core.applyBackAction(action)) when (action) {
             PlayerBackAction.DISMISS_CONFIRMATION ->
-                if (programmeActions.confirmation != null) dismissRecordingDialog() else layerState.dismissConfirmation()
+                if (programmeActions.confirmation != null) dismissRecordingDialog()
+                    else layerState.dismissConfirmation()
             PlayerBackAction.CLOSE_INFO ->
                 closeInfo()
             PlayerBackAction.CLOSE_SCHEDULE -> layerState.closeSchedule()
@@ -2003,7 +2008,8 @@ fun VideoPlayerScreen(
                         if (wasScrubbing) commitScrub()
                         if (simpleMode) {
                             if (recordObservation != null) {
-                                recordProgramme(targetProgramme, recordObservation, confirmExisting = true, fromKey = true)
+                                recordProgramme(
+                                    targetProgramme, recordObservation, confirmExisting = true, fromKey = true)
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -2678,7 +2684,8 @@ fun VideoPlayerScreen(
             onConnectionSettings = (serverWait::openConnectionSettings).takeIf { serverWait.canOpenConnectionSettings },
             onClose = playerClose::close,
             statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
-            deviceFaultDetail = (simpleLiveFailure?.second ?: alertPlaybackState.deviceFaultDetail()).takeIf { simpleMode },
+            deviceFaultDetail =
+                (simpleLiveFailure?.second ?: alertPlaybackState.deviceFaultDetail()).takeIf { simpleMode },
             simpleMode = simpleMode,
             simpleRetry = simpleRetry,
         )

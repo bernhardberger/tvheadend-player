@@ -51,7 +51,8 @@ internal fun SetupPhone(state: ConnectionSetupState, code: PhoneSetupCode?) {
         guidance = { GuidedStepGuidance(
             title = stringResource(if (passwordOnly) R.string.server_password_title else R.string.phone_setup_phone),
             body = stringResource(
-                if (passwordOnly) R.string.phone_setup_password_instruction else R.string.phone_setup_details_instruction,
+                if (passwordOnly) R.string.phone_setup_password_instruction
+                    else R.string.phone_setup_details_instruction,
             ),
             meta = stringResource(R.string.phone_setup_network),
         ) },
