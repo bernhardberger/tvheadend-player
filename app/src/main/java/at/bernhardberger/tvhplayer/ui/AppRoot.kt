@@ -571,17 +571,25 @@ fun AppRoot(
     val interruptedStartupSelection = remember(applianceLaunchRequests) {
         applianceLaunchRequests.startupChooserSelectedProfileId
     }
-    SideEffect {
-        if (startupChooser && browseEntry != null) {
-            applianceLaunchRequests.startupChooserBrowseDestination = browseEntry.request.destination
-        }
-    }
     val uiSettingsStore: UiSettingsStore = koinInject()
     val uiSettings by uiSettingsStore.settings.collectAsStateWithLifecycle(
         initialValue = UiSettings(simpleMode = readyStartupState.simpleMode),
     )
     var simpleSettings by rememberSaveable { mutableStateOf(false) }
     var awaitingSimpleConnection by rememberSaveable { mutableStateOf(false) }
+    // Saved pages belong to the profile and connection they were opened on. After process death the
+    // app may start on another profile, whose ids and mode they don't fit.
+    val navigationOwner = "${activeUser?.id}:${activeUser?.currentConnectionId}"
+    var savedNavigationOwner by rememberSaveable { mutableStateOf(navigationOwner) }
+    var startsOver by remember {
+        mutableStateOf((savedNavigationOwner != navigationOwner && !startupChooser).also {
+            if (it) {
+                simpleSettings = false
+                awaitingSimpleConnection = false
+            }
+        })
+    }
+    SideEffect { savedNavigationOwner = navigationOwner }
     val viewingPolicy = activeUser.viewingPolicy()
     val simpleMode = viewingPolicy.simpleMode
     val simpleNeedsSetup = simpleMode && activeUser?.currentConnectionId == null
@@ -598,9 +606,21 @@ fun AppRoot(
     val deferredBackAction = deferredResolvingBackAction(
         cancellationRequested = cancelBootstrapLaunchWhenReady,
     )
+    // A Simple start that found no usable connection. Once there is one, bootstrap retires the
+    // request made for the old state, so live is requested again unless Back ended the start.
+    var simpleStartWaits by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(activeUser, profileGeneration, routedServerProfile, noServerInUse, settingsOnly, startupChooser) {
-        if (simpleMode && !startupChooser && !settingsOnly && noServerInUse && routingIsCurrent() &&
-            applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) {
+        if (simpleMode && !startupChooser && !settingsOnly && noServerInUse && routingIsCurrent()) {
+            simpleStartWaits = true
+            if (applianceLaunchRequests.state.value == ApplianceLaunchState.Idle) applianceLaunchRequests.request()
+        }
+    }
+    LaunchedEffect(activeUser, profileGeneration, routedServerProfile, settingsOnly, serverConfigured, requestedLaunchState) {
+        if (!simpleStartWaits || !serverConfigured) return@LaunchedEffect
+        if (!simpleMode || settingsOnly || requestedLaunchState is ApplianceLaunchState.Entering) {
+            simpleStartWaits = false
+        } else if (requestedLaunchState == ApplianceLaunchState.Idle && routingIsCurrent()) {
+            simpleStartWaits = false
             applianceLaunchRequests.request()
         }
     }
@@ -639,7 +659,7 @@ fun AppRoot(
             } else if (noServerInUse) {
                 if (simpleMode) null else SettingsKey(SettingsSection.CONNECTION)
             }
-            else if (simpleMode && (redirectedBrowseEntry ||
+            else if (simpleMode && (startsOver || redirectedBrowseEntry ||
                     deferredBackAction != DeferredResolvingBackAction.NONE)) null
             else when (val launchState = applianceLaunchState) {
                 ApplianceLaunchState.Idle -> HomeKey
@@ -668,6 +688,16 @@ fun AppRoot(
     val backStack = rememberAppNavBackStack(
         *listOfNotNull(navigationStartDestination).toTypedArray(),
     )
+    remember(backStack) {
+        if (startsOver) backStack.clear()
+    }
+    LaunchedEffect(startsOver, activeUser, profileGeneration, routedServerProfile) {
+        if (!startsOver || !routingIsCurrent()) return@LaunchedEffect
+        startsOver = false
+        if (settingsOnly || noServerInUse || applianceLaunchRequests.state.value != ApplianceLaunchState.Idle)
+            return@LaunchedEffect
+        if (simpleMode || uiSettingsStore.settings.first().autoStartPlayback) applianceLaunchRequests.request()
+    }
     LaunchedEffect(navigationStartDestination, activeUser, profileGeneration, routedServerProfile) {
         val destination = navigationStartDestination
         if (destination != null && backStack.isEmpty() && routingIsCurrent()) {
@@ -683,6 +713,7 @@ fun AppRoot(
         if (!routingIsCurrent()) return@LaunchedEffect
         val expectedState = applianceLaunchState
         if (simpleMode) {
+            simpleStartWaits = false
             applianceLaunchRequests.cancel(expectedState)
             onRequestExit()
         } else {
@@ -1094,7 +1125,7 @@ fun AppRoot(
         val current = committed.active?.takeIf { it.id == selected.id } ?: return
         if (!stillHere()) return
         val startSimple = current.mode == UserProfileMode.SIMPLE
-        val pendingBrowse = applianceLaunchRequests.startupChooserBrowseDestination
+        val requestedEntry = applianceLaunchRequests.startupChooserDestination
             .takeIf { startupChooser && !startSimple }
         applianceLaunchRequests.cancel(applianceLaunchRequests.state.value)
         // Observe the committed connection before requesting its start; bootstrap observes it too.
@@ -1108,14 +1139,14 @@ fun AppRoot(
             selectRoot(SettingsKey(SettingsSection.CONNECTION, openConnectionSetup = true))
         } else {
             selectRoot(HomeKey)
-            if (pendingBrowse != null) {
-                applianceLaunchRequests.request(pendingBrowse)
+            if (requestedEntry != null) {
+                applianceLaunchRequests.request(requestedEntry)
             } else if (startSimple || targetSettings.autoStartPlayback) {
                 applianceLaunchRequests.request()
             }
         }
         if (startupChooser) {
-            applianceLaunchRequests.startupChooserBrowseDestination = null
+            applianceLaunchRequests.startupChooserDestination = null
             applianceLaunchRequests.startupChooserSelectedProfileId = null
             startupChooserFinished = true
         }
@@ -1373,6 +1404,7 @@ fun AppRoot(
         val expectedState = applianceLaunchState
         {
             if (simpleMode) {
+                simpleStartWaits = false
                 applianceLaunchRequests.cancel(expectedState)
                 startupReveal = null
                 onRequestExit()

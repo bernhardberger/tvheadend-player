@@ -486,8 +486,8 @@ class StartupOfflineTest {
     @Test fun simpleStartupDoesNotOpenSettingsWhenTheStoredProfileIsUnreadable() {
         val store = FakeServerProfileStore(ServerProfileReadResult.Unavailable)
         val connectionId = at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()
-        app(awaitRows = false, simpleMode = true, serverInUse = false, profileStore = store,
-            savedUser = testUserPreferences(connectionId))
+        app(awaitRows = false, holdLive = true, simpleMode = true, serverInUse = false, profileStore = store,
+            savedUser = testUserPreferences(connectionId), bootstrapHandle = androidx.lifecycle.SavedStateHandle())
         advance(1_000)
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
         compose.onNodeWithTag("tv-recovery-secondary").assertDoesNotExist()
@@ -500,6 +500,9 @@ class StartupOfflineTest {
         ))
         advance(6_000)
         assertEquals(before + 1, session.calls.count { it == FakeSessionCall.CONNECT })
+        // The bootstrap retires the first request when the connection becomes readable; live still starts.
+        session.publish(ready(catalog))
+        compose.awaitScheduledWork(profileDispatcher) { activeSubscriptions.isNotEmpty() }
     }
 
     @Test fun simpleStartupWithdrawsCountdownWhenSwitchingToFullMode() {
@@ -1471,6 +1474,50 @@ class StartupOfflineTest {
 
     @Test fun startupChooserStartsLiveInsteadOfTheRequestedGuideWhenKeepingSimple() =
         startupChooserBrowseEntry(ApplianceEntryDestination.GUIDE, "epg-screen", chooseFull = false)
+
+    @Test fun startupChooserStartsLiveWhenLiveWasRequestedAfterTheGuide() {
+        val id = ServerProfileId.generate()
+        val full = UserProfile("full", "Full viewer", UserProfileMode.FULL, listOf(id.value), id.value)
+        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true,
+            profile = ServerProfileReadResult.anonymous(id, "192.0.2.1", 9982),
+            savedUser = twoProfilePreferences(id, full).toMutablePreferences().apply {
+                this[androidx.datastore.preferences.core.booleanPreferencesKey("askForUserProfileAtStartup")] = true
+            },
+            bootstrapHandle = androidx.lifecycle.SavedStateHandle(), earlyBootstrapEntry = ApplianceEntryDestination.GUIDE)
+        settle()
+        compose.runOnIdle {
+            bootstrapOwner.applianceLaunchRequests.requestEntry(ApplianceEntryDestination.LIVE, isPlayerVisible = false)
+        }
+        compose.pressKey(Key.DirectionRight)
+        compose.onNodeWithTag("profile-chooser-${full.id}").assertIsFocused()
+        compose.pressKey(Key.DirectionCenter)
+        compose.awaitScheduledWork(profileDispatcher) { activeSubscriptions.isNotEmpty() }
+        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+    }
+
+    @Test fun pagesSavedOnAnotherProfileAreDroppedForTheStartupProfilesOwnStart() {
+        val id = ServerProfileId.generate()
+        val full = UserProfile("full", "Full viewer", UserProfileMode.FULL, listOf(id.value), id.value)
+        app(ready(catalog), holdLive = true, profile = ServerProfileReadResult.anonymous(id, "192.0.2.1", 9982),
+            savedUser = twoProfilePreferences(id, full))
+        assertTrue(compose.runOnIdle { navState.appRoutes() }.none { it is LivePlayerKey })
+        compose.activityRule.scenario.recreate()
+        // As after process death: another profile is the one to start with.
+        scope.launch {
+            profileOwner.useUserProfile(full.id) {}
+            profileOwner.setUserProfileMode(full.id, UserProfileMode.SIMPLE)
+        }
+        compose.awaitScheduledWork(profileDispatcher) {
+            runBlocking { profileOwner.userProfiles.first().active }?.let { it.id == full.id && it.mode == UserProfileMode.SIMPLE } == true
+        }
+        launchRequests = ApplianceLaunchRequests(onLaunchRequested = runtime::notePlaybackIntent)
+        compose.activityRule.scenario.onActivity {
+            it.setContent(content = fixtureContent)
+        }
+        compose.awaitScheduledWork(profileDispatcher) { activeSubscriptions.isNotEmpty() }
+        assertEquals(1, compose.runOnIdle { navState.appRoutes() }.size)
+        assertTrue(compose.runOnIdle { navState.topAppRoute() } is LivePlayerKey)
+    }
 
     private fun startupChooserBrowseEntry(
         entry: ApplianceEntryDestination,

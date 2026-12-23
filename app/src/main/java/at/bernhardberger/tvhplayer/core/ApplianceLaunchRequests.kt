@@ -53,7 +53,8 @@ class ApplianceLaunchRequests(
 
     // AppRoot writes these on Main. Retain them across Activity recreation, not process death.
     // A profile publication may retire a request before the startup chooser can hand it off.
-    internal var startupChooserBrowseDestination: ApplianceEntryDestination? = null
+    /** The newest explicit entry, live included; the startup chooser hands it to the chosen profile. */
+    internal var startupChooserDestination: ApplianceEntryDestination? = null
     internal var startupChooserSelectedProfileId: String? = null
     internal var startupRoutingUsers: UserProfiles? = null
 
@@ -93,6 +94,7 @@ class ApplianceLaunchRequests(
 
     @Synchronized
     fun requestEntry(destination: ApplianceEntryDestination, isPlayerVisible: Boolean) {
+        startupChooserDestination = destination
         if (destination == ApplianceEntryDestination.LIVE && isPlayerVisible) {
             val pending = _state.value as? ApplianceLaunchState.Pending
             if (pending != null && pending.request.destination != ApplianceEntryDestination.LIVE) cancel(pending)
