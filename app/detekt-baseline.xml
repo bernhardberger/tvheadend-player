@@ -4,13 +4,13 @@
   <CurrentIssues>
     <ID>ComplexCondition:AppConnectionViewModel.kt:AppConnectionViewModel$state is SessionState.Unavailable &amp;&amp; (state.reason.recoveryDisposition == SessionRecoveryDisposition.EXPLICIT_RETRY || allowAutomaticBackoff &amp;&amp; state.reason.recoveryDisposition == SessionRecoveryDisposition.AUTOMATIC_BACKOFF)</ID>
     <ID>ComplexCondition:AppRoot.kt:!startupChooser &amp;&amp; !applianceLaunchActive &amp;&amp; navigationAllowed &amp;&amp; routingIsCurrent()</ID>
-    <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || warmPlaybackMode == null || (!simpleGuide &amp;&amp; warmPlaybackMode == WarmPlaybackMode.OFF)</ID>
-    <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || warmPlaybackMode == null || warmPlaybackMode == WarmPlaybackMode.OFF</ID>
+    <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || runtimePlayback.warmPlaybackMode == null || (!simpleGuide &amp;&amp; runtimePlayback.warmPlaybackMode == WarmPlaybackMode.OFF)</ID>
+    <ID>ComplexCondition:AppRoot.kt:isPlayer || activeChannelId == null || runtimePlayback.warmPlaybackMode == null || runtimePlayback.warmPlaybackMode == WarmPlaybackMode.OFF</ID>
     <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; !startupChooser &amp;&amp; !settingsOnly &amp;&amp; noServerInUse &amp;&amp; routingIsCurrent()</ID>
     <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; (startsOver || redirectedBrowseEntry || deferredBackAction != DeferredResolvingBackAction.NONE)</ID>
-    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; awaitingSimpleConnection &amp;&amp; activeUser?.currentConnectionId != null &amp;&amp; !noServerInUse &amp;&amp; routingIsCurrent()</ID>
+    <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; startupFlags.awaitingSimpleConnection &amp;&amp; activeUser?.currentConnectionId != null &amp;&amp; !noServerInUse &amp;&amp; routingIsCurrent()</ID>
     <ID>ComplexCondition:AppRoot.kt:simpleMode &amp;&amp; visibleLivePlayer != null &amp;&amp; (!isDvr || viewingPolicy.recordings)</ID>
-    <ID>ComplexCondition:AppRoot.kt:startupReveal != null &amp;&amp; revealingTarget == null || revealingTarget?.matchesPlayerKey(currentDestination) == false || applianceLaunchState is ApplianceLaunchState.Pending || (applianceLaunchState is ApplianceLaunchState.Entering &amp;&amp; enteringLaunchTarget != revealingTarget)</ID>
+    <ID>ComplexCondition:AppRoot.kt:rootState.startupReveal != null &amp;&amp; revealingTarget == null || revealingTarget?.matchesPlayerKey(currentDestination) == false || applianceLaunchState is ApplianceLaunchState.Pending || (applianceLaunchState is ApplianceLaunchState.Entering &amp;&amp; enteringLaunchTarget != revealingTarget)</ID>
     <ID>ComplexCondition:ChannelDrawer.kt:it.isFocused &amp;&amp; ownsInput() &amp;&amp; (focusedCatalog.isEmpty() || focusedCatalog == ids)</ID>
     <ID>ComplexCondition:ChannelSchedule.kt:!entered &amp;&amp; openingEventId == null || removed != null &amp;&amp; removed.id == openingEventId</ID>
     <ID>ComplexCondition:ChannelSchedule.kt:rowOwnsFocus &amp;&amp; openingEventId != null &amp;&amp; focusedEvent?.id != openingEventId &amp;&amp; events.isNotEmpty()</ID>
@@ -63,10 +63,10 @@
     <ID>ComplexCondition:SideRail.kt:searched &amp;&amp; !enteringContent &amp;&amp; drawerState.currentValue == DrawerValue.Closed &amp;&amp; !detailsOpen &amp;&amp; !modalOpen</ID>
     <ID>ComplexCondition:SidebarGuideScene.kt:entry != null &amp;&amp; (visible || retained || showing.value)</ID>
     <ID>ComplexCondition:StepOffsetDescription.kt:!settled || key == null || held.key == null || held.identity != identity</ID>
-    <ID>ComplexCondition:VideoPlayerScreen.kt:!contentAllowed &amp;&amp; !(startupOutcomeDelivered &amp;&amp; startupTarget != null &amp;&amp; initialStartupTarget == startupTarget)</ID>
-    <ID>ComplexCondition:VideoPlayerScreen.kt:!screenActive || serverWait.presentation != null &amp;&amp; playbackRuntime.activeTarget.value == null || screenEntry == null</ID>
-    <ID>ComplexCondition:VideoPlayerScreen.kt:initialStartupTarget == target &amp;&amp; !initialPlaybackAdopted &amp;&amp; !startupOutcomeDelivered &amp;&amp; selection != null &amp;&amp; intent != null</ID>
-    <ID>ComplexCondition:VideoPlayerScreen.kt:requestCurrent &amp;&amp; screenActive &amp;&amp; started == screenStarts &amp;&amp; !stillOwned() &amp;&amp; result?.isStarted != true</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:!contentAllowed &amp;&amp; !(requestState.startupOutcomeDelivered &amp;&amp; startupTarget != null &amp;&amp; requestState.initialStartupTarget == startupTarget)</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:!requestState.screenActive || serverWait.presentation != null &amp;&amp; playbackRuntime.activeTarget.value == null || screenEntry == null</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:requestState.initialStartupTarget == target &amp;&amp; !requestState.initialPlaybackAdopted &amp;&amp; !requestState.startupOutcomeDelivered &amp;&amp; selection != null &amp;&amp; intent != null</ID>
+    <ID>ComplexCondition:VideoPlayerScreen.kt:requestCurrent &amp;&amp; requestState.screenActive &amp;&amp; started == requestState.screenStarts &amp;&amp; !stillOwned() &amp;&amp; result?.isStarted != true</ID>
     <ID>ComplexCondition:VideoPlayerScreen.kt:serverWait.presentation is MainStartupPresentation.Passive &amp;&amp; !layerState.scheduleOpen &amp;&amp; !layerState.recordingsOpen &amp;&amp; remoteKeys.channelNumberInput.isEmpty()</ID>
     <ID>CyclomaticComplexMethod:AppErrorText.kt:@StringRes internal fun AppErrorCondition.hintRes: Int?</ID>
     <ID>CyclomaticComplexMethod:AppErrorText.kt:@StringRes internal fun AppErrorCondition.titleRes: Int</ID>

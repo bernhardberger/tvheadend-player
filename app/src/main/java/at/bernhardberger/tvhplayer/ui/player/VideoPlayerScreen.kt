@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.SideEffect
+import at.bernhardberger.tvheadend.sdk.playback.SubscriptionIssue
 import at.bernhardberger.tvheadend.sdk.core.EpgEvent as EpgEventEntry
 import at.bernhardberger.tvheadend.sdk.core.EventId
 import at.bernhardberger.tvhplayer.core.GlanceBadgeKind
@@ -414,8 +415,8 @@ fun VideoPlayerScreen(
     val simpleMode = viewingPolicy.simpleMode
     val pauseAndRewind by rememberUpdatedState(viewingPolicy.pauseAndRewind)
     val scope = rememberCoroutineScope()
-    val selectedStatsLevel by statsStore.level.collectAsStateWithLifecycle()
-    val statsLevel = if (simpleMode) at.bernhardberger.tvhplayer.di.PlayerStatsLevel.OFF else selectedStatsLevel
+    val statsLevel = statsStore.level.collectAsStateWithLifecycle().value.takeUnless { simpleMode }
+        ?: at.bernhardberger.tvhplayer.di.PlayerStatsLevel.OFF
     val layerState = rememberLivePlayerLayerState()
     val livePlayerOwner = remember { Any() }
     val playerClose = rememberPlayerClose {
@@ -427,6 +428,7 @@ fun VideoPlayerScreen(
         playbackRuntime.enterPlayerScreen(livePlayerOwner, appInitiated = startupTarget != null,
             returningFromLiveGuide = channelId.takeIf { returningFromGuide })
     }, playerClose)
+    val requestState = remember { LivePlayerRequestState(startupTarget, screenEntry) }
     DisposableEffect(playbackRuntime) {
         onDispose { playbackRuntime.onLivePlayerClosed(livePlayerOwner) }
     }
@@ -440,22 +442,7 @@ fun VideoPlayerScreen(
     }
     CloseOnSessionStop(playbackRuntime.sessionStops, playerClose)
 
-    val connState by videoPlayerViewModel.connectionState.collectAsStateWithLifecycle()
-    val playbackState by videoPlayerViewModel.playbackState.collectAsStateWithLifecycle()
-    val activeTarget by videoPlayerViewModel.activeTarget.collectAsStateWithLifecycle()
-    val videoPresentation by playbackRuntime.videoPresentation.collectAsStateWithLifecycle()
-    val playingLiveChannelId by
-        videoPlayerViewModel.playingLiveChannelId.collectAsStateWithLifecycle()
-    val livePlaybackObservation by
-        videoPlayerViewModel.livePlaybackObservation.collectAsStateWithLifecycle()
-    // Buffer status shares this stream, but isn't part of the screen's source health.
-    val liveSourceHealth by remember(videoPlayerViewModel) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            val active = livePlaybackObservation as? LivePlaybackObservation.Active
-            Triple(active != null, active?.subscriptionIssue, active?.serverStopped == true)
-        }
-    }
-    val (liveSourceActive, subscriptionFailure, liveSourceStopped) = liveSourceHealth
+    val runtimeState = rememberLivePlayerRuntimeState(videoPlayerViewModel, playbackRuntime)
     val channelScope by channelsVm.scope.collectAsStateWithLifecycle()
     // One source: the rows come from the scope whose observation their saved logos use.
     val channels by remember(channelsVm) {
@@ -471,14 +458,12 @@ fun VideoPlayerScreen(
     fun channelsTitle() = channelScopeTitle ?: stringResource(R.string.all_channels)
     val observationState = videoPlayerViewModel.observation.collectAsStateWithLifecycle()
     val observation by observationState
-    val currentSessionState = remember(observationState) {
+    val currentSession = remember(observationState) {
         derivedStateOf(referentialEqualityPolicy()) { observation.currentSession }
-    }
-    val currentSession = currentSessionState.value
+    }.value
     // Resolve fresh metadata, but never take action on a different session than the one that drew the UI.
     fun observationForAction() = session.observation.value.takeIf { it.currentSession === currentSession }
     val channelBrowser = remember(currentSession) { PlayerChannelBrowserState() }
-    val canModifyRecordings = currentSession != null
     val orderedChannelIds = remember(channels) { channels.map { it.id } }
     val channelNumbers = remember(channels) {
         channels.associate { it.id to it.visibleChannelNumber }
@@ -486,13 +471,8 @@ fun VideoPlayerScreen(
     val channelNumberDigits = remember(orderedChannelIds, channelNumbers) {
         ChannelNavigation.entryMaxDigits(orderedChannelIds, channelNumbers)
     }
-    val selectedInitId by selection.selectedId.collectAsStateWithLifecycle()
-    var selectedId by remember { mutableStateOf(selectedInitId) }
+    var selectedId by remember { mutableStateOf(selection.selectedId.value) }
 
-    var connectionLost by remember { mutableStateOf(false) }
-    var screenActive by remember { mutableStateOf(false) }
-    var timeshiftCommandToken by remember { mutableLongStateOf(0L) }
-    var restoreToLiveAfterReconnect by remember { mutableStateOf(false) }
     val remoteKeys = remember { LivePlayerRemoteKeyState() }
     val dvrMutationActions = remember(session) { DvrMutationActions(session.dvrRepository) }
     val rootFocus = remember { FocusRequester() }
@@ -502,41 +482,38 @@ fun VideoPlayerScreen(
         remember(currentChannelId) { LiveProgrammeActionState(inFlight) }
     }
     var currentChannelName by remember { mutableStateOf(channelName) }
-    val confirmedPlayingChannelId = playingLiveChannelId.takeIf {
-        it == currentChannelId && playbackState.presented
+    val confirmedPlayingChannelId = runtimeState.playingLiveChannelId.takeIf {
+        it == currentChannelId && runtimeState.playbackState.presented
     }
     val player = remember { videoPlayerViewModel.getPlayerInstance() }
     val playWhenReady by rememberPlaybackIntent(player)
-    val livePauseState by playbackRuntime.livePause.collectAsStateWithLifecycle()
     val livePauseAvailability = if (pauseAndRewind) {
-        liveTransportAvailability(livePauseState, playingLiveChannelId == currentChannelId)
+        liveTransportAvailability(runtimeState.livePauseState, runtimeState.playingLiveChannelId == currentChannelId)
     } else LivePauseAvailability.NONE
     fun channelIndicator() = channelPlaybackIndicator(
         currentChannelId,
-        playingLiveChannelId?.let { at.bernhardberger.tvhplayer.playback.AppPlaybackTarget.Live(it) },
-        playbackState,
-        playWhenReady && !livePauseState.pausedSeekRefresh,
+        runtimeState.playingLiveChannelId?.let { at.bernhardberger.tvhplayer.playback.AppPlaybackTarget.Live(it) },
+        runtimeState.playbackState,
+        playWhenReady && !runtimeState.livePauseState.pausedSeekRefresh,
     )
     val timelineState = rememberLiveTimelinePresentationState(player)
-    var sampledTimeshiftState by remember { mutableStateOf(AppTimeshiftState()) }
-    var liveRequestToken by remember { mutableLongStateOf(0L) }
-    val liveStartUndisturbed by playbackRuntime.liveStartUndisturbed.collectAsStateWithLifecycle()
     // Requests reset presentation synchronously, before their first frame. This effect only samples;
     // it must not reinstate live start after a Pause already accepted for this request.
-    LaunchedEffect(videoPlayerViewModel, liveRequestToken) {
-        val requestToken = liveRequestToken
+    LaunchedEffect(videoPlayerViewModel, requestState.liveRequestToken) {
+        val requestToken = requestState.liveRequestToken
         val requestedTarget = at.bernhardberger.tvhplayer.playback.AppPlaybackTarget.Live(currentChannelId)
         while (true) {
             timelineState.sampleTimeshiftPresentation {
                 // Admission may leave the old channel installed. Its paused state and coordinates
                 // do not belong to this request, including across a suspended sample.
-                if (requestToken != liveRequestToken || playbackRuntime.activeTarget.value != requestedTarget) AppTimeshiftState()
+                if (requestToken != requestState.liveRequestToken || playbackRuntime.activeTarget.value != requestedTarget) AppTimeshiftState()
                 else videoPlayerViewModel.sampleTimeshiftPresentation().takeIf {
-                    requestToken == liveRequestToken && playbackRuntime.activeTarget.value == requestedTarget
+                    requestToken == requestState.liveRequestToken &&
+                        playbackRuntime.activeTarget.value == requestedTarget
                 } ?: AppTimeshiftState()
             }?.let {
-                if (requestToken == liveRequestToken) {
-                    sampledTimeshiftState = it.copy(
+                if (requestToken == requestState.liveRequestToken) {
+                    requestState.sampledTimeshiftState = it.copy(
                         displayLiveEdgeMs = timelineState.displayLiveEdgeMs,
                         historyStartTimeline = timelineState.historyStartTimeline,
                     )
@@ -545,36 +522,17 @@ fun VideoPlayerScreen(
             delay(250L)
         }
     }
-    val livePaused = !livePlayWhenReady(livePauseState, playWhenReady)
+    val livePaused = !livePlayWhenReady(runtimeState.livePauseState, playWhenReady)
     // The bar's schedule and the info bar's programme both follow it (nowDescribesPlayback).
-    val liveStart = liveStartUndisturbed && !livePaused
+    val liveStart = runtimeState.liveStartUndisturbed && !livePaused
     val timeshiftConfirmed by rememberUpdatedState(confirmedPlayingChannelId != null)
-    fun effectiveTimeshiftState() = if (pauseAndRewind && timeshiftConfirmed) sampledTimeshiftState
+    fun effectiveTimeshiftState() = if (pauseAndRewind && timeshiftConfirmed) requestState.sampledTimeshiftState
         else AppTimeshiftState()
-    var requestedLiveSelection by remember { mutableStateOf<LivePlaybackSelection?>(null) }
     val authorizedLiveSelection by remember(observationState, currentChannelId) {
         derivedStateOf(structuralEqualityPolicy()) {
-            resolveLivePlaybackSelection(observation, currentChannelId, requestedLiveSelection)
+            resolveLivePlaybackSelection(observation, currentChannelId, requestState.requestedLiveSelection)
         }
     }
-    val initialPlayback = remember { InitialLivePlaybackState() }
-    var initialStartupTarget by remember { mutableStateOf<at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget?>(null) }
-    var admittedStartupTarget by remember { mutableStateOf(startupTarget) }
-    var initialPlaybackAdopted by remember { mutableStateOf(false) }
-    var startupOutcomeDelivered by remember { mutableStateOf(false) }
-    var adoptedPlaying by remember { mutableStateOf(false) }
-    // The viewing intent of the selection the next live start plays (entry, then each tune).
-    var liveIntent by remember { mutableStateOf(screenEntry) }
-    // The request token a key's own tune owns (started at once, or settling after a CH+/-
-    // burst); the entry/resume effect below starts every other request.
-    var directLiveToken by remember { mutableLongStateOf(NO_DIRECT_LIVE_TOKEN) }
-    // The selection that key's start plays, and its running start.
-    var directLiveSelection by remember { mutableStateOf<LivePlaybackSelection?>(null) }
-    // The one outstanding live start (a key's, or the effect's that a key supersedes).
-    val directStart = remember { mutableStateOf<Job?>(null) }
-    val zapPacer = remember { ChannelZapPacer() }
-    val pendingZap = remember { mutableStateOf<Job?>(null) }
-    var requestedChannelFailed by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val timeshiftUnavailableText = stringResource(R.string.timeshift_unavailable)
@@ -593,14 +551,14 @@ fun VideoPlayerScreen(
         rollbackPlayWhenReady: Boolean? = null,
         command: suspend () -> TimeshiftCommandResult?,
     ) {
-        timeshiftCommandToken += 1L
-        val commandToken = timeshiftCommandToken
+        requestState.timeshiftCommandToken += 1L
+        val commandToken = requestState.timeshiftCommandToken
         val feedbackToken = timelineState.beginFeedbackOperation()
         scope.launch {
             val result = command()
             val completion = timeshiftCommandCompletion(
                 commandToken = commandToken,
-                currentToken = timeshiftCommandToken,
+                currentToken = requestState.timeshiftCommandToken,
                 feedbackToken = feedbackToken,
                 currentFeedbackToken = timelineState.feedbackToken,
                 result = result,
@@ -651,34 +609,29 @@ fun VideoPlayerScreen(
         }
     }
 
-    var lastPlayedChannelId by remember { mutableStateOf<ChannelId?>(null) }
-    // Counts ON_START: each start runs the entry/resume effect below again, even when a
-    // stopped window never composed the stop in between (its frame clock is paused).
-    var screenStarts by remember { mutableIntStateOf(0) }
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    screenActive = true
-                    screenStarts += 1
+                    requestState.screenActive = true
+                    requestState.screenStarts += 1
                 }
                 Lifecycle.Event.ON_STOP -> {
                     if (timelineState.scrubSpeed != 0) timelineState.cancelPendingSeek()
-                    screenActive = false
+                    requestState.screenActive = false
                     // Leaving drops a half-typed number: it never tunes on return.
                     remoteKeys.channelNumberInput = ""
                     // Leaving cancels the settling and the running start now, before any
                     // recomposition: an admitted start never installs behind a stopped screen.
                     // Resume restarts the current request through the effect below.
-                    pendingZap.value?.cancel()
-                    pendingZap.value = null
-                    directStart.value?.cancel()
-                    directLiveToken = NO_DIRECT_LIVE_TOKEN
-                    lastPlayedChannelId = null
+                    requestState.pendingZap.value?.cancel()
+                    requestState.pendingZap.value = null
+                    requestState.directStart.value?.cancel()
+                    requestState.directLiveToken = NO_DIRECT_LIVE_TOKEN
+                    requestState.lastPlayedChannelId = null
                     // Its selection too, even when the start never reached the runtime; the
                     // restart registers it again.
-                    liveIntent?.let(playbackRuntime::abandonLiveSelection)
+                    requestState.liveIntent?.let(playbackRuntime::abandonLiveSelection)
                     // A Banner never outlives the stop, nor does its timer.
                     layerState.core.chrome.hideBanner()
                 }
@@ -690,7 +643,7 @@ fun VideoPlayerScreen(
     }
     DisposableEffect(Unit) {
         // A closed screen cancels its settling and start: nothing starts its selection now.
-        onDispose { liveIntent?.let(playbackRuntime::abandonLiveSelection) }
+        onDispose { requestState.liveIntent?.let(playbackRuntime::abandonLiveSelection) }
     }
 
     suspend fun retireCancelledStartup(selection: LivePlaybackSelection, intent: Long, epoch: Long? = null) {
@@ -706,26 +659,26 @@ fun VideoPlayerScreen(
         try {
             awaitCancellation()
         } finally {
-            val selection = initialPlayback.selection
-            val intent = initialPlayback.intent
-            if (initialStartupTarget == target && !initialPlaybackAdopted && !startupOutcomeDelivered &&
+            val selection = requestState.initialPlayback.selection
+            val intent = requestState.initialPlayback.intent
+            if (requestState.initialStartupTarget == target && !requestState.initialPlaybackAdopted && !requestState.startupOutcomeDelivered &&
                 selection != null && intent != null
-            ) retireCancelledStartup(selection, intent, initialPlayback.epoch)
+            ) retireCancelledStartup(selection, intent, requestState.initialPlayback.epoch)
         }
     }
 
     /** Starts [requestToken]'s selection; a newer request supersedes its outcome. */
     val runLiveStart: suspend (LivePlaybackSelection, Long, Long?) -> Unit = { playbackSelection, requestToken, requestIntent ->
         val startupOwner = startupTarget
-        initialPlayback.failedSelection = null
+        requestState.initialPlayback.failedSelection = null
         if (startupOwner != null) {
-            initialPlayback.selection = playbackSelection
-            initialPlayback.intent = requestIntent
-            initialPlayback.epoch = null
-            initialPlayback.token = requestToken
-            initialStartupTarget = startupOwner
-            initialPlaybackAdopted = false
-            startupOutcomeDelivered = false
+            requestState.initialPlayback.selection = playbackSelection
+            requestState.initialPlayback.intent = requestIntent
+            requestState.initialPlayback.epoch = null
+            requestState.initialPlayback.token = requestToken
+            requestState.initialStartupTarget = startupOwner
+            requestState.initialPlaybackAdopted = false
+            requestState.startupOutcomeDelivered = false
         }
         try {
             startInitialLivePlayback(
@@ -733,32 +686,33 @@ fun VideoPlayerScreen(
                     profileTrace("P49:zap:tune-start:token:$requestToken") { }
                     videoPlayerViewModel.playChannel(playbackSelection, requestIntent)
                 },
-                isCurrent = { requestToken == liveRequestToken },
+                isCurrent = { requestToken == requestState.liveRequestToken },
                 onRejected = {
-                    requestedChannelFailed = true
-                    lastPlayedChannelId = null
+                    requestState.requestedChannelFailed = true
+                    requestState.lastPlayedChannelId = null
                     videoPlayerViewModel.stopAfterLoss()
                 },
                 onResolved = { result ->
-                    initialPlayback.resolved = true
-                    initialPlayback.failedSelection = playbackSelection.takeUnless { result?.isStarted == true }
+                    requestState.initialPlayback.resolved = true
+                    requestState.initialPlayback.failedSelection =
+                        playbackSelection.takeUnless { result?.isStarted == true }
                     if (result?.isStarted == true) {
-                        lastPlayedChannelId = currentChannelId
-                        requestedChannelFailed = false
-                        initialPlayback.selection = playbackSelection
-                        initialPlayback.intent = requestIntent
-                        initialPlayback.epoch = requestIntent?.let {
+                        requestState.lastPlayedChannelId = currentChannelId
+                        requestState.requestedChannelFailed = false
+                        requestState.initialPlayback.selection = playbackSelection
+                        requestState.initialPlayback.intent = requestIntent
+                        requestState.initialPlayback.epoch = requestIntent?.let {
                             playbackRuntime.installedLiveTargetEpoch(playbackSelection, it)
                         }
-                        initialPlayback.token = requestToken
-                        initialStartupTarget = startupOwner
-                        initialPlaybackAdopted = false
-                        adoptedPlaying = false
-                        if (startupOwner != null && (initialPlayback.epoch == null ||
+                        requestState.initialPlayback.token = requestToken
+                        requestState.initialStartupTarget = startupOwner
+                        requestState.initialPlaybackAdopted = false
+                        requestState.adoptedPlaying = false
+                        if (startupOwner != null && (requestState.initialPlayback.epoch == null ||
                                 playbackRuntime.liveTargetPresentation(playbackSelection, requestIntent) == null)
-                        ) requestedChannelFailed = true
+                        ) requestState.requestedChannelFailed = true
                     }
-                    requestedLiveSelection = null
+                    requestState.requestedLiveSelection = null
                 },
                 withdrawn = { requestIntent != null && playbackRuntime.isPlaybackIntentStopped(requestIntent) },
             )
@@ -773,13 +727,13 @@ fun VideoPlayerScreen(
     }
 
     LaunchedEffect(
-        screenActive,
-        screenStarts,
+        requestState.screenActive,
+        requestState.screenStarts,
         currentChannelId,
         authorizedLiveSelection,
-        requestedLiveSelection,
-        liveRequestToken,
-        directLiveToken,
+        requestState.requestedLiveSelection,
+        requestState.liveRequestToken,
+        requestState.directLiveToken,
         startupTarget,
         // A session arriving without the channel decides an entry that waited for it.
         currentSession,
@@ -788,12 +742,12 @@ fun VideoPlayerScreen(
         // Leaving withdraws an entry still waiting: a session arriving during the exit starts nothing.
         if (playerClose.requested) return@LaunchedEffect
         // ON_STOP cancelled the outstanding start; the next ON_START restarts it here.
-        if (!screenActive) return@LaunchedEffect
-        if (startupTarget != null && admittedStartupTarget != startupTarget) {
+        if (!requestState.screenActive) return@LaunchedEffect
+        if (startupTarget != null && requestState.admittedStartupTarget != startupTarget) {
             // A new launch can reuse this exact route; its adoption owns fresh viewing intent.
-            liveIntent = playbackRuntime.notePlaybackIntent()
-            admittedStartupTarget = startupTarget
-            startupOutcomeDelivered = false
+            requestState.liveIntent = playbackRuntime.notePlaybackIntent()
+            requestState.admittedStartupTarget = startupTarget
+            requestState.startupOutcomeDelivered = false
         }
 
         // A warm surface can still own the ended session's target. Reuse its fenced recovery
@@ -801,22 +755,23 @@ fun VideoPlayerScreen(
         if (startupTarget == null) {
             val result = playbackRuntime.retuneAfterReconnect()
             if (result != null) {
-                initialPlayback.failedSelection = authorizedLiveSelection.takeUnless { result.isStarted }
-                requestedChannelFailed = !result.isStarted
+                requestState.initialPlayback.failedSelection = authorizedLiveSelection.takeUnless { result.isStarted }
+                requestState.requestedChannelFailed = !result.isStarted
                 return@LaunchedEffect
             }
         }
-        val restartingChannelStart = if (initialPlayback.failedSelection == authorizedLiveSelection) false else
+        val restartingChannelStart = if (requestState.initialPlayback.failedSelection == authorizedLiveSelection) false else
             playbackRuntime.videoPresentation.value.channelStartAtMillis != null &&
                 playbackRuntime.activeTarget.value == null && playbackRuntime.state.value !is AppPlaybackState.Starting
-        if (!restartingChannelStart && lastPlayedChannelId == currentChannelId) {
-            if (startupTarget == null || initialStartupTarget == startupTarget) return@LaunchedEffect
+        if (!restartingChannelStart && requestState.lastPlayedChannelId == currentChannelId) {
+            if (startupTarget == null || requestState.initialStartupTarget == startupTarget) return@LaunchedEffect
         }
-        if (directLiveToken == liveRequestToken) {
-            if (pendingZap.value != null || directLiveSelection == authorizedLiveSelection) return@LaunchedEffect
+        if (requestState.directLiveToken == requestState.liveRequestToken) {
+            if (requestState.pendingZap.value != null ||
+                requestState.directLiveSelection == authorizedLiveSelection) return@LaunchedEffect
             // The session changed under the key's start: this effect restarts it.
-            directStart.value?.cancel()
-            directLiveToken = NO_DIRECT_LIVE_TOKEN
+            requestState.directStart.value?.cancel()
+            requestState.directLiveToken = NO_DIRECT_LIVE_TOKEN
             return@LaunchedEffect
         }
         val adoptionPresentation = if (startupTarget != null) {
@@ -824,51 +779,54 @@ fun VideoPlayerScreen(
         } else null
         if (
             if (startupTarget != null) adoptionPresentation != null else
-                playingLiveChannelId == currentChannelId &&
+                runtimeState.playingLiveChannelId == currentChannelId &&
                     playbackRuntime.state.value !is AppPlaybackState.Idle &&
                     playbackRuntime.state.value !is AppPlaybackState.Failed
         ) {
-            lastPlayedChannelId = currentChannelId
-            requestedLiveSelection = null
-            initialPlayback.resolved = true
+            requestState.lastPlayedChannelId = currentChannelId
+            requestState.requestedLiveSelection = null
+            requestState.initialPlayback.resolved = true
             // A warm entry adopted the playing channel: it serves this screen's intent.
-            liveIntent?.let(playbackRuntime::notePlaybackIntentServed)
-            initialPlayback.selection = authorizedLiveSelection
-            initialPlayback.intent = liveIntent
-            initialPlayback.epoch = adoptionPresentation?.epoch
-            initialPlayback.token = liveRequestToken
-            initialStartupTarget = startupTarget
-            initialPlaybackAdopted = true
-            if (startupTarget != null) startupOutcomeDelivered = false
-            adoptedPlaying = adoptionPresentation?.let { it.playing && (it.visible || it.audioOnly) } == true
+            requestState.liveIntent?.let(playbackRuntime::notePlaybackIntentServed)
+            requestState.initialPlayback.selection = authorizedLiveSelection
+            requestState.initialPlayback.intent = requestState.liveIntent
+            requestState.initialPlayback.epoch = adoptionPresentation?.epoch
+            requestState.initialPlayback.token = requestState.liveRequestToken
+            requestState.initialStartupTarget = startupTarget
+            requestState.initialPlaybackAdopted = true
+            if (startupTarget != null) requestState.startupOutcomeDelivered = false
+            requestState.adoptedPlaying =
+                adoptionPresentation?.let { it.playing && (it.visible || it.audioOnly) } == true
             // A reconnect the browse owner did not reach before this entry left the ended stream.
             if (startupTarget == null) withContext(NonCancellable) { playbackRuntime.retuneAfterReconnect() }
             return@LaunchedEffect
         }
 
         // A failed recording start belongs to the recording we just left, not this live tune.
-        val failureBlocksTune = (playbackState as? AppPlaybackState.Failed)?.let {
+        val failureBlocksTune = (runtimeState.playbackState as? AppPlaybackState.Failed)?.let {
             (returningToRecording == null || it.target !is AppPlaybackTarget.Recording) &&
                 // Simple shows and retries only this entry's own failure; an earlier one must not hold the tune.
-                (!simpleMode || playbackRuntime.liveRequestFailure(currentChannelId, liveIntent, it) != null)
+                (!simpleMode ||
+                    playbackRuntime.liveRequestFailure(currentChannelId, requestState.liveIntent, it) != null)
         } == true
-        if (!restartingChannelStart && failureBlocksTune && requestedLiveSelection == null) {
+        if (!restartingChannelStart && failureBlocksTune && requestState.requestedLiveSelection == null) {
             return@LaunchedEffect
         }
-        if (!restartingChannelStart && initialPlayback.resolved && requestedLiveSelection == null) return@LaunchedEffect
+        if (!restartingChannelStart && requestState.initialPlayback.resolved &&
+            requestState.requestedLiveSelection == null) return@LaunchedEffect
         val playbackSelection = authorizedLiveSelection ?: run {
             // A current session without the channel: it is gone after sync, or never existed.
-            if (currentSession != null) requestedChannelFailed = true
+            if (currentSession != null) requestState.requestedChannelFailed = true
             return@LaunchedEffect
         }
         // This start supersedes a key's running one and is superseded by the next key's.
-        val superseded = directStart.value
-        directStart.value = coroutineContext.job
+        val superseded = requestState.directStart.value
+        requestState.directStart.value = coroutineContext.job
         superseded?.cancelAndJoin()
-        runLiveStart(playbackSelection, liveRequestToken, liveIntent)
+        runLiveStart(playbackSelection, requestState.liveRequestToken, requestState.liveIntent)
     }
 
-    LaunchedEffect(confirmedPlayingChannelId, authorizedLiveSelection, videoPresentation.epoch) {
+    LaunchedEffect(confirmedPlayingChannelId, authorizedLiveSelection, runtimeState.videoPresentation.epoch) {
         val channel = confirmedPlayingChannelId ?: return@LaunchedEffect
         val selection = authorizedLiveSelection?.takeIf { it.channelId == channel } ?: return@LaunchedEffect
         val connection = playbackRuntime.liveTargetUserConnection(selection) ?: return@LaunchedEffect
@@ -997,13 +955,13 @@ fun VideoPlayerScreen(
     /**
      * Runs a key's start now, before this key's recomposition or controls reveal. It
      * supersedes the running start: that one is cancelled, and this start waits for its
-     * cancellation to complete, so [directStart] alone owns every outstanding start.
+     * cancellation to complete, so [requestState.directStart] alone owns every outstanding start.
      */
     fun launchDirectStart(playbackSelection: LivePlaybackSelection, requestToken: Long, requestIntent: Long?) {
-        directLiveSelection = playbackSelection
-        val superseded = directStart.value
+        requestState.directLiveSelection = playbackSelection
+        val superseded = requestState.directStart.value
         superseded?.cancel()
-        directStart.value = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        requestState.directStart.value = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             superseded?.join()
             runLiveStart(playbackSelection, requestToken, requestIntent)
         }
@@ -1015,18 +973,18 @@ fun VideoPlayerScreen(
      * session no longer authorizes goes back to the entry/resume effect above.
      */
     fun startSettledZap(requestToken: Long) {
-        pendingZap.value = null
-        if (directLiveToken != requestToken) return
+        requestState.pendingZap.value = null
+        if (requestState.directLiveToken != requestToken) return
         val playbackSelection = authorizedLiveSelection
-        if (requestToken != liveRequestToken || !screenActive || playbackSelection == null) {
-            directLiveToken = NO_DIRECT_LIVE_TOKEN
+        if (requestToken != requestState.liveRequestToken || !requestState.screenActive || playbackSelection == null) {
+            requestState.directLiveToken = NO_DIRECT_LIVE_TOKEN
             // Unauthorized now: nothing starts it until the effect restarts it (and registers it).
-            if (requestToken == liveRequestToken && playbackSelection == null) {
-                liveIntent?.let(playbackRuntime::abandonLiveSelection)
+            if (requestToken == requestState.liveRequestToken && playbackSelection == null) {
+                requestState.liveIntent?.let(playbackRuntime::abandonLiveSelection)
             }
             return
         }
-        launchDirectStart(playbackSelection, requestToken, liveIntent)
+        launchDirectStart(playbackSelection, requestToken, requestState.liveIntent)
     }
     val latestStartSettledZap by rememberUpdatedState<(Long) -> Unit> { startSettledZap(it) }
 
@@ -1051,28 +1009,28 @@ fun VideoPlayerScreen(
         val playbackSelection = currentLivePlaybackSelection(opening, channelId)
             ?: return true
         if (programmeActions.confirmation != null) dismissRecordingDialog()
-        timeshiftCommandToken += 1L
+        requestState.timeshiftCommandToken += 1L
         timelineState.invalidateForSourceChange()
-        liveRequestToken += 1L
-        sampledTimeshiftState = AppTimeshiftState()
+        requestState.liveRequestToken += 1L
+        requestState.sampledTimeshiftState = AppTimeshiftState()
         // Accepted now, played under this one intent (at once or after the burst settles):
         // a Stop from before loses, a Stop from after withdraws the delayed start.
-        liveIntent = playbackRuntime.notePlaybackIntent()
-        val requestIntent = liveIntent
+        requestState.liveIntent = playbackRuntime.notePlaybackIntent()
+        val requestIntent = requestState.liveIntent
         // A Pause from now until this channel starts is held for it, not sent to the one playing.
         requestIntent?.let(playbackRuntime::noteLiveSelection)
-        requestedChannelFailed = false
-        lastPlayedChannelId = null
-        requestedLiveSelection = playbackSelection
+        requestState.requestedChannelFailed = false
+        requestState.lastPlayedChannelId = null
+        requestState.requestedLiveSelection = playbackSelection
         currentChannelId = channelId
         currentChannelName = channel.name.orEmpty()
 
-        val requestToken = liveRequestToken
+        val requestToken = requestState.liveRequestToken
         // A closing or stopped screen leaves the request to the entry/resume effect.
-        val direct = screenEntry != null && screenActive
-        directLiveToken = if (direct) requestToken else NO_DIRECT_LIVE_TOKEN
-        pendingZap.value = scope.scheduleChannelZap(
-            pending = pendingZap.value,
+        val direct = screenEntry != null && requestState.screenActive
+        requestState.directLiveToken = if (direct) requestToken else NO_DIRECT_LIVE_TOKEN
+        requestState.pendingZap.value = scope.scheduleChannelZap(
+            pending = requestState.pendingZap.value,
             settleMs = settleMs.takeIf { direct },
         ) { settled ->
             if (settled) {
@@ -1097,11 +1055,11 @@ fun VideoPlayerScreen(
         val channel = channels.firstOrNull { it.id == adjacentId } ?: return false
         // A series' first press tunes at once; its later presses and every repeat settle, so a
         // series tunes its first and its last channel, not one tuner per key press.
-        return tuneChannel(channel, zapPacer.settleDelayMs(keyTimeMs, repeat))
+        return tuneChannel(channel, requestState.zapPacer.settleDelayMs(keyTimeMs, repeat))
     }
 
-    val sessionChannelStepEnabled = LocalSessionChannelStepAllowed.current && screenActive &&
-        !playerClose.requested && activeTarget is AppPlaybackTarget.Live
+    val sessionChannelStepEnabled = LocalSessionChannelStepAllowed.current && requestState.screenActive &&
+        !playerClose.requested && runtimeState.activeTarget is AppPlaybackTarget.Live
     val latestSessionChannelStep by rememberUpdatedState<(Int) -> Unit> { direction ->
         if (sessionChannelStepEnabled) {
             remoteKeys.channelNumberInput = ""
@@ -1188,7 +1146,7 @@ fun VideoPlayerScreen(
             profileTrace(
                 "P49:zap:digit-commit:timer:$atTimer:commit:$settled:waited:${SystemClock.uptimeMillis() - enteredAt}",
             ) { }
-            if (!screenActive) {
+            if (!requestState.screenActive) {
                 // Stopped before this effect was cancelled: leaving dropped the entry.
                 remoteKeys.channelNumberInput = ""
             } else if (settled == ChannelNumberEntryReadiness.NOT_READY) {
@@ -1341,8 +1299,8 @@ fun VideoPlayerScreen(
             currentChannelId,
         )
     }
-    val actualFailure = if (simpleMode) playbackRuntime.liveRequestFailure(currentChannelId, liveIntent, playbackState)
-        else playbackState as? AppPlaybackState.Failed
+    val actualFailure = if (simpleMode) playbackRuntime.liveRequestFailure(currentChannelId, requestState.liveIntent, runtimeState.playbackState)
+        else runtimeState.playbackState as? AppPlaybackState.Failed
     LaunchedEffect(returningFromGuide, actualFailure) {
         if (!returningFromGuide) return@LaunchedEffect
         if (actualFailure != null || !viewingPolicy.guide) onGuideReturnConsumed()
@@ -1351,34 +1309,33 @@ fun VideoPlayerScreen(
             layerState.showControls()
         }
     }
-    val alertPlaybackState = if (simpleMode && playbackState is AppPlaybackState.Failed) {
+    val alertPlaybackState = if (simpleMode && runtimeState.playbackState is AppPlaybackState.Failed) {
         actualFailure ?: AppPlaybackState.Idle
-    } else playbackState
-    val currentSubscriptionFailure = subscriptionFailure.takeIf { playingLiveChannelId == currentChannelId }
+    } else runtimeState.playbackState
+    val currentSubscriptionFailure = runtimeState.liveSource.subscriptionIssue.takeIf { runtimeState.playingLiveChannelId == currentChannelId }
         ?: actualFailure?.subscriptionIssue
     val currentLiveInterrupted = liveInterrupted(
-        serverStopped = liveSourceStopped,
-        playingLiveChannelId = playingLiveChannelId,
+        serverStopped = runtimeState.liveSource.stopped,
+        playingLiveChannelId = runtimeState.playingLiveChannelId,
         shownChannelId = currentChannelId,
     )
-    val currentPresentation = if (simpleMode) authorizedLiveSelection?.let {
-        playbackRuntime.currentLiveRequestPresentation(it, liveIntent)
-    } else null
-    val requestPresented = currentPresentation?.let { it.visible || it.playing && it.audioOnly } == true &&
+    val requestPresented = simpleMode && authorizedLiveSelection?.let {
+        playbackRuntime.currentLiveRequestPresentation(it, requestState.liveIntent)
+    }?.let { it.visible || it.playing && it.audioOnly } == true &&
         actualFailure == null && currentSubscriptionFailure == null && !currentLiveInterrupted &&
-        connState is ConnectionState.Connected
-    val currentPlaybackFailed = actualFailure != null || requestedChannelFailed && !requestPresented
-    val channelCondition = liveChannelCondition(currentSubscriptionFailure, currentPlaybackFailed, currentLiveInterrupted,
+        runtimeState.connState is ConnectionState.Connected
+    val channelCondition = liveChannelCondition(currentSubscriptionFailure,
+        actualFailure != null || requestState.requestedChannelFailed && !requestPresented, currentLiveInterrupted,
         deviceFault = actualFailure?.deviceFault == true)
     val trackGlance = rememberTrackGlance(player, rememberPlayerTracks(player), confirmedPlayingChannelId != null)
     val bannerFramePresented = at.bernhardberger.tvhplayer.core.bannerFramePresented(
         tuneConfirmed = confirmedPlayingChannelId != null,
-        videoFrameVisible = videoPresentation.visible,
-        playing = playbackState is AppPlaybackState.Playing,
+        videoFrameVisible = runtimeState.videoPresentation.visible,
+        playing = runtimeState.playbackState is AppPlaybackState.Playing,
         audioOnly = trackGlance.audioOnly,
     )
-    val currentAlert = livePlayerAlert(connState, alertPlaybackState, channelCondition, simpleMode)
-    var latchedSimpleFailure by remember(simpleMode, currentChannelId, liveRequestToken) {
+    val currentAlert = livePlayerAlert(runtimeState.connState, alertPlaybackState, channelCondition, simpleMode)
+    var latchedSimpleFailure by remember(simpleMode, currentChannelId, requestState.liveRequestToken) {
         mutableStateOf<Pair<LivePlayerAlert.Error, String?>?>(null)
     }
     val simpleLiveFailure = if (!simpleMode || requestPresented) null else {
@@ -1390,35 +1347,35 @@ fun VideoPlayerScreen(
     SideEffect {
         latchedSimpleFailure = simpleLiveFailure
         // The runtime may have started this target outside the screen (e.g. on wake).
-        if (requestPresented) requestedChannelFailed = false
+        if (requestPresented) requestState.requestedChannelFailed = false
     }
     val statusPresentation = playbackStatusPresentation(
-        connectionAvailable = connState is ConnectionState.Connected,
-        playbackStarting = playbackState is AppPlaybackState.Starting,
-        playbackRecovering = playbackState is AppPlaybackState.Recovering,
-        playbackPlaying = playbackState.presented,
+        connectionAvailable = runtimeState.connState is ConnectionState.Connected,
+        playbackStarting = runtimeState.playbackState is AppPlaybackState.Starting,
+        playbackRecovering = runtimeState.playbackState is AppPlaybackState.Recovering,
+        playbackPlaying = runtimeState.playbackState.presented,
         channelCondition = channelCondition,
         simpleMode = simpleMode,
     )
     val channelUnavailable = statusPresentation == PlaybackStatusPresentation.CHANNEL_UNAVAILABLE
-    val channelStartOrigin = remember(videoPresentation.channelStartAtMillis) {
-        videoPresentation.channelStartAtMillis?.let { startupChannelStartAtMillis ?: it }
-    }
     val serverWait = rememberLivePlayerServerWait(
         observationState, currentSession != null, connectionUiState, playerClose, onReconnect, onOpenConnectionSettings,
-        channelStartOrigin,
+        channelStartAtMillis = remember(runtimeState.videoPresentation.channelStartAtMillis) {
+            runtimeState.videoPresentation.channelStartAtMillis?.let { startupChannelStartAtMillis ?: it }
+        },
         playerRecovery = simpleLiveFailure?.first?.retry == PlaybackRetryCommand.RETRY_LIVE ||
             currentSession != null && (channelCondition != null || channelUnavailable ||
-                statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || connState is ConnectionState.Error),
+                statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY ||
+                runtimeState.connState is ConnectionState.Error),
         simpleMode = simpleMode,
     )
     val genuineRecovery = serverWait.presentation is MainStartupPresentation.Actionable ||
         statusPresentation == PlaybackStatusPresentation.FULL_RECOVERY || simpleLiveFailure != null
-    val recoveryVisible = screenActive && genuineRecovery &&
+    val recoveryVisible = requestState.screenActive && genuineRecovery &&
         !(simpleMode && layerState.channelDrawerOpen)
     // The box's states plus a connected live TV alert (208): either way the channel's source is gone.
-    val channelFailed = channelCondition != null && connState is ConnectionState.Connected &&
-        playbackState !is AppPlaybackState.Recovering
+    val channelFailed = channelCondition != null && runtimeState.connState is ConnectionState.Connected &&
+        runtimeState.playbackState !is AppPlaybackState.Recovering
     LaunchedEffect(channelFailed) {
         if (channelFailed) {
             timelineState.invalidateForSourceChange()
@@ -1467,8 +1424,8 @@ fun VideoPlayerScreen(
             controlsVisible = layerState.core.chrome.controlsVisible,
             playbackProgressing = timelineState.playbackProgressing &&
                 !timeshiftPaused,
-            playbackStable = connState is ConnectionState.Connected &&
-                playbackState is AppPlaybackState.Playing &&
+            playbackStable = runtimeState.connState is ConnectionState.Connected &&
+                runtimeState.playbackState is AppPlaybackState.Playing &&
                 statusPresentation == PlaybackStatusPresentation.NONE,
             seekPending = timelineState.seekPending,
             modalVisible = layerState.core.optionsPage != null ||
@@ -1477,8 +1434,8 @@ fun VideoPlayerScreen(
                 currentPlayerForegroundContext().channelDrawerVisible ||
                 remoteKeys.channelNumberInput.isNotEmpty(),
             recoveryVisible = recoveryVisible,
-            actionableErrorVisible = connState is ConnectionState.Error ||
-                playbackState is AppPlaybackState.Failed,
+            actionableErrorVisible = runtimeState.connState is ConnectionState.Error ||
+                runtimeState.playbackState is AppPlaybackState.Failed,
         )
     )
     SideEffect {
@@ -1488,26 +1445,29 @@ fun VideoPlayerScreen(
     autoHideEligibility()
     @Composable
     fun StartupOutcome() {
-    val initialPresentation = if (startupTarget == null) null else initialPlayback.selection?.let {
-        playbackRuntime.liveTargetPresentation(it, liveIntent)
+    val initialPresentation = if (startupTarget == null) null else requestState.initialPlayback.selection?.let {
+        playbackRuntime.liveTargetPresentation(it, requestState.liveIntent)
     }
     val startupOutcome = mainStartupPlaybackOutcome(
-        expectedEpoch = initialPlayback.epoch.takeIf {
-            initialPlayback.token == liveRequestToken && initialStartupTarget == startupTarget
+        expectedEpoch = requestState.initialPlayback.epoch.takeIf {
+            requestState.initialPlayback.token == requestState.liveRequestToken &&
+                requestState.initialStartupTarget == startupTarget
         },
         presentation = initialPresentation,
-        recovery = requestedChannelFailed || currentSubscriptionFailure != null ||
-            (initialPlayback.selection != null && currentSession !== initialPlayback.selection?.currentSession) ||
+        recovery = requestState.requestedChannelFailed || currentSubscriptionFailure != null ||
+            (requestState.initialPlayback.selection != null &&
+                currentSession !== requestState.initialPlayback.selection?.currentSession) ||
             currentLiveInterrupted || genuineRecovery || channelUnavailable ||
-            playbackState is AppPlaybackState.Recovering || playbackState is AppPlaybackState.Failed,
-        adoptedPlaying = adoptedPlaying,
+            runtimeState.playbackState is AppPlaybackState.Recovering ||
+            runtimeState.playbackState is AppPlaybackState.Failed,
+        adoptedPlaying = requestState.adoptedPlaying,
     )
     val latestStartupOutcome by rememberUpdatedState(onStartupOutcome)
     LaunchedEffect(startupTarget, startupOutcome) {
         val target = startupTarget ?: return@LaunchedEffect
         if (target.matchesPlayer(currentChannelId, channelName) && startupOutcome != null) {
             // Only the current owner can hand recovery to this player; a stale callback cannot.
-            startupOutcomeDelivered = latestStartupOutcome(target, startupOutcome)
+            requestState.startupOutcomeDelivered = latestStartupOutcome(target, startupOutcome)
         }
     }
     }
@@ -1518,19 +1478,19 @@ fun VideoPlayerScreen(
     // The Banner stays while tuning and hides after the first frame of this tune; only a
     // service whose tracks are positively audio-only lets its playing state stand in.
     val busyTarget = AppPlaybackTarget.Live(currentChannelId)
-    val busyKey = busyTarget to (currentSession to liveRequestToken)
+    val busyKey = busyTarget to (currentSession to requestState.liveRequestToken)
     var tunePresented by remember(busyKey) { mutableStateOf(false) }
     LaunchedEffect(busyKey, bannerFramePresented) {
         if (bannerFramePresented) tunePresented = true
     }
     val tuningEligible = tuningStatusEligible(
-        playbackState, !livePaused, activeTarget, busyTarget,
-        screenActive && currentSession != null, busyBlocked, tunePresented || bannerFramePresented,
+        runtimeState.playbackState, !livePaused, runtimeState.activeTarget, busyTarget,
+        requestState.screenActive && currentSession != null, busyBlocked, tunePresented || bannerFramePresented,
     )
     val tuningVisible by rememberBusyVisible(busyKey, tuningEligible, PlayerBusyStatus.TUNING)
     val bufferingEligible = bufferingStatusEligible(
-        playbackState, !livePaused, activeTarget, busyTarget,
-        screenActive && currentSession != null && liveSourceActive,
+        runtimeState.playbackState, !livePaused, runtimeState.activeTarget, busyTarget,
+        requestState.screenActive && currentSession != null && runtimeState.liveSource.active,
         foregroundBlocked = busyBlocked || tuningEligible,
     )
     val bufferingVisible by rememberBusyVisible(busyKey, bufferingEligible, PlayerBusyStatus.BUFFERING)
@@ -1553,7 +1513,7 @@ fun VideoPlayerScreen(
     LaunchedEffect(currentChannelId, airingEventId) {
         val previous = watchedProgramme
         watchedProgramme = currentChannelId to airingEventId
-        if (previous?.first != currentChannelId || confirmedPlayingChannelId == null || !screenActive) {
+        if (previous?.first != currentChannelId || confirmedPlayingChannelId == null || !requestState.screenActive) {
             return@LaunchedEffect
         }
         val timeshift = effectiveTimeshiftState()
@@ -1584,12 +1544,12 @@ fun VideoPlayerScreen(
         },
     ) {
         val retunesRequest = authorizedLiveSelection != null
-        val cleared = !simpleMode && requestedChannelFailed && retunesRequest
-        if (cleared) requestedChannelFailed = false
-        val request = liveRequestToken
+        val cleared = !simpleMode && requestState.requestedChannelFailed && retunesRequest
+        if (cleared) requestState.requestedChannelFailed = false
+        val request = requestState.liveRequestToken
         start { result ->
-            liveRetryRequestFailure(retunesRequest, cleared, result, request == liveRequestToken)
-                ?.let { requestedChannelFailed = it }
+            liveRetryRequestFailure(retunesRequest, cleared, result, request == requestState.liveRequestToken)
+                ?.let { requestState.requestedChannelFailed = it }
         }
     }
 
@@ -1604,61 +1564,67 @@ fun VideoPlayerScreen(
 
     val liveAlert = simpleLiveFailure?.first ?: currentAlert
     // ON_STOP hands the continuation to the runtime. Only a pause without a stop needs this retry.
-    var abandonedWhileStarted by remember(simpleMode, currentChannelId, liveRequestToken) { mutableStateOf<Int?>(null) }
+    var abandonedWhileStarted by remember(simpleMode, currentChannelId, requestState.liveRequestToken) {
+        mutableStateOf<Int?>(null)
+    }
     SideEffect { if (requestPresented) abandonedWhileStarted = null }
     val simpleRetry = rememberSimpleRetry(
-        owner = Triple(simpleMode, currentChannelId, liveRequestToken),
+        owner = Triple(simpleMode, currentChannelId, requestState.liveRequestToken),
         // An open panel covers the message, but the countdown behind it keeps running.
-        enabled = simpleMode && screenActive && genuineRecovery,
-        inProgress = (currentSession != null && playbackState is AppPlaybackState.Starting &&
+        enabled = simpleMode && requestState.screenActive && genuineRecovery,
+        inProgress = (currentSession != null && runtimeState.playbackState is AppPlaybackState.Starting &&
             currentSubscriptionFailure == null) ||
             (connectionUiState == ConnectionUiState.Connecting &&
                 observation.sessionState != SessionState.Disconnected) ||
             connectionUiState == ConnectionUiState.SyncingChannels,
         presented = requestPresented,
-        resumeAbandoned = abandonedWhileStarted == screenStarts && screenActive && !requestPresented,
+        resumeAbandoned = abandonedWhileStarted == requestState.screenStarts && requestState.screenActive &&
+            !requestPresented,
     ) { viewerRetry, stillOwned ->
         if (layerState.recordingStartInstalling) return@rememberSimpleRetry
         abandonedWhileStarted = null
-        val request = liveRequestToken
-        val started = screenStarts
+        val request = requestState.liveRequestToken
+        val started = requestState.screenStarts
         when {
             serverWait.presentation is MainStartupPresentation.Actionable ||
                 (currentAlert as? LivePlayerAlert.Error)?.retry == PlaybackRetryCommand.RECONNECT ->
                 onSimpleReconnect { stillOwned() && !playerClose.requested && !layerState.recordingStartInstalling }
             else -> {
                 val result = playbackRuntime.retrySimpleLive(currentChannelId, viewerRetry) {
-                    stillOwned() && request == liveRequestToken && !playerClose.requested &&
+                    stillOwned() && request == requestState.liveRequestToken && !playerClose.requested &&
                         !layerState.recordingStartInstalling
                 }
-                val requestCurrent = request == liveRequestToken && !playerClose.requested
-                if (requestCurrent && screenActive && started == screenStarts && !stillOwned() && result?.isStarted != true) {
+                val requestCurrent = request == requestState.liveRequestToken && !playerClose.requested
+                if (requestCurrent && requestState.screenActive && started == requestState.screenStarts && !stillOwned() && result?.isStarted != true) {
                     abandonedWhileStarted = started
                 }
             }
         }
     }
 
-    LaunchedEffect(connState, screenActive, videoPresentation.channelStartAtMillis, serverWait.waitingForFirstSession) {
+    LaunchedEffect(
+        runtimeState.connState, requestState.screenActive, runtimeState.videoPresentation.channelStartAtMillis,
+        serverWait.waitingForFirstSession,
+    ) {
         // Entry/resume recovery belongs to its start, not the mid-picture loss path.
-        if (videoPresentation.channelStartAtMillis != null) {
-            connectionLost = false
+        if (runtimeState.videoPresentation.channelStartAtMillis != null) {
+            requestState.connectionLost = false
             return@LaunchedEffect
         }
         if (serverWait.waitingForFirstSession && playbackRuntime.activeTarget.value == null) return@LaunchedEffect
-        if (!screenActive ||
+        if (!requestState.screenActive ||
             screenEntry == null) return@LaunchedEffect
 
-        when (connState) {
+        when (runtimeState.connState) {
             is ConnectionState.Connected -> {
-                if (connectionLost) {
-                    connectionLost = false
+                if (requestState.connectionLost) {
+                    requestState.connectionLost = false
                     layerState.showControls()
 
                     retryLive(viewerRetry = false)
-                    if (restoreToLiveAfterReconnect) {
+                    if (requestState.restoreToLiveAfterReconnect) {
                         timelineState.showFeedback(timeshiftReconnectLiveText)
-                        restoreToLiveAfterReconnect = false
+                        requestState.restoreToLiveAfterReconnect = false
                     }
                 }
             }
@@ -1666,19 +1632,19 @@ fun VideoPlayerScreen(
             is ConnectionState.Connecting,
             is ConnectionState.Disconnected,
             is ConnectionState.Error -> {
-                if (!connectionLost) {
-                    val previousLastPlayedChannelId = lastPlayedChannelId
-                    val previousRestoreToLive = restoreToLiveAfterReconnect
-                    connectionLost = true
+                if (!requestState.connectionLost) {
+                    val previousLastPlayedChannelId = requestState.lastPlayedChannelId
+                    val previousRestoreToLive = requestState.restoreToLiveAfterReconnect
+                    requestState.connectionLost = true
                     val timeshift = effectiveTimeshiftState()
-                    restoreToLiveAfterReconnect = timeshift.available && timeshift.timingKnown &&
+                    requestState.restoreToLiveAfterReconnect = timeshift.available && timeshift.timingKnown &&
                         !timeshiftPositionPresentation(timeshift).atLiveEdge
-                    lastPlayedChannelId = null
+                    requestState.lastPlayedChannelId = null
                     // Publish loss before suspending, so a Connected re-key still recovers it.
                     if (videoPlayerViewModel.stopAfterLoss(unlessChannelStarting = true) == null) {
-                        connectionLost = false
-                        restoreToLiveAfterReconnect = previousRestoreToLive
-                        lastPlayedChannelId = previousLastPlayedChannelId
+                        requestState.connectionLost = false
+                        requestState.restoreToLiveAfterReconnect = previousRestoreToLive
+                        requestState.lastPlayedChannelId = previousLastPlayedChannelId
                         return@LaunchedEffect
                     }
                     layerState.showControls()
@@ -1901,8 +1867,8 @@ fun VideoPlayerScreen(
                     event = event,
                     keyContext = keyContext,
                     foregroundLayer = foregroundLayer,
-                    quickListAvailable = playingLiveChannelId == currentChannelId && !channelUnavailable &&
-                        playbackRuntime.isQuickListTargetCurrent(videoPresentation.epoch),
+                    quickListAvailable = runtimeState.playingLiveChannelId == currentChannelId && !channelUnavailable &&
+                        playbackRuntime.isQuickListTargetCurrent(runtimeState.videoPresentation.epoch),
                     onBack = handlePlaybackBack,
                     onOptionsOpened = ::optionsOpenedFromKey,
                 )?.let { return@onPreviewKeyEvent it }
@@ -2086,7 +2052,8 @@ fun VideoPlayerScreen(
             .focusRequester(rootFocus)
             .livePlayerRoot(stringResource(R.string.player_live_tv_surface), contentAllowed)
     if (!contentAllowed &&
-        !(startupOutcomeDelivered && startupTarget != null && initialStartupTarget == startupTarget)) {
+        !(requestState.startupOutcomeDelivered && startupTarget != null &&
+            requestState.initialStartupTarget == startupTarget)) {
         return
     }
     /**
@@ -2094,18 +2061,19 @@ fun VideoPlayerScreen(
      * and the stopped-intent lookup) aren't Compose state; cancellation relies on re-reading them.
      */
     val tuneWarmupToken = {
-        val target = activeTarget as? AppPlaybackTarget.Live
-        val epoch = videoPresentation.epoch
-        val intent = liveIntent
-        val pending = requestedLiveSelection
-        val allowed = contentAllowed && screenActive && screenEntry != null && !playerClose.requested
+        val target = runtimeState.activeTarget as? AppPlaybackTarget.Live
+        val epoch = runtimeState.videoPresentation.epoch
+        val intent = requestState.liveIntent
+        val pending = requestState.requestedLiveSelection
+        val allowed = contentAllowed && requestState.screenActive && screenEntry != null && !playerClose.requested
         // The runtime publishes this target and epoch when the tune binds, before the first frame.
         val bound = target?.channelId == currentChannelId && epoch != 0L &&
             playbackRuntime.activeTarget.value == target && playbackRuntime.videoPresentation.value.epoch == epoch
         val ownsTune = pending == null || (intent != null &&
             playbackRuntime.installedLiveTargetEpoch(pending, intent) == epoch)
         val stopped = intent != null && playbackRuntime.isPlaybackIntentStopped(intent)
-        Triple(liveRequestToken, epoch, screenStarts).takeIf { allowed && bound && ownsTune && !stopped }
+        Triple(requestState.liveRequestToken, epoch, requestState.screenStarts)
+            .takeIf { allowed && bound && ownsTune && !stopped }
     }
     @Composable
     fun PlayerContent() {
@@ -2243,7 +2211,7 @@ fun VideoPlayerScreen(
         }
         // The same availability as the options sheet's quick lists the buttons open.
         val trackButtons = rememberPlayerTrackButtons(
-            player, available = !channelFailed && playingLiveChannelId == currentChannelId)
+            player, available = !channelFailed && runtimeState.playingLiveChannelId == currentChannelId)
         val controlsShown = controlsLayerShown || keepControls
         val peeks = channels.isNotEmpty()
         val controlsDecoration = remember(quickZap, peeks) {
@@ -2309,7 +2277,7 @@ fun VideoPlayerScreen(
                 liveAvailable = !channelUnavailable,
                 feedback = timelineState.feedback,
                 feedbackIsError = timelineState.feedbackIsError,
-                motionKey = currentChannelId to liveRequestToken,
+                motionKey = currentChannelId to requestState.liveRequestToken,
                 tuning = compactTuning,
             ),
             actions = PlayerChromeActions(
@@ -2317,7 +2285,7 @@ fun VideoPlayerScreen(
                 active = layerState.core.chrome.controlsVisible && layerState.core.optionsPage == null && !layerState.core.infoOpen &&
                     foregroundLayer != PlayerForegroundLayer.NUMBER_ENTRY && !foregroundContext.confirmationVisible &&
                     !layerState.recordingsOpen,
-                paused = !livePlayWhenReady(livePauseState, playWhenReady),
+                paused = !livePlayWhenReady(runtimeState.livePauseState, playWhenReady),
                 livePause = livePauseAvailability,
                 restoreFocus = when {
                     remoteKeys.infoReturnAction != null && !layerState.core.infoOpen -> remoteKeys.infoReturnAction
@@ -2471,7 +2439,8 @@ fun VideoPlayerScreen(
             tuneWarmupToken = tuneWarmupToken,
         )
         // Full recovery and the unavailable message replace even an exiting ring.
-        if (!busyBlocked) PlayerBusyIndicator(busyStatus, Modifier.align(Alignment.Center), cover = videoPresentation)
+        if (!busyBlocked) PlayerBusyIndicator(
+            busyStatus, Modifier.align(Alignment.Center), cover = runtimeState.videoPresentation)
         // With the chrome hidden and no Banner, only the paused chip remains.
         val hiddenStatus: @Composable () -> Unit = {
             val state = hiddenChipState(
@@ -2607,15 +2576,15 @@ fun VideoPlayerScreen(
                 subtitleLanguage = liveOptions.subtitleLanguage,
                 streamProfile = liveOptions.streamProfile,
                 tracksResolving =
-                    playbackState is AppPlaybackState.Starting ||
-                        playbackState is AppPlaybackState.Recovering,
+                    runtimeState.playbackState is AppPlaybackState.Starting ||
+                        runtimeState.playbackState is AppPlaybackState.Recovering,
                 aspectRatio = aspectRatio,
                 statsLevel = statsLevel,
                 onPageChange = layerState.core::showOptionsPage,
                 quickList = layerState.core.quickList.takeIf { layerState.core.optionsQuickList },
                 onQuickListClose = layerState.core::closeQuickList,
-                quickListTargetEpoch = videoPresentation.epoch,
-                quickListAvailable = !channelFailed && playingLiveChannelId == currentChannelId,
+                quickListTargetEpoch = runtimeState.videoPresentation.epoch,
+                quickListAvailable = !channelFailed && runtimeState.playingLiveChannelId == currentChannelId,
                 isQuickListTargetCurrent = { epoch ->
                     playbackRuntime.isQuickListTargetCurrent(epoch) &&
                         videoPlayerViewModel.playingLiveChannelId.value == currentChannelId
@@ -2668,8 +2637,8 @@ fun VideoPlayerScreen(
             visible = unavailableShown,
             condition = channelCondition,
             modifier = Modifier.align(Alignment.Center),
-            deviceFaultDetail = playbackState.deviceFaultDetail(),
-            statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
+            deviceFaultDetail = runtimeState.playbackState.deviceFaultDetail(),
+            statsFailure = (runtimeState.playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
             statsRows = { rememberLiveStatsRows(videoPlayerViewModel, statsLevel, currentChannelId) },
         )
         LivePlayerServerWait(
@@ -2683,7 +2652,7 @@ fun VideoPlayerScreen(
             onRetry = onRecoveryRetry,
             onConnectionSettings = (serverWait::openConnectionSettings).takeIf { serverWait.canOpenConnectionSettings },
             onClose = playerClose::close,
-            statsFailure = (playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
+            statsFailure = (runtimeState.playbackState as? AppPlaybackState.Failed)?.takeIf { statsLevel.enabled },
             deviceFaultDetail =
                 (simpleLiveFailure?.second ?: alertPlaybackState.deviceFaultDetail()).takeIf { simpleMode },
             simpleMode = simpleMode,
@@ -2747,6 +2716,94 @@ private class LivePlayerRemoteKeyState {
     var scrubKeyHeld by mutableStateOf(false)
     var scrubKeyCode by mutableStateOf<Int?>(null)
 }
+
+/** What this screen has asked the runtime to play, and how far that request got. */
+private class LivePlayerRequestState(
+    startupTarget: at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget?,
+    screenEntry: Long?,
+) {
+    var connectionLost by mutableStateOf(false)
+    var restoreToLiveAfterReconnect by mutableStateOf(false)
+    var screenActive by mutableStateOf(false)
+    // Counts ON_START: each start runs the entry/resume effect again, even when a
+    // stopped window never composed the stop in between (its frame clock is paused).
+    var screenStarts by mutableIntStateOf(0)
+    var timeshiftCommandToken by mutableLongStateOf(0L)
+    var sampledTimeshiftState by mutableStateOf(AppTimeshiftState())
+    var liveRequestToken by mutableLongStateOf(0L)
+    var requestedLiveSelection by mutableStateOf<LivePlaybackSelection?>(null)
+    var requestedChannelFailed by mutableStateOf(false)
+    var lastPlayedChannelId by mutableStateOf<ChannelId?>(null)
+    // The viewing intent of the selection the next live start plays (entry, then each tune).
+    var liveIntent by mutableStateOf(screenEntry)
+    var initialStartupTarget by mutableStateOf<at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget?>(null)
+    var admittedStartupTarget by mutableStateOf(startupTarget)
+    var initialPlaybackAdopted by mutableStateOf(false)
+    var startupOutcomeDelivered by mutableStateOf(false)
+    var adoptedPlaying by mutableStateOf(false)
+    // The request token a key's own tune owns (started at once, or settling after a CH+/-
+    // burst); the entry/resume effect starts every other request.
+    var directLiveToken by mutableLongStateOf(NO_DIRECT_LIVE_TOKEN)
+    // The selection that key's start plays, and its running start.
+    var directLiveSelection by mutableStateOf<LivePlaybackSelection?>(null)
+    // The one outstanding live start (a key's, or the effect's that a key supersedes).
+    val directStart = mutableStateOf<Job?>(null)
+    val pendingZap = mutableStateOf<Job?>(null)
+    val zapPacer = ChannelZapPacer()
+    val initialPlayback = InitialLivePlaybackState()
+}
+
+/** The runtime's playback facts this screen follows; reading one subscribes the reader to it alone. */
+private class LivePlayerRuntimeState(
+    connection: State<ConnectionState>,
+    playback: State<AppPlaybackState>,
+    target: State<AppPlaybackTarget?>,
+    video: State<at.bernhardberger.tvhplayer.playback.AppVideoPresentation>,
+    playingLiveChannel: State<ChannelId?>,
+    livePause: State<LivePauseState>,
+    undisturbed: State<Boolean>,
+    observation: State<LivePlaybackObservation>,
+) {
+    val connState by connection
+    val playbackState by playback
+    val activeTarget by target
+    val videoPresentation by video
+    val playingLiveChannelId by playingLiveChannel
+    val livePauseState by livePause
+    val liveStartUndisturbed by undisturbed
+    // Buffer status shares this stream, but isn't part of the screen's source health.
+    val liveSource by derivedStateOf(structuralEqualityPolicy()) {
+        val active = observation.value as? LivePlaybackObservation.Active
+        LiveSourceHealth(active != null, active?.subscriptionIssue, active?.serverStopped == true)
+    }
+}
+
+@Composable
+private fun rememberLivePlayerRuntimeState(
+    viewModel: VideoPlayerViewModel,
+    runtime: at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime,
+): LivePlayerRuntimeState {
+    val connection = viewModel.connectionState.collectAsStateWithLifecycle()
+    val playback = viewModel.playbackState.collectAsStateWithLifecycle()
+    val target = viewModel.activeTarget.collectAsStateWithLifecycle()
+    val video = runtime.videoPresentation.collectAsStateWithLifecycle()
+    val playingLiveChannel = viewModel.playingLiveChannelId.collectAsStateWithLifecycle()
+    val livePause = runtime.livePause.collectAsStateWithLifecycle()
+    val undisturbed = runtime.liveStartUndisturbed.collectAsStateWithLifecycle()
+    val observation = viewModel.livePlaybackObservation.collectAsStateWithLifecycle()
+    // Each State above is one object for as long as this screen is composed.
+    return remember {
+        LivePlayerRuntimeState(
+            connection, playback, target, video, playingLiveChannel, livePause, undisturbed, observation,
+        )
+    }
+}
+
+private data class LiveSourceHealth(
+    val active: Boolean,
+    val subscriptionIssue: SubscriptionIssue?,
+    val stopped: Boolean,
+)
 
 private class InitialLivePlaybackState {
     var failedSelection by mutableStateOf<LivePlaybackSelection?>(null)

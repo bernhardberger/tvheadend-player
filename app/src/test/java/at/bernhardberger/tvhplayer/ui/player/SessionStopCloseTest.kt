@@ -281,6 +281,7 @@ class SessionStopCloseTest {
         assertEquals(1, recording.split("RecordingPlaybackRouteRestorationEffect(").size - 2) // call + declaration
         val live = File(root, "app/src/main/java/at/bernhardberger/tvhplayer/ui/player/VideoPlayerScreen.kt").readText()
             .lines().joinToString("") { it.substringBefore("//") }.filterNot(Char::isWhitespace)
+            .replace("requestState.", "")
         val selections = live.split("liveRequestToken+=1L")
         assertTrue(selections.size > 1)
         for (afterSelection in selections.drop(1)) {
@@ -306,6 +307,7 @@ class SessionStopCloseTest {
             .first { File(it, ".git").exists() }
         val live = File(root, "app/src/main/java/at/bernhardberger/tvhplayer/ui/player/VideoPlayerScreen.kt").readText()
             .lines().joinToString("") { it.substringBefore("//") }.filterNot(Char::isWhitespace)
+            .replace("requestState.", "")
         val abandon = "liveIntent?.let(playbackRuntime::abandonLiveSelection)"
         // ON_STOP cancels the settling and the start synchronously, and their selection with them.
         val onStop = live.substringAfter("Lifecycle.Event.ON_STOP->{").substringBefore("else->")
