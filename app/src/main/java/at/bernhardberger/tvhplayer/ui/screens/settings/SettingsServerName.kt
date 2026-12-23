@@ -25,6 +25,7 @@ import androidx.tv.material3.Text
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileSummary
 import at.bernhardberger.tvhplayer.R as AppR
 import at.bernhardberger.tvhplayer.presentation.R
+import at.bernhardberger.tvhplayer.settings.SERVER_NAME_MAX_LENGTH
 import at.bernhardberger.tvhplayer.settings.serverProfileAddress
 import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.components.GuidedStepAction
@@ -34,7 +35,6 @@ import at.bernhardberger.tvhplayer.ui.components.TvOutlinedTextField
 import at.bernhardberger.tvhplayer.ui.components.arrivalFocus
 
 /** The longest name a server profile stores. */
-internal const val SERVER_NAME_MAX_LENGTH = 64
 
 internal const val SERVER_NAME_FIELD = "server-name-field"
 internal const val SERVER_NAME_SAVE = "server-name-save"

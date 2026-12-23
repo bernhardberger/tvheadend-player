@@ -36,6 +36,8 @@ class ConnectionFormState(
     // Kept only in memory for testing/saving, never passed to a text field or its visibility toggle.
     private var savedPassword by mutableStateOf("")
     private var savedUsername = ""
+    // The stored password for savedUsername, still there after the phone tried another account.
+    private var loadedPassword = ""
     val hasSavedPassword: Boolean get() = password.isEmpty() && savedPassword.isNotEmpty()
     private val effectivePassword: String get() = password.ifEmpty { savedPassword }
     var feedback by mutableStateOf<ConnectionFormFeedback?>(null)
@@ -77,18 +79,20 @@ class ConnectionFormState(
         this.password = password
     }
 
+    /** The TV never shows a password typed on the phone, so it is kept like a saved one. */
     fun applyPhoneSignIn(username: String, password: String): Boolean {
-        val retained = if (username == savedUsername) savedPassword else ""
-        if (credentialsIncomplete(username, password.ifEmpty { retained })) return false
-        if (username != savedUsername) savedPassword = ""
+        val accepted = password.ifEmpty { if (username == savedUsername) loadedPassword else "" }
+        if (credentialsIncomplete(username, accepted)) return false
         updateUsername(username)
-        updatePassword(password)
+        updatePassword("")
+        savedPassword = accepted
         return true
     }
 
     fun clearPassword() {
         password = ""
         savedPassword = ""
+        loadedPassword = ""
     }
 
     fun clearCredentials() {
@@ -122,6 +126,7 @@ class ConnectionFormState(
             this.username = username
             this.password = ""
             this.savedPassword = password
+            this.loadedPassword = password
             this.savedUsername = username
             onLoaded(host, port, username)
         }
@@ -136,6 +141,7 @@ class ConnectionFormState(
             this.username = username
             this.password = ""
             this.savedPassword = password
+            this.loadedPassword = password
             this.savedUsername = username
             onLoaded(host, port, username)
         }

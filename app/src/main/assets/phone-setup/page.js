@@ -17,6 +17,7 @@ let submitting = false;
 let generation = 0;
 let pollTimer;
 let failedPolls = 0;
+let finished = false;
 
 function render() {
   const accepting = phase === "waiting" || phase === "failed";
@@ -27,6 +28,7 @@ function render() {
 
 function end(next) {
   phase = next;
+  finished = true;
   notice = null;
   key?.fill(0);
   password.value = "";
@@ -59,7 +61,9 @@ async function poll() {
       // An older poll can carry the only terminal reply; it takes precedence over the POST.
       if (current?.state === "already_saved") return end("already_saved");
       if (started !== generation) return;
-      if (current === 404 || current === 410 || current?.state === "ended") return end("ended");
+      // The pairing also ends once the TV has saved, so a connected page keeps saying so.
+      if (current === 404 || current === 410 || current?.state === "ended")
+        return end(phase === "connected" ? "connected" : "ended");
       const { state, failure: category } = current;
       if (!["waiting", "testing", "confirm_on_tv", "failed", "connected"].includes(state)) {
         throw new Error("Unrecognized pairing status");
@@ -75,9 +79,9 @@ async function poll() {
       render();
     }
   } catch {
-    if (started === generation && ++failedPolls >= 3) end("lost");
+    if (started === generation && ++failedPolls >= 3) end(phase === "connected" ? "connected" : "lost");
   } finally {
-    if (!["ended", "lost", "already_saved"].includes(phase)) pollTimer = setTimeout(poll, 1500);
+    if (!finished) pollTimer = setTimeout(poll, 1500);
   }
 }
 

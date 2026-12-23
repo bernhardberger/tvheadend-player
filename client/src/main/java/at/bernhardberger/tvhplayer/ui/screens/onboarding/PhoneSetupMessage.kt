@@ -1,5 +1,6 @@
 package at.bernhardberger.tvhplayer.ui.screens.onboarding
 
+import at.bernhardberger.tvhplayer.settings.SERVER_NAME_MAX_LENGTH
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.security.GeneralSecurityException
@@ -108,7 +109,7 @@ private fun readSubmission(bytes: ByteArray, mode: SetupMode): PhoneSetupSubmiss
         ?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
     val username = field(256) ?: return null
     val password = field(1024) ?: return null
-    val name = field(256) ?: return null
+    val name = field(256)?.takeIf { it.trim().length <= SERVER_NAME_MAX_LENGTH } ?: return null
     val canKeepSavedPassword = mode == SetupMode.EDIT && password.isEmpty()
     if (offset != bytes.size || (username.isBlank() != password.isBlank() && !canKeepSavedPassword)) return null
     return PhoneSetupSubmission.Connection(host, port, username, password, name)

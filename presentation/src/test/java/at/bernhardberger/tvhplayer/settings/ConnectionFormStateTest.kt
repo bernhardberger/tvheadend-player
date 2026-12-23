@@ -130,6 +130,14 @@ class ConnectionFormStateTest {
 
         assertFalse(form.applyPhoneSignIn("different-user", ""))
         assertEquals(FAKE_USERNAME, form.username)
+        // Another account's password is used but never becomes field text, and the saved one comes back.
+        assertTrue(form.applyPhoneSignIn("different-user", EDITED_PASSWORD))
+        assertEquals("", form.password)
+        assertEquals(ConnectionFormFeedback.SAVED, form.submit(editor))
+        assertEquals(SavedPassword(FAKE_HOST, FAKE_PORT, "different-user", EDITED_PASSWORD), editor.savedPassword)
+        assertTrue(form.applyPhoneSignIn(FAKE_USERNAME, ""))
+        assertEquals(ConnectionFormFeedback.SAVED, form.submit(editor))
+        assertEquals(SavedPassword(FAKE_HOST, FAKE_PORT, FAKE_USERNAME, FAKE_PASSWORD), editor.savedPassword)
         form.updatePassword(EDITED_PASSWORD)
         assertFalse(form.hasSavedPassword)
         form.clearPassword()

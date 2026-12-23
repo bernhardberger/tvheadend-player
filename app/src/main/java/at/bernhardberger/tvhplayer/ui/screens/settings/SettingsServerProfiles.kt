@@ -103,7 +103,7 @@ internal fun settingsServerLevels(
             profiles == ServerProfileListResult.Unavailable -> stringResource(R.string.server_list_unavailable)
             else -> null
         })
-    return listOf(connection) + stored.map { 
+    return listOf(connection) + stored.map {
         settingsServerLevel(it, it.id == list?.activeId, actions, actionsEnabled, shared(it.id))
     }
 }

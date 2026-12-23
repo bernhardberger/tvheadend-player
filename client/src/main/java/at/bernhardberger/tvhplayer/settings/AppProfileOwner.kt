@@ -317,15 +317,18 @@ class AppProfileOwner(
     }
 
     /**
-     * Another profile already stores this login, so the active profile shares it. Setup has just
-     * signed in with [password], which also replaces a stored one that is outdated or unreadable.
+     * Another profile already stores this login, so the active profile shares it. [password] replaces
+     * the stored one only when setup has just signed in with it or the stored one can't be read;
+     * "Save anyway" after a failed test must not break the connection for the other profile.
      */
     private suspend fun attachStored(
         list: ServerProfileListResult.Available, id: ServerProfileId,
         host: String, port: Int, username: String, password: String,
     ): ServerProfileWriteResult {
-        val label = list.profiles.first { it.id == id }.label
-        val updated = profileStore.updatePassword(id, host, port, username, password, label)
+        val stored = list.profiles.first { it.id == id }
+        val signedIn = setupTrialConnection && session.observation.value.sessionState is SessionState.Ready
+        if (!signedIn && stored.credentialsAvailable) return profileStore.setActive(id)
+        val updated = profileStore.updatePassword(id, host, port, username, password, stored.label)
         return if (updated is ServerProfileWriteResult.Applied) profileStore.setActive(id) else updated
     }
 

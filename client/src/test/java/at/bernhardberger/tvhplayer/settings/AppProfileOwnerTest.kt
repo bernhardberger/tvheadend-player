@@ -378,6 +378,12 @@ class AppProfileOwnerTest {
         assertEquals(listOf(shared), (owner.profiles.value as ServerProfileListResult.Available).profiles.map { it.id })
         assertTrue(owner.userProfiles.first().shares(shared))
 
+        // An untested password ("Save anyway") must not break the login for the other profile.
+        assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "typo"))
+        assertFalse(FakeServerProfileStoreCall.UPDATE_PASSWORD in store.calls)
+        assertEquals(ServerProfileWriteResult.Applied(shared), owner.remove(shared))
+        owner.setSetupTrialConnection(true)
+        session.publish(readyObservation())
         assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "changed"))
         assertEquals(listOf(shared.value), current().connectionIds)
         assertEquals(1, (store.profiles() as ServerProfileListResult.Available).profiles.size)

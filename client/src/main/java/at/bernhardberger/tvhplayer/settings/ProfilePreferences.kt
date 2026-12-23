@@ -29,6 +29,9 @@ fun serverProfileAddress(profile: ServerProfileSummary): String = compactServerN
 fun serverProfileDisplayName(profile: ServerProfileSummary): String =
     profile.label?.takeIf { it.isNotBlank() } ?: serverProfileAddress(profile)
 
+/** The longest connection name, also on the phone page. */
+const val SERVER_NAME_MAX_LENGTH = 64
+
 fun existingServerProfile(
     profiles: List<ServerProfileSummary>,
     host: String,

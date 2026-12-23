@@ -278,7 +278,7 @@ class PhoneSetupPolicyTest {
             "host cap" to encode(fixture.toMutableList().apply { this[0] = "a".repeat(256) }),
             "username cap" to encode(fields(username = "a".repeat(257))),
             "password cap" to encode(fields(password = "a".repeat(1025))),
-            "name cap" to encode(fixture.toMutableList().apply { this[4] = "a".repeat(257) }),
+            "name cap" to encode(fixture.toMutableList().apply { this[4] = "a".repeat(65) }),
             "trailing bytes" to (encode(fixture) + 0.toByte()),
             "invalid UTF-8" to encode(fixture).apply { this[2] = 0xff.toByte() },
         )
