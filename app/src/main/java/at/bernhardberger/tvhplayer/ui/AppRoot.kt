@@ -693,11 +693,11 @@ fun AppRoot(
     remember(backStack) {
         if (startsOver) backStack.clear()
     }
+    // A launch already under way owns this start; Back may end it before the effect below is done.
+    val startsOverWithLaunch = remember { applianceLaunchRequests.state.value != ApplianceLaunchState.Idle }
     LaunchedEffect(startsOver, activeUser, profileGeneration, routedServerProfile) {
         if (!startsOver || !routingIsCurrent()) return@LaunchedEffect
-        // A start already under way owns this visit; Back may end it while the setting is read.
-        val startsOwnPlayback = !settingsOnly && !noServerInUse &&
-            applianceLaunchRequests.state.value == ApplianceLaunchState.Idle
+        val startsOwnPlayback = !settingsOnly && !noServerInUse && !startsOverWithLaunch
         val autoplay = startsOwnPlayback && (simpleMode || uiSettingsStore.settings.first().autoStartPlayback)
         if (!routingIsCurrent()) return@LaunchedEffect
         // Clearing this ends the effect at its next suspension, so nothing may suspend after it.
