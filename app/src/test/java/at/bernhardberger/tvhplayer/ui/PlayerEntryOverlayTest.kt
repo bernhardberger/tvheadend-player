@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -240,13 +241,6 @@ class PlayerEntryOverlayTest {
         compose.onNodeWithTag("channel-row-3").performSemanticsAction(SemanticsActions.OnClick)
         compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
         settle()
-        val rail = listOf("nav-home", "nav-channels", "nav-epg", "nav-recordings", "nav-settings")
-        fun inRail() = rail.indexOfFirst { compose.onAllNodes(hasTestTag(it) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
-        fun moveInRail(item: String) {
-            val steps = rail.indexOf(item) - inRail()
-            repeat(kotlin.math.abs(steps)) { key(if (steps > 0) Key.DirectionDown else Key.DirectionUp) }
-            compose.onNodeWithTag(item).assertIsFocused()
-        }
         key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
         for (page in rail - "nav-epg") {
             key(Key.Back)
@@ -265,6 +259,42 @@ class PlayerEntryOverlayTest {
             assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
             key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
         }
+    }
+
+    private val rail = listOf("nav-home", "nav-channels", "nav-epg", "nav-recordings", "nav-settings")
+    private fun inRail() = rail.indexOfFirst { compose.onAllNodes(hasTestTag(it) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+    private fun moveInRail(item: String) {
+        val steps = rail.indexOf(item) - inRail()
+        repeat(kotlin.math.abs(steps)) { key(if (steps > 0) Key.DirectionDown else Key.DirectionUp) }
+        compose.onNodeWithTag(item).assertIsFocused()
+    }
+
+    @Test fun dvrKeyInTheRailEntersRecordingsFromEveryPage() {
+        app(programme = true, recordings = true)
+        val inRecordings = SemanticsMatcher("belongs to Recordings") {
+            it.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("recording")
+        }
+        for (page in rail - "nav-recordings") {
+            key(Key.DirectionLeft)
+            moveInRail(page)
+            key(Key(AndroidKeyEvent.KEYCODE_DVR))
+            assertEquals("Recordings has focus after $page", 1,
+                compose.onAllNodes(isFocused() and inRecordings).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test fun movingToThePlayerControlsKeepsFocusFromTheArrivingPage() {
+        recordingRow()
+        key(Key.DirectionLeft)
+        moveInRail("nav-home")
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performKeyInput { pressKey(Key(AndroidKeyEvent.KEYCODE_GUIDE)) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.mainClock.autoAdvance = true
+        settle()
+        compose.onNodeWithTag("epg-screen").assertExists()
+        compose.onNodeWithTag("global-drawer-now-playing-fullscreen").assertIsFocused()
     }
 
     @Test fun guideAndOkEnterFromTheDrawerBeforeGuideReturnsToTheRecording() {

@@ -453,7 +453,11 @@ internal fun SideRail(
                 if (currentRoute != route) return@LaunchedEffect
                 // The outgoing page can still be nearest and refuses focus; ask until the new page takes it.
                 var frames = 0
-                do withFrameNanos { } while (!contentFocus.requestFocus(awayFromRail) && ++frames < ENTER_PAGE_FRAMES)
+                do {
+                    withFrameNanos { }
+                    // A key can land between the frame and this step; its effect restart comes a frame later.
+                    if (enterRoute != route || requestedRoute != route) return@LaunchedEffect
+                } while (!contentFocus.requestFocus(awayFromRail) && ++frames < ENTER_PAGE_FRAMES)
             }
             enterRoute = null
         }
@@ -585,8 +589,11 @@ internal fun SideRail(
                             onTogglePause = onToggleNowPlayingPause,
                             onStop = onStopNowPlaying,
                             onControlFocused = { control, focused ->
-                                if (focused) focusedControl = control
-                                else if (focusedControl == control) focusedControl = null
+                                if (focused) {
+                                    focusedControl = control
+                                    // The viewer moved on, so a page still arriving must not pull focus back.
+                                    enterRoute = null
+                                } else if (focusedControl == control) focusedControl = null
                             },
                             animated = animateNowPlaying ?: systemAnimationsEnabled,
                             fullWidth = fullWidth,
