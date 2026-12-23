@@ -127,7 +127,7 @@ class ApplianceLaunchRequests(
         if (request.destination != ApplianceEntryDestination.LIVE) return null
         val ready = readiness as? CurrentChannelReadiness.Ready ?: return null
         val channelId = LastPlayedChannelPolicy.resolve(
-            orderedIds = ready.channels.map { it.id },
+            orderedIds = orderBrowseChannels(ready.channels).map { it.id },
             persistedId = persistedId,
         ) ?: return null
         val channel = ready.channels.firstOrNull { it.id == channelId } ?: return null

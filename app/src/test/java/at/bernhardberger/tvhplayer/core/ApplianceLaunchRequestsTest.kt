@@ -229,8 +229,15 @@ class ApplianceLaunchRequestsTest {
     }
 
     @Test
-    fun readyChannelsCommitPersistedOrFirstCurrentChannelFromSameSnapshot() {
-        for ((persistedId, channel) in listOf(ChannelId(20) to channels[1], ChannelId(99) to channels[0])) {
+    fun readyChannelsCommitPersistedOrLowestNumberedChannelFromSameSnapshot() {
+        // The server's catalog order is not the channel number order.
+        val channels = listOf(
+            Channel.create(ChannelId(10), name = "Four", number = 4),
+            Channel.create(ChannelId(20), name = "Two", number = 2),
+            Channel.create(ChannelId(30), name = "One", number = 1),
+        )
+        val ready = CurrentChannelReadiness.Ready(channels)
+        for ((persistedId, channel) in listOf(ChannelId(20) to channels[1], ChannelId(99) to channels[2], null to channels[2])) {
             val requests = ApplianceLaunchRequests()
             requests.requestStartup(autoStartPlayback = true)
             val pending = requests.state.value as ApplianceLaunchState.Pending
