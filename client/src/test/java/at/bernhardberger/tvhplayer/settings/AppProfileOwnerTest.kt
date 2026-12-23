@@ -351,7 +351,15 @@ class AppProfileOwnerTest {
     }
 
     @Test fun aSharedConnectionIsDetachedFromOneProfileAndAttachedAgainWithTheTestedPassword() = runTest {
-        val store = FakeServerProfileStore()
+        val passwords = mutableListOf<String>()
+        val stored = FakeServerProfileStore()
+        val store = object : ServerProfileStore by stored {
+            override suspend fun updatePassword(id: ServerProfileId, host: String, port: Int, username: String,
+                password: String, label: String?): ServerProfileWriteResult {
+                passwords += password
+                return stored.updatePassword(id, host, port, username, password, label)
+            }
+        }
         val shared = (store.addPassword("first.invalid", username = "viewer", password = "synthetic", activate = true)
             as ServerProfileWriteResult.Applied).id
         var failWrites = false
@@ -380,14 +388,14 @@ class AppProfileOwnerTest {
 
         // An untested password ("Save anyway") must not break the login for the other profile.
         assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "typo"))
-        assertFalse(FakeServerProfileStoreCall.UPDATE_PASSWORD in store.calls)
+        assertEquals(emptyList<String>(), passwords)
         assertEquals(ServerProfileWriteResult.Applied(shared), owner.remove(shared))
         owner.setSetupTrialConnection(true)
         owner.signInTested() // The session may drop before the save; the test still counts.
         assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "changed"))
         assertEquals(listOf(shared.value), current().connectionIds)
         assertEquals(1, (store.profiles() as ServerProfileListResult.Available).profiles.size)
-        assertTrue(FakeServerProfileStoreCall.UPDATE_PASSWORD in store.calls)
+        assertEquals(listOf("changed"), passwords)
         assertEquals(shared, owner.playbackUserConnection?.connectionId)
     }
 

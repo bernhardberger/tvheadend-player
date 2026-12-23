@@ -695,12 +695,14 @@ fun AppRoot(
     }
     LaunchedEffect(startsOver, activeUser, profileGeneration, routedServerProfile) {
         if (!startsOver || !routingIsCurrent()) return@LaunchedEffect
-        val autoplay = simpleMode || uiSettingsStore.settings.first().autoStartPlayback
+        // A start already under way owns this visit; Back may end it while the setting is read.
+        val startsOwnPlayback = !settingsOnly && !noServerInUse &&
+            applianceLaunchRequests.state.value == ApplianceLaunchState.Idle
+        val autoplay = startsOwnPlayback && (simpleMode || uiSettingsStore.settings.first().autoStartPlayback)
         if (!routingIsCurrent()) return@LaunchedEffect
         // Clearing this ends the effect at its next suspension, so nothing may suspend after it.
         startsOver = false
-        if (settingsOnly || noServerInUse || applianceLaunchRequests.state.value != ApplianceLaunchState.Idle)
-            return@LaunchedEffect
+        if (applianceLaunchRequests.state.value != ApplianceLaunchState.Idle) return@LaunchedEffect
         if (autoplay) applianceLaunchRequests.request()
     }
     LaunchedEffect(navigationStartDestination, activeUser, profileGeneration, routedServerProfile) {
