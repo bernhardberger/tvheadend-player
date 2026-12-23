@@ -60,6 +60,9 @@ interface ConnectionProfileEditor {
 
     suspend fun saveServer(host: String, htspPort: Int, label: String? = null)
 
+    /** Setup signed in with the entered login; the save that follows may drop that session first. */
+    fun signInTested() = Unit
+
     suspend fun savePasswordServer(
         host: String,
         htspPort: Int,
@@ -112,13 +115,19 @@ class AppProfileOwner(
     /** The published session identity; absent until a trial is committed or restored. */
     val liveProfile: StateFlow<ServerProfileId?> = mutableLiveProfile.asStateFlow()
     private var setupTrialConnection = false
+    @Volatile private var setupTrialSignedIn = false
 
     /** Setup holds the connection lock, but keeps this guard across its test-to-save handoff. */
     fun setSetupTrialConnection(trial: Boolean) = synchronized(switchLifecycle) {
         setupTrialConnection = trial
+        setupTrialSignedIn = false
         mutableLiveProfile.value = publishedProfileId(
             mutableServerProfile.value, trial || mutableSwitchInProgress.value,
         )
+    }
+
+    override fun signInTested() {
+        setupTrialSignedIn = true
     }
 
     /**
@@ -318,7 +327,7 @@ class AppProfileOwner(
 
     /**
      * Another profile already stores this login, so the active profile shares it. [password] replaces
-     * the stored one only when setup has just signed in with it or the stored one can't be read;
+     * the stored one only when setup signed in with it (even if that session has dropped since) or the stored one can't be read;
      * "Save anyway" after a failed test must not break the connection for the other profile.
      */
     private suspend fun attachStored(
@@ -326,8 +335,7 @@ class AppProfileOwner(
         host: String, port: Int, username: String, password: String,
     ): ServerProfileWriteResult {
         val stored = list.profiles.first { it.id == id }
-        val signedIn = setupTrialConnection && session.observation.value.sessionState is SessionState.Ready
-        if (!signedIn && stored.credentialsAvailable) return profileStore.setActive(id)
+        if (!setupTrialSignedIn && stored.credentialsAvailable) return profileStore.setActive(id)
         val updated = profileStore.updatePassword(id, host, port, username, password, stored.label)
         return if (updated is ServerProfileWriteResult.Applied) profileStore.setActive(id) else updated
     }
@@ -431,15 +439,19 @@ class AppProfileOwner(
             for (summary in stored.profiles.filter { it.id.value in unshared }) {
                 session.cache.clear(summary)
                 if (profileStore.remove(summary.id) !is ServerProfileWriteResult.Applied) {
-                    val remaining = profileStore.profiles()
-                    if (remaining is ServerProfileListResult.Available) users.reconcile(remaining)
-                    mutableProfiles.value = remaining.withActiveConnection(users.active()?.currentConnectionId)
+                    reconcileStoredProfiles()
                     postSwitchNotice(noticeCenter, Notice.UserProfileWriteFailed)
                     return@write false
                 }
             }
         }
-        users.remove(id, unshared)
+        try {
+            users.remove(id, unshared)
+        } catch (failure: Exception) {
+            // The profile stays, but its unshared connections are gone from the SDK.
+            if (unshared.isNotEmpty()) withContext(NonCancellable) { reconcileStoredProfiles() }
+            throw failure
+        }
         if (unshared.isNotEmpty()) publishStoredProfiles()
         true
     }
@@ -744,6 +756,7 @@ class AppProfileOwner(
         if (lastUser) session.cache.clear(summary)
         val result = if (lastUser) profileStore.remove(id) else ServerProfileWriteResult.Applied(id)
         if (result is ServerProfileWriteResult.Applied) {
+            var cleanupFailed = false
             val detached = try {
                 playerSettings.userProfiles.removeConnection(id, removeConnectionData = lastUser)
                 true
@@ -752,9 +765,11 @@ class AppProfileOwner(
             } catch (_: Exception) {
                 // The SDK deletion is durable even if app-owned cleanup failed. A shared
                 // connection is only detached here, so without that write nothing was removed.
+                cleanupFailed = true
                 lastUser
             }
-            publishStoredProfiles()
+            // A removed connection must not stay referenced because the first cleanup failed.
+            if (cleanupFailed && lastUser) reconcileStoredProfiles() else publishStoredProfiles()
             if (!detached) {
                 if (active) recoverServerProfile()
                 postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
@@ -1058,6 +1073,19 @@ class AppProfileOwner(
         return profileStore.loadActive().let {
             if (it is ServerProfileReadResult.Available && it.id != id) ServerProfileReadResult.Unavailable else it
         }
+    }
+
+    /** Drops what the SDK no longer stores from the profiles; the next start repeats it when that write fails too. */
+    private suspend fun reconcileStoredProfiles() {
+        val stored = profileStore.profiles()
+        if (stored is ServerProfileListResult.Available) try {
+            playerSettings.userProfiles.reconcile(stored)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The stored list below is still the truth for this run.
+        }
+        publishStoredProfiles()
     }
 
     private suspend fun publishStoredProfiles() {

@@ -411,7 +411,7 @@ internal fun ProgrammeDetailsHost(
             nowSec = nowSec, canModify = canModify, currentSession = capability, observation = displayObservation,
             canPlayRecording = onPlayRecording != null, onAction = act, onClose = { menuAiring = null }, backEnabled = !closing,
             modifier = Modifier.onPreviewKeyEvent(keyHandler), simpleMode = simpleMode,
-            simpleShowGuide = simpleShowGuide)
+            simpleShowGuide = simpleShowGuide, simpleRecordings = simpleRecordings)
     }
     pendingAction?.takeIf { currentMutation != null }?.let { action ->
         val programme = mutationEvent ?: event

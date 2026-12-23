@@ -35,6 +35,8 @@ internal class ProfileSetupEditor(
         owner.loadServerForEditing(id, applyAvailable)
     }
 
+    override fun signInTested() = owner.signInTested()
+
     override suspend fun saveServer(host: String, htspPort: Int, label: String?) {
         val target = target
         handle(

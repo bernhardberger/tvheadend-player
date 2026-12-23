@@ -185,6 +185,8 @@ internal class PassedZapKey {
 internal fun startingWaitPassesKey(keyCode: Int, panelOpen: Boolean, numberEntryPending: Boolean): Boolean =
     panelOpen ||
         keyCode == AndroidKeyEvent.KEYCODE_GUIDE ||
+        // Reaches the player only in Simple mode with Recordings on, where it opens the list.
+        keyCode == AndroidKeyEvent.KEYCODE_DVR ||
         ChannelNavigation.directionForKeyCode(keyCode) != null ||
         ChannelNavigation.digitForKeyCode(keyCode) != null ||
         numberEntryPending && keyCode in setOf(

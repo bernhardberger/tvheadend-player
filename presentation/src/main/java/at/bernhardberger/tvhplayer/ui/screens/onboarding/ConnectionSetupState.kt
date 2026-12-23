@@ -550,6 +550,7 @@ class ConnectionSetupState(
                 return
             }
             currentCoroutineContext().ensureActive()
+            profiles.signInTested()
             step = SetupStep.DONE
             if (phoneServer === pairing) pairing?.updateStatus(PhoneSetupStatus.Connected)
             awaitCancellation()

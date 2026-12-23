@@ -22,7 +22,6 @@ import at.bernhardberger.tvhplayer.data.ConnectionFailureKind
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionPresentation
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
-import at.bernhardberger.tvhplayer.settings.UserProfiles
 import at.bernhardberger.tvhplayer.settings.shares
 import at.bernhardberger.tvhplayer.settings.usedBy
 import at.bernhardberger.tvhplayer.ui.SettingsSection
@@ -49,14 +48,15 @@ internal fun settingsConnectionLevels(
 ): List<DepthLevel> {
     val profile by owner.serverProfile.collectAsStateWithLifecycle()
     val profiles by owner.profiles.collectAsStateWithLifecycle()
-    val users by owner.userProfiles.collectAsStateWithLifecycle(initialValue = UserProfiles())
+    val users by owner.userProfiles.collectAsStateWithLifecycle(initialValue = null)
     val switchInProgress by owner.switchInProgress.collectAsStateWithLifecycle()
     val connection = presentation.connection
     // A switch the user started shows in its own dialog; the rows say nothing about it, least of all
     // on the connection still in use, which the attempt disconnects.
     val status = if (switching) null else connectionOverviewStatus(profile, presentation)
-    return settingsServerLevels(profiles.usedBy(users.active), status, actions,
-        shared = users::shares,
+    // Until the profile is known, its connections can't be told from another profile's.
+    return settingsServerLevels(users?.let { profiles.usedBy(it.active) }, status, actions,
+        shared = { users?.shares(it) == true },
         actionsEnabled = !switchInProgress && !switching,
         showRetry = !switching && presentation.degraded &&
             connection.primaryRecoveryAction() != ConnectionRecoveryAction.SETTINGS,

@@ -596,7 +596,9 @@ fun AppRoot(
     val settingsOnly = simpleMode && (simpleSettings || simpleNeedsSetup || awaitingSimpleConnection)
     val serverConfigured = routedServerProfile is ServerProfileReadResult.Available &&
         routedServerProfile.id.value == activeUser?.currentConnectionId
-    val noServerInUse = !serverConfigured && (serversStored || committedUsers.profiles.size > 1 || settingsOnly)
+    // Without a readable list of connections, a Simple profile's own choice still says it was set up.
+    val noServerInUse = !serverConfigured && (serversStored || committedUsers.profiles.size > 1 || settingsOnly ||
+        simpleMode && activeUser?.currentConnectionId != null)
     val guideRequest = browseEntry?.takeUnless {
         startupChooser || simpleMode && (serverConfigured || noServerInUse)
     }
@@ -693,10 +695,13 @@ fun AppRoot(
     }
     LaunchedEffect(startsOver, activeUser, profileGeneration, routedServerProfile) {
         if (!startsOver || !routingIsCurrent()) return@LaunchedEffect
+        val autoplay = simpleMode || uiSettingsStore.settings.first().autoStartPlayback
+        if (!routingIsCurrent()) return@LaunchedEffect
+        // Clearing this ends the effect at its next suspension, so nothing may suspend after it.
         startsOver = false
         if (settingsOnly || noServerInUse || applianceLaunchRequests.state.value != ApplianceLaunchState.Idle)
             return@LaunchedEffect
-        if (simpleMode || uiSettingsStore.settings.first().autoStartPlayback) applianceLaunchRequests.request()
+        if (autoplay) applianceLaunchRequests.request()
     }
     LaunchedEffect(navigationStartDestination, activeUser, profileGeneration, routedServerProfile) {
         val destination = navigationStartDestination

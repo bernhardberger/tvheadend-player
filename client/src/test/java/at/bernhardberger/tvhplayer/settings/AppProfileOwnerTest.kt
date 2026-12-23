@@ -383,7 +383,7 @@ class AppProfileOwnerTest {
         assertFalse(FakeServerProfileStoreCall.UPDATE_PASSWORD in store.calls)
         assertEquals(ServerProfileWriteResult.Applied(shared), owner.remove(shared))
         owner.setSetupTrialConnection(true)
-        session.publish(readyObservation())
+        owner.signInTested() // The session may drop before the save; the test still counts.
         assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "changed"))
         assertEquals(listOf(shared.value), current().connectionIds)
         assertEquals(1, (store.profiles() as ServerProfileListResult.Available).profiles.size)
@@ -417,6 +417,39 @@ class AppProfileOwnerTest {
             assertEquals(Notice.UserProfileWriteFailed, notices.state.value.candidate?.notice)
             assertEquals(before, owner.userProfiles.first())
         }
+    }
+
+    /** The SDK deletes a connection before the app's own write, so a failed write must not keep listing it. */
+    @Test fun aFailedProfileRemovalPublishesTheConnectionsThatAreGone() = runTest {
+        var failWrites = 0
+        val data = InMemoryPreferencesDataStore(beforeUpdate = {
+            if (failWrites > 0) { failWrites--; throw java.io.IOException("Synthetic write failure") }
+        })
+        val store = FakeServerProfileStore()
+        val kept = (store.addAnonymous("first.invalid", activate = true) as ServerProfileWriteResult.Applied).id
+        val owner = AppProfileOwner(FakeTvheadendSession(), store, PlayerSettingsStore(data),
+            StandardTestDispatcher(testScheduler), { ServerProfileEditReadResult.Missing })
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        val users = PlayerSettingsStore(data).userProfiles
+        val other = checkNotNull(owner.addUserProfile("Second"))
+        val first = users.active()!!
+        users.select(other.id)
+        val gone = (store.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
+        users.selectConnection(gone)
+        users.select(first.id)
+
+        failWrites = 1
+        assertFalse(owner.removeUserProfile(other.id))
+        assertEquals(listOf(kept), (owner.profiles.value as ServerProfileListResult.Available).profiles.map { it.id })
+        val left = owner.userProfiles.first().profiles.first { it.id == other.id }
+        assertFalse(gone.value in left.connectionIds)
+        assertNull(left.currentConnectionId)
+
+        assertTrue(owner.removeUserProfile(other.id))
+        failWrites = 1
+        assertEquals(ServerProfileWriteResult.Applied(kept), owner.remove(kept))
+        assertNull(owner.userProfiles.first().active!!.currentConnectionId)
     }
 
     @Test fun activationRevokesPlaybackBeforePublishingTheNewPair() = runTest {

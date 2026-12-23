@@ -321,67 +321,46 @@ class LivePlayerServerWaitTest {
         }
     }
 
-    @Test fun aSubscriptionIssueReleasesStartingToTheChannelMessage() {
-        val dispatcher = StandardTestDispatcher()
-        val connection = ScriptedSubscriptionConnection().apply {
-            scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, null)))
+    @Test fun aSubscriptionIssueReleasesStartingToTheChannelMessage() = reportedIssue(simpleMode = false) { dispatcher, connection ->
+        assertEquals("a server issue is not masked by Starting", 0, waits())
+        compose.onNodeWithTag("player-channel-unavailable", useUnmergedTree = true).assertExists()
+        runTest(dispatcher) {
+            connection.emit(SubscriptionEvent.Status(SubscriptionCondition.NO_DETAIL, null))
+            awaitPublishedIssue(null)
         }
-        val manager = createSubscriptionManager(connection, dispatcher).apply { startAdmission() }
-        try {
-            screen(opener = manager)
-            session.publish(ready())
-            compose.settleFrames(10)
-            assertMainSettled("the target is installed") { runtime.activeTarget.value != null }
-            compose.awaitScheduledWork(dispatcher) {
-                connection.subscribeCount > 0
-            }
-            runTest(dispatcher) {
-                connection.awaitCollectionRegistered()
-                connection.emit(SubscriptionEvent.Started(listOf(
-                    SubscriptionStream(index = StreamIndex(1), type = SubscriptionStreamType.H264,
-                        language = null, compositionId = null, ancillaryId = null, width = 320, height = 240,
-                        frameDuration = null, aspectNumerator = null, aspectDenominator = null, audioType = null,
-                        audioVersion = null, channelCount = null, rate = null, rdsUecp = null),
-                ), null))
-            }
-            compose.settleFrames(4)
-            runTest(dispatcher) {
-                connection.emit(SubscriptionEvent.Status(SubscriptionCondition.STATUS_REPORTED, SubscriptionIssue.NO_FREE_ADAPTER))
-                awaitPublishedIssue(SubscriptionIssue.NO_FREE_ADAPTER)
-            }
-            compose.settleFrames(14)
-            assertEquals("a server issue is not masked by Starting", 0, waits())
-            compose.onNodeWithTag("player-channel-unavailable", useUnmergedTree = true).assertExists()
-            runTest(dispatcher) {
-                connection.emit(SubscriptionEvent.Status(SubscriptionCondition.NO_DETAIL, null))
-                awaitPublishedIssue(null)
-            }
-            compose.settleFrames(4)
-            assertEquals("a cleared issue returns to the pending picture", 1, waits())
-            session.publish(SessionObservation.create(
-                sessionState = SessionState.Unavailable(at.bernhardberger.tvheadend.sdk.core.SessionFailure.AUTHENTICATION_REJECTED),
-                channelState = ChannelRepositoryState.Stale(catalog),
-            ))
-            compose.runOnIdle {
-                this@LivePlayerServerWaitTest.connection.value = ConnectionUiState.Error(
-                    ConnectionFailureKind.AUTHENTICATION, SessionRecoveryDisposition.PROFILE_CHANGE_REQUIRED)
-            }
-            compose.settleFrames(4)
-            compose.onNodeWithTag("tv-recovery-primary").assertExists()
-        } finally {
-            runTest(dispatcher) { manager.closeAndJoin() }
+        compose.settleFrames(4)
+        assertEquals("a cleared issue returns to the pending picture", 1, waits())
+        session.publish(SessionObservation.create(
+            sessionState = SessionState.Unavailable(at.bernhardberger.tvheadend.sdk.core.SessionFailure.AUTHENTICATION_REJECTED),
+            channelState = ChannelRepositoryState.Stale(catalog),
+        ))
+        compose.runOnIdle {
+            this@LivePlayerServerWaitTest.connection.value = ConnectionUiState.Error(
+                ConnectionFailureKind.AUTHENTICATION, SessionRecoveryDisposition.PROFILE_CHANGE_REQUIRED)
         }
+        compose.settleFrames(4)
+        compose.onNodeWithTag("tv-recovery-primary").assertExists()
     }
 
     /** The server's refusal arrives while the tune still counts as starting; Simple retries it all the same. */
-    @Test fun simpleRetriesASubscriptionIssueReportedBeforeTheFirstPicture() {
+    @Test fun simpleRetriesASubscriptionIssueReportedBeforeTheFirstPicture() = reportedIssue(simpleMode = true) { _, _ ->
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val before = binds()
+        compose.mainClock.advanceTimeBy(6_000)
+        assertMainSettled("the countdown tunes again") { binds() > before }
+    }
+
+    /** Runs [check] once the server has reported that no tuner is free for a tune without a picture yet. */
+    private fun reportedIssue(
+        simpleMode: Boolean, check: (kotlinx.coroutines.test.TestDispatcher, ScriptedSubscriptionConnection) -> Unit,
+    ) {
         val dispatcher = StandardTestDispatcher()
         val connection = ScriptedSubscriptionConnection().apply {
             repeat(2) { scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, null))) }
         }
         val manager = createSubscriptionManager(connection, dispatcher).apply { startAdmission() }
         try {
-            screen(opener = manager, simpleMode = true)
+            screen(opener = manager, simpleMode = simpleMode)
             session.publish(ready())
             compose.settleFrames(10)
             assertMainSettled("the target is installed") { runtime.activeTarget.value != null }
@@ -401,10 +380,7 @@ class LivePlayerServerWaitTest {
                 awaitPublishedIssue(SubscriptionIssue.NO_FREE_ADAPTER)
             }
             compose.settleFrames(14)
-            compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
-            val before = binds()
-            compose.mainClock.advanceTimeBy(6_000)
-            assertMainSettled("the countdown tunes again") { binds() > before }
+            check(dispatcher, connection)
         } finally {
             runTest(dispatcher) { manager.closeAndJoin() }
         }
@@ -1130,10 +1106,15 @@ class LivePlayerServerWaitTest {
         assertNull("the return opens the list once", recordingReturn.value)
     }
 
-    @Test fun simpleScheduleEntryDoesNotCoverAFailedChannel() {
+    @Test fun simplePanelsOpenOverAStartingChannelButNotOverAFailedOne() {
         val work = StandardTestDispatcher()
         screen(initial = ready(), simpleMode = true, workDispatcher = work)
         compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        assertEquals("the channel is still starting", 1, waits())
+        for (open in listOf(true, false)) {
+            compose.pressKey(Key(android.view.KeyEvent.KEYCODE_DVR), settleFrames = 4)
+            assertEquals(if (open) 1 else 0, compose.onAllNodes(hasTestTag("player-recordings-panel")).fetchSemanticsNodes().size)
+        }
         compose.runOnIdle {
             runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
         }

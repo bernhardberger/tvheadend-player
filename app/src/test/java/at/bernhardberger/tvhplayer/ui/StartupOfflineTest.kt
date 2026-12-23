@@ -486,7 +486,7 @@ class StartupOfflineTest {
     @Test fun simpleStartupDoesNotOpenSettingsWhenTheStoredProfileIsUnreadable() {
         val store = FakeServerProfileStore(ServerProfileReadResult.Unavailable)
         val connectionId = at.bernhardberger.tvheadend.sdk.core.ServerProfileId.generate()
-        app(awaitRows = false, holdLive = true, simpleMode = true, serverInUse = false, profileStore = store,
+        app(awaitRows = false, holdLive = true, simpleMode = true, serverInUse = false, serversStored = false, profileStore = store,
             savedUser = testUserPreferences(connectionId), bootstrapHandle = androidx.lifecycle.SavedStateHandle())
         advance(1_000)
         compose.onNode(hasTestTag("tv-recovery-primary") and hasText("Retry")).assertIsFocused()
@@ -1495,7 +1495,13 @@ class StartupOfflineTest {
         compose.onNodeWithTag("epg-screen").assertDoesNotExist()
     }
 
-    @Test fun pagesSavedOnAnotherProfileAreDroppedForTheStartupProfilesOwnStart() {
+    @Test fun pagesSavedOnAnotherProfileAreDroppedForTheStartupProfilesOwnStart() =
+        pagesSavedOnAnotherProfile(UserProfileMode.SIMPLE)
+
+    @Test fun pagesSavedOnAnotherProfileAreDroppedForAFullProfilesAutoplay() =
+        pagesSavedOnAnotherProfile(UserProfileMode.FULL)
+
+    private fun pagesSavedOnAnotherProfile(mode: UserProfileMode) {
         val id = ServerProfileId.generate()
         val full = UserProfile("full", "Full viewer", UserProfileMode.FULL, listOf(id.value), id.value)
         app(ready(catalog), holdLive = true, profile = ServerProfileReadResult.anonymous(id, "192.0.2.1", 9982),
@@ -1505,10 +1511,12 @@ class StartupOfflineTest {
         // As after process death: another profile is the one to start with.
         scope.launch {
             profileOwner.useUserProfile(full.id) {}
-            profileOwner.setUserProfileMode(full.id, UserProfileMode.SIMPLE)
+            profileOwner.setUserProfileMode(full.id, mode)
+            uiStore.setAutoStartPlayback(mode == UserProfileMode.FULL)
         }
         compose.awaitScheduledWork(profileDispatcher) {
-            runBlocking { profileOwner.userProfiles.first().active }?.let { it.id == full.id && it.mode == UserProfileMode.SIMPLE } == true
+            runBlocking { profileOwner.userProfiles.first().active }?.let { it.id == full.id && it.mode == mode } == true &&
+                runBlocking { uiStore.settings.first().autoStartPlayback } == (mode == UserProfileMode.FULL)
         }
         launchRequests = ApplianceLaunchRequests(onLaunchRequested = runtime::notePlaybackIntent)
         compose.activityRule.scenario.onActivity {
@@ -2184,6 +2192,7 @@ class StartupOfflineTest {
         fullProfileAutoplayChannel: ChannelId? = null,
         onRequestExit: () -> Unit = {},
         serverInUse: Boolean = true,
+        serversStored: Boolean = !serverInUse,
         profileStore: FakeServerProfileStore = FakeServerProfileStore(profile),
         savedUser: Preferences = emptyPreferences(),
         reportsReady: () -> Boolean = { false },
@@ -2354,7 +2363,7 @@ class StartupOfflineTest {
                         },
                         onPlayerVisibilityChanged = {},
                         onRequestExit = onRequestExit,
-                        serversStored = !serverInUse,
+                        serversStored = serversStored,
                     ) }
                     if (captureBackdrop == null) root() else Box(Modifier.fillMaxSize()) {
                         // Fixture stand-in for the SurfaceView picture, which View.draw cannot draw.
