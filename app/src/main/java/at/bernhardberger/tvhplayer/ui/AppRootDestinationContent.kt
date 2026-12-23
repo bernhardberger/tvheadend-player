@@ -159,6 +159,7 @@ internal fun ChannelsRouteContent(
 @Composable
 internal fun GuideRouteContent(
     simpleMode: Boolean,
+    simpleRecordings: Boolean,
     onBackToPlayer: (() -> Unit)?,
     guideActive: Boolean,
     channelsVm: ChannelsViewModel,
@@ -185,6 +186,7 @@ internal fun GuideRouteContent(
         ContentContainer(modifier = Modifier.profileLayout("guide")) {
             BrowsingScopeContent(channelsVm, initialFocusEnabled) { EpgGridScreen(
                 simpleMode = simpleMode,
+                simpleRecordings = simpleRecordings,
                 onBackToPlayer = onBackToPlayer,
                 guideActive = guideActive,
                 programSelection = programSelection,

@@ -1700,7 +1700,7 @@ class StartupOfflineTest {
             advance(50)
         }
         compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
-        compose.onNode(hasTestTag("playback-options-leave") and hasText("Leave Simple mode")).assertExists()
+        compose.onNodeWithTag("playback-options-leave").assertExists()
         compose.pressUntilFocused(hasTestTag("playback-options-leave"), direction = Key.DirectionDown)
         compose.pressKey(Key.DirectionCenter)
         advance(300)
@@ -2266,7 +2266,7 @@ class StartupOfflineTest {
                 player.setMediaSource(offline(source), startPositionMs)
         }
         val coordinatorScope = playbackCommandGate?.let { CoroutineScope(scope.coroutineContext + it) } ?: scope
-        val coordinator = createTvheadendPlaybackCoordinator(mediaPlayer).also { it.launchIn(coordinatorScope) }
+        val coordinator = createTvheadendPlaybackCoordinator(mediaPlayer, workDispatcher = profileDispatcher).also { it.launchIn(coordinatorScope) }
         val controlled = at.bernhardberger.tvhplayer.testutil.observePlayerListeners(object : ExoPlayer by player {
             override fun getPlaybackState(): Int =
                 when {

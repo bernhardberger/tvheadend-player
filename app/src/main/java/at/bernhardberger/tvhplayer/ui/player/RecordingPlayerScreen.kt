@@ -997,7 +997,7 @@ fun RecordingPlayerScreen(
                 isQuickListTargetCurrent = session::isQuickListTargetCurrent,
                 onAudioSelection = { override, epoch -> session.selectAudio(override, epoch) },
                 recording = true,
-                adBreaks = adBreakOption.takeIf { !simpleMode || it.marked },
+                adBreaks = adBreakOption.takeIf { !simpleMode },
                 simpleMode = simpleMode,
                 onAspectRatioChange = targetAspect.select,
                 onStatsLevelChange = statsStore::setLevel,

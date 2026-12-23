@@ -24,6 +24,8 @@ import kotlinx.coroutines.awaitCancellation
 
 import at.bernhardberger.tvhplayer.testutil.settleFrames
 import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.pressUntilFocused
+import at.bernhardberger.tvheadend.sdk.core.DvrEntryId
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
@@ -371,6 +373,43 @@ class LivePlayerServerWaitTest {
         }
     }
 
+    /** The server's refusal arrives while the tune still counts as starting; Simple retries it all the same. */
+    @Test fun simpleRetriesASubscriptionIssueReportedBeforeTheFirstPicture() {
+        val dispatcher = StandardTestDispatcher()
+        val connection = ScriptedSubscriptionConnection().apply {
+            repeat(2) { scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, null))) }
+        }
+        val manager = createSubscriptionManager(connection, dispatcher).apply { startAdmission() }
+        try {
+            screen(opener = manager, simpleMode = true)
+            session.publish(ready())
+            compose.settleFrames(10)
+            assertMainSettled("the target is installed") { runtime.activeTarget.value != null }
+            compose.awaitScheduledWork(dispatcher) { connection.subscribeCount > 0 }
+            runTest(dispatcher) {
+                connection.awaitCollectionRegistered()
+                connection.emit(SubscriptionEvent.Started(listOf(
+                    SubscriptionStream(index = StreamIndex(1), type = SubscriptionStreamType.H264,
+                        language = null, compositionId = null, ancillaryId = null, width = 320, height = 240,
+                        frameDuration = null, aspectNumerator = null, aspectDenominator = null, audioType = null,
+                        audioVersion = null, channelCount = null, rate = null, rdsUecp = null),
+                ), null))
+            }
+            compose.settleFrames(4)
+            runTest(dispatcher) {
+                connection.emit(SubscriptionEvent.Status(SubscriptionCondition.STATUS_REPORTED, SubscriptionIssue.NO_FREE_ADAPTER))
+                awaitPublishedIssue(SubscriptionIssue.NO_FREE_ADAPTER)
+            }
+            compose.settleFrames(14)
+            compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+            val before = binds()
+            compose.mainClock.advanceTimeBy(6_000)
+            assertMainSettled("the countdown tunes again") { binds() > before }
+        } finally {
+            runTest(dispatcher) { manager.closeAndJoin() }
+        }
+    }
+
     // Opened before Ready, after a connection save to this profile: its saved logo shows at once.
     @Test fun theWaitShowsTheSavedLogoOfTheProfileItsObservationBelongsTo() {
         val requests = java.util.Collections.synchronizedList(mutableListOf<AppArtworkSource>())
@@ -546,6 +585,15 @@ class LivePlayerServerWaitTest {
             compose.awaitScheduledWork(work) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
             assertEquals("automatic retry $retry", before + 1, binds())
         }
+        repeat(4) { loss ->
+            val before = binds()
+            session.publish(SessionObservation.create(sessionState = SessionState.Connecting,
+                channelState = ChannelRepositoryState.Stale(catalog)))
+            compose.awaitScheduledWork(work) { runtime.activeTarget.value == null }
+            session.publish(ready())
+            compose.awaitScheduledWork(work) { runtime.activeTarget.value == AppPlaybackTarget.Live(ChannelId(1)) }
+            assertEquals("reconnect $loss", before + 1, binds())
+        }
         repeat(4) { wake ->
             val before = binds()
             compose.runOnIdle {
@@ -581,7 +629,8 @@ class LivePlayerServerWaitTest {
         assertEquals(ChannelId(1), ((runtime.state.value as at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed)
             .target as AppPlaybackTarget.Live).channelId)
         session.scriptLivePlaybackSuccess(SubscriptionOpener { _, _, _ -> awaitCancellation() })
-        compose.pressKey(Key.ChannelUp)
+        // The release lands before the recovery message is gone; it is not a second press.
+        compose.onRoot().performKeyInput { keyDown(Key.ChannelUp); keyUp(Key.ChannelUp) }
         compose.settleFrames(24)
         compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
         beforeSettingsRead = {}
@@ -1019,6 +1068,42 @@ class LivePlayerServerWaitTest {
         assertSimpleRecoveryAfterLiveEnds(work)
     }
 
+    @Test fun simpleKeepsRetryingBehindTheOpenChannelList() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        compose.runOnIdle {
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+        val before = binds()
+        compose.pressKey(Key.Bookmark)
+        compose.settleFrames(4)
+        compose.onNodeWithTag("tv-recovery-primary").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.awaitScheduledWork(work) { binds() == before + 1 }
+    }
+
+    /** A failure from before this entry belongs to nobody on it, so the entry tunes like a fresh one. */
+    @Test fun simpleEntryTunesPastAnEarlierEntrysFailure() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, appInitiated = false, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        renderFirstFrame()
+        compose.runOnIdle {
+            player.play() // renderFirstFrame pauses the synthetic decoder.
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        compose.runOnIdle { visible.value = false }
+        compose.settleFrames(2)
+        val before = binds()
+        compose.runOnIdle { visible.value = true }
+        compose.awaitScheduledWork(work) { binds() == before + 1 && runtime.activeTarget.value != null }
+    }
+
     private fun assertSimpleRecoveryAfterLiveEnds(work: kotlinx.coroutines.test.TestDispatcher) {
         val before = binds()
         compose.runOnIdle {
@@ -1032,6 +1117,57 @@ class LivePlayerServerWaitTest {
         compose.awaitScheduledWork(work) { binds() == before + 1 && runtime.activeTarget.value != null }
     }
 
+    @Test fun simpleRecordingReturnOpensItsListOnceTheChannelCanShow() {
+        val work = StandardTestDispatcher()
+        recordingReturn.value = DvrEntryId(7)
+        screen(simpleMode = true, appInitiated = false, workDispatcher = work)
+        compose.settleFrames(4)
+        compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
+        session.publish(ready())
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        compose.settleFrames(10)
+        compose.onNodeWithTag("player-recordings-panel").assertExists()
+        assertNull("the return opens the list once", recordingReturn.value)
+    }
+
+    @Test fun simpleScheduleEntryDoesNotCoverAFailedChannel() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        compose.runOnIdle {
+            runtime.onRecoveryRequired(at.bernhardberger.tvheadend.sdk.media3.PlaybackRecoveryReason.LIVE_ENDED)
+        }
+        compose.awaitScheduledWork(work) { runtime.state.value is at.bernhardberger.tvhplayer.playback.AppPlaybackState.Failed }
+        compose.settleFrames(10)
+        compose.runOnIdle { scheduleEntry.value = 1L }
+        compose.settleFrames(4)
+        assertNull(scheduleEntry.value)
+        compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+        compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
+    }
+
+    @Test fun confirmingSimpleLeaveHandsTheKeysBackToThePlayer() {
+        val work = StandardTestDispatcher()
+        screen(initial = ready(), simpleMode = true, workDispatcher = work)
+        compose.awaitScheduledWork(work) { runtime.activeTarget.value != null }
+        renderFirstFrame()
+        compose.settleFrames(4)
+        compose.pressKey(Key.DirectionDown, settleFrames = 4)
+        compose.pressUntilFocused(hasTestTag("player-settings"), direction = Key.DirectionRight)
+        compose.pressKey(Key.DirectionCenter, settleFrames = 4)
+        compose.pressUntilFocused(hasTestTag("playback-options-leave"))
+        compose.pressKey(Key.DirectionCenter, settleFrames = 4)
+        compose.onNodeWithTag("simple-mode-stay").assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        compose.pressKey(Key.DirectionCenter, settleFrames = 4)
+        compose.onNodeWithTag("simple-mode-leave-confirm").assertDoesNotExist()
+        compose.onNodeWithTag("playback-options-leave").assertIsFocused()
+        assertEquals(1, leaves)
+    }
+
+    private var leaves = 0
+    private val recordingReturn = mutableStateOf<DvrEntryId?>(null)
+    private val scheduleEntry = mutableStateOf<Long?>(null)
     private val visible = MutableStateFlow(true)
     private val playerListeners = mutableListOf<androidx.media3.common.Player.Listener>()
     /** AppRoot's connection state; null derives it from the observation. */
@@ -1172,7 +1308,13 @@ class LivePlayerServerWaitTest {
                                 channels, session, ChannelId(1), "Name 1", onReconnect,
                                 { closes++ }, runtime, notices = notices, uiSettingsStore = UiSettingsStore(data),
                                 connectionUiState = connection.value, statsStore = statsStore,
-                                viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode),
+                                viewingPolicy = at.bernhardberger.tvhplayer.settings.ViewingPolicy(simpleMode = simpleMode, recordings = true),
+                                returningToRecording = recordingReturn.value,
+                                onRecordingReturnConsumed = { recordingReturn.value = null },
+                                onPlayFromRecordings = { _, _, _, _ -> false },
+                                scheduleEntryRequestId = scheduleEntry.value,
+                                onScheduleEntryConsumed = { scheduleEntry.value = null },
+                                onLeaveSimpleMode = { leaves++ },
                                 onOpenConnectionSettings = if (simpleMode) null else ({}),
                                 startupTarget = if (appInitiated) at.bernhardberger.tvhplayer.core.ApplianceLaunchTarget(
                                     at.bernhardberger.tvhplayer.core.ApplianceLaunchRequest(1), ChannelId(1), "Name 1") else null,

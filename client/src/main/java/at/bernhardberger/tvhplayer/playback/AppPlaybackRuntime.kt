@@ -2435,7 +2435,8 @@ class AppPlaybackRuntime(
      * installs itself (so the channel left stays left), or the start is past its unpresented limit.
      */
     private suspend fun reconnectRetuneYieldsLocked(channelId: ChannelId): Boolean =
-        synchronized(intentLock) { pendingLiveSelectionLocked() } != null || refusesUnpresentedRestartLocked(channelId)
+        synchronized(intentLock) { pendingLiveSelectionLocked() } != null ||
+            !viewingPolicy().simpleMode && refusesUnpresentedRestartLocked(channelId)
 
     /** The reconnect retune of [epoch] failed before it started: it retries as a live recovery. */
     private suspend fun recoverFailedReconnectRetuneLocked(epoch: Long) {
@@ -2676,7 +2677,8 @@ class AppPlaybackRuntime(
     ): PlaybackTargetResult? = targetCommands.serialize(
         onClosed = { PlaybackTargetResult.SHUT_DOWN },
     ) {
-        retryLiveCommandLocked(generation, viewerRetry)
+        // Simple mode never gives up, so its reconnect retune is a new start too.
+        retryLiveCommandLocked(generation, viewerRetry, refill = viewerRetry || viewingPolicy().simpleMode)
     }
 
     /** [refill]: the start counts as a new one, with a fresh retune budget. */

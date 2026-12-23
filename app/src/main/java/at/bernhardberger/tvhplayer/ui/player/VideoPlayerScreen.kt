@@ -846,7 +846,9 @@ fun VideoPlayerScreen(
 
         // A failed recording start belongs to the recording we just left, not this live tune.
         val failureBlocksTune = (playbackState as? AppPlaybackState.Failed)?.let {
-            returningToRecording == null || it.target !is AppPlaybackTarget.Recording
+            (returningToRecording == null || it.target !is AppPlaybackTarget.Recording) &&
+                // Simple shows and retries only this entry's own failure; an earlier one must not hold the tune.
+                (!simpleMode || playbackRuntime.liveRequestFailure(currentChannelId, liveIntent, it) != null)
         } == true
         if (!restartingChannelStart && failureBlocksTune && requestedLiveSelection == null) {
             return@LaunchedEffect
@@ -891,7 +893,7 @@ fun VideoPlayerScreen(
     fun dismissRecordingDialog() {
         programmeActions.confirmation = null
         layerState.dismissConfirmation()
-        layerState.core.restoreControl = "player-record"
+        if (layerState.core.chrome.controlsVisible) layerState.core.restoreControl = "player-record"
     }
 
     fun closeInfo() {
@@ -1347,12 +1349,6 @@ fun VideoPlayerScreen(
             layerState.showControls()
         }
     }
-    LaunchedEffect(returningToRecording) {
-        if (returningToRecording != null) {
-            if (simpleMode && viewingPolicy.recordings) layerState.openRecordings(returningToRecording)
-            onRecordingReturnConsumed()
-        }
-    }
     val alertPlaybackState = if (simpleMode && playbackState is AppPlaybackState.Failed) {
         actualFailure ?: AppPlaybackState.Idle
     } else playbackState
@@ -1610,8 +1606,10 @@ fun VideoPlayerScreen(
     SideEffect { if (requestPresented) abandonedWhileStarted = null }
     val simpleRetry = rememberSimpleRetry(
         owner = Triple(simpleMode, currentChannelId, liveRequestToken),
-        enabled = simpleMode && recoveryVisible,
-        inProgress = (currentSession != null && playbackState is AppPlaybackState.Starting) ||
+        // An open panel covers the message, but the countdown behind it keeps running.
+        enabled = simpleMode && screenActive && genuineRecovery,
+        inProgress = (currentSession != null && playbackState is AppPlaybackState.Starting &&
+            currentSubscriptionFailure == null) ||
             (connectionUiState == ConnectionUiState.Connecting && observation.sessionState != SessionState.Disconnected) ||
             connectionUiState == ConnectionUiState.SyncingChannels,
         presented = requestPresented,
@@ -1707,10 +1705,22 @@ fun VideoPlayerScreen(
         if (layerState.core.optionsPage != null) layerState.core.closeOptions()
         if (remoteKeys.channelNumberInput.isNotEmpty()) remoteKeys.channelNumberInput = ""
     }
+    val recordingReturnWaits = waitWithoutSession || currentSession == null
+    LaunchedEffect(returningToRecording, recordingReturnWaits) {
+        if (returningToRecording == null) return@LaunchedEffect
+        if (simpleMode && viewingPolicy.recordings) {
+            // The wait would close the list again; the return opens it once the channel can show.
+            if (recordingReturnWaits) return@LaunchedEffect
+            layerState.openRecordings(returningToRecording)
+        }
+        onRecordingReturnConsumed()
+    }
     val scheduleEntry: @Composable () -> Unit = {
         LaunchedEffect(scheduleEntryRequestId) {
             if (scheduleEntryRequestId == null) return@LaunchedEffect
-            if (simpleMode && !waitWithoutSession) layerState.toggleSchedule(prepare = ::prepareSchedule)
+            if (simpleMode && !waitWithoutSession) {
+                layerState.toggleSchedule(currentForegroundLayer(), prepare = ::prepareSchedule)
+            }
             onScheduleEntryConsumed()
         }
     }
@@ -1796,6 +1806,9 @@ fun VideoPlayerScreen(
                 val numberEntryPending = remoteKeys.channelNumberInput.isNotEmpty()
                 if (serverWait.consumesKey(event, layerState, numberEntryPending)) return@onPreviewKeyEvent true
                 if (simpleMode && keyCode == AndroidKeyEvent.KEYCODE_MEDIA_STOP) return@onPreviewKeyEvent true
+                if (simpleMode && viewingPolicy.recordings &&
+                    layerState.handleRecordingsKey(event, foregroundLayer, ::prepareSchedule)
+                ) return@onPreviewKeyEvent true
                 layerState.handleScheduleKey(event, foregroundLayer, ::prepareSchedule, guideOpensSchedule = simpleMode)
                     ?.let { return@onPreviewKeyEvent it }
                 if (layerState.core.infoOpen || foregroundContext.confirmationVisible || layerState.recordingsOpen) {
@@ -1875,7 +1888,11 @@ fun VideoPlayerScreen(
                         ChannelNavigation.directionForKeyCode(keyCode) != null ||
                         dedicatedAction == PlayerKeyAction.OPEN_CHANNELS ||
                         remoteKeys.channelNumberInput.isNotEmpty())
-                if (!simpleRecoveryNavigation) layerState.core.handleOverlayKey(
+                if (simpleRecoveryNavigation) {
+                    // Past the overlay's guards, a release must not act a second time.
+                    if (layerState.core.consumesRevealingKey(event)) return@onPreviewKeyEvent true
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                } else layerState.core.handleOverlayKey(
                     event = event,
                     keyContext = keyContext,
                     foregroundLayer = foregroundLayer,
@@ -2504,6 +2521,7 @@ fun VideoPlayerScreen(
             connectionUiState = connectionUiState, session = session,
             simpleMode = simpleMode,
             simpleShowGuide = viewingPolicy.guide,
+            simpleRecordings = viewingPolicy.recordings,
         )
         if (layerState.core.infoOpen && foregroundLayer == PlayerForegroundLayer.INFO) {
             val nowSec = liveClock()
@@ -2524,6 +2542,7 @@ fun VideoPlayerScreen(
                 onPlayRecording = onPlayRecording,
                 simpleMode = simpleMode,
                 simpleShowGuide = viewingPolicy.guide,
+                simpleRecordings = viewingPolicy.recordings,
             )
         }
         val confirmation = validRecordConfirmation
@@ -2613,7 +2632,10 @@ fun VideoPlayerScreen(
                 action = ConfirmationChoice(stringResource(R.string.simple_mode_leave),
                     AppR.drawable.ic_exit_to_app, "simple-mode-leave-confirm"),
                 onDismiss = layerState::dismissConfirmation,
-                onConfirm = onLeaveSimpleMode,
+                onConfirm = {
+                    layerState.dismissConfirmation()
+                    onLeaveSimpleMode()
+                },
             )
         }
 

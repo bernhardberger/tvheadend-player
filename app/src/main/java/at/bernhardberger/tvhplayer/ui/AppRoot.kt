@@ -1673,6 +1673,7 @@ fun AppRoot(
                     ) {
                         GuideRouteContent(
                             simpleMode = simpleMode,
+                            simpleRecordings = viewingPolicy.recordings,
                             onBackToPlayer = handleRootBack.takeIf { simpleGuide },
                             guideActive = currentDestination == GuideKey,
                             channelsVm = channelsVm,
@@ -2099,8 +2100,11 @@ fun AppRoot(
                 android.view.KeyEvent.KEYCODE_MEDIA_STOP -> simpleGuide
                 android.view.KeyEvent.KEYCODE_DVR, android.view.KeyEvent.KEYCODE_GUIDE -> {
                     val isDvr = key.keyCode == android.view.KeyEvent.KEYCODE_DVR
-                    // Simple mode has no pages to open: its live player shows the channel's schedule.
-                    if (simpleMode && !isDvr && visibleLivePlayer != null) return@onPreviewKeyEvent false
+                    // Simple mode has no pages to open: its live player shows the channel's schedule
+                    // and, with Recordings on, the recordings list.
+                    if (simpleMode && visibleLivePlayer != null && (!isDvr || viewingPolicy.recordings)) {
+                        return@onPreviewKeyEvent false
+                    }
                     if (!simpleMode && initialPress && navigationAllowed) {
                         browseShortcut(if (isDvr) RecordingsKey else GuideKey)
                     }
@@ -2121,7 +2125,8 @@ fun AppRoot(
             }
         }.onKeyEvent { event ->
             when (event.nativeKeyEvent.keyCode) {
-                android.view.KeyEvent.KEYCODE_MEDIA_RECORD, android.view.KeyEvent.KEYCODE_GUIDE -> true
+                android.view.KeyEvent.KEYCODE_MEDIA_RECORD, android.view.KeyEvent.KEYCODE_GUIDE,
+                android.view.KeyEvent.KEYCODE_DVR -> true
                 else -> false
             }
         },

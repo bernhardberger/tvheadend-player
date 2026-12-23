@@ -304,6 +304,7 @@ fun EpgGridScreen(
     onPlayRecording: (RecordingPlaybackSelection) -> Unit = {},
     notices: NoticeCenter = koinInject(),
     simpleMode: Boolean = false,
+    simpleRecordings: Boolean = false,
     onBackToPlayer: (() -> Unit)? = null,
     onPlay: (channelId: ChannelId, channelName: String) -> Unit,
 ) {
@@ -2014,7 +2015,7 @@ fun EpgGridScreen(
                     if (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_RECORD) {
                         val initialPress = event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0
                         val panelOpen = detailsEvent != null || showTimePanel || openPanel != null
-                        if (!simpleMode && initialPress && programmeFocusOwned && !panelOpen) {
+                        if ((!simpleMode || simpleRecordings) && initialPress && programmeFocusOwned && !panelOpen) {
                             val current = observationState.value
                             val programme = selectedTarget?.eventId?.let(current::event)
                             val action = programme?.let { programmeRecordKeyAction(it, current, nowSecProvider()) }
@@ -2231,6 +2232,7 @@ fun EpgGridScreen(
         val settingsStore: UiSettingsStore = koinInject()
         GuideOverlayHost(
             simpleMode = simpleMode,
+            simpleRecordings = simpleRecordings,
             detailsEvent = detailsEvent,
             initialAction = recordInitialAction,
             detailsObservation = detailsObservation,

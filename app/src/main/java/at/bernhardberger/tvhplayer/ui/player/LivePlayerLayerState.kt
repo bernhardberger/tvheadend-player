@@ -168,6 +168,27 @@ internal class LivePlayerLayerState(
         }
     }
 
+    /** Simple mode's DVR key toggles the recordings list and, like GUIDE, owns its whole cycle. */
+    fun handleRecordingsKey(event: KeyEvent, foregroundLayer: PlayerForegroundLayer, prepare: () -> Unit): Boolean {
+        val code = event.nativeKeyEvent.keyCode
+        if (code != AndroidKeyEvent.KEYCODE_DVR) return false
+        if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount != 0) return true
+        when (foregroundLayer) {
+            PlayerForegroundLayer.RECORDINGS -> closeRecordings()
+            // These own their answer, retry or preview until they are done.
+            PlayerForegroundLayer.CONFIRMATION, PlayerForegroundLayer.RECOVERY, PlayerForegroundLayer.TERMINAL_ERROR,
+            PlayerForegroundLayer.OPTIONS_ROOT, PlayerForegroundLayer.OPTIONS_DETAIL,
+            PlayerForegroundLayer.OPTIONS_QUICK_LIST -> Unit
+            else -> {
+                prepare()
+                if (scheduleOpen) closeSchedule(showControls = false)
+                channelDrawerOpen = false
+                openRecordings()
+            }
+        }
+        return true
+    }
+
     /** In Simple mode GUIDE toggles the schedule and owns its whole cycle; navigation in the sheet must not become a player seek/reveal. */
     fun handleScheduleKey(
         event: KeyEvent,

@@ -26,7 +26,7 @@ class PlaybackOptionsPolicyTest {
             playbackOptionsCategories(streamProfiles = true, simpleMode = true),
         )
         assertEquals(
-            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.AD_BREAKS),
+            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES),
             playbackOptionsCategories(adBreaks = true, simpleMode = true),
         )
     }

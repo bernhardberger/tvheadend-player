@@ -175,8 +175,9 @@ fun adjacentChannelId(
 - Restrict automated credential provisioning to exact-identity test devices;
   keep it unavailable in release builds and on production/unclassified devices.
 - In Full mode, preserve a route to the channel list, EPG, and settings through Back navigation.
-  Simple mode keeps the in-player channel list and channel schedule, not the full Guide.
-  To reach Settings, use Leave in the player controls to return to Full mode.
+  Simple mode keeps the in-player channel list and channel schedule (also on the GUIDE key);
+  the full Guide is there only when the profile switches it on.
+  To reach Settings, use Leave Simple mode, last in the player's options panel, to return to Full mode.
 - Keep Google Basic TV and stock Headent installed until all runtime checks pass.
 - Sign the player and the Appliance companion with the same stable product
   signing key; the companion keeps `at.bernhardberger.tvhplayer.appliance`.

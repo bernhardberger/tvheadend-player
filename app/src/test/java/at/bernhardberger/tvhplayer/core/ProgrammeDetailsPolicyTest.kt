@@ -98,6 +98,18 @@ class ProgrammeDetailsPolicyTest {
             simpleMode = true).isEmpty())
     }
 
+    @Test fun simpleDetailsRecordAndEndTheProgrammeOnlyWithRecordingsOn() {
+        fun actions(entry: DvrEntry?, recordings: Boolean = true, canModify: Boolean = true) = programmeDetailsActions(
+            event, 150, entry, entry?.let(::admission), canModify, true, ruleAvailable = true,
+            simpleMode = true, simpleShowGuide = true, simpleRecordings = recordings)
+        assertEquals(listOf(WATCH, RECORD, SHOW_GUIDE), actions(null))
+        assertEquals(listOf(WATCH, SHOW_GUIDE), actions(null, recordings = false))
+        assertEquals(listOf(WATCH, SHOW_GUIDE), actions(null, canModify = false))
+        assertEquals(listOf(WATCH, CANCEL, SHOW_GUIDE), actions(recording(DvrEntryState.SCHEDULED)))
+        assertEquals(listOf(WATCH, BrowseContextAction.STOP, SHOW_GUIDE),
+            actions(recording(DvrEntryState.RECORDING, files = listOf(file()))))
+    }
+
     @Test fun behindLiveOffersLiveBesideContinueWatchingOnlyForThePlayingProgramme() {
         assertEquals(listOf(CONTINUE_WATCHING, WATCH_LIVE, RECORD, BrowseContextAction.RECORD_TITLE, SHOW_GUIDE),
             programmeDetailsActions(event, 150, null, null, true, true, playing = true, behindLive = true))

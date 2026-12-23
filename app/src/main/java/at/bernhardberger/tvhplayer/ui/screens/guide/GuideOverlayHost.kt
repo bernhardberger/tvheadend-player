@@ -35,6 +35,7 @@ internal fun GuideOverlayHost(
     onShowGuide: (ChannelId, EpgEventEntry?) -> Unit,
     initialAction: BrowseContextAction? = null,
     simpleMode: Boolean = false,
+    simpleRecordings: Boolean = false,
 ) {
     detailsEvent?.let { openingEvent ->
         val openingObservation = detailsObservation ?: return@let
@@ -50,6 +51,7 @@ internal fun GuideOverlayHost(
             onShowGuide = onShowGuide,
             initialAction = initialAction,
             simpleMode = simpleMode,
+            simpleRecordings = simpleRecordings,
         )
     }
 }

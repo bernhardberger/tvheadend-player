@@ -60,6 +60,7 @@ internal fun ProgrammeDetailsHost(
         .value.activeProfile()?.accountName(),
     simpleMode: Boolean = false,
     simpleShowGuide: Boolean = false,
+    simpleRecordings: Boolean = false,
 ) {
     val closeBehindPlayer = rememberCloseBehindPlayer()
     val entryPending = rememberPlayerEntryPending()
@@ -129,7 +130,8 @@ internal fun ProgrammeDetailsHost(
         recording?.let(displayObservation::recordingPlaybackAdmission), canModify,
         channel != null, liveProgramme = live != null, playing = isPlaying(event), behindLive = isBehindLive(event),
         ruleAvailable = recording?.let(displayObservation::recordingRuleAvailable) == true,
-        simpleMode = simpleMode, simpleShowGuide = simpleShowGuide)
+        simpleMode = simpleMode, simpleShowGuide = simpleShowGuide,
+        simpleRecordings = simpleRecordings)
         .filter { it !in listOf(BrowseContextAction.PLAY, BrowseContextAction.START_OVER) || onPlayRecording != null && capability != null }
     val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
     val closing = !visibility.targetState
@@ -178,7 +180,8 @@ internal fun ProgrammeDetailsHost(
     }
     val act: (EpgEvent, BrowseContextAction) -> Unit = action@{ programme, action ->
         if (simpleMode && action != BrowseContextAction.WATCH && action != BrowseContextAction.DETAILS &&
-            !(simpleShowGuide && action == BrowseContextAction.SHOW_GUIDE)
+            !(simpleShowGuide && action == BrowseContextAction.SHOW_GUIDE) &&
+            !(simpleRecordings && simpleRecordingAction(action))
         ) return@action
         if (action == BrowseContextAction.WATCH_LIVE) {
             // The jump outlives this page; the player's own command queue orders it.
@@ -300,7 +303,7 @@ internal fun ProgrammeDetailsHost(
     PlayerMotionFrame(leaving = closing, modifier = Modifier.onPreviewKeyEvent { key ->
         if (closing || departing || entryPending()) true
         else if (key.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_RECORD) {
-            if (simpleMode || showContextMenu || pendingAction != null || pageOverlay) true
+            if (simpleMode && !simpleRecordings || showContextMenu || pendingAction != null || pageOverlay) true
             else if (actions.any { it in programmeRecordingRecordKeyActions }) false
             else {
                 if (key.type == KeyEventType.KeyDown && key.nativeKeyEvent.repeatCount == 0) {
@@ -328,6 +331,7 @@ internal fun ProgrammeDetailsHost(
             canPlayRecording = onPlayRecording != null,
             simpleMode = simpleMode,
             simpleShowGuide = simpleShowGuide,
+            simpleRecordings = simpleRecordings,
             modifier = Modifier.onPreviewKeyEvent(keyHandler),
             onAction = act, onClose = closeAnimated,
             backEnabled = !closing && menu == showContextMenu && pendingAction == null,
@@ -358,7 +362,8 @@ internal fun ProgrammeDetailsHost(
                 pageChannel != null, liveProgramme = pageLive != null, playing = isPlaying(pageEvent),
                 behindLive = isBehindLive(pageEvent),
                 ruleAvailable = pageRecording?.let(displayObservation::recordingRuleAvailable) == true,
-                simpleMode = simpleMode, simpleShowGuide = simpleShowGuide)
+                simpleMode = simpleMode, simpleShowGuide = simpleShowGuide,
+        simpleRecordings = simpleRecordings)
                 .filter { it !in listOf(BrowseContextAction.PLAY, BrowseContextAction.START_OVER) || onPlayRecording != null && capability != null }
             val covered = menuAiring != null || pendingAction != null ||
                 automaticRecording != null || editingRule != null

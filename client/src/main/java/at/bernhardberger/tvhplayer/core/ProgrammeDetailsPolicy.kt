@@ -35,9 +35,13 @@ fun programmeDetailsActions(
     ruleAvailable: Boolean = false,
     simpleMode: Boolean = false,
     simpleShowGuide: Boolean = false,
+    simpleRecordings: Boolean = false,
 ): List<BrowseContextAction> = buildList {
     if (simpleMode) {
         if (canWatchChannel || playing) add(BrowseContextAction.WATCH)
+        if (simpleRecordings) addAll(programmeDetailsActions(event, nowSec, recording, null, canModifyRecordings,
+            canWatchChannel = false, liveProgramme = liveProgramme)
+            .filter(::simpleRecordingAction))
         if (canWatchChannel && simpleShowGuide) add(BrowseContextAction.SHOW_GUIDE)
         return@buildList
     }
@@ -54,6 +58,10 @@ fun programmeDetailsActions(
     addAll(recordingRuleActions(recording, canModifyRecordings, ruleAvailable))
     if (canWatchChannel) add(BrowseContextAction.SHOW_GUIDE)
 }
+
+/** Simple mode records one programme and ends that; series rules, edits and files stay in Full. */
+fun simpleRecordingAction(action: BrowseContextAction): Boolean = action in listOf(
+    BrowseContextAction.RECORD, BrowseContextAction.STOP, BrowseContextAction.CANCEL)
 
 private fun programmeDetailsAction(action: ProgrammeAction, event: EpgEvent, nowSec: Long,
     recording: DvrEntry?, liveProgramme: Boolean): BrowseContextAction? = when (action) {

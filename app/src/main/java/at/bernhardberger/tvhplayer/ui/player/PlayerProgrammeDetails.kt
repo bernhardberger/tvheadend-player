@@ -48,6 +48,7 @@ internal fun LivePlayerProgrammeDetails(
     initialAction: BrowseContextAction? = null,
     simpleMode: Boolean = false,
     simpleShowGuide: Boolean = false,
+    simpleRecordings: Boolean = false,
 ) {
     // Freeze the watched-position programme at entry; the host refreshes its data by ID.
     val openingEvent = remember { event }
@@ -78,6 +79,7 @@ internal fun LivePlayerProgrammeDetails(
                 initialAction = initialAction,
                 simpleMode = simpleMode,
                 simpleShowGuide = simpleShowGuide,
+                simpleRecordings = simpleRecordings,
             )
         } else {
             ProgrammeDetailsPage(null, null, channel, nowSec,

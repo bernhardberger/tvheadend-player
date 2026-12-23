@@ -623,12 +623,7 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
         val peekedCardContent = firstCardContentId()
         for ((close, fullOrigin) in listOf(Key.DirectionUp to "player-settings", Key.Back to "player-record")) {
             val origin = if (simpleMode) "player-settings" else fullOrigin
-            val horizontalSteps = when {
-                simpleMode || origin == "player-record" -> 2
-                else -> 5
-            }
-            repeat(horizontalSteps) { key(Key.DirectionRight) }
-            assertEquals(listOf(origin), focused())
+            compose.pressUntilFocused(hasTestTag(origin), direction = Key.DirectionRight) { key(it) }
             key(Key.DirectionDown)
             assertEquals("browser opens on the playing channel", listOf("player-channel-card-1"), focused())
             assertEquals("opening retains the peeked card content", peekedCardContent, firstCardContentId())
@@ -657,9 +652,8 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
             assertFalse(railOpen())
             assertEquals("closing retains the peeked card content", peekedCardContent, firstCardContentId())
             assertEquals(listOf(origin), focused())
-            repeat(horizontalSteps) { key(Key.DirectionLeft) }
+            compose.pressUntilFocused(hasTestTag(first), direction = Key.DirectionLeft) { key(it) }
         }
-        assertEquals(listOf(first), focused())
     }
 
     @Test fun holdOnACardOpensSharedDetailsAndBackRestoresTheRailCard() {

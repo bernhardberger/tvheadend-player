@@ -39,6 +39,7 @@ internal fun PlayerChannelSchedule(
     session: TvheadendSession,
     simpleMode: Boolean = false,
     simpleShowGuide: Boolean = false,
+    simpleRecordings: Boolean = false,
 ) {
     val historyStart = scheduleHistoryStart(timeshift)
     val snapshot = observation.epgSnapshotForDisplay
@@ -89,6 +90,7 @@ internal fun PlayerChannelSchedule(
             showContextMenu = contextMenu,
             simpleMode = simpleMode,
             simpleShowGuide = simpleShowGuide,
+            simpleRecordings = simpleRecordings,
             onShowDetails = { contextMenu = false })
     else ProvideArtworkSession(observation.currentSession, observation) {
         PlayerListPanel(panelTag = "channel-schedule-panel") {

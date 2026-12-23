@@ -90,6 +90,6 @@ fun playbackOptionsCategories(
         add(PlaybackOptionsPage.DISPLAY)
         if (streamProfiles) add(PlaybackOptionsPage.STREAM_PROFILE)
     }
-    if (adBreaks) add(PlaybackOptionsPage.AD_BREAKS)
+    if (adBreaks && !simpleMode) add(PlaybackOptionsPage.AD_BREAKS)
     if (!simpleMode) add(PlaybackOptionsPage.STATS)
 }

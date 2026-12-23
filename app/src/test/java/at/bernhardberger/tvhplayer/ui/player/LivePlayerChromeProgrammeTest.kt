@@ -175,6 +175,7 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         screen(simpleMode = true, recordings = true, guide = true)
         session.dvrRepository.scriptScheduleEntry(DvrMutationResult.Confirmed(DvrEntryId(7)))
         key(Key.DirectionDown)
+        val firstAction = focused()
         compose.onNodeWithTag("player-record").performSemanticsAction(SemanticsActions.RequestFocus)
         key(Key.DirectionCenter)
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
@@ -207,6 +208,9 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         key(Key.Back)
         compose.onNodeWithTag("two-column-first").assertDoesNotExist()
         compose.onNodeWithTag("player-actions").assertDoesNotExist()
+        key(Key.DirectionDown)
+        assertEquals("a dialog over the bare picture leaves no focus behind", firstAction, focused())
+        key(Key.Back)
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_STOP_ENTRY })
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_CANCEL_ENTRY })
 
@@ -216,6 +220,12 @@ class LivePlayerChromeProgrammeTest : LivePlayerChromeFixture() {
         key(Key.Back)
         compose.onNodeWithTag("player-actions").assertDoesNotExist()
         assertEquals(1, session.calls.count { it == FakeSessionCall.DVR_SCHEDULE_ENTRY })
+
+        val dvr = Key(android.view.KeyEvent.KEYCODE_DVR)
+        key(dvr)
+        compose.onNodeWithTag("player-recordings-panel").assertExists()
+        key(dvr)
+        compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
     }
 
     @Test fun recordControlSchedulesAndRequiresConfirmationToStop() {
