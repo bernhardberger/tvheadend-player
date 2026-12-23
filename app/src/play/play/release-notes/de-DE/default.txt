@@ -1,1 +1,3 @@
-Wenn eine Aufnahme endet, zeigt der Player, was als Nächstes kommt: Der nächste Teil eines Spiels geht genau dort weiter, wo die Aufnahme aufhört, oder die nächste Folge startet. Kurz vor dem Ende wird das schon angeboten. Beim Fernsehen arbeitet der Player im Hintergrund deutlich weniger. Alle Änderungen: github.com/bernhardberger/tvheadend-player/blob/main/CHANGELOG.md
+OK funktioniert jetzt auf der markierten Sendung, sobald du das TV-Programm über das Seitenmenü öffnest. Bisher musstest du dafür erst zu einer anderen Sendung und wieder zurück.
+
+Bei geöffnetem Seitenmenü springt die Markierung mit GUIDE und DVR immer auf die gewählte Seite. Aus den Einstellungen blieb sie im Menü hängen, aus der Senderliste konnte sie verschwinden.

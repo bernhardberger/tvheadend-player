@@ -663,6 +663,22 @@ class StartupOfflineTest {
         compose.onNodeWithTag("home-header").assertDoesNotExist()
     }
 
+    @Test fun companionGuideTogglesTheScheduleInTheSimplePlayer() {
+        app(ready(catalog), awaitRows = false, holdLive = true, simpleMode = true, persistedChannel = ChannelId(2))
+        settle()
+        compose.awaitScheduledWork(profileDispatcher) { runtime.activeTarget.value != null }
+        presentFirstFrame(SubscriptionChannelId(2))
+        for (open in listOf(true, false)) {
+            compose.runOnIdle { launchRequests.requestEntry(ApplianceEntryDestination.GUIDE, isPlayerVisible = true) }
+            settle()
+            assertEquals(if (open) 1 else 0, compose.onAllNodes(androidx.compose.ui.test.hasTestTag("channel-schedule-panel"))
+                .fetchSemanticsNodes().size)
+            compose.onNodeWithTag("epg-screen").assertDoesNotExist()
+            assertEquals(ApplianceLaunchState.Idle, launchRequests.state.value)
+        }
+        assertEquals("the picture never restarts", 1, binds())
+    }
+
     @Test
     fun simpleGuideOpensTheGridAndBackOrWatchReturnsToLive() {
         var exits = 0
@@ -765,14 +781,14 @@ class StartupOfflineTest {
         simpleRecordingsJourney(capture = false, cancelStart = CancelStart.OTHER_RECORDING)
 
     @Test
-    fun playerLayersCloseBeforeAConnectWaitCanCloseLive() = simpleRecordingsJourney(capture = false, connectWait = true)
+    fun losingTheConnectionClosesTheRecordingsListAndSchedule() = simpleRecordingsJourney(capture = false, connectWait = true)
 
     @Test
-    fun playerScheduleOwnsNavigationButNotTuningDuringSimpleConnectWait() =
+    fun noKeyTunesOrOpensThePlayerScheduleDuringASimpleConnectWait() =
         simpleRecordingsJourney(capture = false, connectWait = true, checkWaitKeys = true)
 
     @Test
-    fun playerScheduleOwnsNavigationButNotTuningDuringFullConnectWait() =
+    fun noKeyTunesUnderAFullConnectWaitThatClosedThePlayerSchedule() =
         simpleRecordingsJourney(capture = false, connectWait = true, checkWaitKeys = true, fullSchedule = true)
 
     private enum class CancelStart { LIST, AFTER_ACCEPT, RESUME, OTHER_RECORDING }
@@ -845,12 +861,18 @@ class StartupOfflineTest {
             compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
             scheduleBounds().also { compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400) }
         } else null
+        fun openScheduleFromControls() {
+            compose.pressKey(Key.DirectionDown)
+            compose.pressUntilFocused(hasTestTag("player-schedule"), direction = Key.DirectionRight)
+            compose.pressKey(Key.DirectionCenter, settleFrames = 1, frameMillis = 400)
+        }
         if (capture) {
-            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
             if (fullSchedule) {
+                openScheduleFromControls()
                 captureSimpleScene("4c-schedule-full")
                 return
             }
+            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
             captureSimpleScene("4c-schedule")
             compose.pressKey(Key.Back, settleFrames = 1, frameMillis = 400)
             compose.pressKey(Key.DirectionDown)
@@ -899,45 +921,36 @@ class StartupOfflineTest {
                 presentFirstFrame(SubscriptionChannelId(2))
                 compose.settleFrames(2)
             }
+            // The wait covers the player: nothing hidden under it may keep Back or keys.
             if (!checkWaitKeys) {
                 interrupt()
-                compose.pressKey(Key.Back)
-                compose.settleFrames(1, frameMillis = 400)
                 compose.onNodeWithTag("player-recordings-panel").assertDoesNotExist()
-                assertEquals(0, exits)
+                compose.onNodeWithTag(LivePlayerServerWaitTag, useUnmergedTree = true).assertExists()
                 restore()
-                compose.onNodeWithTag("player-recordings").assertIsFocused()
             }
-            if (checkWaitKeys) {
-                compose.pressKey(Key.DirectionDown)
-                compose.pressUntilFocused(hasTestTag("player-schedule"), direction = Key.DirectionRight)
-            }
-            compose.pressKey(Key.Guide)
-            compose.settleFrames(2)
+            if (fullSchedule) openScheduleFromControls() else compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
             compose.onNodeWithTag("channel-schedule-panel").assertExists()
             interrupt()
+            compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+            compose.onNodeWithTag(LivePlayerServerWaitTag, useUnmergedTree = true).assertExists()
             if (checkWaitKeys) {
                 val before = binds()
                 compose.pressKey(Key.One)
-                compose.onNodeWithTag("channel-schedule-panel").assertExists()
                 compose.pressKey(Key.ChannelUp)
-                compose.onNodeWithTag("channel-schedule-panel").assertExists()
-                compose.onRoot().performKeyInput { keyDown(Key.Guide) }
-                compose.settleFrames(1, frameMillis = 400)
-                compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-                compose.onNodeWithTag(LivePlayerServerWaitTag, useUnmergedTree = true).assertExists()
-                compose.onRoot().performKeyInput { keyUp(Key.Guide) }
+                if (!fullSchedule) {
+                    compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+                    compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+                }
                 restore()
                 assertEquals(before + 1, binds())
                 assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
-                // Open without issuing a new reveal key cycle that could clear the stale GUIDE.
-                compose.onNodeWithTag("player-schedule").performSemanticsAction(SemanticsActions.OnClick) { it() }
-                compose.settleFrames(1, frameMillis = 400)
-                compose.onNodeWithTag("channel-schedule-panel").assertExists()
-                compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
-                compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-                compose.pressKey(Key.Guide)
-                compose.settleFrames(2)
+                if (!fullSchedule) {
+                    compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+                    compose.onNodeWithTag("channel-schedule-panel").assertExists()
+                    compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+                    compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+                }
+                openScheduleFromControls()
                 compose.onNodeWithTag("channel-schedule-panel").assertExists()
                 compose.pressKey(Key.DirectionUp)
                 compose.onNode(hasText(context.getString(R.string.channel_schedule_today)) and isFocused()).assertExists()
@@ -956,10 +969,7 @@ class StartupOfflineTest {
                 ))
             }
             compose.settleFrames(1, frameMillis = 15_100)
-            compose.onNodeWithTag("tv-recovery-overlay").assertDoesNotExist()
-            compose.pressKey(Key.Back)
             compose.settleFrames(1, frameMillis = 400)
-            compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
             compose.onNodeWithTag("tv-recovery-primary").assertIsFocused()
             assertEquals(0, exits)
             return
@@ -1190,7 +1200,7 @@ class StartupOfflineTest {
             setFixtureMode(UserProfileMode.FULL)
             settle()
             assertEquals(UserProfileMode.FULL, runBlocking { profileOwner.userProfiles.first().active?.mode })
-            compose.pressKey(Key.Guide, settleFrames = 1, frameMillis = 400)
+            openScheduleFromControls()
             assertEquals(simpleScheduleBounds, scheduleBounds())
         }
     }

@@ -198,6 +198,7 @@ import kotlin.time.Instant as KotlinInstant
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -460,17 +461,8 @@ internal fun HomeContent(
     // The rail target changes on each step; keep shelves skippable and resolve it during focus search.
     val rail = rememberUpdatedState(LocalBrowseNavigationFocus.current ?: FocusRequester.Default)
     val drawerState = LocalBrowseDrawerState.current
-    var revealedSections by remember { mutableIntStateOf(1) }
+    var revealFinished by remember { mutableStateOf(false) }
     val latestTarget by rememberUpdatedState(sections)
-    LaunchedEffect(sections.isNotEmpty()) {
-        if (sections.isEmpty() || revealedSections == Int.MAX_VALUE) return@LaunchedEffect
-        while (revealedSections < latestTarget.size) {
-            withFrameNanos { }
-            revealedSections++
-        }
-        revealedSections = Int.MAX_VALUE
-    }
-    val revealFinished = revealedSections == Int.MAX_VALUE
     val displayed = remember {
         object {
             var sections = emptyList<HomeSection>()
@@ -523,8 +515,18 @@ internal fun HomeContent(
             else homeRestoreFocus(pageSections, previous)
         } ?: homeInitialFocus(pageSections)
     }
-    val renderedSections = if (revealFinished) pageSections else pageSections.take(maxOf(revealedSections,
-        1 + pageSections.indexOfFirst { it.kind == initialKey?.section }))
+    var focusedSection by remember { mutableStateOf(initialKey?.section.takeUnless { restoreHeader }) }
+    var hasHomeFocus by remember { mutableStateOf(false) }
+    var revealedSections by remember(observation?.currentSession) { mutableIntStateOf(1) }
+    // Keep visited rows' horizontal position, and attach the next Down target as focus moves.
+    var visitedThrough by remember(observation?.currentSession) { mutableIntStateOf(-1) }
+    val requiredRows = maxOf(
+        1 + pageSections.indexOfFirst { it.kind == initialKey?.section },
+        1 + pageSections.indexOfLast { it.kind.ordinal <= visitedThrough },
+        if (hasHomeFocus) 2 + pageSections.indexOfFirst { it.kind == focusedSection } else 0,
+    )
+    val renderedSections = if (revealedSections >= pageSections.size) pageSections
+        else pageSections.take(maxOf(revealedSections, requiredRows))
     val hasSections = renderedSections.isNotEmpty()
     val latestSections by rememberUpdatedState(renderedSections)
     val onNow = renderedSections.filterIsInstance<HomeSection.OnNow>().firstOrNull()
@@ -536,11 +538,9 @@ internal fun HomeContent(
     val requesters = remember {
         HomeSectionKind.entries.associateWith { FocusRequester() }
     }
-    var focusedSection by remember { mutableStateOf(initialKey?.section.takeUnless { restoreHeader }) }
     var focusedPrecedingSections by remember {
         mutableStateOf(renderedSections.takeWhile { it.kind != focusedSection }.map { it.kind })
     }
-    var hasHomeFocus by remember { mutableStateOf(false) }
     var entryFocusApplied by remember { mutableStateOf(false) }
     var previousFocusEnabled by remember { mutableStateOf(false) }
     var emptyHasFocus by remember { mutableStateOf(false) }
@@ -581,7 +581,9 @@ internal fun HomeContent(
         } else {
             null
         }
-        if (renderedSections.size >= pageSections.size) {
+        // The anchor must not depend on whether the last shelf is mounted: its own
+        // visibility depends on this offset. Only a complete page has a known end.
+        if (heldOffset != null || renderedSections.size == pageSections.size) {
             minOf(desired, (heldOffset ?: (contentEnd - viewport)).coerceAtLeast(0f))
         } else desired
     }
@@ -602,6 +604,32 @@ internal fun HomeContent(
             // a second time (which drove rows past their slot and back).
             scrollTarget(motion.to) +
                 (motion.from - motion.destination) * (1f - motion.progress.value)
+        }
+    }
+
+    // Cover both the visible viewport and the scroll destination. Stop at the first
+    // fully offscreen row, keeping visited rows and focus targets attached.
+    val nextReveal by rememberUpdatedState {
+        val mounted = renderedSections.size
+        val bottom = viewportHeight + maxOf(scrollPx, scrollTarget(focusedSection))
+        val outside = if (mounted > requiredRows && viewportHeight > 0) {
+            renderedSections.indexOfFirst { (tops[it.kind] ?: 0f) >= bottom }
+        } else -1
+        when {
+            outside >= 0 -> maxOf(1, requiredRows, outside)
+            mounted == pageSections.size || (viewportHeight > 0 && contentEnd >= bottom) -> mounted
+            else -> mounted + 1
+        }
+    }
+    LaunchedEffect(hasSections, observation?.currentSession) {
+        if (!hasSections) return@LaunchedEffect
+        while (true) {
+            if (nextReveal() == revealedSections) {
+                revealFinished = true
+                snapshotFlow { nextReveal() }.first { it != revealedSections }
+            }
+            withFrameNanos { }
+            revealedSections = nextReveal()
         }
     }
 
@@ -780,6 +808,7 @@ internal fun HomeContent(
                     val entry = requireNotNull(requesters[kind])
                     val onNowSection = section as? HomeSection.OnNow
                     val onSectionFocus = {
+                        visitedThrough = maxOf(visitedThrough, kind.ordinal)
                         if (focusedSection != kind) {
                             focusedPrecedingSections = latestSections.takeWhile { it.kind != kind }.map { it.kind }
                             focusedSection = kind

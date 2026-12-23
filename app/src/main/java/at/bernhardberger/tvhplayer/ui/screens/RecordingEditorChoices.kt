@@ -78,12 +78,7 @@ internal fun RecordingEditorChannels(
 ) {
     val orderedChannels = remember(channels) { orderBrowseChannels(channels) }
     val rowIds = remember(orderedChannels, current, onAll != null) {
-        buildList {
-            if (onAll != null) add("channel-all")
-            orderedChannels.forEach { add("channel-${it.id.value}") }
-            if (current != null && orderedChannels.none { it.id == current }) add("channel-${current.value}")
-            if (isEmpty()) add("done")
-        }
+        recordingEditorChannelRowIds(orderedChannels, current, hasAll = onAll != null)
     }
     val latestRowIds by rememberUpdatedState(rowIds)
     LaunchedEffect(rowIds.first(), navigation.focusedRow in rowIds) {
@@ -122,6 +117,17 @@ internal fun RecordingEditorChannels(
             },
         )
     }
+}
+
+private fun recordingEditorChannelRowIds(
+    orderedChannels: List<Channel>,
+    current: ChannelId?,
+    hasAll: Boolean,
+): List<String> = buildList {
+    if (hasAll) add("channel-all")
+    orderedChannels.forEach { add("channel-${it.id.value}") }
+    if (current != null && orderedChannels.none { it.id == current }) add("channel-${current.value}")
+    if (isEmpty()) add("done")
 }
 
 @Composable

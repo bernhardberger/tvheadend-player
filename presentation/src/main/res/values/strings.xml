@@ -359,6 +359,9 @@
     <string name="recording_ad_break_skipped">Ad break skipped</string>
     <string name="settings_channel_numbers">Channel numbers</string>
     <string name="settings_channel_numbers_help">Turn off if your remote has no number keys</string>
+    <string name="settings_guide_program_selection">Program selection in the Guide</string>
+    <string name="settings_guide_program_selection_help">Choose what happens when you select a program that\'s on now.</string>
+    <string name="settings_guide_show_details">Show details</string>
     <string name="player_full_screen">Full screen</string>
     <string name="stop">Stop</string>
     <string name="warm_playback_setting">While browsing</string>
@@ -1102,6 +1105,7 @@
     <string name="track_channels_count">%1$d channels</string>
     <!-- Audio track feature: an audio mix that makes speech easier to understand. Max 22. -->
     <string name="track_clear_dialogue">Clear dialogue</string>
+    <string name="track_captions">Captions</string>
     <string name="timeshift_behind_live">%1$s behind live</string>
     <string name="timeshift_reconnect_live">The server couldn’t confirm the previous position. Returned to live TV.</string>
     <string name="timeshift_unavailable">Timeshift is unavailable for this server or stream profile</string>

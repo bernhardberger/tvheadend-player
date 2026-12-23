@@ -1188,11 +1188,19 @@ class ChannelsLayoutFocusTest {
         assertPlaybackAtPictureStart("channels-immersive-1", playing)
         compose.runOnIdle { fixture.channelsView = immersive.toggledChannelNames() }
         compose.onNodeWithTag("channels-immersive-1-identity", useUnmergedTree = true).assertTextEquals("1 Ridge Earth")
+        compose.onNode(card(1)).assertIsFocused()
         assertPlaybackAtPictureStart("channels-immersive-1", playing)
         // Logo cards name their channel below too once names are on.
         compose.runOnIdle { fixture.channelsView = immersive.toggledProgramArt().toggledChannelNames() }
         compose.onNodeWithTag("channels-immersive-1-identity", useUnmergedTree = true).assertTextEquals("1 Ridge Earth")
         compose.onNode(playing, useUnmergedTree = true).assertExists()
+        fixture.key(Key.DirectionRight)
+        fixture.awaitFocus(card(2))
+        val secondName = compose.onNodeWithTag("channels-immersive-2-identity", useUnmergedTree = true)
+        secondName.assertExists()
+        compose.runOnIdle { fixture.channelsView = immersive.toggledProgramArt() }
+        secondName.assertDoesNotExist()
+        compose.onNode(card(2)).assertIsFocused()
     }
 
     private fun assertPlaybackAtPictureStart(tag: String, playing: SemanticsMatcher) {

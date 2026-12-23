@@ -79,6 +79,7 @@ import coil3.request.Options
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -298,6 +299,14 @@ class PlayerMotionCaptureTest {
                 val rightBottom = right.maxOf { it.bottom }
                 report.append("  left column bottom=$leftBottom; right column bottom=$rightBottom\n")
                 if (name == "debug-worst-height") assertTrue("the steps outgrow the details", leftBottom <= rightBottom)
+                if (name == "debug-tracks") {
+                    assertTrue("track rows outside the TV safe area", card.bottom <= 540 - TvGridVerticalMargin.value)
+                    val rows = trackDebugRows(diagnostics)
+                    assertTrue("missing broadcast track fixture", rows.isNotEmpty())
+                    val layouts = textInk(underCard = true).map { it.second }.filter { it.layoutInput.text.text in rows }
+                    assertEquals(rows.size, layouts.size)
+                    layouts.forEach { assertFalse("clipped: ${it.layoutInput.text}", it.hasVisualOverflow) }
+                }
             }
             if (name.endsWith("-debug") && scene in lowerChrome) {
                 // Where the chrome's text and artwork draw over the card's text (the chrome is above it).
@@ -400,6 +409,11 @@ class PlayerMotionCaptureTest {
             diagnostics = statsLiveDiagnostics(locked = false, uncorrected = 4, serverDrops = 5, service = longService)
         }
         shot("debug-worst-height")
+        compose.runOnIdle {
+            diagnostics = statsLiveDiagnostics(locked = false, uncorrected = 4, serverDrops = 5, service = longService,
+                broadcastTracks = true)
+        }
+        shot("debug-tracks")
         // Degraded DVB with growth under the chrome: a baseline first, so the counters can grow.
         compose.runOnIdle { diagnostics = statsLiveDiagnostics(locked = false); scene = "controls" }
         compose.settleFrames(2)

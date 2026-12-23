@@ -12,6 +12,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.SystemClock
+import android.view.KeyEvent as AndroidKeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -100,6 +103,7 @@ import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.ChannelTagSettingsStore
 import at.bernhardberger.tvhplayer.settings.ChannelsLayout
 import at.bernhardberger.tvhplayer.settings.ChannelsView
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
 import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
 import at.bernhardberger.tvhplayer.settings.ServerSettings
@@ -129,6 +133,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,6 +169,7 @@ class PlayerEntryOverlayTest {
     private lateinit var session: FakeTvheadendSession
     private lateinit var runtime: AppPlaybackRuntime
     private lateinit var playerSettings: PlayerSettingsStore
+    private val launchRequests = ApplianceLaunchRequests()
     private var playerVisible = false
     private var unconsumedCenterUps = 0
     private var unconsumedShortcutEvents = 0
@@ -183,10 +189,155 @@ class PlayerEntryOverlayTest {
             compose.onNodeWithTag("recording-list-entry-7").assertExists()
         }
 
-    @Test fun guideKeyOpensTheGuideFromBrowseAndConsumesReleaseAndRepeats() =
+    @Test fun guideKeyOpensTheGuideFromBrowseAndConsumesReleaseAndRepeats() {
         shortcutFromBrowse(android.view.KeyEvent.KEYCODE_GUIDE) {
             compose.onNodeWithTag("epg-screen").assertExists()
         }
+        val focus = compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen")))
+        val before = focus.fetchSemanticsNode().id
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        assertEquals(before, focus.fetchSemanticsNode().id)
+        assertFalse(playerVisible)
+    }
+
+    @Test fun guideKeyOpensTheGuideFromLivePlaybackAndConsumesReleaseAndRepeats() {
+        app(programme = true, holdLive = true)
+        compose.onNodeWithTag("channel-row-1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
+        settle()
+        val downTime = SystemClock.uptimeMillis()
+        fun dispatchGuide(action: Int, repeatCount: Int) {
+            compose.runOnUiThread {
+                val event = AndroidKeyEvent(downTime, SystemClock.uptimeMillis(), action,
+                    AndroidKeyEvent.KEYCODE_GUIDE, repeatCount)
+                assertTrue("GUIDE action=$action repeat=$repeatCount was handled", view.dispatchKeyEvent(event))
+            }
+            settle()
+            compose.onNode(hasText("Ridge Light") and hasAnyAncestor(hasTestTag("epg-channel-row-1"))).assertIsFocused()
+        }
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 0)
+        compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(playerVisible) }
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 1)
+        dispatchGuide(AndroidKeyEvent.ACTION_DOWN, 2)
+        dispatchGuide(AndroidKeyEvent.ACTION_UP, 0)
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK }
+        val epoch = runtime.videoPresentation.value.epoch
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        assertTrue(playerVisible)
+        assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_LIVE_PLAYBACK })
+        assertEquals(epoch, runtime.videoPresentation.value.epoch)
+        assertEquals("the whole shortcut key cycle stays inside AppRoot", 0, unconsumedShortcutEvents)
+    }
+
+    @Test fun railEntryWithOkLeavesTheGuideReady() = everyPageEntersAReadyGuide("nav-epg", Key.DirectionCenter)
+    @Test fun railEntryWithRightLeavesTheGuideReady() = everyPageEntersAReadyGuide("nav-epg", Key.DirectionRight)
+    @Test fun guideKeyInTheRailLeavesTheGuideReady() = everyPageEntersAReadyGuide(null, Key(AndroidKeyEvent.KEYCODE_GUIDE))
+
+    /** From each page the watched program has focus and OK acts on it at once, without a move first (#61). */
+    private fun everyPageEntersAReadyGuide(railItem: String?, enter: Key) {
+        app(programme = true, holdLive = true, guideSelection = GuideProgramSelection.START_WATCHING, everyChannel = true)
+        compose.onNodeWithTag("channel-row-3").performSemanticsAction(SemanticsActions.OnClick)
+        compose.awaitScheduledWork(profileDispatcher) { playerVisible && runtime.activeTarget.value != null }
+        settle()
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        for (page in rail - "nav-epg") {
+            key(Key.Back)
+            moveInRail(page)
+            // Visit the page, so the Guide is entered fresh from it.
+            key(Key.DirectionRight)
+            assertEquals("$page was entered", -1, inRail())
+            key(if (page == "nav-settings") Key.Back else Key.DirectionLeft)
+            moveInRail(railItem ?: page)
+            key(enter)
+            val focused = compose.onAllNodes(isFocused() and hasText("Ridge Light") and
+                hasAnyAncestor(hasTestTag("epg-channel-row-3"))).fetchSemanticsNodes().size
+            assertEquals("the watched program has focus after $page", 1, focused)
+            key(Key.DirectionCenter)
+            assertTrue("OK returns to the channel after $page", playerVisible)
+            assertEquals(AppPlaybackTarget.Live(ChannelId(3)), runtime.activeTarget.value)
+            key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        }
+    }
+
+    private val rail = listOf("nav-home", "nav-channels", "nav-epg", "nav-recordings", "nav-settings")
+    private fun inRail() = rail.indexOfFirst { compose.onAllNodes(hasTestTag(it) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+    private fun moveInRail(item: String) {
+        val steps = rail.indexOf(item) - inRail()
+        repeat(kotlin.math.abs(steps)) { key(if (steps > 0) Key.DirectionDown else Key.DirectionUp) }
+        compose.onNodeWithTag(item).assertIsFocused()
+    }
+
+    @Test fun dvrKeyInTheRailEntersRecordingsFromEveryPage() {
+        app(programme = true, recordings = true)
+        val inRecordings = SemanticsMatcher("belongs to Recordings") {
+            it.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("recording")
+        }
+        for (page in rail - "nav-recordings") {
+            key(Key.DirectionLeft)
+            moveInRail(page)
+            key(Key(AndroidKeyEvent.KEYCODE_DVR))
+            assertEquals("Recordings has focus after $page", 1,
+                compose.onAllNodes(isFocused() and inRecordings).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test fun movingToThePlayerControlsKeepsFocusFromTheArrivingPage() {
+        recordingRow()
+        key(Key.DirectionLeft)
+        moveInRail("nav-home")
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performKeyInput { pressKey(Key(AndroidKeyEvent.KEYCODE_GUIDE)) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.mainClock.autoAdvance = true
+        settle()
+        compose.onNodeWithTag("epg-screen").assertExists()
+        compose.onNodeWithTag("global-drawer-now-playing-fullscreen").assertIsFocused()
+    }
+
+    @Test fun guideAndOkEnterFromTheDrawerBeforeGuideReturnsToTheRecording() {
+        recordingRow()
+        val selection = runtime.recordingSelection.value
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK }
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-recordings").assertIsFocused()
+        key(Key(AndroidKeyEvent.KEYCODE_GUIDE))
+        compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+        for (enter in listOf(Key.DirectionCenter, Key(AndroidKeyEvent.KEYCODE_GUIDE))) {
+            compose.onNodeWithTag("nav-epg").requestFocus()
+            settle()
+            compose.onNodeWithTag("nav-epg").assertIsFocused()
+            key(enter)
+            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag("epg-screen"))).assertExists()
+        }
+        compose.runOnIdle { launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE) }
+        settle()
+        assertTrue(playerVisible)
+        assertEquals(selection, runtime.recordingSelection.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK })
+    }
+
+    @Test fun dvrEntersRecordingsFromTheDrawerAndReturnsToPlaybackOnlyFromContent() {
+        recordingRow()
+        val bindings = session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK }
+        compose.runOnIdle { runtime.setSessionPlayWhenReady(false) { true } }
+        settle()
+        compose.runOnIdle { assertFalse(runtime.player.playWhenReady) }
+        key(Key.DirectionLeft)
+        compose.onNodeWithTag("nav-recordings").assertIsFocused()
+        key(Key(AndroidKeyEvent.KEYCODE_DVR))
+        compose.onNode(isFocused() and !hasAnyAncestor(hasTestTag("global-drawer-surface"))).assertExists()
+        assertFalse(playerVisible)
+        assertShortcut(AndroidKeyEvent.KEYCODE_DVR) { assertTrue(playerVisible) }
+        leavePlayer()
+        key(Key(AndroidKeyEvent.KEYCODE_DVR))
+        assertTrue("A new DVR press still works after a warm return", playerVisible)
+        compose.runOnIdle { assertFalse(runtime.player.playWhenReady) }
+        assertEquals(AppPlaybackTarget.Recording(DvrEntryId(7)), runtime.activeTarget.value)
+        assertEquals(bindings, session.calls.count { it == FakeSessionCall.BIND_RECORDING_PLAYBACK })
+    }
 
     @Test fun tvKeyStartsTheLastChannelFromBrowseAndConsumesReleaseAndRepeats() =
         shortcutFromBrowse(android.view.KeyEvent.KEYCODE_TV) {
@@ -194,9 +345,13 @@ class PlayerEntryOverlayTest {
             compose.onNodeWithTag("player-page-first", useUnmergedTree = true).assertExists()
         }
 
-    /** A remote shortcut acts once from a browse screen and keeps its repeats and release. */
     private fun shortcutFromBrowse(keyCode: Int, arrived: () -> Unit) {
         app(programme = true, recordings = true)
+        assertShortcut(keyCode, arrived)
+    }
+
+    /** A remote shortcut acts once and keeps its repeats and release. */
+    private fun assertShortcut(keyCode: Int, arrived: () -> Unit) {
         compose.pressKey(Key(keyCode))
         settle()
         arrived()
@@ -715,9 +870,11 @@ class PlayerEntryOverlayTest {
     }
 
     private fun app(programme: Boolean, recordings: Boolean = false, mode: WarmPlaybackMode = WarmPlaybackMode.ON,
-        syntheticVideo: Boolean = false, channelsLayout: ChannelsLayout = ChannelsLayout.LIST, holdLive: Boolean = false) {
+        syntheticVideo: Boolean = false, channelsLayout: ChannelsLayout = ChannelsLayout.LIST, holdLive: Boolean = false,
+        guideSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS, everyChannel: Boolean = false) {
         // The app reads the wall clock to find the programme on air, so it spans every time.
-        val event = EpgEvent.create(EventId(1), ChannelId(1), AIRS_FROM, AIRS_UNTIL, title = "Ridge Light")
+        val events = (if (!programme) emptyList() else if (everyChannel) listOf(1L, 2L, 3L) else listOf(1L))
+            .map { EpgEvent.create(EventId(it), ChannelId(it), AIRS_FROM, AIRS_UNTIL, title = "Ridge Light") }
         val entries = if (recordings) listOf(7L, 8L).map { id -> DvrEntry.create(
             DvrEntryId(id), title = "Recording $id", state = DvrEntryState.COMPLETED,
             start = AIRS_FROM, stop = AIRS_FROM + 3600.seconds, folder = emptyList(), playPosition = 754.seconds,
@@ -727,7 +884,7 @@ class PlayerEntryOverlayTest {
         session = FakeTvheadendSession(SessionObservation.create(
             sessionState = SessionState.Ready(ServerCapabilities.create(streaming = CapabilityAccess.ALLOWED, dvrWrite = CapabilityAccess.ALLOWED)),
             channelState = ChannelRepositoryState.Current(catalog),
-            epgState = EpgRepositoryState.Current(EpgSnapshot.create(if (programme) listOf(event) else emptyList())),
+            epgState = EpgRepositoryState.Current(EpgSnapshot.create(events)),
             dvrState = DvrRepositoryState.Current(DvrSnapshot.create(entries)),
             recordingProgressCapability = RecordingProgressCapability.SUPPORTED,
         )).apply {
@@ -762,13 +919,17 @@ class PlayerEntryOverlayTest {
         val dependencies = module {
             includes(at.bernhardberger.tvhplayer.testutil.playerStatsTestModule())
             single<TvheadendSession> { session }
+            single<CoroutineScope>(qualifier = org.koin.core.qualifier.named("application")) { scope }
             single { runtime }
             single { profiles }
             single { settings }
             single { ChannelTagSettingsStore(playerData) }
             single { UiSettingsStore(at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore(
                 at.bernhardberger.tvhplayer.settings.testUserPreferences(),
-            )).apply { runBlocking { setChannelsView(ChannelsView(channelsLayout)) } } }
+            )).apply { runBlocking {
+                setChannelsView(ChannelsView(channelsLayout))
+                setGuideProgramSelection(guideSelection)
+            } } }
             single { LastPlayedChannelStore(playerData) }
             single { ChannelSelectionStore() }
             single { GuidePositionStore() }
@@ -795,7 +956,7 @@ class PlayerEntryOverlayTest {
                         AppRoot(
                             startupState = MainStartupState.Ready(server, autoStartPlayback = false),
                             runtimeServerSettings = server,
-                            applianceLaunchRequests = ApplianceLaunchRequests(),
+                            applianceLaunchRequests = launchRequests,
                             onPlayerVisibilityChanged = { playerVisible = it },
                             onRequestExit = {},
                             debugVideoBackdropVisible = syntheticVideo,

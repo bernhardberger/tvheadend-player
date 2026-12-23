@@ -399,6 +399,9 @@
     <string name="settings_general">General</string>
     <string name="settings_channel_numbers">Numere de canale</string>
     <string name="settings_channel_numbers_help">Dezactivează dacă telecomanda nu are butoane numerice</string>
+    <string name="settings_guide_program_selection">Selectarea unei emisiuni în ghidul TV</string>
+    <string name="settings_guide_program_selection_help">Alege ce se întâmplă când selectezi o emisiune care se difuzează acum.</string>
+    <string name="settings_guide_show_details">Afișează detalii</string>
     <string name="settings_channel_tags_nav">Grupuri de canale</string>
     <string name="settings_channel_tags_last_enabled">Obligatoriu — cel puțin un grup trebuie să rămână activ</string>
     <string name="player_info">Info</string>
@@ -915,6 +918,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d canale</string>
     <string name="track_clear_dialogue">Dialog clar</string>
+    <string name="track_captions">Subtitrări pentru hipoacuzici</string>
     <string name="timeshift_behind_live">Cu %1$s în urmă</string>
     <string name="timeshift_reconnect_live">Serverul nu a putut confirma poziția anterioară. S-a revenit la televiziunea în direct.</string>
     <string name="timeshift_unavailable">Redarea decalată nu este disponibilă pentru acest server sau profil de flux</string>

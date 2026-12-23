@@ -112,7 +112,7 @@ class HomeNavigationJourneyTest {
         }
     }
 
-    @Test fun warmGuideEntryTogglesScheduleWithoutLeavingLivePlayer() {
+    @Test fun warmGuideEntryOpensFullGuideFromLivePlayer() {
         compose.mainClock.autoAdvance = false
         fixture.app(autoStartPlayback = true)
         compose.runOnIdle {
@@ -125,22 +125,15 @@ class HomeNavigationJourneyTest {
             fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
         }
         fixture.settle()
-        compose.onNodeWithTag("channel-schedule-panel").assertExists()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
-        compose.runOnIdle { assertTrue(fixture.playerVisible) }
-        compose.runOnIdle {
-            fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
-        }
-        fixture.settle()
+        compose.onNodeWithTag("epg-screen").assertExists()
         compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.playerVisible)
+            assertFalse(fixture.playerVisible)
             assertEquals(ApplianceLaunchState.Idle, fixture.launchRequests.state.value)
         }
     }
 
-    @Test fun warmGuideEntryWithOptionsOpenKeepsOptionsAndDoesNotNavigate() {
+    @Test fun warmGuideEntryOpensFullGuideWithPlaybackOptionsOpen() {
         compose.mainClock.autoAdvance = false
         fixture.app(autoStartPlayback = true)
         compose.runOnIdle {
@@ -154,11 +147,11 @@ class HomeNavigationJourneyTest {
             fixture.launchRequests.request(at.bernhardberger.tvhplayer.core.ApplianceEntryDestination.GUIDE)
         }
         fixture.settle()
-        compose.onNodeWithTag("playback-options-title").assertExists()
+        compose.onNodeWithTag("epg-screen").assertExists()
+        compose.onNodeWithTag("playback-options-title").assertDoesNotExist()
         compose.onNodeWithTag("channel-schedule-panel").assertDoesNotExist()
-        compose.onNodeWithTag("epg-screen").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.playerVisible)
+            assertFalse(fixture.playerVisible)
             assertEquals(ApplianceLaunchState.Idle, fixture.launchRequests.state.value)
         }
     }
@@ -343,7 +336,9 @@ class HomeNavigationJourneyTest {
                 stop = Instant.fromEpochSeconds(1_900_000_000L + id * 3600 + 1800))
         })
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.focus("home-upcoming-0")
+        fixture.key(Key.DirectionRight)
+        repeat(2) { fixture.key(Key.DirectionDown) }
+        compose.onNodeWithTag("home-upcoming-0").assertIsFocused()
         repeat(8) { fixture.key(Key.DirectionRight) }
         compose.onNodeWithTag("home-upcoming-8").assertIsFocused()
         fixture.key(Key.Enter)
@@ -368,11 +363,12 @@ class HomeNavigationJourneyTest {
         fixture.focus("nav-channels")
         repeat(2) { fixture.key(Key.DirectionDown) }
         compose.onNodeWithTag("nav-recordings").assertIsFocused()
-        fixture.key(Key.Enter)
-        // The fixture has no recordings, so Right from the rail lands on the first tab itself.
-        fixture.key(Key.DirectionRight)
-        compose.onNodeWithTag("recordings-mode-archive").assertIsFocused()
-        leftEntersTheRailOnRecordings()
+        // With no recordings, both OK and Right enter the first tab directly.
+        for (enter in listOf(Key.Enter, Key.DirectionRight)) {
+            fixture.key(enter)
+            compose.onNodeWithTag("recordings-mode-archive").assertIsFocused()
+            leftEntersTheRailOnRecordings()
+        }
     }
 
     private fun leftEntersTheRailOnRecordings() {
@@ -396,7 +392,9 @@ class HomeNavigationJourneyTest {
             stop = Instant.fromEpochSeconds(1_900_001_800))
         fixture.app(scheduled = listOf(scheduled))
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.focus("home-upcoming-0")
+        fixture.key(Key.DirectionRight)
+        repeat(2) { fixture.key(Key.DirectionDown) }
+        compose.onNodeWithTag("home-upcoming-0").assertIsFocused()
         fixture.key(Key.DirectionRight)
         compose.onNodeWithTag("home-all-scheduled").assertIsFocused()
         fixture.key(Key.Enter)
@@ -416,7 +414,9 @@ class HomeNavigationJourneyTest {
     @Test fun dvrOnlyUpdateReachesHomeWithoutRecomposingAppRoot() {
         fixture.app()
         fixture.openDestination("nav-channels", Key.DirectionUp, "nav-home")
-        fixture.settle()
+        fixture.key(Key.DirectionRight)
+        fixture.key(Key.DirectionDown)
+        compose.onNodeWithTag("home-genre-0").assertIsFocused()
         compose.onNodeWithTag("home-upcoming-0").assertDoesNotExist()
         val reports = compose.runOnIdle { fixture.playerVisibilityReports }
 

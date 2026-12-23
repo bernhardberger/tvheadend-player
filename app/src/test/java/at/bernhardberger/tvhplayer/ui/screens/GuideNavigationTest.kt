@@ -4,6 +4,8 @@ package at.bernhardberger.tvhplayer.ui.screens
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.notices.NoticeContext
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
+import at.bernhardberger.tvhplayer.testutil.pressKey
+import at.bernhardberger.tvhplayer.testutil.settleFrames
 import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -135,6 +137,7 @@ import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Instant
 import at.bernhardberger.tvhplayer.testutil.ImageLoaderRule
 import at.bernhardberger.tvhplayer.ui.components.ProvideArtworkSession
@@ -320,15 +323,21 @@ class GuideNavigationTest : GuideScreenFixture() {
 
     @Test fun openingWithWarmPlaybackOverridesRememberedChannelAndTime() {
         rememberTomorrow()
-        show(lastOffset = 26, playingChannel = ChannelId(5))
-        key(Key.DirectionDown)
-        focused(title(5, 0))
+        show(lastOffset = 26, headline = true, scale = 1.3f, playingChannel = ChannelId(12))
+        focused(title(12, 0))
+        assertReadableFocus()
         assertEquals(hour - 1800, position.position.value?.windowStartSec)
+        key(Key.DirectionUp)
+        focused(title(11, 0))
+        key(Key.DirectionDown)
+        focused(title(12, 0))
+        assertEquals(0, playbackRequests)
     }
 
     @Test fun openingWithPlayingChannelOutsideGroupUsesRememberedChannelAtNow() {
         rememberTomorrow()
         show(lastOffset = 26, playingChannel = ChannelId(1), groupWithoutFirst = true, activeGroup = ChannelTagId(2))
+        dateFocused()
         key(Key.DirectionDown)
         focused(title(2, 0))
         assertEquals(hour - 1800, position.position.value?.windowStartSec)
@@ -339,18 +348,32 @@ class GuideNavigationTest : GuideScreenFixture() {
         position.save(GuidePosition(ChannelId(2), EventId(234), hour + 86400, hour + 86400, 0))
     }
 
-    @Test fun openingWaitsForTheRememberedChannelsProgrammeWithoutTakingHeaderFocus() {
+    @Test fun openingWaitsForTheRememberedChannelsProgrammeWithoutTakingHeaderFocus() =
+        openingWithDelayedProgramme(playing = false)
+
+    @Test fun openingFocusesThePlayingChannelsProgrammeWhenItArrives() =
+        openingWithDelayedProgramme(playing = true)
+
+    @Test fun leavingTheGridWhileThePlayingChannelLoadsKeepsHeaderFocus() =
+        openingWithDelayedProgramme(playing = true, moveToHeader = true)
+
+    private fun openingWithDelayedProgramme(playing: Boolean, moveToHeader: Boolean = false) {
         position.save(GuidePosition(ChannelId(3), EventId(334), hour + 86400, hour + 86400, 0))
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         try {
-            show(history = false, initialCoverage = false, beforeCoverageBatch = { _, _ ->
-                entered.complete(Unit)
-                release.await()
-            })
+            show(history = false, initialCoverage = false, playingChannel = if (playing) ChannelId(3) else null,
+                beforeCoverageBatch = { _, _ ->
+                    entered.complete(Unit)
+                    release.await()
+                })
             runAcquisition()
             assertTrue("Initial acquisition reached the held fake", entered.isCompleted)
-            dateFocused()
+            if (playing) tagFocused("epg-programme-viewport") else dateFocused()
+            if (moveToHeader) {
+                key(Key.DirectionUp)
+                dateFocused()
+            }
             val event = EpgEvent.create(EventId(310), ChannelId(3), Instant.fromEpochSeconds(hour),
                 Instant.fromEpochSeconds(hour + 3600), title = title(3, 0))
             val snapshot = EpgSnapshot.create(events = checkNotNull(session.observation.value.epgSnapshotForDisplay).events + event, coverages = (1L..12L).map {
@@ -358,8 +381,11 @@ class GuideNavigationTest : GuideScreenFixture() {
             })
             publishEvents(snapshot.events, snapshot, covered = true)
             compose.runOnIdle { release.complete(Unit) }
-            dateFocused()
-            key(Key.DirectionDown)
+            if (!playing || moveToHeader) {
+                awaitGuideWork { compose.onAllNodesWithText(title(3, 0)).fetchSemanticsNodes().isNotEmpty() }
+                dateFocused()
+                key(Key.DirectionDown)
+            }
             focused(title(3, 0))
             assertEquals(hour - 1800, position.position.value?.windowStartSec)
         } finally {
@@ -785,6 +811,48 @@ class GuideNavigationTest : GuideScreenFixture() {
 
     @Test fun directionDuringWindowIndexPreparationIsConsumedAndLatestPressReplayedOnce() {
         preparationPress(back = false)
+    }
+
+    @Test fun preparedNeighbourCanPanWhileTheWorkerIsBusy() {
+        show()
+        key(Key.DirectionDown)
+        try {
+            compose.runOnIdle { preparationContext = StandardTestDispatcher() }
+            compose.waitForIdle()
+            releasePreparation()
+            keyWhilePreparing(Key.DirectionRight)
+            releasePreparation()
+            compose.onNodeWithText(title(1, 1)).assertIsFocused()
+            val before = checkNotNull(position.position.value).windowStartSec
+            // No worker step after the key: the next programme already has a window.
+            keyWhilePreparing(Key.DirectionRight)
+            compose.onNodeWithText(title(1, 2)).assertIsFocused()
+            assertNotEquals(before, checkNotNull(position.position.value).windowStartSec)
+        } finally {
+            releasePreparation()
+        }
+    }
+
+    @Test fun burstBeforeTheFirstPanFrameReplaysOnlyTheLastDirection() {
+        show()
+        key(Key.DirectionDown)
+        key(Key.DirectionRight)
+        focused(title(1, 1))
+        // The first Right starts a pan. Deliver the entire burst before a frame:
+        // pressKey's usual 50ms would let Down navigate the newly prepared rows.
+        val autoAdvance = compose.mainClock.autoAdvance
+        try {
+            compose.mainClock.autoAdvance = false
+            compose.onRoot().performKeyInput {
+                for (key in listOf(Key.DirectionRight, Key.DirectionDown, Key.DirectionRight)) {
+                    keyDown(key)
+                    keyUp(key)
+                }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = autoAdvance
+        }
+        focused(title(1, 3))
     }
 
     @Test fun backDuringWindowIndexPreparationDropsThePendingDirection() {
@@ -1371,6 +1439,85 @@ class GuideNavigationTest : GuideScreenFixture() {
         } finally {
             farRequest.complete(Unit)
         }
+    }
+
+    @Test fun idleGuideReturnsToNowWhenTheDisplayedHistoryExpires() {
+        show()
+        compose.pressKey(Key.DirectionDown)
+        compose.pressKey(Key.DirectionDown)
+        focused(title(2, 0))
+        compose.pressKey(Key.DirectionLeft)
+        focused(title(2, -1))
+        // Browsing retained history across an hour boundary must not send us back to live TV.
+        assertTrue(SystemClock.setCurrentTimeMillis((now + 3600) * 1000))
+        compose.settleFrames(1, 6_000)
+        focused(title(2, -1))
+
+        val morning = listOf(programme(501, 1, 720, 780, "Morning news"), programme(502, 2, 720, 780, "Breakfast"))
+        // Channel 1 still has an old listing. It mustn't replace the user's channel while
+        // focus is on the date button waiting for the clock to catch up.
+        val snapshot = checkNotNull(session.observation.value.epgSnapshotForDisplay)
+        publishEvents(morning, EpgSnapshot.create(events = morning, coverages = snapshot.coverages,
+            historicalEvents = snapshot.historicalEvents.filter { it.channelId == ChannelId(1) }), covered = true)
+        dateFocused()
+        assertTrue(SystemClock.setCurrentTimeMillis((now + 12 * 3600) * 1000))
+        compose.settleFrames(1, 6_000)
+        assertDateButtonNow()
+        compose.onNodeWithText("Breakfast").assertIsDisplayed()
+        dateFocused()
+        compose.pressKey(Key.DirectionDown)
+        focused("Breakfast")
+        assertNoPlayback()
+    }
+
+    @Test fun idleGuideWaitsForIncomingHistoryWhilePartOfTheWindowIsStillUsable() {
+        show(history = false, events = emptyList(), entryCoverage = false)
+        val snapshot = checkNotNull(session.observation.value.epgSnapshotForDisplay)
+        val history = programme(501, 1, 30, 90, "Evening news")
+        compose.runOnIdle { preparationContext = StandardTestDispatcher() }
+        publishEvents(emptyList(), EpgSnapshot.create(events = emptyList(), historicalEvents = listOf(history),
+            coverages = snapshot.coverages), covered = true)
+        // The 19:30 window now straddles the 20:00 history limit. Its old rows are empty.
+        assertTrue(SystemClock.setCurrentTimeMillis((now + 6 * 3600) * 1000))
+        compose.settleFrames(1, 6_000)
+        releasePreparation()
+        compose.onNodeWithText("Evening news").assertIsDisplayed()
+        dateFocused()
+        compose.runOnIdle { preparationContext = EmptyCoroutineContext }
+        publishEvents(emptyList(), snapshot, covered = true)
+        compose.waitForIdle()
+        assertDateButtonNow()
+    }
+
+    @Test fun idleGuideRequestsTheCurrentScheduleWhenTheClockAdvancesBeforeTheListings() {
+        var requestedThrough = 0L
+        show(initialCoverage = false, beforeCoverageBatch = { channels, through ->
+            if (ChannelId(1) in channels) requestedThrough = through.epochSeconds
+        })
+        runAcquisition()
+        compose.pressKey(Key.DirectionDown)
+        focused(title(1, 0))
+        val morning = now + 12 * 3600
+        assertTrue(SystemClock.setCurrentTimeMillis(morning * 1000))
+        compose.settleFrames(1, 6_000)
+        assertDateButtonNow()
+        assertNoPlayback(additionalCoverageCalls = 1)
+        assertTrue(requestedThrough > morning)
+    }
+
+    @Test fun idleTimePanelKeepsFocusAndNowCanJumpBeyondTheOriginalWeek() {
+        show()
+        compose.pressKey(Key.Enter)
+        tagFocused("guide-time-day-0")
+        assertTrue(SystemClock.setCurrentTimeMillis((now + 8 * 86400) * 1000))
+        compose.settleFrames(1, 6_000)
+        tagFocused("guide-time-day-0")
+        compose.pressKey(Key.DirectionUp)
+        tagFocused("guide-time-now")
+        compose.pressKey(Key.Enter)
+        dateFocused()
+        assertDateButtonNow()
+        assertNoPlayback(additionalCoverageCalls = 1)
     }
 
     @Test fun nowJumpsBackToTheCurrentHourFromALaterDay() {

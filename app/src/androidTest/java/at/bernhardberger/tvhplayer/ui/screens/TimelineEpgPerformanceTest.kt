@@ -89,7 +89,7 @@ class TimelineEpgPerformanceTest {
                         events = events, hasCachedEvents = true,
                         connectionUiState = ConnectionUiState.Ready, coveragePending = false,
                         recordingForEvent = { null },
-                        onFocused = { if (owner.isCurrent) focused += it.id }, onOpenDetails = {},
+                        onFocused = { if (owner.isCurrent) focused += it.id }, onSelectProgramme = {},
                     )
                 }
             }
@@ -147,7 +147,7 @@ class TimelineEpgPerformanceTest {
                             events = events,
                             hasCachedEvents = true,
                             connectionUiState = ConnectionUiState.Ready, coveragePending = false,
-                            recordingForEvent = { null }, onFocused = {}, onOpenDetails = {},
+                            recordingForEvent = { null }, onFocused = {}, onSelectProgramme = {},
                             visibleRowWidthPx = with(LocalDensity.current) { visibleWidth.value.roundToPx() },
                         )
                     }
@@ -181,13 +181,14 @@ class TimelineEpgPerformanceTest {
             val requester = remember { FocusRequester() }
             val formattingZone = remember { java.time.ZoneId.systemDefault() }
             TVHeadendPlayerTheme {
-                TimelineProgrammeCell(
-                    event = programme.value, channel = channel, recording = null,
-                    nowSec = 0, selected = false, focusRequester = requester,
-                    formattingZone = formattingZone,
-                    onFocused = {}, onOpenDetails = {},
-                    modifier = Modifier.width(200.dp).height(guideTimelineRowHeight()),
-                )
+                Box(Modifier.width(200.dp).height(guideTimelineRowHeight())) {
+                    TimelineProgrammeCell(
+                        event = programme.value, channel = channel, recording = null,
+                        nowSec = 0, selected = false, focusRequester = requester,
+                        formattingZone = formattingZone,
+                        onFocused = {}, onSelectProgramme = {},
+                    )
+                }
             }
         }
         composeRule.onNodeWithText(formatHm(0)).assertIsDisplayed()
@@ -237,37 +238,22 @@ class TimelineEpgPerformanceTest {
             val formattingZone = remember { java.time.ZoneId.systemDefault() }
             TVHeadendPlayerTheme {
                 Box(Modifier.width(600.dp).height(guideTimelineRowHeight())) {
-                    TimelineProgrammeCell(
-                        event = first,
-                        channel = channel,
-                        recording = null,
-                        nowSec = 0,
-                        formattingZone = formattingZone,
-                        selected = false,
-                        focusRequester = selectedFocus,
-                        onFocused = {},
-                        onOpenDetails = {},
-                        modifier = Modifier
-                            .testTag("first-short-programme")
-                            .width(cardWidth)
-                            .fillMaxHeight(),
-                    )
-                    TimelineProgrammeCell(
-                        event = second,
-                        channel = channel,
-                        recording = null,
-                        nowSec = 0,
-                        formattingZone = formattingZone,
-                        selected = false,
-                        focusRequester = selectedFocus,
-                        onFocused = {},
-                        onOpenDetails = {},
-                        modifier = Modifier
-                            .testTag("second-short-programme")
-                            .offset(x = cardWidth)
-                            .width(cardWidth)
-                            .fillMaxHeight(),
-                    )
+                    Box(Modifier.testTag("first-short-programme").width(cardWidth).fillMaxHeight()) {
+                        TimelineProgrammeCell(
+                            event = first, channel = channel, recording = null,
+                            nowSec = 0, formattingZone = formattingZone, selected = false,
+                            focusRequester = selectedFocus, onFocused = {}, onSelectProgramme = {},
+                        )
+                    }
+                    Box(
+                        Modifier.testTag("second-short-programme").offset(x = cardWidth).width(cardWidth).fillMaxHeight(),
+                    ) {
+                        TimelineProgrammeCell(
+                            event = second, channel = channel, recording = null,
+                            nowSec = 0, formattingZone = formattingZone, selected = false,
+                            focusRequester = selectedFocus, onFocused = {}, onSelectProgramme = {},
+                        )
+                    }
                 }
             }
         }

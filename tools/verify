@@ -100,7 +100,7 @@ printf '==> Detekt production and test policy checks\n'
 printf '==> Companion updater loopback E2E\n'
 ./gradlew :appliance:testDebugUnitTest \
     --tests at.bernhardberger.tvhplayer.appliance.CompanionUpdaterFeedTest \
-    -Ptvhplayer.applianceUpdateFeed=http://127.0.0.1:18764/latest \
+    -Ptvhplayer.applianceUpdateFeed=http://127.0.0.1:18764/releases/latest \
     "${gradle_common[@]}"
 python3 - appliance/build/test-results/testDebugUnitTest/TEST-at.bernhardberger.tvhplayer.appliance.CompanionUpdaterFeedTest.xml <<'COMPANION_UPDATE_RESULTS'
 import sys

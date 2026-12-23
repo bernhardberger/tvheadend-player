@@ -137,7 +137,7 @@ internal fun HomeActivityCard(
         Box(Modifier.fillMaxSize()) {
             // The channel's logo on its ambient fill, until and unless the programme's picture covers it.
             if (load.needsFallback && channel != null) {
-                ChannelAccentFill(icon, channel.id, Modifier.fillMaxSize())
+                ChannelAccentFill(rememberChannelAccentTarget(icon, channel.id), Modifier.fillMaxSize())
                 if (icon != null) PiconBox(
                     icon,
                     Modifier.align(Alignment.TopEnd)

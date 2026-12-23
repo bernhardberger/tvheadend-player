@@ -361,6 +361,9 @@
     <string name="settings_general">常规</string>
     <string name="settings_channel_numbers">频道编号</string>
     <string name="settings_channel_numbers_help">遥控器没有数字键时请关闭</string>
+    <string name="settings_guide_program_selection">节目指南中的节目选择</string>
+    <string name="settings_guide_program_selection_help">设置选择正在播出的节目时执行的操作。</string>
+    <string name="settings_guide_show_details">显示详情</string>
     <string name="settings_channel_tags_nav">频道分组</string>
     <string name="settings_channel_tags_last_enabled">必需 — 至少须启用一个分组</string>
     <string name="player_info">信息</string>
@@ -817,6 +820,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d声道</string>
     <string name="track_clear_dialogue">清晰对白</string>
+    <string name="track_captions">听障字幕</string>
     <string name="timeshift_behind_live">落后直播%1$s</string>
     <string name="timeshift_reconnect_live">服务器无法确认先前位置。已返回电视直播。</string>
     <string name="timeshift_unavailable">此服务器或流配置无法使用时移</string>

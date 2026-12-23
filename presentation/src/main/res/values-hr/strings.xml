@@ -399,6 +399,9 @@
     <string name="settings_general">Općenito</string>
     <string name="settings_channel_numbers">Brojevi kanala</string>
     <string name="settings_channel_numbers_help">Isključi ako daljinski upravljač nema brojčane tipke</string>
+    <string name="settings_guide_program_selection">Odabir emisije u TV vodiču</string>
+    <string name="settings_guide_program_selection_help">Odaberi što će se dogoditi kad odabereš emisiju koja se upravo prikazuje.</string>
+    <string name="settings_guide_show_details">Prikaži pojedinosti</string>
     <string name="settings_channel_tags_nav">Grupe kanala</string>
     <string name="settings_channel_tags_last_enabled">Obavezno — barem jedna grupa mora ostati uključena</string>
     <string name="player_info">Informacije</string>
@@ -915,6 +918,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Broj kanala: %1$d</string>
     <string name="track_clear_dialogue">Jasan dijalog</string>
+    <string name="track_captions">Titlovi za nagluhe</string>
     <string name="timeshift_behind_live">%1$s iza prijenosa uživo</string>
     <string name="timeshift_reconnect_live">Poslužitelj nije mogao potvrditi prethodni položaj. Reprodukcija se vratila na TV uživo.</string>
     <string name="timeshift_unavailable">Vremenski pomak nije dostupan za ovaj poslužitelj ili profil toka</string>

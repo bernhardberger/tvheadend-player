@@ -54,26 +54,31 @@ internal fun artworkCardGlow(
     val artwork = LocalArtworkContext.current
     val session = artwork.currentSession
     val accents = LocalChannelAccents.current
-    val logo by remember(artwork, picon) { derivedStateOf { picon?.let(artwork::logo) } }
     val picture = remember(session, art) { session?.let { current -> art?.let { programmeArtworkModel(it, current) } } }
-    val source = picture ?: logo
+    val source = picture ?: rememberPiconSource(artwork, picon)
     val neutral = MaterialTheme.colorScheme.onSurface
     // A changed picture/profile must never inherit another card's colour, even for one frame.
     return key(source, picture != null, accents, context) {
-        var rgb by remember { mutableStateOf(source?.let {
+        val cached = remember { source?.let {
             if (picture != null) DetailsArtColors.stored(it) else accents.stored(it)
-        }) }
-        // Off-focus cards can use a cached colour, but do not start extra artwork decodes.
-        LaunchedEffect(source, focused, samplingContext) {
-            if (focused && source != null && rgb == null) {
-                rgb = if (picture != null) DetailsArtColors.sample(context, source, samplingContext)
-                    else accents.sample(context, source)
+        } }
+        // A known colour is final for this source. Only a cache miss needs a sampler and fade.
+        val color = when {
+            cached != null -> Color(0xFF000000.toInt() or cached)
+            source == null -> neutral
+            else -> {
+                var rgb by remember { mutableStateOf<Int?>(null) }
+                if (focused) LaunchedEffect(samplingContext) {
+                    if (rgb != null) return@LaunchedEffect
+                    rgb = if (picture != null) DetailsArtColors.sample(context, source, samplingContext)
+                        else accents.sample(context, source)
+                }
+                animateColorAsState(
+                    rgb?.let { Color(0xFF000000.toInt() or it) } ?: neutral,
+                    tween(320), label = "cardGlowColor",
+                ).value
             }
         }
-        val color by animateColorAsState(
-            rgb?.let { Color(0xFF000000.toInt() or it) } ?: neutral,
-            tween(320), label = "cardGlowColor",
-        )
         CardDefaults.glow(focusedGlow = Glow(color.copy(alpha = 0.45f), 24.dp))
     }
 }

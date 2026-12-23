@@ -1,6 +1,7 @@
 package at.bernhardberger.tvhplayer.ui
 
 import at.bernhardberger.tvhplayer.settings.ChannelsView
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.ViewingPolicy
 import androidx.compose.foundation.layout.PaddingValues
@@ -170,6 +171,7 @@ internal fun GuideRouteContent(
     onGenreChange: (ProgrammeCategory) -> Unit,
     browseReturn: Boolean = false,
     view: GuideView,
+    programSelection: GuideProgramSelection,
     connectionUiState: ConnectionUiState,
     connectionFailure: ConnectionUiState? = connectionUiState,
     onRetry: () -> Unit,
@@ -185,6 +187,7 @@ internal fun GuideRouteContent(
                 simpleMode = simpleMode,
                 onBackToPlayer = onBackToPlayer,
                 guideActive = guideActive,
+                programSelection = programSelection,
                 channelViewModel = channelsVm,
                 contentPadding = contentPadding,
                 initialFocusEnabled = initialFocusEnabled,
@@ -298,8 +301,8 @@ internal fun LivePlayerRouteContent(
     startupChannelStartAtMillis: Long? = null,
     freshStart: Boolean = false,
     onStartupOutcome: (ApplianceLaunchTarget, MainStartupPlaybackOutcome) -> Boolean = { _, _ -> false },
-    guideEntryRequestId: Long? = null,
-    consumeGuideEntry: () -> Boolean = { false },
+    scheduleEntryRequestId: Long? = null,
+    onScheduleEntryConsumed: () -> Unit = {},
     viewingPolicy: ViewingPolicy = ViewingPolicy(),
     returningFromGuide: Boolean = false,
     onGuideReturnConsumed: () -> Unit = {},
@@ -330,8 +333,8 @@ internal fun LivePlayerRouteContent(
             onStartupOutcome = onStartupOutcome,
             onShowGuide = onShowGuide,
             onPlayRecording = onPlayRecording,
-            guideEntryRequestId = guideEntryRequestId,
-            consumeGuideEntry = consumeGuideEntry,
+            scheduleEntryRequestId = scheduleEntryRequestId,
+            onScheduleEntryConsumed = onScheduleEntryConsumed,
             viewingPolicy = viewingPolicy,
             returningFromGuide = returningFromGuide,
             onGuideReturnConsumed = onGuideReturnConsumed,

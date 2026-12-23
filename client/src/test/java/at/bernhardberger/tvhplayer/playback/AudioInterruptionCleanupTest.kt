@@ -184,8 +184,10 @@ internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
         assertNull(runtime.activeTarget.value)
     }
 
+    // A start that presented is past the unpresented retune limit: the shared budget alone ends it.
     @Test fun exhaustedRecoveryUsesTheSharedBudgetAndDeduplicatesCallbacks() = exercise {
         live(timeshift = false)
+        present()
         for ((index, delayMillis) in listOf(0L, 2_000L, 5_000L, 10_000L, 20_000L).withIndex()) {
             exhaust()
             runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_BUFFER_EXHAUSTED)
@@ -201,6 +203,120 @@ internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
         exhaust()
         await { runtime.state.value is AppPlaybackState.Failed }
         assertEquals(6, connection.subscribeCount)
+    }
+
+    /** The installed target renders its first frame. */
+    private suspend fun AudioInterruptionFixture.Fixture.present() {
+        signalFirstFrame()
+        settle()
+    }
+
+    /** Escalates the stuck target and lets its admitted retune subscribe again. */
+    private suspend fun AudioInterruptionFixture.Fixture.retune(subscriptions: Int, delayMillis: Long) {
+        exhaust()
+        if (delayMillis > 0) {
+            await { (runtime.state.value as? AppPlaybackState.Recovering)?.retryDelayMillis == delayMillis }
+            advanceRecoveryTime(delayMillis + 1)
+        }
+        await { connection.subscribeCount == subscriptions }
+        startSubscription(connection.awaitCollectionRegistered())
+        settle()
+    }
+
+    /** Escalates the stuck target: it fails without another subscribe. */
+    private suspend fun AudioInterruptionFixture.Fixture.failsWithoutRetune() {
+        val subscriptions = connection.subscribeCount
+        exhaust()
+        await { runtime.state.value is AppPlaybackState.Failed }
+        advanceRecoveryTime(25_000)
+        settle()
+        assertEquals(subscriptions, connection.subscribeCount)
+        assertNull(runtime.activeTarget.value)
+    }
+
+    private suspend fun AudioInterruptionFixture.Fixture.start(intent: Long?, channel: Long = 1) {
+        val subscriptions = connection.subscribeCount
+        val install = scope.async {
+            runtime.playLive(requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(channel))), intent)
+        }
+        await { connection.subscribeCount > subscriptions }
+        startSubscription(connection.awaitCollectionRegistered())
+        await { install.isCompleted }
+        assertTrue(install.await()?.isStarted == true)
+    }
+
+    @Test fun aChannelThatNeverPresentsFailsAfterTwoRetunesAndOnlyTheViewersRetryRefills() = exercise {
+        live(timeshift = false, firstPicture = false)
+        retune(subscriptions = 2, delayMillis = 0)
+        retune(subscriptions = 3, delayMillis = 2_000)
+        failsWithoutRetune()
+
+        // Neither a stop after a lost connection nor the screen's automatic retry after the
+        // reconnect is a new deadline: the failure stays, without another tune.
+        runtime.stopAfterLoss()
+        assertNull(runtime.retryLive())
+        assertEquals(3, connection.subscribeCount)
+        assertTrue(runtime.state.value is AppPlaybackState.Failed)
+
+        val viewer = scope.async { runtime.retryLive(viewerRetry = true) }
+        await { connection.subscribeCount == 4 }
+        startSubscription(connection.awaitCollectionRegistered())
+        await { viewer.isCompleted }
+        retune(subscriptions = 5, delayMillis = 0)
+        retune(subscriptions = 6, delayMillis = 2_000)
+        failsWithoutRetune()
+    }
+
+    @Test fun aReconnectRetuneOfAStuckStartCountsAgainstItsDeadline() = exercise {
+        live(timeshift = false, firstPicture = false)
+        retune(subscriptions = 2, delayMillis = 0)
+        replaceSession()
+        val reconnect = scope.async { runtime.retuneAfterReconnect() }
+        await { connection.subscribeCount == 3 }
+        startSubscription(connection.awaitCollectionRegistered())
+        assertEquals(PlaybackTargetResult.STARTED, reconnect.await())
+        failsWithoutRetune()
+    }
+
+    @Test fun aReconnectDoesNotReopenTheChannelTheViewerIsLeaving() = exercise {
+        live(timeshift = false)
+        // The viewer's zap was accepted; the session changes before it installs.
+        runtime.noteLiveSelection(runtime.notePlaybackIntent())
+        replaceSession()
+        assertNull(runtime.retuneAfterReconnect())
+        assertEquals(1, connection.subscribeCount)
+    }
+
+    @Test fun aRestartUnderTheSameIntentKeepsTheStartsDeadline() = exercise {
+        settings.setTimeshiftEnabled(false)
+        val intent = runtime.notePlaybackIntent()
+        start(intent)
+        retune(subscriptions = 2, delayMillis = 0)
+        // A resume or wake restarts the screen's channel under its intent: one more retune.
+        start(intent)
+        failsWithoutRetune()
+        // Past the deadline, the restart keeps the failure instead of starting again.
+        val selection = requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(1)))
+        assertNull(runtime.playLive(selection, intent))
+        assertEquals(3, connection.subscribeCount)
+        assertTrue(runtime.state.value is AppPlaybackState.Failed)
+
+        // A new viewing intent (the viewer picks the channel again) has its own deadline.
+        start(runtime.notePlaybackIntent())
+        retune(subscriptions = 5, delayMillis = 0)
+    }
+
+    @Test fun aZapAwayFromAStuckStartReplacesItWithItsOwnDeadline() = exercise {
+        live(timeshift = false, firstPicture = false)
+        retune(subscriptions = 2, delayMillis = 0)
+        retune(subscriptions = 3, delayMillis = 2_000)
+        start(runtime.notePlaybackIntent(), channel = 2)
+        await { pendingSessions == 1 }
+        assertEquals(AppPlaybackTarget.Live(ChannelId(2)), runtime.activeTarget.value)
+        retune(subscriptions = 5, delayMillis = 0)
+        retune(subscriptions = 6, delayMillis = 2_000)
+        failsWithoutRetune()
+        assertEquals(listOf(1L, 1L, 1L, 2L, 2L, 2L), subscribedChannels.toList())
     }
 
     @Test fun predecessorExhaustionBeforeSourceSwapDoesNotRetuneOrStopTheNewChannel() = exercise {

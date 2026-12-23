@@ -5,7 +5,7 @@ import Mark from '../components/Mark.astro';
 import Icon from '../components/Icon.astro';
 import StoreButtons from '../components/StoreButtons.astro';
 import Companion from '../components/Companion.astro';
-import { onPlay } from '../site';
+import { amazonStore, onPlay } from '../site';
 import { landingGraph } from '../seo';
 
 const manual = (await getCollection('help')).sort((a, b) => a.data.order - b.data.order);
@@ -67,10 +67,10 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     id: 'guide',
     title: 'Guide',
     headline: "D-pad, OK, Back.",
-    text: "That's all the Guide needs: the arrows move through a genre-colored grid, OK opens the details and Record records. The other keys are shortcuts.",
+    text: "Use the arrows to move through a genre-colored grid. OK opens the details, or you can set it to play what's on now. Press Record to record a program.",
     shots: [
       { label: 'Guide', src: 'guide', alt: 'Guide grid with channels down the side and a time line across the top', caption: "Left and Right move through time, and Back jumps to now." },
-      { label: 'Details', src: 'details', alt: 'Program details with Watch, Record and Show in Guide, and other airings below', caption: "OK on a program opens its details, with Watch, Record and the other times it airs." },
+      { label: 'Details', src: 'details', alt: 'Program details with Watch, Record and Show in Guide, and other airings below', caption: "Program details show Watch, Record and the other times the program airs." },
     ],
   },
   {
@@ -81,7 +81,7 @@ const tourUnordered: { id: string; title: string; headline: string; text: string
     shots: [
       { label: 'Controls', src: 'player', alt: 'Live TV with the player controls: program title, time bar and buttons', caption: "Up or Down brings up the time bar and the buttons: pause, record, audio and more." },
       { label: 'Quick zap', src: 'player-rail', alt: 'Live TV with the quick zap rail of channels open over the picture', caption: "Down from the buttons opens a row of channels over the picture. OK switches to the one you pick." },
-      { label: 'Schedule', src: 'player-schedule', alt: "Live TV with this channel's schedule open on the right", caption: "The Guide key or the Schedule button lists this channel's programs beside the picture." },
+      { label: 'Schedule', src: 'player-schedule', alt: "Live TV with this channel's schedule open on the right", caption: "The Schedule button lists this channel's programs beside the picture." },
     ],
   },
   {
@@ -124,7 +124,7 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
           <h1 id="hero-h" class="wordmark">Tvheadend <span class="p">Player</span></h1>
           <p class="tagline">A Tvheadend client for Android TV, built around the remote.</p>
           <p class="intro">Live TV, the program guide and recordings from your own Tvheadend server. Everything works with the D&#8209;pad, OK and Back.</p>
-          <StoreButtons />
+          <StoreButtons amazon />
           <p class="fine">Free and open source, under the GPLv3.</p>
         </div>
         <div class="onnow" data-onnow>
@@ -257,8 +257,8 @@ const jsonLd = landingGraph(tour.flatMap((t) => t.shots.map((s) => s.src)));
       <div class="wrap get">
         <div>
           <h2 id="get-h">Get it</h2>
-          <p class="lede">{onPlay ? 'Install it from Google Play on the TV, or download the APK from the GitHub releases.' : 'Join the beta on Google Play, or download the APK from the GitHub releases.'}</p>
-          <StoreButtons />
+          <p class="lede">{`${onPlay ? 'Install it from Google Play on the TV' : 'Join the beta on Google Play'}${amazonStore ? ', get it from the Amazon Appstore on Fire TV' : ''}, or download the APK from the GitHub releases.`}</p>
+          <StoreButtons amazon />
           <p class="fine">For Fire TV, the Downloader codes and the optional appliance companion, see <a href="/download/">all downloads</a>.</p>
         </div>
         <div>

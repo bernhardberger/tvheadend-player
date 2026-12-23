@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -261,6 +262,7 @@ internal fun SideRail(
     rootBackPriority: Boolean = false,
     connectionDegraded: Boolean = false,
     onBackHandlerChanged: ((() -> Unit) -> Unit) = {},
+    onShortcutHandlerChanged: (((AppDestination) -> Boolean) -> Unit) = {},
     /** What plays behind browse; the controls below it act on that target. */
     nowPlaying: RailNowPlaying? = null,
     programmeAt: (ChannelId, Long) -> EpgEvent? = { _, _ -> null },
@@ -448,6 +450,42 @@ internal fun SideRail(
         // drawer. That entry goes to the page instead; the rail is only entered by the viewer's moves.
         val contentFocus = remember { FocusRequester() }
         val awayFromRail = if (LocalLayoutDirection.current == LayoutDirection.Ltr) FocusDirection.Right else FocusDirection.Left
+        var enterRoute by remember { mutableStateOf<AppDestination?>(null) }
+        fun enterPage(route: AppDestination) {
+            requestRoute(route)
+            enterRoute = route
+        }
+        // A shortcut can select a different page. Wait for its content before leaving the drawer.
+        LaunchedEffect(enterRoute, currentRoute, requestedRoute, drawerState.currentValue) {
+            val route = enterRoute ?: return@LaunchedEffect
+            if (drawerState.currentValue == DrawerValue.Open && requestedRoute == route) {
+                if (currentRoute != route) return@LaunchedEffect
+                // The outgoing page can still be nearest and refuses focus; ask until the new page takes it.
+                var frames = 0
+                do {
+                    withFrameNanos { }
+                    // A key can land between the frame and this step; its effect restart comes a frame later.
+                    if (enterRoute != route || requestedRoute != route) return@LaunchedEffect
+                } while (!contentFocus.requestFocus(awayFromRail) && ++frames < ENTER_PAGE_FRAMES)
+            }
+            enterRoute = null
+        }
+        SideEffect {
+            onShortcutHandlerChanged { route ->
+                when {
+                    layering.modalScrims.isNotEmpty() -> true
+                    drawerState.currentValue == DrawerValue.Open -> {
+                        enterPage(route)
+                        true
+                    }
+                    currentRoute == route -> {
+                        if (nowPlaying != null) onOpenNowPlaying()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
         var enteringContent by remember { mutableStateOf(false) }
         NavigationDrawer(
             modifier = Modifier
@@ -560,8 +598,11 @@ internal fun SideRail(
                             onTogglePause = onToggleNowPlayingPause,
                             onStop = onStopNowPlaying,
                             onControlFocused = { control, focused ->
-                                if (focused) focusedControl = control
-                                else if (focusedControl == control) focusedControl = null
+                                if (focused) {
+                                    focusedControl = control
+                                    // The viewer moved on, so a page still arriving must not pull focus back.
+                                    enterRoute = null
+                                } else if (focusedControl == control) focusedControl = null
                             },
                             animated = animateNowPlaying ?: systemAnimationsEnabled,
                             fullWidth = fullWidth,
@@ -575,7 +616,11 @@ internal fun SideRail(
                         key(item.route) {
                             NavigationDrawerItem(
                                 selected = selectedRoute == item.route,
-                                onClick = { requestRoute(item.route) },
+                                onClick = {
+                                    if (drawerState.currentValue == DrawerValue.Open &&
+                                        (item.route == AppDestination.GUIDE || item.route == AppDestination.RECORDINGS)
+                                    ) enterPage(item.route) else requestRoute(item.route)
+                                },
                                 leadingContent = { PinnedRailIcon(item.icon) },
                                 colors = drawerColors,
                                 modifier = Modifier
@@ -1068,3 +1113,6 @@ private fun BrowseViewport(
         }
     }
 }
+
+/** How long entering a page waits for it to take focus from the page it replaces. */
+private const val ENTER_PAGE_FRAMES = 30

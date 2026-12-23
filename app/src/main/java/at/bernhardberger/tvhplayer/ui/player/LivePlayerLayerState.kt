@@ -78,9 +78,14 @@ internal class LivePlayerLayerState(
         recordingsOpen = true
     }
 
-    fun closeRecordings() {
+    fun closeRecordings(showControls: Boolean = true) {
         if (recordingStartInstalling) return
         dismissRecordings()
+        if (!showControls) {
+            core.restoreControl = null
+            core.chrome.hideControls()
+            return
+        }
         core.restoreControl = "player-recordings"
         showControls()
     }
@@ -146,7 +151,7 @@ internal class LivePlayerLayerState(
         } else { core.restoreControl = null; core.chrome.hideControls() }
     }
 
-    /** Shared GUIDE action for the remote key and a companion entry on the visible live player. */
+    /** Simple mode's GUIDE, from the remote key and from a companion entry on the visible live player. */
     fun toggleSchedule(
         foregroundLayer: PlayerForegroundLayer = at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext()),
         openingKeyCode: Int? = null,
@@ -163,15 +168,16 @@ internal class LivePlayerLayerState(
         }
     }
 
-    /** Own GUIDE's whole cycle; navigation in the sheet must not become a player seek/reveal. */
+    /** In Simple mode GUIDE toggles the schedule and owns its whole cycle; navigation in the sheet must not become a player seek/reveal. */
     fun handleScheduleKey(
         event: KeyEvent,
         foregroundLayer: PlayerForegroundLayer = at.bernhardberger.tvhplayer.core.playerForegroundLayer(foregroundContext()),
         prepare: () -> Unit = {},
+        guideOpensSchedule: Boolean = false,
     ): Boolean? {
         val code = event.nativeKeyEvent.keyCode
         if (scheduleOpen && core.consumesRevealingKey(event)) return true
-        if (code == AndroidKeyEvent.KEYCODE_GUIDE) {
+        if (guideOpensSchedule && code == AndroidKeyEvent.KEYCODE_GUIDE) {
             if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                 toggleSchedule(foregroundLayer, code, prepare)
             }

@@ -156,6 +156,14 @@ internal fun PlaybackStatsOverlay(
                         ),
                     )
                 }
+                if (debug) {
+                    val tracks = remember(diagnostics.source, diagnostics.live?.tracks) { trackDebugRows(diagnostics) }
+                    if (tracks.isNotEmpty()) {
+                        Spacer(Modifier.height(TvSpacing4))
+                        Text("Broadcast tracks", style = MaterialTheme.typography.labelLarge)
+                        tracks.forEach { StatsText(it, maxLines = 1) }
+                    }
+                }
             }
             if (debug) {
                 Column(Modifier.weight(1f)) {

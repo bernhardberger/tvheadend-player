@@ -846,8 +846,13 @@ fun AppRoot(
         }
         playbackModePrepared = true
     }
+    // The companion's GUIDE does what the key does in the Simple player: it toggles the schedule.
+    var simpleScheduleEntry by remember(profileGeneration) { mutableStateOf<Long?>(null) }
     LaunchedEffect(browseEntry, redirectedBrowseEntry, activeUser, profileGeneration, routedServerProfile) {
         if (redirectedBrowseEntry && routingIsCurrent() && applianceLaunchRequests.state.value == browseEntry) {
+            if (browseEntry?.request?.destination == ApplianceEntryDestination.GUIDE && currentDestination is LivePlayerKey) {
+                simpleScheduleEntry = browseEntry.request.id
+            }
             applianceLaunchRequests.redirectBrowseEntryToLive(isLivePlayerVisible = currentDestination is LivePlayerKey)
         }
     }
@@ -1051,15 +1056,6 @@ fun AppRoot(
     }
     val applianceLaunchActive =
         effectiveStartupPresentation != MainStartupPresentation.Inactive || revealingTarget != null
-    // Pending Guide replaces Entering and can remove its startup cover. Route against the
-    // foreground before that request, not a live destination exposed by the request itself.
-    var guideForegroundPlayer by remember(profileGeneration) { mutableStateOf<LivePlayerKey?>(null) }
-    SideEffect {
-        if (guideRequest == null) guideForegroundPlayer = visibleLivePlayer.takeUnless { applianceLaunchActive }
-    }
-    val guideInLivePlayer = visibleLivePlayer != null && guideForegroundPlayer == visibleLivePlayer &&
-        guideRequest?.request?.destination != ApplianceEntryDestination.RECORDINGS &&
-        effectiveStartupPresentation == MainStartupPresentation.Inactive && revealingTarget == null
     val navigationAllowed = when (val launchState = applianceLaunchState) {
         ApplianceLaunchState.Idle ->
             ((coldStartVisible && landingCatalogAvailable) || effectiveStartupPresentation == MainStartupPresentation.Inactive) &&
@@ -1201,17 +1197,23 @@ fun AppRoot(
     // before returning to the player so root Back cannot loop. Player Back alone
     // does not re-arm.
     val warmReturn = playbackOrchestrator.warmReturn
+    val browseShortcutHandler = remember { mutableStateOf<(AppDestination) -> Boolean>({ false }) }
+    fun browseShortcut(destination: AppNavKey) {
+        if (showRail && browseShortcutHandler.value(destination.destination)) return
+        if (currentDestination == destination) return
+        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
+        if (backStack.isEmpty()) navigationStartDestination = destination
+        navigateTopLevel(destination)
+    }
     val guideEntryAction = ApplianceEntryPolicy.guideEntryAction(
         connectionState = connectionUiState,
         readiness = currentChannelReadiness,
         warm = backStack.isNotEmpty(),
         connectionSettingsVisible = currentDestination == SettingsKey(SettingsSection.CONNECTION),
     )
-    LaunchedEffect(guideRequest, guideEntryAction, currentDestination, guideInLivePlayer, activeUser,
+    LaunchedEffect(guideRequest, guideEntryAction, currentDestination, activeUser,
         profileGeneration, routedServerProfile) {
         val pending = guideRequest ?: return@LaunchedEffect
-        // The visible live player owns GUIDE, including its options/recovery no-op guards.
-        if (guideInLivePlayer) return@LaunchedEffect
         if (guideEntryAction == ApplianceGuideEntryAction.WAIT) return@LaunchedEffect
         if (!routingIsCurrent()) return@LaunchedEffect
         if (!applianceLaunchRequests.cancel(pending)) return@LaunchedEffect
@@ -1220,11 +1222,7 @@ fun AppRoot(
                 coldStart.settle()
                 val destination = if (pending.request.destination == ApplianceEntryDestination.RECORDINGS)
                     RecordingsKey else GuideKey
-                if (currentDestination != destination) {
-                    playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                    if (backStack.isEmpty()) navigationStartDestination = destination
-                    navigateTopLevel(destination)
-                }
+                browseShortcut(destination)
             }
             ApplianceGuideEntryAction.DROP,
             ApplianceGuideEntryAction.WAIT -> Unit
@@ -1397,17 +1395,18 @@ fun AppRoot(
             else -> Unit
         }
     }
-    val returnToWarmPlayer: (() -> Unit) -> Unit = { onUnavailable ->
+    fun returnToWarmPlayer(onUnavailable: () -> Unit, explicit: Boolean = false) {
         playerEntry.request(playbackSelectionScope) {
             browseSteps.withdrawPending()
             browseSteps.joinStart()
             if (browseStop?.isCompleted == false) return@request
             val (channelId, recordingId) = playingNow()
+            // Full screen and the page shortcuts still work after Back has spent its one return.
+            if (explicit) playbackOrchestrator.browseNavigationSelected(channelId, recordingId)
             if (!playbackOrchestrator.canReturnToPlayer(channelId, recordingId)) {
                 onUnavailable()
                 return@request
             }
-            playbackOrchestrator.browseNavigationSelected(channelId, recordingId)
             when (val target = playbackOrchestrator.consumeWarmPlayerTarget(
                 activeChannelId = channelId,
                 activeRecordingId = recordingId,
@@ -1654,6 +1653,7 @@ fun AppRoot(
                             onGenreChange = { guideGenre = it },
                             browseReturn = recordingPlayerReturnToGuide,
                             view = uiSettings.guideView,
+                            programSelection = uiSettings.guideProgramSelection,
                             connectionUiState = connectionUiState,
                             connectionFailure = browseConnectionFailure,
                             onRetry = retryBrowseConnection,
@@ -1827,11 +1827,8 @@ fun AppRoot(
                                         changeUser(profileOwner.userProfiles.first().lastFull?.id, leavingSimple = true)
                                     }
                                 },
-                                guideEntryRequestId = guideRequest?.request?.id
-                                    ?.takeIf { currentDestination == destination && guideInLivePlayer },
-                                consumeGuideEntry = {
-                                    guideRequest?.let(applianceLaunchRequests::cancel) == true
-                                },
+                                scheduleEntryRequestId = simpleScheduleEntry.takeIf { currentDestination == destination },
+                                onScheduleEntryConsumed = { simpleScheduleEntry = null },
                                 onPlayRecording = { selection ->
                                     playerEntry.request(playbackSelectionScope) {
                                         browseSteps.withdrawPending()
@@ -2068,10 +2065,12 @@ fun AppRoot(
             }
             when (key.keyCode) {
                 android.view.KeyEvent.KEYCODE_MEDIA_STOP -> simpleGuide
-                android.view.KeyEvent.KEYCODE_DVR -> {
-                    if (!simpleMode && initialPress && currentDestination != RecordingsKey && navigationAllowed) {
-                        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                        navigateTopLevel(RecordingsKey)
+                android.view.KeyEvent.KEYCODE_DVR, android.view.KeyEvent.KEYCODE_GUIDE -> {
+                    val isDvr = key.keyCode == android.view.KeyEvent.KEYCODE_DVR
+                    // Simple mode has no pages to open: its live player shows the channel's schedule.
+                    if (simpleMode && !isDvr && visibleLivePlayer != null) return@onPreviewKeyEvent false
+                    if (!simpleMode && initialPress && navigationAllowed) {
+                        browseShortcut(if (isDvr) RecordingsKey else GuideKey)
                     }
                     true
                 }
@@ -2083,15 +2082,6 @@ fun AppRoot(
                             ApplianceEntryDestination.LIVE,
                             isPlayerVisible = visibleLivePlayer != null,
                         )
-                    }
-                    true
-                }
-                // The live player toggles its schedule sheet with GUIDE; every other screen opens
-                // the Guide, ahead of a layer that keeps unknown keys to itself.
-                android.view.KeyEvent.KEYCODE_GUIDE -> if (visibleLivePlayer != null) false else {
-                    if (!simpleMode && initialPress && currentDestination != GuideKey && navigationAllowed) {
-                        playbackOrchestrator.browseNavigationSelected(playingChannelId, playingRecordingId)
-                        navigateTopLevel(GuideKey)
                     }
                     true
                 }
@@ -2249,6 +2239,7 @@ fun AppRoot(
                         rootBackPriority = applianceLaunchActive,
                         onRootBack = handleRootBack,
                         onBackHandlerChanged = { browseBackHandler.value = it },
+                        onShortcutHandlerChanged = { browseShortcutHandler.value = it },
                         onNavigate = navigate@{ destination ->
                             if (destination == AppDestination.SWITCH_PROFILE && currentDestination != ProfileChooserKey) {
                                 backStack.pushTransient(ProfileChooserKey)
@@ -2309,7 +2300,7 @@ fun AppRoot(
                             playbackObservation.eventAt(channelId, kotlin.time.Instant.fromEpochSeconds(atSec))
                         },
                         // The same warm return as Continue watching: the player opens on what plays.
-                        onOpenNowPlaying = { returnToWarmPlayer {} },
+                        onOpenNowPlaying = { returnToWarmPlayer(onUnavailable = {}, explicit = true) },
                         content = { contentPadding, drawerActive ->
                             content(contentPadding, drawerActive, contentAllowed, railBackStack)
                         },

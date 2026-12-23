@@ -309,6 +309,7 @@ private val movedUserKeys = setOf(
     "autoStartPlayback", "timeshiftEnabled", "keepChannelMinutes", "adBreakMode", "skipCuts", "offerProgramStart",
     "continueAutomatically", "skipLanding", "audioLanguages", "audioDescription", "subtitleLanguage",
     "showChannelNumbers", "channelsLayout", "guideRowDensity", "guideHeadline", "guideGenreColors",
+    "guideProgramSelection",
     "recordingsGrouping", "recordingsSort", "recordingsShow", "recordingsRecordingNowFolder",
 )
 private val movedUserKeyPrefixes = listOf("homeSection", "channelsProgramArt", "channelsChannelNames")

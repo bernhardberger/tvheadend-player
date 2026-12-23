@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -298,6 +299,98 @@ class HomeActionsTest {
     private fun onNowSections() = listOf(HomeSection.OnNow(listOf(OnNowItem(channel,
         EpgEvent.create(EventId(1), channel.id, Instant.fromEpochSeconds(now - 60),
             Instant.fromEpochSeconds(now + 600), title = "Programme")))))
+
+    @Test fun drawerPreviewMountsThroughThePartialRowAndResumesWithTheLatestShelves() {
+        leaveTouchMode()
+        val rail = FocusRequester()
+        var recent by mutableStateOf(HomeSection.RecentChannels(listOf(RecentChannelItem(channel))))
+        var height by mutableStateOf(380.dp)
+        var loaded by mutableStateOf(true)
+        val sport = GenreItem(ProgrammeCategory.SPORT)
+        var genres by mutableStateOf(HomeSection.Genres(listOf(GenreItem(ProgrammeCategory.ALL))))
+        compose.setContent { TVHeadendPlayerTheme {
+            val drawer = androidx.tv.material3.rememberDrawerState(androidx.tv.material3.DrawerValue.Open)
+            CompositionLocalProvider(LocalBrowseDrawerState provides drawer, LocalBrowseNavigationFocus provides rail) {
+                Box(Modifier.height(height)) {
+                    val sections = if (loaded) listOf(recent) + onNowSections() + genres else listOf(recent)
+                    HomeContent(sections, PaddingValues(start = 160.dp), homeInitialFocus(sections), {},
+                        focusEnabled = drawer.currentValue == androidx.tv.material3.DrawerValue.Closed)
+                    androidx.tv.material3.Button({}, modifier = Modifier.align(Alignment.CenterStart)
+                        .focusRequester(rail).testTag("test-rail").onFocusChanged {
+                            if (it.isFocused) drawer.setValue(androidx.tv.material3.DrawerValue.Open)
+                        }.onPreviewKeyEvent {
+                            if (it.key == Key.DirectionRight) drawer.setValue(androidx.tv.material3.DrawerValue.Closed)
+                            false
+                        }) { androidx.tv.material3.Text("Home") }
+                }
+            }
+        } }
+        compose.runOnIdle { rail.requestFocus() }
+        compose.onNodeWithTag("home-onnow-0").assertIsDisplayed()
+        val deferred = compose.onNodeWithTag("home-section-GENRES")
+        deferred.assertDoesNotExist()
+        compose.runOnIdle { height = 540.dp }
+        deferred.assertExists()
+        compose.runOnIdle { loaded = false }
+        deferred.assertDoesNotExist()
+        compose.runOnIdle { height = 380.dp }
+        compose.runOnIdle {
+            recent = HomeSection.RecentChannels(recent.items + RecentChannelItem(Channel.create(ChannelId(2), name = "Two")))
+            loaded = true
+        }
+        compose.onNodeWithTag("home-onnow-0").assertIsDisplayed()
+        deferred.assertDoesNotExist()
+        compose.runOnIdle { genres = HomeSection.Genres(genres.items + sport) }
+        deferred.assertDoesNotExist()
+        compose.onNodeWithTag("test-rail").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithTag("home-recent-0").assertIsFocused()
+        deferred.assertDoesNotExist()
+        compose.runOnIdle { height = 540.dp }
+        deferred.assertExists()
+        compose.runOnIdle { height = 380.dp }
+        deferred.assertDoesNotExist()
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("home-onnow-0").assertIsFocused()
+        deferred.assertExists()
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("home-genre-0").assertIsFocused()
+        compose.onNodeWithTag("home-genre-1").assertIsDisplayed()
+        compose.pressKey(Key.DirectionRight)
+        repeat(2) { compose.pressKey(Key.DirectionUp) }
+        compose.onNodeWithTag("home-recent-0").assertIsFocused()
+        compose.pressKey(Key.DirectionLeft)
+        compose.onNodeWithTag("test-rail").assertIsFocused()
+        compose.pressKey(Key.DirectionRight)
+        repeat(2) { compose.pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("home-genre-1").assertIsFocused()
+    }
+
+    @Test fun restoredDrawerPreviewHoldsItsRowWhenShelvesArriveAboveAndBelow() {
+        val recent = HomeSection.RecentChannels(listOf(RecentChannelItem(channel)))
+        val genres = HomeSection.Genres(listOf(GenreItem(ProgrammeCategory.ALL)))
+        val upcoming = HomeSection.Upcoming(listOf(UpcomingItem(DvrEntry.create(DvrEntryId(1),
+            title = "Scheduled", state = DvrEntryState.SCHEDULED, start = Instant.fromEpochSeconds(now + 600)))))
+        var sections by mutableStateOf(listOf<HomeSection>(recent, genres))
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TVHeadendPlayerTheme {
+            val drawer = androidx.tv.material3.rememberDrawerState(androidx.tv.material3.DrawerValue.Open)
+            CompositionLocalProvider(LocalBrowseDrawerState provides drawer) {
+                Box(Modifier.height(270.dp)) {
+                    HomeContent(sections, PaddingValues(), homeInitialFocus(listOf(genres)), {}, focusEnabled = false)
+                }
+            }
+        } }
+        compose.settleFrames(5, 16)
+        val row = compose.onNodeWithTag("home-genre-0").assertIsDisplayed()
+        val before = row.getUnclippedBoundsInRoot()
+        compose.runOnIdle { sections = listOf(recent) + onNowSections() + genres + upcoming }
+        compose.settleFrames(8, 16)
+        repeat(6) {
+            compose.settleFrames(1, 16)
+            assertEquals(before, row.getUnclippedBoundsInRoot())
+            compose.onNodeWithTag("home-section-UPCOMING").assertDoesNotExist()
+        }
+    }
 
     @Test fun updateHintKeepsInitialFocusAndDirectionalPaths() = updateHintPaths(false)
 

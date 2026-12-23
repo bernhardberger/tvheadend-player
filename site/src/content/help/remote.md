@@ -31,8 +31,10 @@ differently.
 
 - In **Channels**, OK starts watching the focused channel.
 - In the **Guide**, Left and Right move through time and Up and Down through
-  channels. OK opens the program's details. Back jumps back to now; pressed
-  again, it moves to the side menu.
+  channels. OK opens the program's details by default. To watch what's on now
+  with one press, set *Program selection in the Guide* to *Start watching*
+  in [Settings → General](/help/settings/#general). Back jumps back to now;
+  pressed again, it moves to the side menu.
 - On **Home**, OK opens the focused card: a channel starts playing, a recording
   or genre opens.
 
@@ -43,18 +45,24 @@ With nothing on screen:
 | Key | What it does |
 |---|---|
 | OK, Play/Pause | Pauses and resumes. This needs timeshift; without it, the app says why it can't pause. |
-| Left / Right | Jumps back 10 seconds or forward 30 seconds. Hold to take bigger steps. Needs timeshift. |
+| Left / Right | Jumps back 10 seconds or forward 30 seconds. Press again to add another step, or hold to take bigger steps. Needs timeshift. |
 | Up / Down | Shows the controls. |
 | CH+ / CH−, Next / Previous | Next or previous channel. |
 | Number keys | Type a channel number. OK or a short pause tunes it. |
 | Rewind / Fast forward | Rewinds or winds forward continuously. Press again to go faster, up to 32×. OK or Play continues from there. |
 | Record | Records the program. When it's already recording, it opens the program details with *Stop recording* focused. |
-| Guide | Shows this channel's schedule. |
+| Guide | Opens the Guide. |
 | Info | Shows the program details. |
 | Menu | Opens the playback options. |
 | Audio, Captions | Opens the list of audio tracks or subtitles. Press again to step through it. |
 | Stop | Stops playback and closes the player. |
 | Back | Closes whatever is open. With nothing open, leaves the player. |
+
+While a channel is still starting, CH+ / CH−, the number keys and Guide already
+work, so you don't have to wait for it to switch to another channel.
+
+Up and Down show the controls, like in other Android TV players, so they don't
+change channels. Use CH+ / CH−, or the quick zap rail described below.
 
 The controls have a row of buttons: *Pause*, *Stop playback*, *Record*,
 *Audio* (when there's more than one track), *Program details*, *Schedule* and
@@ -73,7 +81,8 @@ See [Pause and rewind: timeshift](/help/server-setup/#pause-and-rewind-timeshift
 
 The keys work as for live TV, with these differences:
 
-- Left and Right always jump: 10 seconds back or 30 seconds forward.
+- Left and Right always jump: 10 seconds back or 30 seconds forward, and
+  repeated presses add up.
 - **Up** from the seekbar opens the recording's marks, such as ad breaks,
   chapters and where the program starts. Left and Right move between them, and
   OK jumps there.

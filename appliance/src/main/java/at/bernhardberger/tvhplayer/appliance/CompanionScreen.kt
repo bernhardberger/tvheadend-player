@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,6 +76,7 @@ import androidx.tv.material3.Text
 import android.os.SystemClock
 import at.bernhardberger.tvhplayer.appliance.update.UpdateResult
 import at.bernhardberger.tvhplayer.appliance.update.UpdateScreenState
+import at.bernhardberger.tvhplayer.appliance.update.UpdateTarget
 import at.bernhardberger.tvhplayer.appliance.update.messageResource
 import at.bernhardberger.tvhplayer.ui.TvBrowseColumnWidth
 import at.bernhardberger.tvhplayer.ui.TvSpacing12
@@ -173,6 +176,7 @@ fun CompanionScreen(
     initialFocus: CompanionRow = state.initialFocus,
 ) {
     val focus = remember { CompanionRow.entries.associateWith { FocusRequester() } }
+    var lastFocused by remember { mutableStateOf<CompanionRow?>(null) }
     // The first composition's state picks the focus. Later refreshes, such as returning from
     // Android settings, keep focus on the row that opened them.
     LaunchedEffect(Unit) {
@@ -180,7 +184,14 @@ fun CompanionScreen(
         withFrameNanos { }
         focus.getValue(initialFocus).requestFocus()
     }
+    val playerInstalled = state.playerVersion != null
+    LaunchedEffect(playerInstalled) {
+        if (!playerInstalled && lastFocused == CompanionRow.PLAYER_UPDATE) {
+            focus.getValue(CompanionRow.UPDATE).requestFocus()
+        }
+    }
     fun row(row: CompanionRow) = Modifier.focusRequester(focus.getValue(row))
+        .onFocusChanged { if (it.hasFocus) lastFocused = row }
 
     GuidedStepLayout(guidance = { Guidance(state) }, modifier = modifier) {
         SectionHeading(R.string.section_this_tv)
@@ -201,7 +212,7 @@ fun CompanionScreen(
             Modifier.padding(top = TvSpacing12),
             trailing = when (state.accessibilityStatus) {
                 CompanionServiceStatus.ON -> null
-                CompanionServiceStatus.OFF -> { { PausedText(R.string.functions_paused_off) } }
+                CompanionServiceStatus.OFF, CompanionServiceStatus.RESTRICTED -> { { PausedText(R.string.functions_paused_off) } }
                 CompanionServiceStatus.BLOCKED -> { { PausedText(R.string.functions_paused_blocked) } }
             },
         )
@@ -211,8 +222,18 @@ fun CompanionScreen(
         }
         SectionHeading(R.string.section_updates, Modifier.padding(top = TvSpacing12))
         InstallUnknownRow(state.installAllowed, row(CompanionRow.UNKNOWN_APPS)) { onRow(CompanionRow.UNKNOWN_APPS) }
-        AutomaticUpdatesRow(state.update.automatic, row(CompanionRow.AUTOMATIC)) { onRow(CompanionRow.AUTOMATIC) }
-        UpdateRow(state, row(CompanionRow.UPDATE)) { onRow(CompanionRow.UPDATE) }
+        UpdateSwitchRow(R.string.automatic_updates, R.string.automatic_updates_description,
+            R.drawable.ic_refresh, state.update.automatic, row(CompanionRow.AUTOMATIC)) { onRow(CompanionRow.AUTOMATIC) }
+        UpdateSwitchRow(R.string.include_pre_releases, R.string.include_pre_releases_description,
+            R.drawable.ic_download, state.includePreReleases, row(CompanionRow.PRE_RELEASES)) { onRow(CompanionRow.PRE_RELEASES) }
+        state.playerVersion?.let { version ->
+            UpdateRow(UpdateTarget.PLAYER, state.playerUpdate, version, row(CompanionRow.PLAYER_UPDATE)) {
+                onRow(CompanionRow.PLAYER_UPDATE)
+            }
+        }
+        UpdateRow(UpdateTarget.COMPANION, state.update, BuildConfig.VERSION_NAME, row(CompanionRow.UPDATE)) {
+            onRow(CompanionRow.UPDATE)
+        }
     }
 }
 
@@ -222,6 +243,8 @@ private fun Guidance(state: CompanionScreenState) {
     GuidedStepGuidance(
         title = when {
             state.body == CompanionBody.BLOCKED -> stringResource(R.string.status_blocked_by_tv)
+            state.body == CompanionBody.RESTRICTED && (overall as? CompanionOverall.NeedsFix)?.count == 1 ->
+                stringResource(R.string.status_restricted_by_android)
             else -> when (overall) {
                 CompanionOverall.PlayerMissing -> stringResource(R.string.status_player_missing)
                 CompanionOverall.Updating -> stringResource(R.string.status_updating)
@@ -234,6 +257,7 @@ private fun Guidance(state: CompanionScreenState) {
             CompanionBody.PLAYER_MISSING -> stringResource(R.string.body_player_missing)
             CompanionBody.UPDATING -> stringResource(R.string.body_updating)
             CompanionBody.ACCESSIBILITY_OFF -> stringResource(R.string.body_accessibility_off)
+            CompanionBody.RESTRICTED -> stringResource(R.string.body_accessibility_restricted)
             CompanionBody.BLOCKED -> stringResource(R.string.body_accessibility_blocked)
             CompanionBody.INSTALL_UNKNOWN_OFF -> stringResource(R.string.body_install_unknown_off)
             CompanionBody.SEVERAL_OPEN -> stringResource(R.string.body_several_open)
@@ -241,10 +265,12 @@ private fun Guidance(state: CompanionScreenState) {
         },
         lead = { Lead(stringResource(R.string.setup_subtitle)) },
     )
-    if (state.updateMode == UpdateRowMode.AVAILABLE) {
+    val playerAvailable = state.playerVersion != null && state.playerUpdate.mode == UpdateRowMode.AVAILABLE
+    if (playerAvailable || state.update.mode == UpdateRowMode.AVAILABLE) {
         // An indicator, not a control: the update row below is the action.
         Text(
-            stringResource(R.string.update_available_pill, state.update.latestVersion),
+            if (playerAvailable) stringResource(R.string.update_player_available_pill, state.playerUpdate.latestVersion)
+            else stringResource(R.string.update_available_pill, state.update.latestVersion),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier
@@ -253,7 +279,33 @@ private fun Guidance(state: CompanionScreenState) {
                 .padding(horizontal = TvSpacing16, vertical = 6.dp),
         )
     }
-    InfoCard(stringResource(R.string.disclosure_heading), stringResource(R.string.appliance_accessibility_disclosure))
+    // Both cards do not fit the pane, which the remote cannot scroll. The service cannot be turned on
+    // while it is restricted, so the disclosure returns once the command has lifted the restriction.
+    // Keyed to the service, not the body, so the command also shows while the player is missing.
+    if (state.accessibilityStatus == CompanionServiceStatus.RESTRICTED) RestrictedCommandCard()
+    else InfoCard(stringResource(R.string.disclosure_heading), stringResource(R.string.appliance_accessibility_disclosure))
+}
+
+/** The one ADB command that lifts Android's restricted settings for this app, and the way without a computer. */
+@Composable
+private fun RestrictedCommandCard() {
+    val packageName = LocalContext.current.packageName
+    CardBox(Modifier.padding(top = TvSpacing24)) {
+        // One Text per command, so a wrapped command does not read as two.
+        listOf("adb connect <tv-address>", "adb shell cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow")
+            .forEach { command ->
+                Text(
+                    "$ $command",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        Text(
+            stringResource(R.string.restricted_command_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** The rounded panel under the guidance text and the capture card's body. */
@@ -395,16 +447,19 @@ private fun AccessibilityRow(status: CompanionServiceStatus, modifier: Modifier,
         subtitle = stringResource(when (status) {
             CompanionServiceStatus.ON -> R.string.accessibility_on_hint
             CompanionServiceStatus.OFF -> R.string.accessibility_off_hint
+            CompanionServiceStatus.RESTRICTED -> R.string.accessibility_restricted_hint
             CompanionServiceStatus.BLOCKED -> R.string.accessibility_blocked_hint
         }),
         onClick = onClick,
         modifier = rowModifier,
         leadingIcon = { StatusIcon(statusIcon(enabled), enabled, focused) },
-        // Only the off state leads to a settings page; blocked is checked again in place.
-        trailingIcon = if (status == CompanionServiceStatus.OFF) R.drawable.ic_chevron_right else null,
+        // Off and restricted lead to the settings page where the service is turned on; blocked is checked again in place.
+        trailingIcon = if (status == CompanionServiceStatus.OFF || status == CompanionServiceStatus.RESTRICTED)
+            R.drawable.ic_chevron_right else null,
         trailingContent = { StatusText(stringResource(when (status) {
             CompanionServiceStatus.ON -> R.string.status_on
             CompanionServiceStatus.OFF -> R.string.status_turn_on
+            CompanionServiceStatus.RESTRICTED -> R.string.status_restricted
             CompanionServiceStatus.BLOCKED -> R.string.status_blocked
         })) },
     )
@@ -489,57 +544,71 @@ private fun InstallUnknownRow(allowed: Boolean, modifier: Modifier, onClick: () 
 }
 
 @Composable
-private fun AutomaticUpdatesRow(automatic: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun UpdateSwitchRow(
+    @StringRes title: Int, @StringRes description: Int, @DrawableRes icon: Int,
+    checked: Boolean, modifier: Modifier, onClick: () -> Unit,
+) {
     GuidedStepAction(
-        title = stringResource(R.string.automatic_updates),
-        subtitle = stringResource(R.string.automatic_updates_description),
+        title = stringResource(title),
+        subtitle = stringResource(description),
         onClick = onClick,
         modifier = modifier.semantics {
             role = Role.Switch
-            toggleableState = ToggleableState(automatic)
+            toggleableState = ToggleableState(checked)
         },
-        icon = R.drawable.ic_refresh,
+        icon = icon,
         trailingContent = {
-            Switch(checked = automatic, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
+            Switch(checked = checked, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
         },
     )
 }
 
 /** One row for the whole update flow. While busy it keeps focus and ignores the click. */
 @Composable
-private fun UpdateRow(state: CompanionScreenState, modifier: Modifier, onClick: () -> Unit) {
-    val update = state.update
-    val mode = state.updateMode
-    val message = stringResource(update.messageResource()).let {
-        if (update.installerMessage.isBlank()) it else "$it: ${update.installerMessage}"
+private fun UpdateRow(
+    target: UpdateTarget, update: UpdateScreenState, installed: String, modifier: Modifier, onClick: () -> Unit,
+) {
+    val mode = update.mode
+    val failure = update.failure
+    val message = stringResource(update.messageResource(target)).let {
+        if (update.blockedByOtherInstall || failure == null || update.installerMessage.isBlank()) it
+        else "$it: ${update.installerMessage}"
     }
     val busy = mode == UpdateRowMode.CHECKING || mode == UpdateRowMode.INSTALLING
+    val readOnly = busy || update.blockedByOtherInstall || mode == UpdateRowMode.PLAY_MANAGED
+    val title = when (mode) {
+        UpdateRowMode.CHECK -> stringResource(when (failure) {
+            UpdateFailure.COULD_NOT_CHECK -> R.string.update_title_could_not_check
+            UpdateFailure.UPDATE_FAILED -> R.string.update_title_failed
+            null -> R.string.update_title_check
+        })
+        UpdateRowMode.AVAILABLE -> stringResource(R.string.update_title_available)
+        UpdateRowMode.CHECKING -> stringResource(R.string.update_title_checking)
+        UpdateRowMode.INSTALLING ->
+            if (update.latestVersion.isEmpty()) stringResource(R.string.status_updating)
+            else stringResource(R.string.update_title_installing, update.latestVersion)
+        UpdateRowMode.PLAY_MANAGED -> stringResource(R.string.player_name)
+    }
     GuidedStepAction(
-        title = when (mode) {
-            UpdateRowMode.CHECK -> stringResource(when (state.updateFailure) {
-                UpdateFailure.COULD_NOT_CHECK -> R.string.update_title_could_not_check
-                UpdateFailure.UPDATE_FAILED -> R.string.update_title_failed
-                null -> R.string.update_title_check
-            })
-            UpdateRowMode.AVAILABLE -> stringResource(R.string.update_title_available)
-            UpdateRowMode.CHECKING -> stringResource(R.string.update_title_checking)
-            UpdateRowMode.INSTALLING ->
-                if (update.latestVersion.isEmpty()) stringResource(R.string.status_updating)
-                else stringResource(R.string.update_title_installing, update.latestVersion)
-        },
+        title = if (mode == UpdateRowMode.PLAY_MANAGED) title else stringResource(
+            if (target == UpdateTarget.PLAYER) R.string.update_player_title else R.string.update_companion_title, title,
+        ),
         // Manual updates need a foreground retry; the New badge alone cannot explain that.
         subtitle = when (mode) {
             UpdateRowMode.CHECKING, UpdateRowMode.INSTALLING -> message
-            UpdateRowMode.AVAILABLE -> updateVersions(update,
-                message.takeIf { !update.automatic && update.result == UpdateResult.WAITING_STANDBY })
-            UpdateRowMode.CHECK -> updateVersions(update, message)
+            UpdateRowMode.AVAILABLE -> updateVersions(update, installed,
+                message.takeIf {
+                    update.blockedByOtherInstall || update.result == UpdateResult.PENDING_CONFIRMATION ||
+                        (!update.automatic && update.result == UpdateResult.WAITING_STANDBY)
+                })
+            UpdateRowMode.CHECK, UpdateRowMode.PLAY_MANAGED -> updateVersions(update, installed, message)
         },
-        onClick = if (busy) ({}) else onClick,
+        onClick = if (readOnly) ({}) else onClick,
         modifier = modifier.semantics {
             liveRegion = LiveRegionMode.Polite
-            if (busy) disabled()
+            if (readOnly) disabled()
         },
-        icon = if (state.updateFailure != null) R.drawable.ic_status_problem else R.drawable.ic_download,
+        icon = if (failure != null) R.drawable.ic_status_problem else R.drawable.ic_download,
         // Busy stays enabled so it keeps its focus, as the onboarding search action does.
         leadingIcon = if (busy) {
             { CircularProgressIndicator(Modifier.size(24.dp), color = LocalContentColor.current, strokeWidth = 3.dp) }
@@ -549,8 +618,8 @@ private fun UpdateRow(state: CompanionScreenState, modifier: Modifier, onClick: 
 }
 
 @Composable
-private fun updateVersions(update: UpdateScreenState, message: String?): String = listOfNotNull(
-    stringResource(R.string.update_installed, BuildConfig.VERSION_NAME),
+private fun updateVersions(update: UpdateScreenState, installed: String, message: String?): String = listOfNotNull(
+    stringResource(R.string.update_installed, installed),
     update.latestVersion.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.update_latest, it) },
     message,
 ).joinToString(" · ")

@@ -232,6 +232,7 @@ class AppPlaybackRuntime(
         targetInstallationInProgress = { targetInstallationInProgress },
         publishPlayerErrorFromPlayer = ::publishPlayerErrorFromPlayer,
         onPlayerPresented = ::retirePresentedRecordingContinuation,
+        onTargetPresented = { liveRecovery.notePresented() },
         elapsedRealtime = elapsedRealtime,
         stallRecoveries = { stallRecoveries },
         freshDecoderPerZap = { freshDecoderPerZap },
@@ -726,6 +727,9 @@ class AppPlaybackRuntime(
     // Paired with the actual published state, not the next tune.
     @Volatile
     private var publishedLiveFailure: Pair<AppPlaybackState.Failed, Long>? = null
+
+    /** The viewing intent whose start last refilled the live retune budget. */
+    private var liveBudgetIntent: Long? = null
     private var installedLiveStreamProfileId: StreamProfileId? = null
     private var lastRecordingRequest: Pair<DvrEntryId, RecordingPlaybackStart>? = null
     /** A released source, not a stopped viewing target; only foreground may reopen it. */
@@ -1074,6 +1078,8 @@ class AppPlaybackRuntime(
      * [noteLiveSelection] registered it earlier): a Pause meanwhile belongs to it. A call
      * cancelled or shut down before its start ended the selection abandons it
      * ([abandonLiveSelection]); a restart registers it again.
+     * A restart under the same [intent] (the screen's resume or wake of its channel) keeps the
+     * retune budget that intent has spent: one viewing intent, one deadline.
      */
     suspend fun playLive(selection: LivePlaybackSelection, intent: Long? = null): PlaybackTargetResult? =
         playLive(selection, intent, offer = null)
@@ -1185,6 +1191,16 @@ class AppPlaybackRuntime(
                 endLiveSelection(generation)
                 return@serializeViewerStart null
             }
+            // A restart under the same intent (a resume, a wake) keeps the start's budget:
+            // otherwise a channel that never presents would restart its wait on every resume.
+            val refill = generation != liveBudgetIntent || lastLiveChannelId != selection.channelId
+            if (refill) {
+                liveRecovery.resetBackoffLocked()
+                liveBudgetIntent = generation
+            } else if (refusesUnpresentedRestartLocked(selection.channelId)) {
+                endLiveSelection(generation)
+                return@serializeViewerStart null
+            }
             if (policy.trace.enabled) policy.trace.tuneAdmitted()
             val previousLiveStart = synchronized(intentLock) {
                 val previous = _liveStartUndisturbed.value
@@ -1193,7 +1209,6 @@ class AppPlaybackRuntime(
             }
             lastLiveChannelId = selection.channelId
             if (offer == null) forgetRecordingRecoveryLocked()
-            liveRecovery.resetBackoffLocked()
             val startEpoch = presentationEpoch.snapshot()
             var started = false
             val result = try {
@@ -1203,7 +1218,10 @@ class AppPlaybackRuntime(
                     expectedPresentationEpoch = startEpoch,
                     servedGeneration = generation,
                     offer = offer,
-                ).also { started = it?.isStarted == true }
+                ).also {
+                    started = it?.isStarted == true
+                    if (!refill) liveRecovery.noteRetuneLocked(it)
+                }
             } finally {
                 if (!started) {
                     val retainedLive = healthyActiveTarget() is AppPlaybackTarget.Live
@@ -2242,7 +2260,7 @@ class AppPlaybackRuntime(
     ) {
         if (unlessChannelStarting && videoPresentation.value.channelStartAtMillis != null) return@serialize null
         noteRecordingInterruptionLocked()
-        explicitStopLocked(preserveChannelStart = true)
+        explicitStopLocked(preserveChannelStart = true, refill = false)
     }
 
     /** A cancelled startup can retire only its own still-unpresented install, never a replacement. */
@@ -2260,14 +2278,18 @@ class AppPlaybackRuntime(
             tracks.groups.none { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
         if (frame.epoch == epoch && frame.visible || audioOnlyPlaying) return@serialize null
         noteRecordingInterruptionLocked()
-        explicitStopLocked(preserveChannelStart = true)
+        explicitStopLocked(preserveChannelStart = true, refill = false)
     }
 
-    private suspend fun explicitStopLocked(preserveChannelStart: Boolean = false): PlaybackStopResult {
+    /** [refill]: a stop the viewer chose refills the retune budget; one after a loss does not. */
+    private suspend fun explicitStopLocked(
+        preserveChannelStart: Boolean = false,
+        refill: Boolean = true,
+    ): PlaybackStopResult {
         foregroundPlaybackLifecycle.onExplicitStop()
         cancelKeepTimer()
         _backgroundNotice.value = null
-        liveRecovery.resetBackoffLocked()
+        if (refill) liveRecovery.resetBackoffLocked()
         return stopPlayback(preserveChannelStart)
     }
 
@@ -2383,8 +2405,10 @@ class AppPlaybackRuntime(
             epoch == null || _activeTarget.value != AppPlaybackTarget.Live(selection.channelId) ||
             activeLiveProfileGeneration != profileOwner.configurationGeneration.value
         ) return@serialize null
+        if (reconnectRetuneYieldsLocked(selection.channelId)) return@serialize null
         if (stopIfPaused && viewerPausedLocked(epoch)) {
-            explicitStopLocked()
+            // The viewer paused; a stop the reconnect forces refills nothing.
+            explicitStopLocked(refill = false)
             return@serialize null
         }
         val startEpoch = presentationEpoch.snapshot()
@@ -2395,30 +2419,39 @@ class AppPlaybackRuntime(
                 recovering = true,
                 expectedPresentationEpoch = startEpoch,
                 reconnectGeneration = activeLiveProfileGeneration,
-            )
+            ).also(liveRecovery::noteRetuneLocked)
         } finally {
             settleCancelledStartLocked(startEpoch, generation)
         }
         // Another server saved meanwhile: the current session is not this channel's to retry on.
         if (reconnectRetuneFailed(result) && activeTargetEpoch == epoch &&
             profileStillCurrent(activeLiveProfileGeneration)
-        ) {
-            val fence = currentLiveRecoveryFence(
-                reason = PlaybackRecoveryReason.LIVE_ENDED,
-                observation = session.observation.value,
-                activeTarget = _activeTarget.value,
-                activeTargetEpoch = epoch,
-            )
-            if (fence == null) {
-                publishRecoveryExhausted(PlaybackRecoveryReason.LIVE_ENDED)
-            } else {
-                // A new session: the budget spent on the ended one does not shorten this one.
-                liveRecovery.resetBackoffLocked()
-                reconnectRecoveryEpoch = epoch
-                dispatchLiveRecovery(fence.reason, origin = fence)
-            }
-        }
+        ) recoverFailedReconnectRetuneLocked(epoch)
         result
+    }
+
+    /**
+     * The reconnect retune of [channelId] gives way: the viewer already chose another start, which
+     * installs itself (so the channel left stays left), or the start is past its unpresented limit.
+     */
+    private suspend fun reconnectRetuneYieldsLocked(channelId: ChannelId): Boolean =
+        synchronized(intentLock) { pendingLiveSelectionLocked() } != null || refusesUnpresentedRestartLocked(channelId)
+
+    /** The reconnect retune of [epoch] failed before it started: it retries as a live recovery. */
+    private suspend fun recoverFailedReconnectRetuneLocked(epoch: Long) {
+        val fence = currentLiveRecoveryFence(
+            reason = PlaybackRecoveryReason.LIVE_ENDED,
+            observation = session.observation.value,
+            activeTarget = _activeTarget.value,
+            activeTargetEpoch = epoch,
+        )
+        if (fence == null) {
+            publishRecoveryExhausted(PlaybackRecoveryReason.LIVE_ENDED)
+        } else {
+            // The viewer asked for nothing new: a reconnect keeps the budget the target spent.
+            reconnectRecoveryEpoch = epoch
+            dispatchLiveRecovery(fence.reason, origin = fence)
+        }
     }
 
     /** The server profile of [generation] is still the applied one, with no save since. */
@@ -2618,7 +2651,9 @@ class AppPlaybackRuntime(
             if (!stillEligible() || !viewingPolicy().simpleMode || !stillEligible()) return@serialize null
             val priorFailure = liveRequestFailure(channelId, intent, presentation.state.value)
             try {
-                retryLiveCommandLocked(intent, viewerRetry, ::stillEligible, publishRetryStarting = false, channelId = channelId)
+                // Simple mode never gives up: each try, automatic or by OK, is a new start.
+                retryLiveCommandLocked(intent, viewerRetry, refill = true, ::stillEligible,
+                    publishRetryStarting = false, channelId = channelId)
             } finally {
                 // A withdrawn install may have retired an SDK source and published Idle.
                 // Keep the accepted request recoverable without presenting an unsettled start.
@@ -2644,16 +2679,20 @@ class AppPlaybackRuntime(
         retryLiveCommandLocked(generation, viewerRetry)
     }
 
+    /** [refill]: the start counts as a new one, with a fresh retune budget. */
     private suspend fun retryLiveCommandLocked(
         generation: Long,
         viewerRetry: Boolean,
+        refill: Boolean = viewerRetry,
         stillEligible: () -> Boolean = { true },
         publishRetryStarting: Boolean = true,
         channelId: ChannelId? = lastLiveChannelId,
     ): PlaybackTargetResult? {
-        // An explicit retry is a user decision, so it refills the budget an exhausted target used.
-        liveRecovery.resetBackoffLocked()
+        // An explicit retry is a user decision, so it refills the budget an exhausted target used;
+        // the live screen's automatic retry after a reconnect does not.
+        if (refill) liveRecovery.resetBackoffLocked()
         return channelId?.let {
+            if (!refill && refusesUnpresentedRestartLocked(channelId)) return null
             val startEpoch = presentationEpoch.snapshot()
             try {
                 playLive(
@@ -2664,7 +2703,7 @@ class AppPlaybackRuntime(
                     viewerRetry = viewerRetry,
                     stillEligible = stillEligible,
                     publishRetryStarting = publishRetryStarting,
-                )
+                ).also { if (!refill) liveRecovery.noteRetuneLocked(it) }
             } finally {
                 settleCancelledStartLocked(startEpoch, generation)
             }
@@ -3235,8 +3274,10 @@ class AppPlaybackRuntime(
         fence: LiveRecoveryFence, playWhenReady: Boolean = true,
         decoderRetryArrival: Long? = null,
     ): PlaybackTargetResult? {
+        // Every live retune (recovery, stall, decoder or tunnelling retry) counts against a start
+        // that has not presented, and none installs it past its limit.
         if (recoveryPlaybackBlocked(fence.targetEpoch, allowPaused = !playWhenReady) ||
-            !liveRecoveryFenceMatches(fence)
+            !liveRecoveryFenceMatches(fence) || refusesUnpresentedRestartLocked(fence.selection.channelId)
         ) return null
         return playLive(
             channelId = fence.selection.channelId,
@@ -3248,7 +3289,7 @@ class AppPlaybackRuntime(
             // A reconnect retry stays within the profile its retune was admitted for.
             reconnectGeneration = activeLiveProfileGeneration.takeIf { reconnectRecoveryEpoch == fence.targetEpoch },
             decoderRetryArrival = decoderRetryArrival,
-        )
+        ).also(liveRecovery::noteRetuneLocked)
     }
 
     /**
@@ -3447,15 +3488,29 @@ class AppPlaybackRuntime(
      */
     private suspend fun publishRecoveryExhausted(
         recoveryReason: PlaybackRecoveryReason,
+        target: AppPlaybackTarget? = _activeTarget.value,
         preserveInterruptionMute: Boolean = false,
     ) {
-        val target = _activeTarget.value
         val intent = servedIntent.get()
         _liveStartUndisturbed.value = false
         val stopResult = stopPlayback(preserveInterruptionMute = preserveInterruptionMute)
         if (!targetCommands.isOpen()) return
         publishAttributedFailure(recoveryExhaustedState(stopResult, recoveryReason, target), intent)
         presentation.publishDiagnostics()
+    }
+
+    /**
+     * An automatic start (a resume, a reconnect, the screen's retry) of a start that has taken its
+     * unpresented retunes installs nothing: it fails as that start's recovery did, and a failure
+     * already shown for [channelId] stays. Only the viewer's start or Retry refills it.
+     */
+    private suspend fun refusesUnpresentedRestartLocked(channelId: ChannelId): Boolean {
+        if (!liveRecovery.unpresentedLimitReachedLocked()) return false
+        val target = AppPlaybackTarget.Live(channelId)
+        if ((state.value as? AppPlaybackState.Failed)?.target != target) {
+            publishRecoveryExhausted(PlaybackRecoveryReason.LIVE_ENDED, target)
+        }
+        return true
     }
 
     private fun watchForStall() {
@@ -4067,12 +4122,16 @@ class AppPlaybackRuntime(
                 fun stillEligible() = intent == null ||
                     intent == playbackRequests.get() && !isPlaybackIntentStopped(intent)
                 if (!stillEligible()) return@resume
+                // Simple mode keeps trying: coming back to it is a new start with a fresh budget.
+                if (intent != null) liveRecovery.resetBackoffLocked()
+                else if (refusesUnpresentedRestartLocked(channelId)) return@resume
                 if (_activeTarget.value != null) stopPlayback()
                 if (!stillEligible()) return@resume
                 presentation.beginChannelStart(livePlayerOwner)
                 lastLiveChannelId = channelId
-                playLive(channelId = channelId, recovering = false,
+                val result = playLive(channelId = channelId, recovering = false,
                     servedGeneration = intent, stillEligible = ::stillEligible)
+                if (intent == null) liveRecovery.noteRetuneLocked(result)
             },
             resumeRecording = ::resumeBackgroundRecordingLocked,
             keepLive = ::keepLiveLocked,

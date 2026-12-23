@@ -30,10 +30,22 @@ between releases.
    older, uninstall it first. The companion took over its app ID, and
    installing over it would keep the old app's data.
 2. Install Tvheadend Player and connect it to your server.
-3. Get `tvheadend-player-<version>-appliance.apk` from the
+3. Install `tvheadend-player-<version>-appliance.apk` from the
    [latest release](https://github.com/bernhardberger/tvheadend-player/releases/latest)
-   onto the TV and install it, with a downloader app, a file manager or
-   `adb install` from a computer.
+   with [Obtainium](https://github.com/ImranR98/Obtainium) or `adb install`
+   from a computer. Obtainium isn't on Google Play: install it with
+   Downloader from
+   `https://github.com/ImranR98/Obtainium/releases/latest/download/app-release.apk`.
+   In Obtainium, choose *Add app*, enter
+   `https://github.com/bernhardberger/tvheadend-player` and pick the
+   `-appliance.apk` when it asks. Let Obtainium install apps when the TV asks;
+   on some TVs this opens a list of all apps, where you turn on Obtainium.
+
+   Downloader (code 7180979) or a file manager can install the companion too.
+   On Android 13 and later, Android then blocks its accessibility service, so
+   it can't open Tvheadend Player when the TV wakes or take over buttons until
+   you lift the block (see [Restricted by Android](#if-the-companion-says-restricted-by-android)).
+   The home app and updates work either way.
 4. Open Tvheadend Player Appliance from the app list. It shows what's still
    missing, and each row opens the Android settings page you need.
 5. Turn on the accessibility service *Tvheadend Player appliance entry*.
@@ -66,9 +78,34 @@ another function uses, and it moves over.
 
 ## Updates
 
-The companion checks the GitHub releases and, with *Automatic updates* on,
-installs a new release only while the TV is in standby. *Check for updates*
-looks right away, and *Update now* installs a waiting update straight away.
+The companion checks GitHub for updates to itself and a sideloaded player.
+If you installed the player from Google Play, Google Play keeps it up to date.
+Automatic checks and installs run only while the TV is in standby.
+Press either app's update row to check and install a newer version
+right away. The companion installs it silently when Android allows it;
+otherwise, choose *Update now* and confirm when prompted.
+Turn on *Include pre-releases* to check for pre-releases for both apps.
+
+## If the companion says Restricted by Android
+
+From Android 13, Android doesn't let an app installed from a downloaded APK
+file turn on an accessibility service, and TVs usually have no setting to
+allow it. We have seen this with Downloader on a Sony Bravia 8 (Android 14);
+browsers and most file managers install the same way. Updating the
+companion that way sets the restriction again and switches the service off.
+Obtainium, `adb install` and the companion's own updates don't.
+
+It takes two ADB commands from a computer. Turn on debugging in the TV's
+developer options, then run:
+
+```sh
+adb connect <tv-address>
+adb shell cmd appops set at.bernhardberger.tvhplayer.appliance ACCESS_RESTRICTED_SETTINGS allow
+```
+
+Then turn the service on. Without a computer, uninstall the companion and
+install it again with Obtainium. Installing over the restricted app doesn't
+help; uninstall it first.
 
 ## If the companion says Blocked
 

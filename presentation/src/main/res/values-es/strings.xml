@@ -399,6 +399,9 @@
     <string name="settings_general">General</string>
     <string name="settings_channel_numbers">Números de canal</string>
     <string name="settings_channel_numbers_help">Desactiva si tu mando no tiene teclas numéricas</string>
+    <string name="settings_guide_program_selection">Selección de programas en la guía</string>
+    <string name="settings_guide_program_selection_help">Elige qué ocurre al seleccionar un programa que se está emitiendo.</string>
+    <string name="settings_guide_show_details">Mostrar detalles</string>
     <string name="settings_channel_tags_nav">Grupos de canales</string>
     <string name="settings_channel_tags_last_enabled">Obligatorio: al menos un grupo debe seguir activado</string>
     <string name="player_info">Info</string>
@@ -915,6 +918,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d canales</string>
     <string name="track_clear_dialogue">Diálogos claros</string>
+    <string name="track_captions">Subtítulos para sordos</string>
     <string name="timeshift_behind_live">%1$s por detrás del directo</string>
     <string name="timeshift_reconnect_live">El servidor no pudo confirmar la posición anterior. Se ha vuelto a la televisión en directo.</string>
     <string name="timeshift_unavailable">La reproducción en diferido no está disponible para este servidor o perfil de transmisión</string>

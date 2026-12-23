@@ -109,11 +109,12 @@ internal fun ProgrammePanePicture(
     Box(modifier.clip(MaterialTheme.shapes.small).background(TvSurfaceColors.containerLowest)) {
         if (model == null || load.needsFallback) {
             // The logo cards' ambient colour; with no text on it, it keeps its strength to the bottom.
-            if (accent != null) ChannelAccentFill(logo, accent, Modifier.fillMaxSize(), bottomShare = 1f)
+            val target = accent?.let { rememberChannelAccentTarget(logo, it) }
+            if (target != null) ChannelAccentFill(target, Modifier.fillMaxSize(), bottomShare = 1f)
             PiconBox(logo,
                 Modifier.align(Alignment.Center).fillMaxWidth(PictureLogoWidthFraction).fillMaxHeight(PictureLogoHeightFraction)
                     .testTag(logoTag),
-                ground = if (accent != null) channelAccentGround(logo, accent, depth = 0.5f, bottomShare = 1f)
+                ground = if (target != null) channelAccentGround(target, depth = 0.5f, bottomShare = 1f)
                     else TvSurfaceColors.containerLowest)
         }
         if (model != null && !load.failed) {

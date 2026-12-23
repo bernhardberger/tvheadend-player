@@ -111,6 +111,30 @@ class StallWatchdogRuntimeTest {
         assertEquals(AppPlaybackTarget.Live(ChannelId(1)), runtime.activeTarget.value)
     }
 
+    // A stall retune counts like any live retune: a start that never presented gets no third.
+    @Test fun aStallPastTheUnpresentedRetuneLimitFailsWithoutRetuning() = exercise(PlaybackRuntimePolicy.fromPlayerSettings()) {
+        live()
+        for (delayMillis in listOf(0L, 2_000L)) {
+            val subscribes = connection.subscribeCount
+            runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
+            if (delayMillis > 0) {
+                await { (runtime.state.value as? AppPlaybackState.Recovering)?.retryDelayMillis == delayMillis }
+                scheduler.advanceTimeBy(delayMillis + 1)
+            }
+            await { connection.subscribeCount > subscribes }
+            connection.awaitCollectionRegistered()
+            startSubscription()
+            await { runtime.activeTarget.value != null && runtime.state.value !is AppPlaybackState.Recovering }
+        }
+        val subscribes = connection.subscribeCount
+        stuckBuffering()
+        idleFor(STALL_BUFFERING_MILLIS + 2 * STALL_POLL_MILLIS)
+        await { runtime.state.value is AppPlaybackState.Failed }
+        settle()
+        assertEquals(subscribes, connection.subscribeCount)
+        assertNull(runtime.activeTarget.value)
+    }
+
     @Test fun aSecondLiveStallWithinTheWindowFailsInsteadOfRetuningAgain() = exercise(PlaybackRuntimePolicy.fromPlayerSettings()) {
         live()
         val subscribes = connection.subscribeCount

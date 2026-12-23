@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.5.13
+
+- OK works on the highlighted program right after you enter the Guide from the side menu. Before, it did nothing until you moved to another program and back (#61).
+- With the side menu open, GUIDE and DVR always move the highlight into the page. From *Settings* it stayed in the menu, and from *Channels* it could disappear.
+
+## 0.5.12
+
+- When you open the Guide during live TV, the highlight now lands on the program you're watching if the channel is in the selected group. Press Up or Down to browse nearby channels right away (#60).
+
+## 0.5.11
+
+- Press GUIDE in the Guide or DVR in Recordings to return to the channel or recording you were watching. A paused recording stays paused. If nothing is playing, you stay on the page (#59).
+- With the side menu open, GUIDE and DVR take you into their respective pages. You can also press OK on *Guide* or *Recordings* to enter the page.
+
+## 0.5.10
+
+### Guide
+
+- To watch a program that's on now with one press of OK, choose *Start watching* under *Settings → General → Program selection in the Guide*. OK still opens details for past and upcoming programs (#56).
+- If you leave the Guide open overnight, it jumps back to what's on now once the old listings expire (#58).
+- After standby, the player reconnects if Tvheadend stops responding and requests missing listings for programs that are on now.
+
+### Playback
+
+- On servers that send the extra track information, you can tell captions apart from regular subtitles and see teletext page numbers. The player skips narration tracks that need to be mixed with the main audio.
+- In *Stats for nerds → Stream path + debug details*, live TV now shows the DVB component tags, subtitle types and teletext pages that Tvheadend reports.
+
+### Appliance companion
+
+- Fixed a crash on startup when Android 16 blocks the companion from checking whether accessibility settings are restricted.
+
+## 0.5.9
+
+### Player
+
+- GUIDE now opens the Guide during live TV too, from the remote and through the Appliance companion. The channel's schedule stays on the *Schedule* button in the controls (#53).
+- When the server never sends a channel's first picture, the player no longer stays on *Starting* forever. After two more tries, about a minute, it stops and says *Playback stopped*, and Retry starts the channel again.
+- While a channel is starting, CH+ and CH−, the number keys and GUIDE already work, so you can switch to another channel without waiting for this one.
+
+### Everywhere
+
+- When Channels opens before the channel list has loaded, or the list changes while it loads, focus still lands on the first channel.
+- A new timer while the channel list is missing shows *No channels* with *Done* focused, instead of an empty list.
+- When the Guide jumps back to now and there's nothing to show at that time, focus goes to the date.
+- On the page after switching servers, Left moves between its buttons again.
+- With a right-to-left system language, Settings, archive folders, Airings, program details, the side menu's playback controls, the error screen's buttons and the *Problems* list in Recordings follow the reading direction, and long titles show in full.
+
+### Appliance companion
+
+- The companion now also keeps Tvheadend Player up to date when you installed it from GitHub. If you installed the player from Google Play, Google Play keeps updating it. Automatic updates run while the TV is in standby; each app's update row checks and installs right away. *Include pre-releases* applies to both apps (#54).
+- If Android blocks the companion's accessibility service because it was installed from a downloaded APK, the companion says *Restricted by Android* and shows the two ADB commands that lift the block (#52).
+- The companion now has the same version number as the player, starting with 0.5.9.
+
 ## 0.5.8
 
 ### Player

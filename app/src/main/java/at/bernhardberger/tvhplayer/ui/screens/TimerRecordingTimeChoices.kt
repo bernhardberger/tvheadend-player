@@ -29,7 +29,8 @@ internal fun TimerRecordingChannelTime(state: TimerRecordingEditorState, channel
     GuidedStepAction(stringResource(R.string.autorec_editor_channel),
         {
             val channel = state.draft.channelId ?: channels.firstOrNull()?.id
-            state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL, channel?.let { "channel-${it.value}" } ?: "done")
+            val row = channel?.let { "channel-${it.value}" } ?: "done"
+            state.navigation.open(AutomaticRecordingEditorLevel.CHANNEL, row)
         },
         editorRowModifier(state.navigation, "channel"),
         subtitleMaxLines = 2, subtitle = timerChannelLabel(state.draft, channels),

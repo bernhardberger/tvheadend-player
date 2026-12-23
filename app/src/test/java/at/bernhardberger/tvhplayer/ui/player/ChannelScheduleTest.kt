@@ -34,15 +34,9 @@ class ChannelScheduleTest {
         assertNull(scheduleInitialEvent(emptyList(), 25, 25))
     }
 
-    @Test fun guideOwnsTheCycleAndBackRestoresInvokingAction() = runTest {
+    @Test fun sheetOwnsBackAndClosingRestoresScheduleAction() = runTest {
         val layers = LivePlayerLayerState(this, autoHideTimeoutMillis = 5000)
-        layers.showControls()
-        layers.onActionFocused("player-settings")
-        assertTrue(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true))!!)
-        assertTrue(layers.scheduleOpen)
-        assertTrue(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true, 1))!!)
-        assertTrue(layers.scheduleOpen)
-        assertTrue(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, false))!!)
+        layers.openSchedule()
         assertEquals(PlayerForegroundLayer.SCHEDULE, playerForegroundLayer(layers.foregroundContext()))
         assertFalse(playerRootFocusRequired(PlayerForegroundLayer.SCHEDULE))
         assertEquals(PlayerBackAction.CLOSE_SCHEDULE, playerBackAction(PlayerSurface.LIVE, PlayerForegroundLayer.SCHEDULE))
@@ -55,12 +49,12 @@ class ChannelScheduleTest {
         assertNull(layers.core.revealingKeyCode)
         layers.closeSchedule()
         assertFalse(layers.scheduleOpen)
-        assertEquals("player-settings", layers.core.restoreControl)
+        assertEquals("player-schedule", layers.core.restoreControl)
         assertTrue(layers.core.chrome.controlsVisible)
         layers.dispose()
     }
 
-    @Test fun detailsBackKeepsPanelAndZapOrGuideClosesIt() = runTest {
+    @Test fun detailsBackKeepsPanelAndChannelOrDigitKeysCloseIt() = runTest {
         val layers = LivePlayerLayerState(this, autoHideTimeoutMillis = 5000)
         layers.openSchedule()
         layers.showScheduleDetails(event(1, 0, 10))
@@ -73,9 +67,6 @@ class ChannelScheduleTest {
         assertFalse(layers.scheduleOpen)
         layers.openSchedule()
         assertNull(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_1, true)))
-        assertFalse(layers.scheduleOpen)
-        layers.openSchedule()
-        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true))
         assertFalse(layers.scheduleOpen)
         layers.dispose()
     }
@@ -111,12 +102,12 @@ class ChannelScheduleTest {
         val layers = LivePlayerLayerState(this, 5000)
         var prepared = 0
         for (layer in listOf(PlayerForegroundLayer.RECOVERY, PlayerForegroundLayer.TERMINAL_ERROR, PlayerForegroundLayer.CONFIRMATION)) {
-            assertTrue(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true), layer) { prepared++ }!!)
+            assertTrue(layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true), layer, { prepared++ }, guideOpensSchedule = true)!!)
             assertFalse(layers.scheduleOpen)
         }
-        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true)) { prepared++ }
-        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true, 1)) { prepared++ }
-        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, false)) { prepared++ }
+        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true), prepare = { prepared++ }, guideOpensSchedule = true)
+        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true, 1), prepare = { prepared++ }, guideOpensSchedule = true)
+        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, false), prepare = { prepared++ }, guideOpensSchedule = true)
         assertEquals(1, prepared)
         layers.dispose()
     }
@@ -124,7 +115,7 @@ class ChannelScheduleTest {
     @Test fun guideFromInfoReturnsToTheCoveredLayerButOptionsRemainModal() = runTest {
         val layers = LivePlayerLayerState(this, 5000)
         layers.openInfo(fromKey = true)
-        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true))
+        layers.handleScheduleKey(key(AndroidKeyEvent.KEYCODE_GUIDE, true), guideOpensSchedule = true)
         assertTrue(layers.scheduleOpen)
         assertFalse(layers.core.infoOpen)
         layers.closeSchedule()
@@ -136,7 +127,8 @@ class ChannelScheduleTest {
             if (quick) layers.core.showQuickList(page) else layers.core.showOptionsPage(page)
             for (event in listOf(key(AndroidKeyEvent.KEYCODE_GUIDE, true),
                     key(AndroidKeyEvent.KEYCODE_GUIDE, true, 1), key(AndroidKeyEvent.KEYCODE_GUIDE, false))) {
-                assertEquals(true, layers.handleScheduleKey(event) { error("Modal GUIDE must not prepare Schedule") })
+                assertEquals(true, layers.handleScheduleKey(event,
+                    prepare = { error("Modal GUIDE must not prepare Schedule") }, guideOpensSchedule = true))
                 assertFalse(layers.scheduleOpen)
                 assertEquals(page, layers.core.optionsPage)
                 assertEquals(quick, layers.core.optionsQuickList)
@@ -163,7 +155,7 @@ class ChannelScheduleTest {
 
     @Test fun remoteOverlayBackPreservesBareOrControlsOriginAndRestartsTimer() = runTest {
         for (controls in listOf(false, true)) {
-            for (code in listOf(AndroidKeyEvent.KEYCODE_INFO, AndroidKeyEvent.KEYCODE_GUIDE,
+            for (code in listOf(AndroidKeyEvent.KEYCODE_INFO,
                     AndroidKeyEvent.KEYCODE_TV_CONTENTS_MENU, AndroidKeyEvent.KEYCODE_TV_NUMBER_ENTRY,
                     AndroidKeyEvent.KEYCODE_BOOKMARK)) {
                 val layers = LivePlayerLayerState(this, 5000)
@@ -171,13 +163,11 @@ class ChannelScheduleTest {
                 layers.core.chrome.updateAutoHideEligibility(true)
                 when (code) {
                     AndroidKeyEvent.KEYCODE_INFO -> layers.openInfo(fromKey = true)
-                    AndroidKeyEvent.KEYCODE_GUIDE -> layers.openSchedule(fromKey = true)
                     else -> layers.openChannelDrawer(fromKey = true)
                 }
                 testScheduler.advanceTimeBy(6000)
                 when (code) {
                     AndroidKeyEvent.KEYCODE_INFO -> layers.closeInfo()
-                    AndroidKeyEvent.KEYCODE_GUIDE -> layers.closeSchedule()
                     else -> layers.dismissChannelDrawer()
                 }
                 assertEquals("key=$code", controls, layers.core.chrome.controlsVisible)

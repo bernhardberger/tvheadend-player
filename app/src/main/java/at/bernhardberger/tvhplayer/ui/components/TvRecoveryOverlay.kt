@@ -256,7 +256,11 @@ fun TvRecoveryOverlay(
                                 .focusRequester(buttonFocus[index])
                                 .focusProperties {
                                     start = if (index > 0) buttonFocus[index - 1] else leadingExit
-                                    end = if (index < buttons.lastIndex) buttonFocus[index + 1] else FocusRequester.Cancel
+                                    end = if (index < buttons.lastIndex) {
+                                        buttonFocus[index + 1]
+                                    } else {
+                                        FocusRequester.Cancel
+                                    }
                                     up = upExit
                                     down = FocusRequester.Cancel
                                 }

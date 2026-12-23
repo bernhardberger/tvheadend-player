@@ -380,6 +380,9 @@
     <string name="settings_general">Genel</string>
     <string name="settings_channel_numbers">Kanal numaraları</string>
     <string name="settings_channel_numbers_help">Kumandanızda rakam tuşları yoksa kapatın</string>
+    <string name="settings_guide_program_selection">Rehberde program seçimi</string>
+    <string name="settings_guide_program_selection_help">Yayında olan bir programı seçtiğinizde ne olacağını belirleyin.</string>
+    <string name="settings_guide_show_details">Ayrıntıları göster</string>
     <string name="settings_channel_tags_nav">Kanal grupları</string>
     <string name="settings_channel_tags_last_enabled">Gerekli — en az bir grup açık kalmalıdır</string>
     <string name="player_info">Bilgi</string>
@@ -880,6 +883,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">%1$d ses kanalı</string>
     <string name="track_clear_dialogue">Net konuşma</string>
+    <string name="track_captions">İşitme engelliler için altyazı</string>
     <string name="timeshift_behind_live">Canlı yayının %1$s gerisinde</string>
     <string name="timeshift_reconnect_live">Sunucu önceki konumu doğrulayamadı. Canlı TV yayınına dönüldü.</string>
     <string name="timeshift_unavailable">Bu sunucu veya akış profili için zaman kaydırma kullanılamıyor</string>

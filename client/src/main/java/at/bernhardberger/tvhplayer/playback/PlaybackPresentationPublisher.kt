@@ -48,6 +48,8 @@ internal class PlaybackPresentationPublisher(
     private val targetInstallationInProgress: () -> Boolean,
     private val publishPlayerErrorFromPlayer: () -> Unit,
     private val onPlayerPresented: () -> Unit,
+    /** The active target showed its first frame, or plays its audio without video (radio). */
+    private val onTargetPresented: () -> Unit,
     private val elapsedRealtime: () -> Long,
     private val stallRecoveries: () -> Int,
     private val freshDecoderPerZap: () -> Boolean,
@@ -192,7 +194,10 @@ internal class PlaybackPresentationPublisher(
             if (player.playerError != null) return@runIfOpen
             if (tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO && it.isSelected } &&
                 tracks.groups.none { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
-            ) endChannelStart()
+            ) {
+                endChannelStart()
+                onTargetPresented()
+            }
         }
     }
 
@@ -452,6 +457,7 @@ internal class PlaybackPresentationPublisher(
             if (epoch == activeTargetEpoch() && epoch == _videoPresentation.value.epoch) {
                 _videoPresentation.value = _videoPresentation.value.copy(channelStartAtMillis = null)
             }
+            if (epoch == activeTargetEpoch()) onTargetPresented()
         }
         if (policy.trace.enabled && !targetFrameRendered && epoch == activeTargetEpoch()) {
             val live = livePlaybackObservation.value as? LivePlaybackObservation.Active

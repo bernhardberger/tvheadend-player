@@ -317,7 +317,7 @@ internal fun TimelineChannelRow(
     coveragePending: Boolean,
     recordingForEvent: (EpgEventEntry) -> DvrEntry?,
     onFocused: (EpgEventEntry) -> Unit,
-    onOpenDetails: (EpgEventEntry) -> Unit,
+    onSelectProgramme: (EpgEventEntry) -> Unit,
     onOpenContextMenu: ((EpgEventEntry) -> Unit)? = null,
     visibleRowWidthPx: Int? = null,
     focusStartInset: Dp = 0.dp,
@@ -414,23 +414,8 @@ internal fun TimelineChannelRow(
                             }
                         }
                     }
-                    TimelineProgrammeCell(
-                        event = event,
-                        channel = channel,
-                        recording = recordingForEvent(event),
-                        nowSec = nowSec,
-                        formattingZone = formattingZone,
-                        selected = isFocusTarget,
-                        focusRequester = focusRequester,
-                        onFocused = { onFocused(event) },
-                        onOpenDetails = { onOpenDetails(event) },
-                        onOpenContextMenu = onOpenContextMenu?.let { open -> { open(event) } },
-                        rows = rows,
-                        genre = genre,
-                        genreColors = genreColors,
-                        outsideGenre = outsideGenre,
-                        contentStartInset = contentInset,
-                        playback = if (event.id == playingEventId) channelPlayback else ChannelPlaybackIndicator.NONE,
+                    // Pan the box so overlapping programmes can skip recomposition.
+                    Box(
                         modifier = Modifier
                             .align(AbsoluteAlignment.TopLeft)
                             .absoluteOffset(x = start)
@@ -439,7 +424,27 @@ internal fun TimelineChannelRow(
                             .width(width)
                             .fillMaxHeight()
                             .profileViewportItem { "guideCell:$channelIndex:${event.id.value}" },
-                    )
+                    ) {
+                        TimelineProgrammeCell(
+                            event = event,
+                            channel = channel,
+                            recording = recordingForEvent(event),
+                            nowSec = nowSec,
+                            formattingZone = formattingZone,
+                            selected = isFocusTarget,
+                            focusRequester = focusRequester,
+                            onFocused = { onFocused(event) },
+                            onSelectProgramme = { onSelectProgramme(event) },
+                            onOpenContextMenu = onOpenContextMenu?.let { open -> { open(event) } },
+                            rows = rows,
+                            genre = genre,
+                            genreColors = genreColors,
+                            outsideGenre = outsideGenre,
+                            contentStartInset = contentInset,
+                            playback = if (event.id == playingEventId) channelPlayback
+                                else ChannelPlaybackIndicator.NONE,
+                        )
+                    }
                 }
             }
 
@@ -569,8 +574,7 @@ internal fun TimelineProgrammeCell(
     selected: Boolean,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
-    onOpenDetails: () -> Unit,
-    modifier: Modifier,
+    onSelectProgramme: () -> Unit,
     onOpenContextMenu: (() -> Unit)? = null,
     rows: GuideRows = GuideRows.REGULAR,
     genre: ProgrammeCategory = ProgrammeCategory.ALL,
@@ -627,94 +631,92 @@ internal fun TimelineProgrammeCell(
         DvrEntryState.MISSED -> R.string.recording_notice_missed
         else -> null
     }
-    Box(modifier = modifier) {
-        // Recordings carry their mark at the right end of the title line, as channel and Recordings
-        // rows do: the title ellipsizes first and the time line keeps its width. Cancelled and invalid
-        // ones carry none, which keeps the grid quiet.
-        val headline: @Composable () -> Unit = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = contentAlpha.padding(start = contentStartInset),
-            ) {
-                Text(
-                    // Always render a label so no focusable cell is visually blank.
-                    text = event.title.orEmpty(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = titleStyle,
-                    modifier = Modifier.weight(1f, fill = false),
+    // Recordings carry their mark at the right end of the title line, as channel and Recordings
+    // rows do: the title ellipsizes first and the time line keeps its width. Cancelled and invalid
+    // ones carry none, which keeps the grid quiet.
+    val headline: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = contentAlpha.padding(start = contentStartInset),
+        ) {
+            Text(
+                // Always render a label so no focusable cell is visually blank.
+                text = event.title.orEmpty(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = titleStyle,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ChannelPlaybackMarker(playback, Modifier.markAtFullSizeOrNone(markSize), size = markSize)
+            // Focus keeps the cell's dark fill, so both marks keep their unfocused colors.
+            if (markState != null) {
+                RecordingStatusIndicator(
+                    state = markState,
+                    rule = recording?.rule,
+                    modifier = Modifier.markAtFullSizeOrNone(markSize).testTag("guide-cell-recording-mark"),
+                    textStyle = titleStyle,
                 )
-                ChannelPlaybackMarker(playback, Modifier.markAtFullSizeOrNone(markSize), size = markSize)
-                // Focus keeps the cell's dark fill, so both marks keep their unfocused colors.
-                if (markState != null) {
-                    RecordingStatusIndicator(
-                        state = markState,
-                        rule = recording?.rule,
-                        modifier = Modifier.markAtFullSizeOrNone(markSize).testTag("guide-cell-recording-mark"),
-                        textStyle = titleStyle,
-                    )
-                }
-                if (failed != null) {
-                    Icon(
-                        painter = painterResource(AppR.drawable.ic_error_outlined),
-                        // The dot of a running recording already names its errors.
-                        contentDescription = stringResource(failed).takeIf { markState == null },
-                        modifier = Modifier.markAtFullSizeOrNone(markSize)
-                            .size(markSize).testTag("guide-cell-failed-mark"),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
+            }
+            if (failed != null) {
+                Icon(
+                    painter = painterResource(AppR.drawable.ic_error_outlined),
+                    // The dot of a running recording already names its errors.
+                    contentDescription = stringResource(failed).takeIf { markState == null },
+                    modifier = Modifier.markAtFullSizeOrNone(markSize)
+                        .size(markSize).testTag("guide-cell-failed-mark"),
+                    tint = MaterialTheme.colorScheme.error,
+                )
             }
         }
-        // Dense rows leave the start time to the ruler and the headline; the description still reads it.
-        val supporting: (@Composable () -> Unit)? = if (rows == GuideRows.DENSE) null else {
-            { ProgrammeStartText(start = startTime, modifier = contentAlpha.padding(start = contentStartInset)) }
-        }
-        val cellModifier = Modifier
-            .tabFocus()
-            .fillMaxSize()
-            .padding(horizontal = TvSpacing4 / 2)
-            // The cell's own fill, which focus keeps: the focused container is transparent.
-            .background((colors?.tint ?: TvSurfaceColors.containerHigh).copy(alpha = TvPanelDenseAlpha), MaterialTheme.shapes.small)
-            .focusRequester(focusRequester)
-            .then(contextMenu.modifier)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .semantics {
-                contentDescription = cellDescription
-                if (outsideState != null) stateDescription = outsideState
-            }
-        // Focus keeps the cell's fill and light content and adds a ring in the cell's shape. The cell
-        // does not scale, so it never grows over its neighbours.
-        val onCell = MaterialTheme.colorScheme.onSurface
-        val itemColors = ListItemDefaults.colors(
-            focusedContainerColor = Color.Transparent, focusedContentColor = onCell,
-            pressedContainerColor = Color.Transparent, pressedContentColor = onCell,
-            focusedSelectedContainerColor = Color.Transparent, focusedSelectedContentColor = onCell,
-            pressedSelectedContainerColor = Color.Transparent, pressedSelectedContentColor = onCell,
-        )
-        // The library centers the stroke on the outline; the negative inset moves it inside the cell.
-        val ring = Border(BorderStroke(GuideFocusRingWidth, onCell), inset = -GuideFocusRingWidth / 2,
-            shape = MaterialTheme.shapes.small)
-        val itemBorder = ListItemDefaults.border(
-            focusedBorder = ring, pressedBorder = ring, focusedSelectedBorder = ring, pressedSelectedBorder = ring,
-        )
-        val itemShape = ListItemDefaults.shape(MaterialTheme.shapes.small)
-        DenseListItem(
-            selected = selected,
-            onClick = onOpenDetails,
-            onLongClick = contextMenu.onLongClick,
-            headlineContent = headline,
-            supportingContent = supporting,
-            colors = itemColors,
-            scale = GuideCellScale,
-            border = itemBorder,
-            shape = itemShape,
-            modifier = cellModifier,
-        )
     }
+    // Dense rows leave the start time to the ruler and the headline; the description still reads it.
+    val supporting: (@Composable () -> Unit)? = if (rows == GuideRows.DENSE) null else {
+        { ProgrammeStartText(start = startTime, modifier = contentAlpha.padding(start = contentStartInset)) }
+    }
+    val cellModifier = Modifier
+        .tabFocus()
+        .fillMaxSize()
+        .padding(horizontal = TvSpacing4 / 2)
+        // The cell's own fill, which focus keeps: the focused container is transparent.
+        .background((colors?.tint ?: TvSurfaceColors.containerHigh).copy(alpha = TvPanelDenseAlpha), MaterialTheme.shapes.small)
+        .focusRequester(focusRequester)
+        .then(contextMenu.modifier)
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) onFocused()
+        }
+        .semantics {
+            contentDescription = cellDescription
+            if (outsideState != null) stateDescription = outsideState
+        }
+    // Focus keeps the cell's fill and light content and adds a ring in the cell's shape. The cell
+    // does not scale, so it never grows over its neighbours.
+    val onCell = MaterialTheme.colorScheme.onSurface
+    val itemColors = ListItemDefaults.colors(
+        focusedContainerColor = Color.Transparent, focusedContentColor = onCell,
+        pressedContainerColor = Color.Transparent, pressedContentColor = onCell,
+        focusedSelectedContainerColor = Color.Transparent, focusedSelectedContentColor = onCell,
+        pressedSelectedContainerColor = Color.Transparent, pressedSelectedContentColor = onCell,
+    )
+    // The library centers the stroke on the outline; the negative inset moves it inside the cell.
+    val ring = Border(BorderStroke(GuideFocusRingWidth, onCell), inset = -GuideFocusRingWidth / 2,
+        shape = MaterialTheme.shapes.small)
+    val itemBorder = ListItemDefaults.border(
+        focusedBorder = ring, pressedBorder = ring, focusedSelectedBorder = ring, pressedSelectedBorder = ring,
+    )
+    val itemShape = ListItemDefaults.shape(MaterialTheme.shapes.small)
+    DenseListItem(
+        selected = selected,
+        onClick = onSelectProgramme,
+        onLongClick = contextMenu.onLongClick,
+        headlineContent = headline,
+        supportingContent = supporting,
+        colors = itemColors,
+        scale = GuideCellScale,
+        border = itemBorder,
+        shape = itemShape,
+        modifier = cellModifier,
+    )
 }
 
 /** The now pill's side padding, and how far it sits above the labels' centre line. */

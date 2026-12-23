@@ -77,15 +77,26 @@ in place to the companion and keeps its app-private data.
   shows whether the accessibility service is on. The accessibility disclosure
   lives on the companion screen, next to the service it describes.
 
-The companion checks GitHub's latest published release, validates `SHA256SUMS`,
-and installs only a newer APK for its own package signed by its current certificate.
+The companion checks GitHub for updates to itself and a sideloaded player. It
+skips a missing player and leaves a Google Play-managed player to Google Play.
+Each APK must match its `SHA256SUMS` entry, target the installed package, have
+a higher version code and match the installed APK's exact signer set.
 Automatic updates default on: screen-off schedules one network-constrained job,
-checks are at least six hours apart, and installation is deferred if the TV wakes.
-The companion screen offers the automatic-update switch and one update row that
-checks, shows installed and latest versions with the last result, and becomes
-Update now when a newer release is waiting. Android's install-unknown-apps grant is required; any
-installer confirmation waits for a manual Update now on that screen. A self-update
-does not launch the player when accessibility reconnects, or while the screen is off.
+checks are at least six hours apart per app, and installation is deferred if
+the TV wakes. The job normally checks the player first; after a player install
+it checks the companion in the same standby. When an automatic player run ends
+without the companion check, the next standby starts with the companion, and
+this turn survives process death. The job only downloads and installs a player
+update in standby on Android 12 or later when the companion is the player's
+installer of record. Otherwise it offers the update on the player row and
+continues to the companion check. If Android asks for a confirmation that
+standby can't give, the row offers **Update now** and standby skips that APK.
+The **Include pre-releases** switch is off by
+default and changes the release track for both apps. Each app has its own update
+row for versions, status and manual checks. Android's install-unknown-apps grant
+is required; installer confirmation waits for **Update now** on the affected
+app's row while the companion screen is in the foreground. A self-update does
+not launch the player when accessibility reconnects, or while the screen is off.
 Only the companion has package-install permissions; the player's existing network
 permission is unchanged.
 
@@ -311,11 +322,14 @@ fun adjacentChannelId(
    in the current ordered scope has a positive major channel number; Tvheadend
    reports unnumbered channels as `0`, which counts as unnumbered.
 5. The last successfully selected channel survives process death and reboot.
-6. When startup autoplay is enabled, a fresh app, HOME, boot, wake, or
-   GUIDE-appliance launch waits for connection and channel data, then plays the
+6. When startup autoplay is enabled, a fresh app, HOME, boot, or wake launch
+   waits for connection and channel data, then plays the
    persisted channel or the first channel. When it is disabled, a fresh app
-   opens the normal UI. If playback is already visible, the entry intent must
-   not restart it.
+   opens the normal UI. If playback is already visible, these launches must
+   not restart it. A GUIDE entry opens the Guide instead, including from
+   live playback. Once browsing, forwarded GUIDE and DVR presses follow the
+   same focus rules as the remote keys: enter the page from the drawer or
+   return from that page to active playback.
 7. Back reveals the normal Tvheadend Player UI without an autoplay loop and keeps the
    foreground live or recording session and video surface warm behind a readable
    navigation scrim. Root Back may return to that warm fullscreen session once

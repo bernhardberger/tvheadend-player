@@ -418,6 +418,9 @@
     <string name="settings_general">Obecné</string>
     <string name="settings_channel_numbers">Čísla kanálů</string>
     <string name="settings_channel_numbers_help">Vypni, pokud ovladač nemá číselná tlačítka</string>
+    <string name="settings_guide_program_selection">Výběr pořadu v Programu</string>
+    <string name="settings_guide_program_selection_help">Zvol, co se stane, když vybereš právě vysílaný pořad.</string>
+    <string name="settings_guide_show_details">Zobrazit podrobnosti</string>
     <string name="settings_channel_tags_nav">Skupiny kanálů</string>
     <string name="settings_channel_tags_last_enabled">Povinné — alespoň jedna skupina musí zůstat zapnutá</string>
     <string name="player_info">Informace</string>
@@ -950,6 +953,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Počet kanálů: %1$d</string>
     <string name="track_clear_dialogue">Srozumitelný dialog</string>
+    <string name="track_captions">Titulky pro neslyšící</string>
     <string name="timeshift_behind_live">%1$s za živým vysíláním</string>
     <string name="timeshift_reconnect_live">Server nemohl potvrdit předchozí pozici. Přehrávání se vrátilo k živému vysílání.</string>
     <string name="timeshift_unavailable">Časový posun není pro tento server nebo profil streamu dostupný</string>

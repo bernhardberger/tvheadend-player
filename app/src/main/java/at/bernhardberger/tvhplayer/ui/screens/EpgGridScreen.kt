@@ -17,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import at.bernhardberger.tvheadend.sdk.core.EpgSnapshot
 import at.bernhardberger.tvheadend.sdk.core.EpgRepositoryState
 import at.bernhardberger.tvhplayer.ui.components.BrowsePreparationPending
+import at.bernhardberger.tvhplayer.ui.components.LocalBrowsePreparationContext
 import at.bernhardberger.tvhplayer.ui.components.rememberPreparedBrowseData
 
 import androidx.activity.compose.BackHandler
@@ -133,6 +134,7 @@ import at.bernhardberger.tvhplayer.stores.ChannelSelectionStore
 import at.bernhardberger.tvhplayer.stores.LastPlayedChannelStore
 import at.bernhardberger.tvhplayer.ui.common.AppClock
 import at.bernhardberger.tvhplayer.ui.common.clockWidthSamples
+import at.bernhardberger.tvhplayer.ui.common.isRunning
 import at.bernhardberger.tvhplayer.ui.common.programmeCategoryLabel
 import at.bernhardberger.tvhplayer.ui.tvGenreColors
 import at.bernhardberger.tvhplayer.core.TimelineEpgEventIndex
@@ -155,6 +157,7 @@ import at.bernhardberger.tvhplayer.ui.screens.guide.GuideTimelineBody
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideTimePanel
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideViewOptionsPanel
 import at.bernhardberger.tvhplayer.ui.screens.guide.GuideFilterPanel
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.GuideView
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.ui.TvBrowseLeadingInset
@@ -251,6 +254,16 @@ private data class GuideIndexPresentation(
     val eventIds: Set<EventId>,
 )
 
+// One completed window, read and replaced only on the UI thread. Preparing it
+// never changes the displayed window, requests coverage or moves focus.
+private class GuidePanPreview {
+    var ready: Pair<GuideIndexInput, GuideIndexPresentation>? = null
+
+    fun lookup(input: GuideIndexInput): GuideIndexPresentation? = ready?.takeIf {
+        it.first.events === input.events && it.first == input
+    }?.second
+}
+
 // Bookkeeping only: this is never rendered or accepted as completed positioning.
 private val emptyGuideIndex = TimelineEpgEventIndex(emptyMap(), emptySet())
 
@@ -272,6 +285,7 @@ fun EpgGridScreen(
     initialFocusEnabled: Boolean = true,
     guideActive: Boolean = true,
     view: GuideView = GuideView(),
+    programSelection: GuideProgramSelection = GuideProgramSelection.SHOW_DETAILS,
     genre: ProgrammeCategory = ProgrammeCategory.ALL,
     channelViewModel: ChannelsViewModel,
     selection: ChannelSelectionStore = koinInject(),
@@ -375,15 +389,15 @@ fun EpgGridScreen(
     )
 
     val guideZoneId = remember { ZoneId.systemDefault() }
-    val openedAtSec = remember { System.currentTimeMillis() / 1000L }
-    val coverageWindowBounds = remember(openedAtSec, guideZoneId) {
-        guideWindowBounds(openedAtSec, guideZoneId)
+    val nowSecProvider = rememberCurrentEpochSeconds()
+    // The Guide can stay mounted through standby. Only the hour changes the navigation bounds.
+    val coverageWindowBounds by remember(nowSecProvider, guideZoneId) {
+        derivedStateOf { guideWindowBounds(nowSecProvider(), guideZoneId) }
     }
     val windowBounds = remember(coverageWindowBounds, visibleWindowSec) {
         // Narrower text-driven capacity must not shorten the domain's seven-day horizon.
         coverageWindowBounds.copy(latestStartSec = coverageWindowBounds.latestStartSec + GUIDE_VISIBLE_WINDOW_SEC - visibleWindowSec)
     }
-    val nowSecProvider = rememberCurrentEpochSeconds()
     // Player Back re-enters on the playing channel at wall-clock now. Outside the current
     // scope it keeps the prior browse position instead of changing the scope. Each
     // distinct return is positioned once, when the channel rows are available.
@@ -421,7 +435,7 @@ fun EpgGridScreen(
     var windowStartSec by remember {
         mutableLongStateOf(
             restoredTimelinePosition?.windowStartSec?.takeIf { playerReturnChannelId == null }
-                ?: guideNowWindowStart(openedAtSec, windowBounds, guideZoneId)
+                ?: guideNowWindowStart(nowSecProvider(), windowBounds, guideZoneId)
         )
     }
     val windowEndSec = windowStartSec + visibleWindowSec
@@ -483,7 +497,7 @@ fun EpgGridScreen(
     )
     val preparationAuthority = currentSession ?: observation.epgSnapshotForDisplay
     val indexAuthority = remember(preparationAuthority, windowStartSec) { Any() }
-    val preparedIndex = rememberPreparedBrowseData(preparationAuthority, indexInput, requestKey = indexAuthority) { input ->
+    suspend fun prepareIndex(input: GuideIndexInput): GuideIndexPresentation {
         val preparationContext = currentCoroutineContext()
         val index = profileTrace("P44:guideIndex") {
             indexTimelineEventsByChannel(
@@ -493,9 +507,16 @@ fun EpgGridScreen(
                 ensureActive = { preparationContext.ensureActive() },
             )
         }
-        GuideIndexPresentation(index, index.visibleEventsByChannel.values
-            .flatMapTo(mutableSetOf()) { events -> events.map { it.id } })
+        val eventIds = mutableSetOf<EventId>()
+        index.visibleEventsByChannel.values.forEach { events -> events.mapTo(eventIds) { it.id } }
+        return GuideIndexPresentation(index, eventIds)
     }
+    val worker = LocalBrowsePreparationContext.current
+    val preview = remember(preparationAuthority, worker, indexInput.snapshot) { GuidePanPreview() }
+    val preparedIndex = rememberPreparedBrowseData(
+        preparationAuthority, indexInput, requestKey = indexAuthority,
+        lookup = preview::lookup, prepare = ::prepareIndex,
+    )
     // A completed publication for this window can be displayed even while newer
     // metadata is queued. Requiring the newest revision would starve entry under churn.
     val indexCurrent = preparedIndex?.requestKey == indexAuthority
@@ -585,19 +606,23 @@ fun EpgGridScreen(
     val focusRows = rememberFocusRows()
     @Composable
     fun edgeContent(): Pair<Boolean, Boolean> {
-    val edgeEvents = remember(preparedIndex, orderedChannelIds) {
-        val ids = orderedChannelIds.toSet()
-        preparedIndex?.input?.let { input ->
-            input.events.filter { it.channelId in ids }
-        }.orEmpty()
-    }
-    val earlierContent = edgeEvents.any {
-        it.start.epochSeconds < windowStartSec && it.stop.epochSeconds > windowBounds.earliestStartSec
-    }
-    val laterContent = edgeEvents.any {
-        it.stop.epochSeconds > windowEndSec && it.start.epochSeconds < windowBounds.latestStartSec + visibleWindowSec
-    }
-    return earlierContent to laterContent
+        // A window shift publishes a new index over the same programmes. Only
+        // changes to the displayed catalogue or scope need a fresh full-list filter.
+        val preparedEvents = preparedIndex?.input?.events.orEmpty()
+        val edgeEvents = remember(preparedEvents, orderedChannelIds) {
+            val ids = orderedChannelIds.toSet()
+            preparedEvents.filter { it.channelId in ids }
+        }
+        return remember(edgeEvents, windowBounds, windowStartSec, windowEndSec) {
+            val earlierContent = edgeEvents.any {
+                it.start.epochSeconds < windowStartSec && it.stop.epochSeconds > windowBounds.earliestStartSec
+            }
+            val laterContent = edgeEvents.any {
+                it.stop.epochSeconds > windowEndSec &&
+                    it.start.epochSeconds < windowBounds.latestStartSec + visibleWindowSec
+            }
+            earlierContent to laterContent
+        }
     }
     val (earlierContent, laterContent) = edgeContent()
     val (focusStartInset, focusEndInset) = guideFocusInsets(earlierContent, laterContent, layoutDirection == LayoutDirection.Rtl)
@@ -618,6 +643,26 @@ fun EpgGridScreen(
         focusTrackWidthPx, with(density) { focusStartInset.toPx() }, with(density) { focusEndInset.toPx() },
         windowBounds.earliestStartSec, windowBounds.latestStartSec, nowSecProvider(),
     )
+    LaunchedEffect(
+        preview, indexInput, projectionBehind, selectedTarget, focusRows, mayFocusProgramme,
+        guideActive, focusTrackWidthPx, focusStartInset, focusEndInset,
+    ) {
+        if (projectionBehind || !guideActive || !mayFocusProgramme) return@LaunchedEffect
+        val target = selectedTarget ?: return@LaunchedEffect
+        val row = focusRows.getOrNull(target.channelIndex)?.events?.sortedBy { it.start } ?: return@LaunchedEffect
+        val current = row.indexOfFirst { it.id == target.eventId }
+        if (current < 0) return@LaunchedEffect
+        // Only a neighbour already in this row can pan without a coverage request.
+        val neighbours = listOfNotNull(row.getOrNull(current + 1), row.getOrNull(current - 1))
+        val start = neighbours.firstNotNullOfOrNull { neighbour ->
+            focusWindowFor(neighbour).takeIf { it != indexInput.windowStartSec }
+        } ?: return@LaunchedEffect
+        val next = indexInput.copy(windowStartSec = start, windowEndSec = start + visibleWindowSec)
+        if (preview.lookup(next) == null) {
+            preview.ready = next to withContext(worker) { prepareIndex(next) }
+        }
+    }
+
     fun channelPageRange(channelIndex: Int): IntRange {
         if (channels.isEmpty()) return 0 until 0
         val boundedIndex = channelIndex.coerceIn(channels.indices)
@@ -993,8 +1038,9 @@ fun EpgGridScreen(
         if (target != null && (!waitForEntryProgramme || coverageRequest == null)) {
             selectAtNow(target)
         }
-        // A return that waited for rows reclaims entry from the empty-state fallback.
-        if (playerReturnChannelId != null || genreProgramme != null) programmeFocusOwned = true
+        // Claim focus once on entry, never when a later listing or group change moves the selection.
+        val liveEntry = destinationEntryPending && pendingPlayerReturn == null && channelId == playingChannelId
+        if (liveEntry || playerReturnChannelId != null || genreProgramme != null) programmeFocusOwned = true
         positionedPlayerReturn = pendingPlayerReturn
         pendingRestoredPosition = null
         destinationEntryPending = false
@@ -1524,7 +1570,6 @@ fun EpgGridScreen(
         val preferredChannelId = channels.getOrNull(channelIndex)?.id ?: return
         val boundedTargetSec = windowBounds.constrain(targetSec)
         clearAllCoverage()
-        programmeFocusOwned = true
         pendingInitialChannelIndex = channelIndex
         selectUnanchored(null)
         windowStartSec = boundedTargetSec
@@ -1550,6 +1595,25 @@ fun EpgGridScreen(
         }
         jumpToWindow(guideNowWindowStart(nowSec, windowBounds, guideZoneId), channelId, onNow,
             focusSec = nowSec, atNow = true)
+    }
+
+    fun shouldLeaveExpiredWindow(): Boolean {
+        if (windowStartSec >= windowBounds.earliestStartSec) return false
+        val ready = guideActive && initialPositionDone && currentSession != null && channels.isNotEmpty()
+        val unobstructed = detailsEvent == null && !showTimePanel && openPanel == null
+        // A wholly expired window can move before the listings catch up. For a partial
+        // window, wait for the latest listings before deciding there's nothing left to read.
+        val expired = windowEndSec <= windowBounds.earliestStartSec ||
+            (!projectionBehind && focusRows.all { it.events.isEmpty() })
+        return ready && unobstructed && expired
+    }
+
+    if (shouldLeaveExpiredWindow()) {
+        LaunchedEffect(currentSession, windowStartSec, windowBounds) {
+            // Reconciliation may have picked a different row after the focused cell expired.
+            val lastChannel = lastFocusedEvent?.channelId?.takeIf { it in orderedChannelIds }
+            jumpToNow(lastChannel ?: selectedTarget?.channelIndex?.let(channels::getOrNull)?.id)
+        }
     }
 
     /**
@@ -1599,7 +1663,8 @@ fun EpgGridScreen(
             preparationNavigation.clear()
             return true
         }
-        if (!indexCurrent) {
+        // A second key can arrive after a synchronous pan but before recomposition.
+        if (!indexCurrent || preparedIndex?.input?.windowStartSec != windowStartSec) {
             preparationNavigation.press(direction)
             return true
         }
@@ -1748,13 +1813,15 @@ fun EpgGridScreen(
                 }
                 val event = focusRows.getOrNull(next.channelIndex)?.events
                     ?.firstOrNull { it.id == next.eventId }
-                if (mayFocusProgramme && event != null &&
-                    focusWindowFor(event) == windowStartSec &&
-                    channelListState.layoutInfo.visibleItemsInfo.any { it.index == next.channelIndex }
-                ) {
-                    // Attached, visible cells can accept native focus in this key dispatch.
-                    // Window/coverage/virtualized targets retain the effect-driven handoff.
-                    eventFocusRequesters[next.eventId]?.let { runCatching { it.requestFocus() } }
+                if (mayFocusProgramme && event != null) {
+                    val targetWindow = focusWindowFor(event)
+                    if (targetWindow != windowStartSec) {
+                        // Begin preparing the pan with the selection, rather than spending
+                        // a frame on the old window. The effect still owns focus after it lands.
+                        if (retainGridFocus()) windowStartSec = targetWindow
+                    } else if (next.channelIndex in visibleIndices) {
+                        eventFocusRequesters[next.eventId]?.let { runCatching { it.requestFocus() } }
+                    }
                 }
                 return true
             }
@@ -1832,21 +1899,21 @@ fun EpgGridScreen(
         val settingsScope = rememberCoroutineScope()
         BrowsePreparationPending(initialFocusEnabled, ready = preparedIndex != null,
             onPendingFocus = {
-                // Cold entry starts on the header; a player return enters its programme.
+                // Start on the header until positioning resolves an in-group live channel.
                 preparationEntryToScope = (!initialPositionDone && pendingPlayerReturn == null) || !programmeFocusOwned
                 realizedTarget = null
                 if (preparationEntryToScope) programmeFocusOwned = false
             },
             onReadyFocus = {
-                if (!indexCurrent || !channelScopeState.settingsLoaded ||
-                    channelViewModel.scope.value != channelScopeState
-                ) false else if (preparationEntryToScope && !programmeFocusOwned) {
-                    programmeFocusOwned = false
-                    focusGuideHeader()
-                } else {
-                    selectedTarget?.eventId?.let(eventFocusRequesters::get)?.let {
-                        runCatching { it.requestFocus() }.getOrDefault(false)
-                    } ?: focusGuideHeader()
+                val programme = selectedTarget?.eventId?.let(eventFocusRequesters::get)
+                when {
+                    !indexCurrent || !channelScopeState.settingsLoaded ||
+                        channelViewModel.scope.value != channelScopeState -> false
+                    preparationEntryToScope && !programmeFocusOwned -> focusGuideHeader()
+                    programme != null -> runCatching { programme.requestFocus() }.getOrDefault(false)
+                    // The grid owns entry while listings load or a scroll brings the cell into view.
+                    programmeFocusOwned && (windowFocusRequest != null || selectedTarget != null) -> retainGridFocus()
+                    else -> focusGuideHeader()
                 }
             },
             handoffKey = Triple(channelScopeState, selectedTarget, indexCurrent),
@@ -2086,12 +2153,16 @@ fun EpgGridScreen(
                 },
                 // The scope and list state are the focused row's frame; windowStartSec is the live window.
                 onProgrammeFocused = focused@{ frameScope, channelIndex, channelId, event, frameListState ->
-                    if (!initialFocusEnabled || channelViewModel.scope.value != frameScope) return@focused
+                    val target = EpgFocusTarget(channelIndex, event.id)
+                    // From the rail, focus reaches the selected cell before the shell reports the drawer closed.
+                    // Asking a focused cell for focus again reports nothing, so this arrival must count.
+                    if (!initialFocusEnabled && target != selectedTarget ||
+                        channelViewModel.scope.value != frameScope
+                    ) return@focused
                     profileTrace("P44:focus:guide") {
                         if (BuildConfig.PROFILE_TRACE) {
                             profileTrace("P48:focus:guide:${channelId.value}:${event.id.value}") { }
                         }
-                        val target = EpgFocusTarget(channelIndex, event.id)
                         val settled = realizedTarget == selectedTarget
                         realizedTarget = target
                         if (settled || !programmeFocusOwned || selectedTarget == null) {
@@ -2113,15 +2184,26 @@ fun EpgGridScreen(
                         }
                     }
                 },
-                onOpenProgrammeDetails = details@{ channelIndex, event, frameObservation ->
-                    if (realizedTarget != selectedTarget || frontierRequest != null ||
-                        channelFocusRequest != null || windowFocusRequest != null
-                    ) return@details
+                onSelectProgramme = select@{ frameScope, channelIndex, event, frameObservation ->
+                    val focusPending = frontierRequest != null || channelFocusRequest != null ||
+                        windowFocusRequest != null
+                    if (focusPending || realizedTarget != selectedTarget ||
+                        channelViewModel.scope.value != frameScope
+                    ) return@select
+                    if (programSelection == GuideProgramSelection.START_WATCHING) {
+                        // Check both the displayed airing and the latest schedule at the press,
+                        // not the Guide's five-second clock or a replacement at the same position.
+                        val now = System.currentTimeMillis() / 1000L
+                        val current = channelViewModel.observation.value
+                        val airing = current.event(event.id)?.takeIf { it.isRunning(now) }
+                        val channel = event.channelId?.let(current::channel)
+                        if (channel != null && airing?.channelId == channel.id && event.isRunning(now)) {
+                            onPlay(channel.id, channel.name.orEmpty())
+                            return@select
+                        }
+                    }
                     releaseProgrammeFocus()
-                    selectedTarget = EpgFocusTarget(
-                        channelIndex,
-                        event.id,
-                    )
+                    selectedTarget = EpgFocusTarget(channelIndex, event.id)
                     detailsEvent = event
                     detailsObservation = frameObservation
                     showContextMenu = false
@@ -2166,6 +2248,7 @@ fun EpgGridScreen(
             eventFocusRequesters = eventFocusRequesters,
             onShowGuide = { channelId, programme ->
                 restoreDetailsFocus = false
+                programmeFocusOwned = true
                 val available = programme?.id?.let(observation::event)?.takeIf {
                     it.channelId == channelId &&
                         it.start.epochSeconds in windowBounds.earliestStartSec..windowBounds.latestStartSec

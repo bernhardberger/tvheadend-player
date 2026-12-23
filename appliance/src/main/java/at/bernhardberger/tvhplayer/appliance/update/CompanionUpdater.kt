@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import at.bernhardberger.tvhplayer.appliance.BuildConfig
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -19,24 +20,24 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One worker for both entry points; no Activity or Service is retained by the updater. */
 object CompanionUpdater {
     private val worker = Executors.newSingleThreadExecutor()
+    private val automaticRuns = mutableSetOf<AtomicBoolean>()
     private var activeCancellation: AtomicBoolean? = null
     private var activeManual = false
     private var activeConnection: HttpURLConnection? = null
     @Volatile var manualForeground = false
-    @Volatile private var confirmation: Intent? = null
-
     internal val isChecking: Boolean get() = synchronized(this) { activeCancellation != null }
 
-    fun takeConfirmation(): Intent? = synchronized(this) {
-        confirmation.also { confirmation = null }
+    @Synchronized fun otherInstallIsLive(context: Context, target: UpdateTarget): Boolean {
+        val other = UpdateStore(context, if (target == UpdateTarget.COMPANION) UpdateTarget.PLAYER else UpdateTarget.COMPANION)
+        other.reconcileInstall()
+        return other.sessionId != -1
     }
-
-    fun onConfirmation(intent: Intent?) { confirmation = intent }
 
     fun cancel(cancelled: AtomicBoolean) {
         val connection = synchronized(this) {
@@ -48,94 +49,233 @@ object CompanionUpdater {
     }
 
     fun cancelAutomatic() {
-        val cancelled = synchronized(this) { if (!activeManual) activeCancellation else null }
-        cancelled?.let { cancel(it) }
+        val connection = synchronized(this) {
+            automaticRuns.forEach { it.set(true) }
+            if (!activeManual) activeConnection else null
+        }
+        connection?.disconnect()
     }
 
-    fun check(context: Context, manual: Boolean, cancelled: AtomicBoolean = AtomicBoolean(false), finished: () -> Unit = {}) {
+    @Synchronized internal fun requestCompanionFollowUp(context: Context) {
+        if (automaticRuns.isEmpty() && isStandbyUpdateAllowed(context) &&
+            UpdateStore(context, UpdateTarget.PLAYER).companionFollowUpOwed) {
+            CompanionUpdateJob.schedule(context)
+        }
+    }
+
+    private fun isStandbyUpdateAllowed(context: Context): Boolean =
+        UpdateStore(context).automatic && !context.getSystemService(PowerManager::class.java).isInteractive
+
+    @Synchronized private fun finishAutomaticRun(context: Context, cancelled: AtomicBoolean, workerRan: Boolean) {
+        val delayMillis = try {
+            if (workerRan && automaticRuns.size == 1 && isStandbyUpdateAllowed(context)) {
+                // Keep the reservation through reconciliation: a terminal result must not replace this worker.
+                UpdateTarget.entries.mapNotNull { UpdateStore(context, it).reconcileForStandby() }.minOrNull()
+            } else null
+        } finally {
+            automaticRuns.remove(cancelled)
+        }
+        if (automaticRuns.isEmpty() && isStandbyUpdateAllowed(context)) {
+            if (delayMillis != null) CompanionUpdateJob.schedule(context, delayMillis)
+            else if (UpdateTarget.entries.none { UpdateStore(context, it).sessionId != -1 }) requestCompanionFollowUp(context)
+        }
+    }
+
+    private fun checkAutomatically(context: Context, cancelled: AtomicBoolean) {
+        if (cancelled.get() || !isStandbyUpdateAllowed(context)) return
+        val companionFirst = synchronized(this) {
+            val player = UpdateStore(context, UpdateTarget.PLAYER)
+            if (player.reconcileInstall() != null) return
+            // A completed Player install gives the Companion first chance, not the whole turn.
+            player.companionFollowUpOwed
+        }
+        val first = if (companionFirst) UpdateTarget.COMPANION else UpdateTarget.PLAYER
+        val second = if (companionFirst) UpdateTarget.PLAYER else UpdateTarget.COMPANION
+        if (!performCheck(context, first, manual = false, cancelled) && !cancelled.get() &&
+            UpdateStore(context, first).sessionId == -1) {
+            performCheck(context, second, manual = false, cancelled)
+        }
+    }
+
+    fun check(context: Context, manualTarget: UpdateTarget? = null, cancelled: AtomicBoolean = AtomicBoolean(false),
+              finished: () -> Unit = {}) {
         val app = context.applicationContext
-        if (manual) cancelAutomatic()
-        worker.execute {
+        val manual = manualTarget != null
+        if (manual) {
+            cancelAutomatic()
+        } else if (!synchronized(this) { automaticRuns.add(cancelled) }) {
+            finished()
+            return
+        }
+        val work = Runnable {
             synchronized(this) {
                 activeCancellation = cancelled
                 activeManual = manual
             }
             try {
-                performCheck(app, manual, cancelled)
+                if (manualTarget != null) {
+                    performCheck(app, manualTarget, manual = true, cancelled)
+                } else {
+                    checkAutomatically(app, cancelled)
+                }
             } finally {
-                synchronized(this) { activeCancellation = null }
+                try {
+                    synchronized(this) {
+                        activeCancellation = null
+                        if (!manual) finishAutomaticRun(app, cancelled, workerRan = true)
+                    }
+                } finally {
+                    finished()
+                }
+            }
+        }
+        try {
+            worker.execute(work)
+        } catch (_: RejectedExecutionException) {
+            try {
+                if (!manual) finishAutomaticRun(app, cancelled, workerRan = false)
+            } finally {
                 finished()
             }
         }
     }
 
     @Suppress("DEPRECATION") // API 28 supports signingInfo and longVersionCode with integer flags.
-    private fun performCheck(context: Context, manual: Boolean, cancelled: AtomicBoolean) {
-        val store = UpdateStore(context)
-        val apk = File(context.cacheDir, "companion-update.apk")
-        var installer: PackageInstaller? = null
+    private fun performCheck(context: Context, target: UpdateTarget, manual: Boolean, cancelled: AtomicBoolean): Boolean {
+        if (cancelled.get()) return false
+        val store = UpdateStore(context, target)
+        var downloadedApk: File? = null
         var sessionId = -1
+        var recordedCheck = false
+        var recordedSession = false
         var committed = false
+        fun playerNeedsManualUpdate(installerOfRecord: String?): Boolean = !manual &&
+            !UpdatePolicy.mayInstallPlayerAutomatically(Build.VERSION.SDK_INT, installerOfRecord, context.packageName)
+
+        fun recordFailure(result: UpdateResult) = synchronized(this) {
+            if (sessionId != -1 && store.sessionId == sessionId) {
+                store.discardInstall(sessionId, result)
+            } else if (!recordedSession && store.sessionId == -1) {
+                if (!recordedCheck && !manual && !cancelled.get() && target == UpdateTarget.COMPANION &&
+                    isStandbyUpdateAllowed(context) && UpdateStore(context, UpdateTarget.PLAYER).companionFollowUpOwed) {
+                    if (UpdatePolicy.shouldCheckAutomatically(true, false, store.lastCheck, System.currentTimeMillis())) {
+                        store.recordCheck()
+                    } else {
+                        store.consumeCompanionFollowUp()
+                    }
+                }
+                store.setResult(result)
+            }
+        }
         try {
+            val packageName = if (target == UpdateTarget.COMPANION) context.packageName else BuildConfig.PLAYER_PACKAGE
+            val pm = context.packageManager
+            val apk = File(context.cacheDir, if (target == UpdateTarget.COMPANION) "companion-update.apk" else "player-update.apk")
+                .also { downloadedApk = it }
+            val installed = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            if (target == UpdateTarget.PLAYER && pm.isPlayerPlayManaged()) {
+                synchronized(this) {
+                    if (store.sessionId == -1 && store.result != UpdateResult.PLAY_MANAGED) {
+                        store.setResult(UpdateResult.PLAY_MANAGED)
+                    }
+                }
+                return false
+            }
             val power = context.getSystemService(PowerManager::class.java)
-            installer = context.packageManager.packageInstaller
-            // The platform seals a session on commit. A durable pre-commit marker alone
-            // cannot prove that the binder call happened before our process died.
-            val sessions = installer.mySessions
-            val inProgress = sessions.firstOrNull { it.sessionId == store.sessionId && it.isSealed &&
-                !(manual && store.result == UpdateResult.PENDING_CONFIRMATION) }
-            for (session in sessions) {
-                if (session.sessionId != inProgress?.sessionId) installer.abandonSession(session.sessionId)
+            val installer = pm.packageInstaller
+            synchronized(this) {
+                store.reconcileInstall()
+                val previousSession = store.sessionId
+                val other = if (target == UpdateTarget.COMPANION) UpdateTarget.PLAYER else UpdateTarget.COMPANION
+                val otherSession = UpdateStore(context, other).sessionId
+                val sessions = installer.mySessions
+                for (session in sessions) {
+                    if (session.appPackageName == packageName &&
+                        session.sessionId != previousSession && session.sessionId != otherSession) {
+                        installer.abandonSession(session.sessionId)
+                    }
+                }
+                if (previousSession != -1 && manual && manualForeground && store.result == UpdateResult.PENDING_CONFIRMATION &&
+                    !UpdateInstallReceiver.hasConfirmation(previousSession)) {
+                    store.discardInstall(previousSession, UpdateResult.INSTALLER_FAILURE)
+                }
+                if (store.sessionId != -1) return true
+                if (cancelled.get()) return false
+                if (!manual) {
+                    val enabled = store.automatic
+                    val interactive = power.isInteractive
+                    if (!UpdatePolicy.shouldCheckAutomatically(enabled, interactive, store.lastCheck, System.currentTimeMillis())) {
+                        if (target == UpdateTarget.COMPANION && UpdatePolicy.mayInstallAutomatically(enabled, interactive)) {
+                            store.consumeCompanionFollowUp()
+                        }
+                        return false
+                    }
+                }
+                if (otherInstallIsLive(context, target)) return false
+                if (cancelled.get()) return false
+                store.recordCheck()
+                recordedCheck = true
             }
-            if (inProgress != null) {
-                committed = true
-                return
-            }
-            if (store.sessionId != -1) store.finishInstall(UpdateResult.NEVER)
-            if (!manual && !UpdatePolicy.shouldCheckAutomatically(store.automatic, power.isInteractive,
-                    store.lastCheck, System.currentTimeMillis())) return
-            if (cancelled.get()) return
-            confirmation = null
-            store.recordCheck()
             if (!context.packageManager.canRequestPackageInstalls()) fail(UpdateResult.INSTALL_PERMISSION)
             if (apk.exists() && !apk.delete()) fail(UpdateResult.STORAGE_FAILURE)
-            // A check has at most two minutes of network work, plus one bounded socket read.
+            // Metadata and checksums share two minutes; the larger APK has its own budget.
             val deadline = System.nanoTime() + 120_000_000_000L
-            val release = JSONObject(readText(BuildConfig.UPDATE_FEED, cancelled, deadline))
-            if (release.optBoolean("draft") || release.optBoolean("prerelease")) fail(UpdateResult.RELEASE_PROBLEM)
+            val includePreReleases = store.includePreReleases
+            val feed = BuildConfig.UPDATE_FEED
+            val latest = JSONObject(readText(feed, cancelled, deadline))
+            if (latest.optBoolean("draft") || latest.optBoolean("prerelease")) fail(UpdateResult.RELEASE_PROBLEM)
+            val release = if (includePreReleases) {
+                val listUrl = UpdatePolicy.releaseListUrl(feed) ?: fail(UpdateResult.RELEASE_PROBLEM)
+                selectRelease(latest, JSONArray(readText(listUrl, cancelled, deadline)))
+            } else latest
             val assets = release.getJSONArray("assets")
             val names = (0 until assets.length()).map { assets.getJSONObject(it).getString("name") }
-            val asset = UpdatePolicy.companionAsset(names) ?: fail(UpdateResult.RELEASE_PROBLEM)
+            val asset = UpdatePolicy.releaseAsset(target, names) ?: fail(UpdateResult.RELEASE_PROBLEM)
             if (names.count { it == "SHA256SUMS" } != 1) fail(UpdateResult.RELEASE_PROBLEM)
             fun assetUrl(name: String): String = assets.getJSONObject(names.indexOf(name)).getString("browser_download_url")
             val sums = readText(assetUrl("SHA256SUMS"), cancelled, deadline)
             val expected = try { UpdatePolicy.parseChecksums(sums)[asset] }
                 catch (_: IllegalArgumentException) { fail(UpdateResult.RELEASE_PROBLEM) }
             if (expected == null) fail(UpdateResult.RELEASE_PROBLEM)
-            val installedHash = sha256(File(context.applicationInfo.sourceDir))
+            val installedHash = sha256(File(installed.applicationInfo?.sourceDir ?: fail(UpdateResult.STORAGE_FAILURE)))
             store.reconcileInstalledApk(installedHash)
             if (UpdatePolicy.isUpToDate(expected, installedHash)) {
                 store.setResult(UpdateResult.UP_TO_DATE)
-                return
+                return false
             }
             if (expected.equals(store.notNewerHash, ignoreCase = true)) fail(UpdateResult.NOT_NEWER)
             if (cancelled.get()) fail(UpdateResult.WAITING_STANDBY)
-            apk.outputStream().use { output -> download(assetUrl(asset), output, 128L * 1024 * 1024, cancelled, deadline) }
+            if (!manual) {
+                val installerOfRecord = if (target == UpdateTarget.PLAYER) pm.playerInstallerOfRecord() else null
+                if (UpdatePolicy.isPlayManaged(installerOfRecord)) fail(UpdateResult.PLAY_MANAGED)
+                if (store.wasRejectedForAutomaticInstall(expected) ||
+                    (target == UpdateTarget.PLAYER && playerNeedsManualUpdate(installerOfRecord))) {
+                    if (!mayCommit(store, power, manual, cancelled)) fail(UpdateResult.WAITING_STANDBY)
+                    val version = release.getString("tag_name")
+                    if (version.isBlank()) fail(UpdateResult.RELEASE_PROBLEM)
+                    store.setLatest(version, preRelease = release.optBoolean("prerelease"))
+                    store.setResult(UpdateResult.MANUAL_UPDATE_AVAILABLE)
+                    return false
+                }
+            }
+            val apkDeadline = System.nanoTime() + 600_000_000_000L
+            apk.outputStream().use { output -> download(assetUrl(asset), output, 128L * 1024 * 1024, cancelled, apkDeadline) }
             val actual = sha256(apk)
             if (!expected.equals(actual, ignoreCase = true)) fail(UpdateResult.HASH_MISMATCH)
-            val pm = context.packageManager
             val archive = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
                 ?: fail(UpdateResult.RELEASE_PROBLEM)
-            val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            UpdatePolicy.archiveRejection(expected, actual, context.packageName, archive.packageName,
-                installed.longVersionCode, archive.longVersionCode, signers(installed), signers(archive))?.let {
+            val current = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            UpdatePolicy.archiveRejection(expected, actual, packageName, archive.packageName,
+                current.longVersionCode, archive.longVersionCode, signers(current), signers(archive))?.let {
                 if (it == UpdateResult.NOT_NEWER) store.recordNotNewer(expected)
                 fail(it)
             }
-            store.setLatest(archive.versionName.orEmpty().ifEmpty { archive.longVersionCode.toString() })
+            store.setLatest(archive.versionName.orEmpty().ifEmpty { archive.longVersionCode.toString() },
+                preRelease = release.optBoolean("prerelease"))
+            if (target == UpdateTarget.PLAYER && pm.isPlayerPlayManaged()) fail(UpdateResult.PLAY_MANAGED)
             if (!mayCommit(store, power, manual, cancelled)) fail(UpdateResult.WAITING_STANDBY)
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(context.packageName)
+                setAppPackageName(packageName)
                 setSize(apk.length())
                 if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
@@ -152,28 +292,51 @@ object CompanionUpdater {
                 }
                 val pending = PendingIntent.getBroadcast(context, sessionId, callback,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-                store.beforeCommit(sessionId, manual)
-                // Persistence and PendingIntent creation can race a wake, cancellation or toggle-off too.
-                if (!mayCommit(store, power, manual, cancelled)) fail(UpdateResult.WAITING_STANDBY)
-                session.commit(pending.intentSender)
-                committed = true
+                synchronized(this) {
+                    if (otherInstallIsLive(context, target)) fail(UpdateResult.WAITING_STANDBY)
+                    store.beforeCommit(sessionId, manual, archive.longVersionCode, expected)
+                    recordedSession = true
+                    if (target == UpdateTarget.PLAYER) {
+                        val installedVersion = pm.getPackageInfo(packageName, 0).longVersionCode
+                        val installerOfRecord = pm.playerInstallerOfRecord()
+                        if (UpdatePolicy.isPlayManaged(installerOfRecord)) fail(UpdateResult.PLAY_MANAGED)
+                        if (UpdatePolicy.reachedCandidate(archive.longVersionCode, installedVersion)) fail(UpdateResult.NOT_NEWER)
+                        if (playerNeedsManualUpdate(installerOfRecord)) fail(UpdateResult.MANUAL_UPDATE_AVAILABLE)
+                    }
+                    // Persistence can race a wake, cancellation or settings change too.
+                    if (!store.latestMatchesTrack || !mayCommit(store, power, manual, cancelled)) {
+                        fail(UpdateResult.WAITING_STANDBY)
+                    }
+                    session.commit(pending.intentSender)
+                    committed = true
+                }
             }
         } catch (failure: UpdateFailure) {
-            store.setResult(if (failure.result == UpdateResult.WAITING_STANDBY) store.interruptedCheckResult() else failure.result)
+            recordFailure(if (failure.result == UpdateResult.WAITING_STANDBY) store.interruptedCheckResult() else failure.result)
+        } catch (_: PackageManager.NameNotFoundException) {
+            if (!committed) recordFailure(UpdateResult.NEVER)
         } catch (_: JSONException) {
-            store.setResult(UpdateResult.RELEASE_PROBLEM)
+            recordFailure(UpdateResult.RELEASE_PROBLEM)
         } catch (_: IOException) {
-            store.setResult(if (cancelled.get()) store.interruptedCheckResult() else UpdateResult.STORAGE_FAILURE)
+            recordFailure(if (cancelled.get()) store.interruptedCheckResult() else UpdateResult.STORAGE_FAILURE)
         } catch (_: RuntimeException) {
-            store.setResult(if (cancelled.get()) store.interruptedCheckResult() else UpdateResult.INSTALLER_FAILURE)
+            if (!committed) recordFailure(if (cancelled.get()) store.interruptedCheckResult() else UpdateResult.INSTALLER_FAILURE)
         } finally {
-            apk.delete()
-            val failedSession = if (sessionId != -1) sessionId else store.sessionId
-            if (failedSession != -1 && !committed) {
-                try { installer?.abandonSession(failedSession) } catch (_: RuntimeException) { /* Cleanup must not kill HOME. */ }
-                store.finishInstall(store.result)
+            downloadedApk?.delete()
+            if (sessionId != -1 && !recordedSession) {
+                try { context.packageManager.packageInstaller.abandonSession(sessionId) }
+                catch (_: RuntimeException) { /* Android may already have reclaimed the session. */ }
             }
         }
+        return committed
+    }
+
+    private fun selectRelease(latest: JSONObject, releases: JSONArray): JSONObject {
+        val preview = (0 until releases.length()).asSequence().map(releases::getJSONObject)
+            .firstOrNull { !it.optBoolean("draft") && it.optBoolean("prerelease") }
+        return preview?.takeIf {
+            UpdatePolicy.preReleaseIsNewer(it.optString("published_at"), latest.optString("published_at"))
+        } ?: latest
     }
 
     private fun mayCommit(store: UpdateStore, power: PowerManager, manual: Boolean, cancelled: AtomicBoolean): Boolean =
@@ -267,3 +430,13 @@ object CompanionUpdater {
     private class UpdateFailure(val result: UpdateResult) : Exception()
     private fun fail(result: UpdateResult): Nothing = throw UpdateFailure(result)
 }
+
+@Suppress("DEPRECATION") // The old installer-of-record lookup is needed on API 28–29.
+private fun PackageManager.playerInstallerOfRecord(): String? = try {
+    if (Build.VERSION.SDK_INT >= 30) getInstallSourceInfo(BuildConfig.PLAYER_PACKAGE).installingPackageName
+    else getInstallerPackageName(BuildConfig.PLAYER_PACKAGE)
+} catch (_: IllegalArgumentException) {
+    null // API 28–29 report a missing package this way.
+}
+
+internal fun PackageManager.isPlayerPlayManaged(): Boolean = UpdatePolicy.isPlayManaged(playerInstallerOfRecord())

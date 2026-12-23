@@ -2,7 +2,6 @@ package at.bernhardberger.tvhplayer.ui.player
 
 import at.bernhardberger.tvhplayer.testutil.CaptureOutput
 import at.bernhardberger.tvhplayer.ui.components.FocusedInfoSettleMs
-import at.bernhardberger.tvhplayer.ui.components.rememberUnlessHeld
 import at.bernhardberger.tvhplayer.ui.TvGridHorizontalMargin
 import at.bernhardberger.tvhplayer.ui.TvGridVerticalMargin
 import android.app.Application
@@ -176,6 +175,9 @@ class PlayerChromeEvidenceTest {
     }
 
     @Test fun quickZapPreviewFollowsEachPressAndWaitsForAHeldKeyToRest() {
+        val channels = (1L..5L).map { Channel.create(ChannelId(it), name = "Channel $it", number = it) }
+        var active by mutableStateOf(true)
+        val selections = mutableListOf<ChannelId?>()
         var focused by mutableStateOf<ChannelId?>(ChannelId(1))
         var held by mutableStateOf(false)
         var shown: ChannelId? = null
@@ -183,7 +185,11 @@ class PlayerChromeEvidenceTest {
             block()
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         }
-        compose.setContent { shown = rememberUnlessHeld(focused, held) }
+        compose.setContent {
+            shown = rememberQuickZapPreviewChannel(channels, active, held) {
+                focused.also { selections.add(it) }
+            }?.id
+        }
         compose.waitForIdle()
         assertEquals("the opening card previews at once", ChannelId(1), shown)
         compose.mainClock.autoAdvance = false
@@ -192,6 +198,7 @@ class PlayerChromeEvidenceTest {
             compose.mainClock.advanceTimeByFrame()
             assertEquals("each press swaps at once, however quick", ChannelId(id), shown)
         }
+        selections.clear()
         set { held = true; focused = ChannelId(3) }
         compose.mainClock.advanceTimeByFrame()
         assertNull("a held key hides the preview from its first repeat", shown)
@@ -201,11 +208,17 @@ class PlayerChromeEvidenceTest {
         set { held = false }
         compose.mainClock.advanceTimeBy(FocusedInfoSettleMs - 50)
         assertNull("focus rests before the preview returns", shown)
+        assertTrue("hidden previews never read intermediate selections", selections.isEmpty())
         compose.mainClock.advanceTimeBy(100)
         assertEquals(ChannelId(4), shown)
         set { focused = ChannelId(5) }
         compose.mainClock.advanceTimeByFrame()
         assertEquals("the next press swaps at once again", ChannelId(5), shown)
+        selections.clear()
+        set { active = false; focused = ChannelId(1) }
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("a departing rail does not resolve a new preview", selections.isEmpty())
+        assertNull(shown)
     }
 
     @Test fun crossfadingToAShorterPreviewKeepsItOnTheCardsFromTheFirstFrame() {

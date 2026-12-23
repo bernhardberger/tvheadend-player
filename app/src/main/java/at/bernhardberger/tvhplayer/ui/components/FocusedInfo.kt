@@ -63,8 +63,8 @@ internal fun focusedPictureSwap(): ContentTransform =
  * card until focus rests where it stopped.
  */
 @Composable
-internal fun <T : Any> rememberUnlessHeld(value: T?, held: Boolean, settleMs: Long = FocusedInfoSettleMs): T? =
-    value.takeIf { rememberRested(held, settleMs) }
+internal fun <T : Any> rememberUnlessHeld(held: Boolean, settleMs: Long = FocusedInfoSettleMs, value: () -> T?): T? =
+    if (rememberRested(held, settleMs)) value() else null
 
 /**
  * [value], or the one last shown while [held] and for [settleMs] after it is released. For the

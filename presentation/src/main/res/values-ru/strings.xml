@@ -418,6 +418,9 @@
     <string name="settings_general">Общие</string>
     <string name="settings_channel_numbers">Номера каналов</string>
     <string name="settings_channel_numbers_help">Выключите, если на пульте нет цифровых кнопок</string>
+    <string name="settings_guide_program_selection">Выбор передачи в телепрограмме</string>
+    <string name="settings_guide_program_selection_help">Выберите, что произойдёт при выборе передачи, которая сейчас идёт.</string>
+    <string name="settings_guide_show_details">Показать сведения</string>
     <string name="settings_channel_tags_nav">Группы каналов</string>
     <string name="settings_channel_tags_last_enabled">Обязательно — хотя бы одна группа должна оставаться включённой</string>
     <string name="player_info">Информация</string>
@@ -950,6 +953,7 @@
     <string name="track_surround_7_1">7.1</string>
     <string name="track_channels_count">Каналов: %1$d</string>
     <string name="track_clear_dialogue">Чёткие диалоги</string>
+    <string name="track_captions">Субтитры для слабослышащих</string>
     <string name="timeshift_behind_live">На %1$s позади эфира</string>
     <string name="timeshift_reconnect_live">Сервер не смог подтвердить предыдущую позицию. Выполнен возврат к прямому эфиру.</string>
     <string name="timeshift_unavailable">Отложенный просмотр недоступен для этого сервера или профиля потока</string>

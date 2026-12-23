@@ -785,7 +785,7 @@ class HomeCaptureTest {
     @Test fun continueShelfMarksOnlyRunningRecordings() = atEvening {
         runningResume = mapOf(DvrEntryId(1) to 15L)
         show(Kind.WARM)
-        compose.onAllNodes(hasTestTag("home-shelf-0"))[0].requestFocus()
+        repeat(4) { compose.pressKey(Key.DirectionDown) }
         capture("22-continue-running-and-finished", "home-shelf-0")
     }
 
@@ -803,6 +803,8 @@ class HomeCaptureTest {
 
     @Test fun cardsWithoutFiniteExpiryHaveNoExpiryDescription() = atEvening {
         show(Kind.BROWSE)
+        repeat(3) { compose.pressKey(Key.DirectionDown) }
+        compose.onNode(hasTestTag("home-shelf-0") and isFocused()).assertExists()
         compose.onAllNodes(hasContentDescription("Expires", substring = true)).assertCountEquals(0)
     }
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import runpy
 import stat
 import shlex
@@ -256,9 +257,10 @@ class OperatorShortcutsTest(unittest.TestCase):
                                      for call in runner.call_args_list))
                 self.assertEqual(runner.call_args_list[2].kwargs,
                                  dict(capture=True, sensitive=True, announce=False))
-                activity = f"{package}/at.bernhardberger.tvhplayer.ui.MainActivity"
-                self.assertIn(f"SurfaceView[{activity}](BLAST)#0", DEVICE["video_surface_layers"](package))
-                self.assertEqual(DEVICE["video_surface_layers"](package, "ui"), (f"{activity}#0",))
+                for name in ("MainActivity", "ApplianceEntryActivity"):
+                    activity = f"{package}/at.bernhardberger.tvhplayer.ui.{name}"
+                    self.assertIn(f"SurfaceView[{activity}](BLAST)#0", DEVICE["video_surface_layers"](package))
+                    self.assertIn(f"{activity}#0", DEVICE["video_surface_layers"](package, "ui"))
 
     def test_appliance_status_binding_uses_g10_component_scoped_activity_fixtures(self):
         package = DEVICE["APPLIANCE_DEBUG_PACKAGE"]
@@ -2234,8 +2236,12 @@ class DevicePolicyTest(unittest.TestCase):
     def test_video_frames_counts_only_frames_presented_between_samples(self) -> None:
         pending = str(DEVICE["VIDEO_FRAME_PENDING_NS"])
         # Android 12+ names the video layer with (BLAST); Android 11 (Shield) with " - ".
-        for existing in ("SurfaceView[", "SurfaceView - "):
-            with self.subTest(layer=existing):
+        # The layer carries the activity the player was started under: MainActivity, or the
+        # ApplianceEntryActivity alias when the companion or HOME opened it.
+        for prefix, activity in itertools.product(
+            ("SurfaceView[", "SurfaceView - "), ("ui.MainActivity", "ui.ApplianceEntryActivity")
+        ):
+            with self.subTest(layer=prefix, activity=activity):
                 samples = iter(
                     [
                         "16666666\n100 200 300\n0 0 0\n150 250 350\n",
@@ -2246,7 +2252,8 @@ class DevicePolicyTest(unittest.TestCase):
                 def fake_run(command, **kwargs):
                     self.assertEqual(command[-3:-1], ["SurfaceFlinger", "--latency"])
                     layer = shlex.split(command[-1])[0]
-                    stdout = next(samples) if layer.startswith(existing) else "16666666\n"
+                    exists = layer.startswith(prefix) and layer.split("/")[-1].startswith(f"at.bernhardberger.tvhplayer.{activity}")
+                    stdout = next(samples) if exists else "16666666\n"
                     return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
 
                 output = io.StringIO()
@@ -2267,9 +2274,9 @@ class DevicePolicyTest(unittest.TestCase):
         args = parser.parse_args(["video-frames", "--plane", "ui"])
 
         self.assertEqual(args.plane, "ui")
-        self.assertEqual(
+        self.assertIn(
+            "at.bernhardberger.tvhplayer.debug/at.bernhardberger.tvhplayer.ui.MainActivity#0",
             DEVICE["video_surface_layers"]("at.bernhardberger.tvhplayer.debug", "ui"),
-            ("at.bernhardberger.tvhplayer.debug/at.bernhardberger.tvhplayer.ui.MainActivity#0",),
         )
         with self.assertRaises(SystemExit):
             parser.parse_args(["video-frames", "--plane", "audio"])

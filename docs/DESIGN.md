@@ -275,6 +275,23 @@ channel is known and the app symbol until then. The glow appears with
 visible waiting feedback; the hidden grace period remains flat. Recovery focus, Back and key
 consumption keep their existing contracts.
 
+The live player's own Starting wait takes only Back while it connects (#41). Once
+connected, the owner's 2026-12-10 decision overrides that for a start the server
+stalls: CH+/- and digits reach the player. A zap or a number replaces the
+pending start and the wait stays up for the new channel; OK commits a number being
+entered, and Back clears the number before it leaves the player. GUIDE belongs to
+the app and opens the Guide, as during playback; the wait does not hold it back. A
+channel schedule sheet left open from the controls, which a return from the
+background can restart its channel under, keeps its keys and takes Back first.
+Every other key stays consumed. If the session drops (connecting or its failure), the sheet, Info,
+options and the number close with it. A start that never shows its first picture (or, for radio, never plays its
+audio) stops after two retunes (about a minute) with the channel's Playback stopped
+message (207); every automatic retune (recovery, stall, decoder or tunnelling
+retry, a reconnect, a resume or wake of the same channel, the screen's automatic
+retry) counts and cannot start it again past that limit. Only the viewer's own start of a channel, Retry or Stop refills the allowance;
+a stop after a lost connection does not. Once the start has presented, its later
+stalls use the ordinary recovery budget.
+
 Startup is one compact centered title card on the native-splash field
 `#0F1014`, within 48dp horizontal/32dp vertical safe bounds. No footer or
 dashboard. Branded waiting preserves the accepted symbol/wordmark composition,
@@ -1315,6 +1332,9 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   or the last channel focused in Guide when playback is absent or outside the active
   group. With neither available in the group, it falls back to last played, selected,
   then the first channel. It keeps the group and genre filter, not the remembered time.
+  When the playing channel is in the group, focus lands on its programme airing
+  now so Up and Down move straight to neighbouring channels. If the listings
+  arrive after the viewer has moved to the header, focus stays in the header.
   Changing groups within Guide likewise prefers the last focused Guide channel over
   last played when playback is absent or outside the new group. Rail trips within
   the same destination and closing panels or details keep the exact spot. Live-player
@@ -1322,6 +1342,10 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   window and channel viewport left in Guide. Guide permits navigation into the preceding six hours of
   retained programme metadata. Left/Right navigate programmes; Up/Down preserve
   the time anchor; Now returns to the current schedule.
+- Short OK in the Guide opens details by default. In Settings → General →
+  Program selection in the Guide, *Start watching* makes short OK on a programme
+  airing now act like Watch. Past and future programmes still open details.
+  Hold OK or press Menu for the context menu, including Program details.
 - Past programmes use SDK-owned display history. No historical coverage request
   or fabricated event fills missing data. History accumulates from received EPG;
   a cold start or new session may have none.
@@ -1472,17 +1496,18 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 ### Context menus and dialogs (accepted 2026-10-15)
 
 The live player's Schedule action opens a 480dp right sheet using the playback
-options frame, without dimming the remaining picture. GUIDE toggles it where
-the activity receives that key, except while a modal playback options sheet or
-quick list is open: GUIDE is consumed without interrupting its preview/undo
-session. Appliance entry routing is unchanged. Once the app has left setup
-and startup, GUIDE outside the live player
-opens the Guide from every screen, including the recordings player, and does
-nothing in the Guide itself. TV starts live TV on the last channel from every
-screen and does nothing in the live player. The Recordings key opens Recordings
-the same way. Each of these keys is consumed for its whole press, repeats and
-release. The
-recordings player has no Schedule action. The reusable column owns no tuning or
+options frame, without dimming the remaining picture. Once the app has left
+setup and startup, GUIDE opens the Guide and DVR opens Recordings, including
+from either player with playback options or a quick list open. While the drawer
+has focus, either shortcut enters its page, even if the drawer already previews
+it. OK on Guide or Recordings also enters that page. Once inside the page,
+pressing its shortcut returns to full screen on the current channel or recording
+without restarting playback. If nothing is playing, focus stays put. Browse
+confirmation dialogs keep focus. Back still unwinds the usual layers.
+TV starts live TV on the last channel from every screen and does nothing in the
+live player. Each shortcut consumes the whole press, including repeats and release.
+
+The recordings player has no Schedule action. The reusable column owns no tuning or
 playback: its caller supplies events, viewer position, recording marks and actions.
 The sheet header carries the picon, the `channelTitleText` title in the options
 sheet's `titleLarge` and the clock in `titleMedium` at the tertiary alpha, on the
@@ -1516,10 +1541,10 @@ the shared programme status line with Retry.
 OK opens the shared details page; Menu/hold OK opens the shared context menu.
 Back from details restores the source row and keeps the row the sheet opened on. From a
 browsed list row other than the opening row, Back focuses the selected day's tab without moving the list. From the
-opening row, the opening state or the tabs, Back closes the sheet and restores its
-origin (including the Schedule action for button entry). A held Back acts once. Focusing another day
+opening row, the opening state or the tabs, Back closes the sheet and returns
+focus to the Schedule action. A held Back acts once. Focusing another day
 tab still jumps the list to that day. Remote
-INFO, channel-rail shortcuts and GUIDE return to the layer from which they opened:
+INFO and channel-rail shortcuts return to the layer from which they opened:
 bare picture stays bare; visible controls return with a fresh auto-hide timeout.
 A fresh visit starts at
 the viewer's programme. The panel pauses controls auto-hide; channel keys and

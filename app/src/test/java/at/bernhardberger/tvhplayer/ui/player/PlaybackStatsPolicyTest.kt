@@ -3,8 +3,11 @@ package at.bernhardberger.tvhplayer.ui.player
 import at.bernhardberger.tvheadend.sdk.playback.LiveFrontendState
 import at.bernhardberger.tvheadend.sdk.playback.LiveSubscriptionDiagnostics
 import at.bernhardberger.tvheadend.sdk.playback.LiveSubscriptionSource
+import at.bernhardberger.tvheadend.sdk.playback.StreamIndex
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionEvent
 import at.bernhardberger.tvheadend.sdk.playback.SubscriptionInfrastructureApi
+import at.bernhardberger.tvheadend.sdk.playback.SubscriptionStream
+import at.bernhardberger.tvheadend.sdk.playback.SubscriptionStreamType
 import at.bernhardberger.tvhplayer.di.PlayerStatsLevel
 import at.bernhardberger.tvhplayer.playback.*
 import org.junit.Assert.*
@@ -18,6 +21,18 @@ class PlaybackStatsPolicyTest {
         assertEquals(StreamPathStep.entries.drop(1), streamPath(iptv, StatsWindow(), null, null).steps)
         assertEquals(StreamPathStep.entries.drop(2), streamPath(
             iptv.copy(source = AppPlaybackSource.RECORDING), StatsWindow(), null, null).steps)
+        val broadcast = statsLiveDiagnostics(broadcastTracks = true)
+        assertTrue(trackDebugRows(iptv).isEmpty())
+        assertTrue(trackDebugRows(broadcast.copy(source = AppPlaybackSource.RECORDING)).isEmpty())
+        val tracks = trackDebugRows(broadcast)
+        assertTrue(tracks.any { "H.264" in it && "tag 0" in it })
+        assertTrue(tracks.any { "DVB" in it && "0x20" in it })
+        assertTrue(tracks.any { "888" in it && "0x05" in it && "tag 255" in it })
+        assertTrue(tracks.any { "initial page 100" in it })
+        val crowded = trackDebugRows(statsLiveDiagnostics(broadcastTracks = true, extraAudio = 2))
+        assertEquals(5, crowded.size)
+        assertEquals("+3 more", crowded.last())
+        assertTrue(crowded.any { "888" in it })
     }
 
     @Test fun onlySupportedFactsFlagStepsAndTheFirstFlagFollowsThePath() {
@@ -179,12 +194,31 @@ internal fun statsLiveDiagnostics(
     queueDelayUs: Long = 250_000,
     packetCount: Long = 1_500,
     clientDrops: Long = 0,
+    broadcastTracks: Boolean = false,
+    extraAudio: Int = 0,
 ): AppPlaybackDiagnostics {
+    val streams = if (broadcastTracks) {
+        val video = SubscriptionStream(
+            index = StreamIndex(0), type = SubscriptionStreamType.H264, componentTag = 0,
+            language = null, compositionId = null, ancillaryId = null, width = null, height = null,
+            frameDuration = null, aspectNumerator = null, aspectDenominator = null, audioType = null,
+            audioVersion = null, channelCount = null, rate = null, rdsUecp = null,
+        )
+        listOf(
+            video,
+            video.copy(index = StreamIndex(1), type = SubscriptionStreamType.EAC3, componentTag = 1),
+            video.copy(index = StreamIndex(2), type = SubscriptionStreamType.AAC, componentTag = 2),
+            video.copy(index = StreamIndex(3), type = SubscriptionStreamType.DVB_SUBTITLE, componentTag = 3, subtitlingType = 0x20),
+            video.copy(index = StreamIndex(4), type = SubscriptionStreamType.TEXT_SUBTITLE, componentTag = 255,
+                teletextPage = 888, teletextType = 5),
+            video.copy(index = StreamIndex(5), type = SubscriptionStreamType.TELETEXT, componentTag = 5, teletextInitialPage = 100),
+        ) + List(extraAudio) { video.copy(index = StreamIndex(6L + it), type = SubscriptionStreamType.AAC, componentTag = 6L + it) }
+    } else null
     var live = LiveSubscriptionDiagnostics.update(null, SubscriptionEvent.Started(
         source = LiveSubscriptionSource.create(adapterName = if (tuner) "DVB-T adapter" else null,
             muxName = "North ridge multiplex", networkName = "Ridge network",
             providerName = "Ridge", serviceName = service),
-        streams = null, codecMetadata = null))
+        streams = streams, codecMetadata = null))
     if (tuner) live = LiveSubscriptionDiagnostics.update(live, SubscriptionEvent.Signal(
         relativeSnr = snr, absoluteSnr = 31_250, relativeSignal = signal, absoluteSignal = -63_500,
         bitErrorRate = 0, uncorrectedBlockCount = uncorrected, frontendStatusReported = true,

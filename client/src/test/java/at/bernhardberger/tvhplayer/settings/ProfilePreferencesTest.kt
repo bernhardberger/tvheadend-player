@@ -41,6 +41,7 @@ class ProfilePreferencesTest {
         val movedStrings = mapOf(
             "adBreakMode" to "AUTOMATIC", "skipLanding" to "FIVE_SECONDS_BEFORE", "audioLanguages" to "en,de",
             "subtitleLanguage" to "de", "channelsLayout" to "GRID", "guideRowDensity" to "REGULAR",
+            "guideProgramSelection" to "START_WATCHING",
             "recordingsGrouping" to "CHANNELS", "recordingsSort" to "OLDEST", "recordingsShow" to "UNWATCHED",
         )
         val audio = AudioTrackChoice("en", "audio/mpeg", 0, 2, 48000)

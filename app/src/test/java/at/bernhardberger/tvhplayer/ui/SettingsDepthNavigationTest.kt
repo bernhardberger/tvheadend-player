@@ -45,6 +45,7 @@ import at.bernhardberger.tvheadend.sdk.core.DvrConfiguration
 import at.bernhardberger.tvhplayer.settings.AppLanguage
 import at.bernhardberger.tvhplayer.settings.WarmPlaybackMode
 import at.bernhardberger.tvhplayer.settings.ClockFormat
+import at.bernhardberger.tvhplayer.settings.GuideProgramSelection
 import at.bernhardberger.tvhplayer.settings.UiSettings
 import at.bernhardberger.tvhplayer.settings.UiSettingsStore
 import at.bernhardberger.tvhplayer.settings.testUserPreferences
@@ -1281,6 +1282,7 @@ class SettingsDepthNavigationTest {
     @Test fun rootGeneralLanguageChoiceAndSwitchAreExplicitAndRestoreParent() {
         var language by mutableStateOf(AppLanguage.SYSTEM)
         var clockFormat by mutableStateOf(ClockFormat.SYSTEM)
+        var guideSelection by mutableStateOf(GuideProgramSelection.SHOW_DETAILS)
         var languageCalls = 0
         var clearCalls = 0
         lateinit var navigation: DepthNavigationState
@@ -1293,10 +1295,11 @@ class SettingsDepthNavigationTest {
                         onRootBack = {}, onNavigate = {}) { padding, drawerActive ->
                     SettingsScreenNavigation(navigation,
                         listOf(settingsRootLevel()) + settingsGeneralLevels(
-                            UiSettings(clockFormat = clockFormat), language, CacheStatistics.EMPTY,
+                            UiSettings(clockFormat = clockFormat, guideProgramSelection = guideSelection), language, CacheStatistics.EMPTY,
                             CacheClearState.IDLE,
                             { languageCalls++; navigation.pop(); language = it }, { clearCalls++ },
-                            onSelectClockFormat = { navigation.pop(); clockFormat = it }),
+                            onSelectClockFormat = { navigation.pop(); clockFormat = it },
+                            onSelectGuideProgram = { navigation.pop(); guideSelection = it }),
                         initialFocusEnabled = !drawerActive, contentPadding = padding)
                 }
             }
@@ -1329,6 +1332,18 @@ class SettingsDepthNavigationTest {
         assertEquals(ClockFormat.TWELVE_HOUR, clockFormat)
         press(Key.DirectionDown)
         compose.onNodeWithText("Channel numbers").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("settings-row-guide-program-selection").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("settings-row-SHOW_DETAILS").assertIsFocused()
+        press(Key.DirectionDown)
+        assertEquals(GuideProgramSelection.SHOW_DETAILS, guideSelection)
+        press(Key.DirectionCenter)
+        assertEquals(GuideProgramSelection.START_WATCHING, guideSelection)
+        compose.onNodeWithTag("settings-row-guide-program-selection").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("settings-row-START_WATCHING").assertIsFocused()
+        press(Key.DirectionLeft)
         press(Key.DirectionDown)
         compose.onNodeWithText("Clear cache").assertIsFocused()
         compose.onNodeWithText("0.0 MB in use").assertExists()

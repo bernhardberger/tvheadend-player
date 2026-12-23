@@ -638,12 +638,21 @@ def video_surface_layers(package_name: str, plane: str = "video") -> tuple[str, 
     """SurfaceFlinger names the plane's layer may carry; only one exists on a device.
 
     Android 12 and later name the video layer ``SurfaceView[...](BLAST)#0``;
-    Android 11 (the Shield) names it ``SurfaceView - ...#0``.
+    Android 11 (the Shield) names it ``SurfaceView - ...#0``. The layers carry
+    the name the activity was started under: ``ApplianceEntryActivity`` when the
+    companion or HOME opened the player through that alias.
     """
-    activity = f"{package_name}/at.bernhardberger.tvhplayer.ui.MainActivity"
+    activities = tuple(
+        f"{package_name}/at.bernhardberger.tvhplayer.ui.{name}"
+        for name in ("MainActivity", "ApplianceEntryActivity")
+    )
     if plane == "ui":
-        return (f"{activity}#0",)
-    return (f"SurfaceView[{activity}](BLAST)#0", f"SurfaceView - {activity}#0")
+        return tuple(f"{activity}#0" for activity in activities)
+    return tuple(
+        layer
+        for activity in activities
+        for layer in (f"SurfaceView[{activity}](BLAST)#0", f"SurfaceView - {activity}#0")
+    )
 
 
 def presented_video_frames(

@@ -1,1 +1,3 @@
-When a recording ends, the player shows what's up next: the next part of a match continues exactly where the recording ended, or the next episode starts. Near the end, a button offers it early. While you just watch live TV, the player does far less work in the background. All changes: github.com/bernhardberger/tvheadend-player/blob/main/CHANGELOG.md
+OK works on the highlighted program right after you enter the Guide from the side menu. Before, it did nothing until you moved to another program and back.
+
+With the side menu open, GUIDE and DVR always move the highlight into the page. From Settings it stayed in the menu, and from Channels it could disappear.

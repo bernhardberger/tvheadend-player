@@ -15,6 +15,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Retunes a live target may take without presenting before it fails: about a minute of
+ * "Starting" (the first tune and two retunes, each bounded by the SDK's preparation timeout).
+ */
+internal const val UNPRESENTED_RETUNE_LIMIT = 2
 
 /**
  * [AppPlaybackRuntime]'s live recovery bookkeeping: the dispatched recovery job, the epoch whose
@@ -187,11 +194,48 @@ internal class LiveRecoveryController(
         deferredRecovery = null
     }
 
-    fun nextAttemptLocked(): LiveRetuneDecision.Admitted? =
-        when (val decision = recoveryBudget.nextAttempt()) {
+    /**
+     * Whether the viewer's current start presented (its first frame rendered, or its audio
+     * played) since the budget was last refilled ([resetBackoffLocked]). From then on, the
+     * target's stalls draw on [recoveryBudget] alone, as for any playing channel.
+     */
+    private val presentedSinceRefill = AtomicBoolean(false)
+
+    /**
+     * Streams installed again for a start that has not presented: recovery retunes and the
+     * automatic restarts (a resume, a reconnect). Only the viewer's refill clears it, so a channel
+     * whose streams never present ends in its failure instead of a start that never ends. An
+     * install the server refused stays on [recoveryBudget]'s backoff alone. Under the command lock.
+     */
+    private var unpresentedRetunes = 0
+
+    /** The start presented: see [presentedSinceRefill]. Any thread. */
+    fun notePresented() {
+        presentedSinceRefill.set(true)
+    }
+
+    /**
+     * Counts an automatic install of a start that has not presented, when it installed a stream.
+     * Called under the command lock, so a viewer's start queued behind it refills only after.
+     */
+    fun noteRetuneLocked(result: PlaybackTargetResult?) {
+        if (result?.isStarted == true && !presentedSinceRefill.get()) unpresentedRetunes++
+    }
+
+    /**
+     * The start has taken its [UNPRESENTED_RETUNE_LIMIT] retunes without presenting: neither a
+     * recovery nor an automatic restart may install it again until the viewer starts or retries.
+     */
+    fun unpresentedLimitReachedLocked(): Boolean =
+        !presentedSinceRefill.get() && unpresentedRetunes >= UNPRESENTED_RETUNE_LIMIT
+
+    fun nextAttemptLocked(): LiveRetuneDecision.Admitted? {
+        if (unpresentedLimitReachedLocked()) return null
+        return when (val decision = recoveryBudget.nextAttempt()) {
             is LiveRetuneDecision.Admitted -> decision
             LiveRetuneDecision.Exhausted -> null
         }
+    }
 
     fun admitLocked(fence: LiveRecoveryFence) {
         admittedRecovery = fence
@@ -203,8 +247,11 @@ internal class LiveRecoveryController(
     /** An attempt for [targetEpoch] is waiting out its backoff or retuning, and not yet resolved. */
     fun attemptPendingFor(targetEpoch: Long): Boolean = recoveryAttempts.owns(targetEpoch)
 
+    /** Only a viewer's start, Retry or Stop refills the budget: the viewer chose to try again. */
     fun resetBackoffLocked() {
         recoveryBudget.reset()
+        unpresentedRetunes = 0
+        presentedSinceRefill.set(false)
     }
 
     /**
