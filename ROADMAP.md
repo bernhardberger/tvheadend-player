@@ -18,8 +18,6 @@ Where this is going, as of 0.5.8. No dates. What's already shipped is in the
   testers run it on Chromecast and Fire TV sticks. Reports from anything else
   are welcome, especially on how interlaced channels look.
 - **Fire TV.** A build and an Amazon Appstore listing.
-- **Wake-on-LAN** for a sleeping server
-  ([issue #34](https://github.com/bernhardberger/tvheadend-player/issues/34)).
 - **Polish.** Focus and Back get a pass across all screens.
 - **Speed.** Making it feel fast on budget Google TVs.
 - **RTL language support,** if it works out. A few bugs to fix first.
