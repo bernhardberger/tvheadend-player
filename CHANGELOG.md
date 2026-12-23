@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.13
 
 - OK works on the highlighted program right after you enter the Guide from the side menu. Before, it did nothing until you moved to another program and back (#61).
 - With the side menu open, GUIDE and DVR always move the highlight into the page. From *Settings* it stayed in the menu, and from *Channels* it could disappear.
