@@ -1163,6 +1163,7 @@
     <string name="server_profile_removed">Conexão removida: %1$s</string>
     <string name="server_profile_already_exists">Esta conexão já existe</string>
     <string name="server_profile_write_failed">Não foi possível selecionar a conexão. Tente de novo.</string>
+    <string name="user_profile_write_failed">Não foi possível salvar o perfil. Tente de novo.</string>
     <string name="server_list_title">Conexões</string>
     <string name="server_add">Adicionar conexão</string>
     <string name="server_add_description">Outro servidor ou outro usuário</string>
@@ -1178,6 +1179,7 @@
     <string name="server_name_not_set">Não definido</string>
     <string name="server_remove">Remover conexão</string>
     <string name="server_remove_description">Excluir esta conexão desta TV</string>
+    <string name="server_remove_description_shared">Remover esta conexão somente deste perfil</string>
     <string name="server_account">Conta</string>
     <string name="server_enter_password">Digite a senha</string>
     <string name="server_switch_question">Mudar para este servidor?</string>
@@ -1190,6 +1192,8 @@
     <string name="server_remove_question">Remover esta conexão?</string>
     <string name="server_remove_body">Seus canais recentes, opções de áudio e imagens salvas serão excluídos desta TV. As gravações ficam no servidor.</string>
     <string name="server_remove_body_active">A reprodução vai parar, e nenhuma conexão será usada até você escolher uma. Seus canais recentes, opções de áudio e imagens salvas serão excluídos desta TV. As gravações ficam no servidor.</string>
+    <string name="server_remove_body_shared">Outro perfil também usa esta conexão, então ela continua nesta TV. Os canais recentes e as opções de áudio deste perfil para ela serão excluídos.</string>
+    <string name="server_remove_body_shared_active">A reprodução vai parar, e nenhuma conexão será usada até você escolher uma. Outro perfil também usa esta conexão, então ela continua nesta TV. Os canais recentes e as opções de áudio deste perfil para ela serão excluídos.</string>
     <string name="server_add_name">Adicionar um nome</string>
     <string name="server_name_title">Dê um nome a esta conexão</string>
     <string name="server_name_body">As Configurações mostram o nome em vez do endereço. Deixe em branco para mostrar %1$s.</string>

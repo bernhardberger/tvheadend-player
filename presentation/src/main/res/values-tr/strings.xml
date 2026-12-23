@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Kaldırıldı: %1$s</string>
     <string name="server_profile_already_exists">Bu bağlantı zaten var</string>
     <string name="server_profile_write_failed">Bağlantı seçilemedi. Tekrar deneyin.</string>
+    <string name="user_profile_write_failed">Profil kaydedilemedi. Tekrar deneyin.</string>
     <string name="server_list_title">Bağlantılar</string>
     <string name="server_add">Bağlantı ekle</string>
     <string name="server_add_description">Başka bir sunucu veya başka bir kullanıcı</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Belirtilmedi</string>
     <string name="server_remove">Bağlantıyı kaldır</string>
     <string name="server_remove_description">Bu bağlantıyı bu TV’den sil</string>
+    <string name="server_remove_description_shared">Bu bağlantıyı yalnızca bu profilden kaldır</string>
     <string name="server_account">Hesap</string>
     <string name="server_enter_password">Parolayı girin</string>
     <string name="server_switch_question">Bu sunucuya geçilsin mi?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Bu bağlantı kaldırılsın mı?</string>
     <string name="server_remove_body">Bu bağlantının son kanalları, ses seçimleri ve kayıtlı resimleri bu TV’den silinir. Kayıtlar sunucuda kalır.</string>
     <string name="server_remove_body_active">Oynatma durur ve bir bağlantı seçilene kadar hiçbir bağlantı kullanılmaz. Bu bağlantının son kanalları, ses seçimleri ve kayıtlı resimleri bu TV’den silinir. Kayıtlar sunucuda kalır.</string>
+    <string name="server_remove_body_shared">Bu bağlantıyı başka bir profil de kullandığı için bağlantı bu TV’de kalır. Bu profilin bu bağlantıdaki son kanalları ve ses seçimleri silinir.</string>
+    <string name="server_remove_body_shared_active">Oynatma durur ve bir bağlantı seçilene kadar hiçbir bağlantı kullanılmaz. Bu bağlantıyı başka bir profil de kullandığı için bağlantı bu TV’de kalır. Bu profilin bu bağlantıdaki son kanalları ve ses seçimleri silinir.</string>
     <string name="server_add_name">Ad ekle</string>
     <string name="server_name_title">Bu bağlantıya ad verin</string>
     <string name="server_name_body">Ayarlarda adres yerine ad gösterilir. %1$s gösterilsin istiyorsanız alanı boş bırakın.</string>

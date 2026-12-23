@@ -1150,6 +1150,7 @@
     <string name="server_profile_removed">接続「%1$s」を削除しました</string>
     <string name="server_profile_already_exists">この接続はすでに存在します</string>
     <string name="server_profile_write_failed">接続を選択できませんでした。もう一度お試しください。</string>
+    <string name="user_profile_write_failed">プロフィールを保存できませんでした。もう一度お試しください。</string>
     <string name="server_list_title">接続一覧</string>
     <string name="server_add">接続を追加</string>
     <string name="server_add_description">別のサーバーまたは別のユーザー</string>
@@ -1165,6 +1166,7 @@
     <string name="server_name_not_set">未設定</string>
     <string name="server_remove">接続を削除</string>
     <string name="server_remove_description">このテレビからこの接続を削除</string>
+    <string name="server_remove_description_shared">このプロフィールからのみこの接続を削除</string>
     <string name="server_account">アカウント</string>
     <string name="server_enter_password">パスワードを入力</string>
     <string name="server_switch_question">このサーバーに切り替えますか？</string>
@@ -1177,6 +1179,8 @@
     <string name="server_remove_question">この接続を削除しますか？</string>
     <string name="server_remove_body">この接続の最近のチャンネル、音声の選択内容、保存済みの画像がこのテレビから削除されます。録画はサーバーに残ります。</string>
     <string name="server_remove_body_active">再生が停止し、接続を選ぶまでどの接続も使用されません。この接続の最近のチャンネル、音声の選択内容、保存済みの画像がこのテレビから削除されます。録画はサーバーに残ります。</string>
+    <string name="server_remove_body_shared">この接続は別のプロフィールでも使われているため、このテレビに残ります。この接続でのこのプロフィールの最近のチャンネルと音声の選択内容は削除されます。</string>
+    <string name="server_remove_body_shared_active">再生が停止し、接続を選ぶまでどの接続も使用されません。この接続は別のプロフィールでも使われているため、このテレビに残ります。この接続でのこのプロフィールの最近のチャンネルと音声の選択内容は削除されます。</string>
     <string name="server_add_name">名前を追加</string>
     <string name="server_name_title">この接続に名前を付ける</string>
     <string name="server_name_body">設定にはアドレスの代わりに名前が表示されます。空欄にすると%1$sが表示されます。</string>

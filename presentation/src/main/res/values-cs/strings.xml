@@ -1288,6 +1288,7 @@
     <string name="server_profile_removed">Odebráno: %1$s</string>
     <string name="server_profile_already_exists">Toto připojení už existuje</string>
     <string name="server_profile_write_failed">Připojení se nepodařilo vybrat. Zkus to znovu.</string>
+    <string name="user_profile_write_failed">Profil se nepodařilo uložit. Zkus to znovu.</string>
     <string name="server_list_title">Připojení</string>
     <string name="server_add">Přidat připojení</string>
     <string name="server_add_description">Jiný server nebo jiný uživatel</string>
@@ -1303,6 +1304,7 @@
     <string name="server_name_not_set">Nenastaveno</string>
     <string name="server_remove">Odebrat připojení</string>
     <string name="server_remove_description">Smazat toto připojení z této TV</string>
+    <string name="server_remove_description_shared">Odebrat toto připojení jen z tohoto profilu</string>
     <string name="server_account">Účet</string>
     <string name="server_enter_password">Zadat heslo</string>
     <string name="server_switch_question">Přepnout na tento server?</string>
@@ -1315,6 +1317,8 @@
     <string name="server_remove_question">Odebrat toto připojení?</string>
     <string name="server_remove_body">Jeho nedávné kanály, volby zvuku a uložené obrázky se z této TV smažou. Nahrávky zůstanou na serveru.</string>
     <string name="server_remove_body_active">Přehrávání se zastaví a žádné připojení se nebude používat, dokud nějaké nevybereš. Jeho nedávné kanály, volby zvuku a uložené obrázky se z této TV smažou. Nahrávky zůstanou na serveru.</string>
+    <string name="server_remove_body_shared">Toto připojení používá i jiný profil, takže na této TV zůstane. Nedávné kanály a volby zvuku tohoto profilu pro toto připojení se smažou.</string>
+    <string name="server_remove_body_shared_active">Přehrávání se zastaví a žádné připojení se nebude používat, dokud nějaké nevybereš. Toto připojení používá i jiný profil, takže na této TV zůstane. Nedávné kanály a volby zvuku tohoto profilu pro toto připojení se smažou.</string>
     <string name="server_add_name">Přidat název</string>
     <string name="server_name_title">Pojmenovat toto připojení</string>
     <string name="server_name_body">V nastavení se místo adresy zobrazí název. Nech pole prázdné, pokud chceš zobrazit %1$s.</string>

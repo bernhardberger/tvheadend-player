@@ -1110,6 +1110,7 @@
     <string name="server_profile_removed">已移除%1$s</string>
     <string name="server_profile_already_exists">此連線已存在</string>
     <string name="server_profile_write_failed">無法選取此連線。請再試一次。</string>
+    <string name="user_profile_write_failed">無法儲存此個人檔案。請再試一次。</string>
     <string name="server_list_title">連線</string>
     <string name="server_add">新增連線</string>
     <string name="server_add_description">其他伺服器或其他使用者</string>
@@ -1125,6 +1126,7 @@
     <string name="server_name_not_set">尚未設定</string>
     <string name="server_remove">移除連線</string>
     <string name="server_remove_description">從這台電視刪除此連線</string>
+    <string name="server_remove_description_shared">僅從此個人檔案移除此連線</string>
     <string name="server_account">帳號</string>
     <string name="server_enter_password">輸入密碼</string>
     <string name="server_switch_question">切換至此伺服器？</string>
@@ -1137,6 +1139,8 @@
     <string name="server_remove_question">移除此連線？</string>
     <string name="server_remove_body">此連線的最近觀看頻道、音訊選擇和已儲存圖片將從這台電視刪除。錄影會保留在伺服器上。</string>
     <string name="server_remove_body_active">播放將停止，在選擇連線之前不會使用任何連線。此連線的最近觀看頻道、音訊選擇和已儲存圖片將從這台電視刪除。錄影會保留在伺服器上。</string>
+    <string name="server_remove_body_shared">另一個個人檔案也在使用此連線，因此它會保留在這台電視上。此個人檔案在該連線的最近觀看頻道和音訊選擇將會刪除。</string>
+    <string name="server_remove_body_shared_active">播放將停止，在選擇連線之前不會使用任何連線。另一個個人檔案也在使用此連線，因此它會保留在這台電視上。此個人檔案在該連線的最近觀看頻道和音訊選擇將會刪除。</string>
     <string name="server_add_name">新增名稱</string>
     <string name="server_name_title">為此連線命名</string>
     <string name="server_name_body">設定中會顯示名稱而非位址。留空則顯示%1$s。</string>

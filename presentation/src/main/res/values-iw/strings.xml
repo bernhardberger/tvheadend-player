@@ -1242,6 +1242,7 @@
     <string name="server_profile_removed">החיבור %1$s הוסר</string>
     <string name="server_profile_already_exists">החיבור הזה כבר קיים</string>
     <string name="server_profile_write_failed">לא ניתן לבחור את החיבור. אפשר לנסות שוב.</string>
+    <string name="user_profile_write_failed">לא ניתן לשמור את הפרופיל. אפשר לנסות שוב.</string>
     <string name="server_list_title">חיבורים</string>
     <string name="server_add">הוספת חיבור</string>
     <string name="server_add_description">שרת אחר או משתמש אחר</string>
@@ -1257,6 +1258,7 @@
     <string name="server_name_not_set">לא הוגדר</string>
     <string name="server_remove">הסרת חיבור</string>
     <string name="server_remove_description">מחיקת החיבור הזה מהטלוויזיה הזו</string>
+    <string name="server_remove_description_shared">הסרת החיבור הזה מהפרופיל הזה בלבד</string>
     <string name="server_account">חשבון</string>
     <string name="server_enter_password">הזנת סיסמה</string>
     <string name="server_switch_question">לעבור לשרת הזה?</string>
@@ -1269,6 +1271,8 @@
     <string name="server_remove_question">להסיר את החיבור הזה?</string>
     <string name="server_remove_body">הערוצים האחרונים, בחירות השמע והתמונות השמורות שלו יימחקו מהטלוויזיה הזו. ההקלטות יישארו בשרת.</string>
     <string name="server_remove_body_active">הניגון ייעצר, ולא יהיה חיבור בשימוש עד לבחירת חיבור. הערוצים האחרונים, בחירות השמע והתמונות השמורות שלו יימחקו מהטלוויזיה הזו. ההקלטות יישארו בשרת.</string>
+    <string name="server_remove_body_shared">גם פרופיל אחר משתמש בחיבור הזה, ולכן הוא יישאר בטלוויזיה הזו. הערוצים האחרונים ובחירות השמע של הפרופיל הזה בחיבור יימחקו.</string>
+    <string name="server_remove_body_shared_active">הניגון ייעצר, ולא יהיה חיבור בשימוש עד לבחירת חיבור. גם פרופיל אחר משתמש בחיבור הזה, ולכן הוא יישאר בטלוויזיה הזו. הערוצים האחרונים ובחירות השמע של הפרופיל הזה בחיבור יימחקו.</string>
     <string name="server_add_name">הוספת שם</string>
     <string name="server_name_title">מתן שם לחיבור הזה</string>
     <string name="server_name_body">בהגדרות יוצג השם במקום הכתובת. אפשר להשאיר את השדה ריק כדי להציג את %1$s.</string>

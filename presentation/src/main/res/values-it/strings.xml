@@ -1242,6 +1242,7 @@
     <string name="server_profile_removed">Connessione rimossa: %1$s</string>
     <string name="server_profile_already_exists">Questa connessione esiste già</string>
     <string name="server_profile_write_failed">Impossibile selezionare la connessione. Riprova.</string>
+    <string name="user_profile_write_failed">Impossibile salvare il profilo. Riprova.</string>
     <string name="server_list_title">Connessioni</string>
     <string name="server_add">Aggiungi connessione</string>
     <string name="server_add_description">Un altro server o un altro utente</string>
@@ -1257,6 +1258,7 @@
     <string name="server_name_not_set">Non impostato</string>
     <string name="server_remove">Rimuovi connessione</string>
     <string name="server_remove_description">Elimina questa connessione da questo televisore</string>
+    <string name="server_remove_description_shared">Rimuovi questa connessione solo da questo profilo</string>
     <string name="server_account">Account</string>
     <string name="server_enter_password">Inserisci la password</string>
     <string name="server_switch_question">Passare a questo server?</string>
@@ -1269,6 +1271,8 @@
     <string name="server_remove_question">Rimuovere questa connessione?</string>
     <string name="server_remove_body">I suoi canali recenti, le scelte audio e le immagini salvate vengono eliminati da questo televisore. Le registrazioni restano sul server.</string>
     <string name="server_remove_body_active">La riproduzione si interrompe e nessuna connessione viene usata finché non ne scegli una. I suoi canali recenti, le scelte audio e le immagini salvate vengono eliminati da questo televisore. Le registrazioni restano sul server.</string>
+    <string name="server_remove_body_shared">Anche un altro profilo usa questa connessione, quindi resta su questo televisore. I canali recenti e le scelte audio di questo profilo per la connessione vengono eliminati.</string>
+    <string name="server_remove_body_shared_active">La riproduzione si interrompe e nessuna connessione viene usata finché non ne scegli una. Anche un altro profilo usa questa connessione, quindi resta su questo televisore. I canali recenti e le scelte audio di questo profilo per la connessione vengono eliminati.</string>
     <string name="server_add_name">Aggiungi un nome</string>
     <string name="server_name_title">Assegna un nome a questa connessione</string>
     <string name="server_name_body">Le impostazioni mostrano il nome al posto dell’indirizzo. Lascia il campo vuoto per mostrare %1$s.</string>

@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Fjernet %1$s</string>
     <string name="server_profile_already_exists">Denne tilkoblingen finnes allerede</string>
     <string name="server_profile_write_failed">Kunne ikke velge tilkoblingen. Prøv igjen.</string>
+    <string name="user_profile_write_failed">Kunne ikke lagre profilen. Prøv igjen.</string>
     <string name="server_list_title">Tilkoblinger</string>
     <string name="server_add">Legg til tilkobling</string>
     <string name="server_add_description">En annen server eller en annen bruker</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Ikke angitt</string>
     <string name="server_remove">Fjern tilkobling</string>
     <string name="server_remove_description">Slett denne tilkoblingen fra denne TV-en</string>
+    <string name="server_remove_description_shared">Fjern denne tilkoblingen bare fra denne profilen</string>
     <string name="server_account">Konto</string>
     <string name="server_enter_password">Skriv inn passord</string>
     <string name="server_switch_question">Bytte til denne serveren?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Fjerne denne tilkoblingen?</string>
     <string name="server_remove_body">De siste kanalene, lydvalgene og de lagrede bildene for den slettes fra denne TV-en. Opptakene blir værende på serveren.</string>
     <string name="server_remove_body_active">Avspillingen stopper, og ingen tilkobling er i bruk før du velger en. De siste kanalene, lydvalgene og de lagrede bildene for den slettes fra denne TV-en. Opptakene blir værende på serveren.</string>
+    <string name="server_remove_body_shared">En annen profil bruker også denne tilkoblingen, så den blir værende på denne TV-en. De siste kanalene og lydvalgene denne profilen har for den, slettes.</string>
+    <string name="server_remove_body_shared_active">Avspillingen stopper, og ingen tilkobling er i bruk før du velger en. En annen profil bruker også denne tilkoblingen, så den blir værende på denne TV-en. De siste kanalene og lydvalgene denne profilen har for den, slettes.</string>
     <string name="server_add_name">Legg til et navn</string>
     <string name="server_name_title">Gi denne tilkoblingen et navn</string>
     <string name="server_name_body">Innstillinger viser navnet i stedet for adressen. La feltet stå tomt for å vise %1$s.</string>

@@ -22,6 +22,9 @@ import at.bernhardberger.tvhplayer.data.ConnectionFailureKind
 import at.bernhardberger.tvhplayer.viewmodels.AppConnectionPresentation
 import at.bernhardberger.tvhplayer.presentation.R
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.UserProfiles
+import at.bernhardberger.tvhplayer.settings.shares
+import at.bernhardberger.tvhplayer.settings.usedBy
 import at.bernhardberger.tvhplayer.ui.SettingsSection
 import at.bernhardberger.tvhplayer.ui.TvSpacing8
 import at.bernhardberger.tvhplayer.ui.common.AppErrorText
@@ -33,7 +36,7 @@ internal const val EDIT_CONNECTION = "edit-connection"
 internal const val RETRY_CONNECTION = "retry-connection"
 
 /**
- * Settings > Connection: the stored servers, adding one, and "Try again" while the server in use is
+ * Settings > Connection: the servers the active profile uses, adding one, and "Try again" while the server in use is
  * unreachable and the fix is not in Settings. The status of the server in use shows on its own row.
  */
 @Composable
@@ -46,12 +49,14 @@ internal fun settingsConnectionLevels(
 ): List<DepthLevel> {
     val profile by owner.serverProfile.collectAsStateWithLifecycle()
     val profiles by owner.profiles.collectAsStateWithLifecycle()
+    val users by owner.userProfiles.collectAsStateWithLifecycle(initialValue = UserProfiles())
     val switchInProgress by owner.switchInProgress.collectAsStateWithLifecycle()
     val connection = presentation.connection
     // A switch the user started shows in its own dialog; the rows say nothing about it, least of all
     // on the connection still in use, which the attempt disconnects.
     val status = if (switching) null else connectionOverviewStatus(profile, presentation)
-    return settingsServerLevels(profiles, status, actions,
+    return settingsServerLevels(profiles.usedBy(users.active), status, actions,
+        shared = users::shares,
         actionsEnabled = !switchInProgress && !switching,
         showRetry = !switching && presentation.degraded &&
             connection.primaryRecoveryAction() != ConnectionRecoveryAction.SETTINGS,

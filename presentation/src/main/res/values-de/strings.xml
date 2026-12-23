@@ -1209,6 +1209,7 @@
     <string name="server_profile_removed">%1$s entfernt</string>
     <string name="server_profile_already_exists">Diese Verbindung ist bereits vorhanden</string>
     <string name="server_profile_write_failed">Die Verbindung konnte nicht ausgewählt werden. Versuche es erneut.</string>
+    <string name="user_profile_write_failed">Das Profil konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="server_list_title">Verbindungen</string>
     <string name="server_add">Verbindung hinzufügen</string>
     <string name="server_add_description">Ein anderer Server oder ein anderer Benutzer</string>
@@ -1224,6 +1225,7 @@
     <string name="server_name_not_set">Nicht festgelegt</string>
     <string name="server_remove">Verbindung entfernen</string>
     <string name="server_remove_description">Diese Verbindung von diesem Fernseher löschen</string>
+    <string name="server_remove_description_shared">Diese Verbindung nur aus diesem Profil entfernen</string>
     <string name="server_account">Konto</string>
     <string name="server_enter_password">Passwort eingeben</string>
     <string name="server_switch_question">Zu diesem Server wechseln?</string>
@@ -1236,6 +1238,8 @@
     <string name="server_remove_question">Diese Verbindung entfernen?</string>
     <string name="server_remove_body">Die zuletzt gesehenen Sender, die Audioauswahl und die gespeicherten Bilder dieser Verbindung werden von diesem Fernseher gelöscht. Aufnahmen bleiben auf dem Server.</string>
     <string name="server_remove_body_active">Die Wiedergabe wird beendet und es wird keine Verbindung verwendet, bis du eine auswählst. Die zuletzt gesehenen Sender, die Audioauswahl und die gespeicherten Bilder dieser Verbindung werden von diesem Fernseher gelöscht. Aufnahmen bleiben auf dem Server.</string>
+    <string name="server_remove_body_shared">Ein anderes Profil verwendet diese Verbindung ebenfalls, deshalb bleibt sie auf diesem Fernseher. Die zuletzt gesehenen Sender und die Audioauswahl dieses Profils für diese Verbindung werden gelöscht.</string>
+    <string name="server_remove_body_shared_active">Die Wiedergabe wird beendet und es wird keine Verbindung verwendet, bis du eine auswählst. Ein anderes Profil verwendet diese Verbindung ebenfalls, deshalb bleibt sie auf diesem Fernseher. Die zuletzt gesehenen Sender und die Audioauswahl dieses Profils für diese Verbindung werden gelöscht.</string>
     <string name="server_add_name">Namen hinzufügen</string>
     <string name="server_name_title">Diese Verbindung benennen</string>
     <string name="server_name_body">In den Einstellungen wird der Name statt der Adresse angezeigt. Lass das Feld leer, um %1$s anzuzeigen.</string>

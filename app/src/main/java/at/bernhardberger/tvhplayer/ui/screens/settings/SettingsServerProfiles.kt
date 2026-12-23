@@ -77,6 +77,7 @@ internal fun settingsServerLevels(
     connecting: Boolean = false,
     onRetry: () -> Unit = {},
     actionsEnabled: Boolean = true,
+    shared: (ServerProfileId) -> Boolean = { false },
 ): List<DepthLevel> {
     val list = profiles as? ServerProfileListResult.Available
     val stored = list?.profiles.orEmpty()
@@ -102,7 +103,9 @@ internal fun settingsServerLevels(
             profiles == ServerProfileListResult.Unavailable -> stringResource(R.string.server_list_unavailable)
             else -> null
         })
-    return listOf(connection) + stored.map { settingsServerLevel(it, it.id == list?.activeId, actions, actionsEnabled) }
+    return listOf(connection) + stored.map { 
+        settingsServerLevel(it, it.id == list?.activeId, actions, actionsEnabled, shared(it.id))
+    }
 }
 
 @Composable
@@ -168,6 +171,7 @@ internal fun settingsServerLevel(
     active: Boolean,
     actions: ServerProfileActions,
     actionsEnabled: Boolean = true,
+    shared: Boolean = false,
 ): DepthLevel {
     val username = profile.accountName()
     val rows = buildList {
@@ -186,7 +190,9 @@ internal fun settingsServerLevel(
             supporting = profile.label ?: stringResource(R.string.server_name_not_set),
             trailingIcon = AppR.drawable.ic_edit, enabled = actionsEnabled, onClick = { actions.onName(profile) }))
         add(settingsRow(SERVER_REMOVE, stringResource(R.string.server_remove),
-            supporting = stringResource(R.string.server_remove_description),
+            supporting = stringResource(
+                if (shared) R.string.server_remove_description_shared else R.string.server_remove_description,
+            ),
             trailingIcon = AppR.drawable.ic_delete_outlined, enabled = actionsEnabled,
             onClick = { actions.onRemove(profile) }))
         add(settingsRow(SERVER_ADDRESS, stringResource(R.string.connection_overview_server),

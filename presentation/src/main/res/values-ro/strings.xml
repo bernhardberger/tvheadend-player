@@ -1242,6 +1242,7 @@
     <string name="server_profile_removed">S-a eliminat %1$s</string>
     <string name="server_profile_already_exists">Această conexiune există deja</string>
     <string name="server_profile_write_failed">Conexiunea nu a putut fi selectată. Încearcă din nou.</string>
+    <string name="user_profile_write_failed">Profilul nu a putut fi salvat. Încearcă din nou.</string>
     <string name="server_list_title">Conexiuni</string>
     <string name="server_add">Adaugă o conexiune</string>
     <string name="server_add_description">Alt server sau alt utilizator</string>
@@ -1257,6 +1258,7 @@
     <string name="server_name_not_set">Nesetat</string>
     <string name="server_remove">Elimină conexiunea</string>
     <string name="server_remove_description">Șterge această conexiune de pe acest televizor</string>
+    <string name="server_remove_description_shared">Elimină această conexiune doar din acest profil</string>
     <string name="server_account">Cont</string>
     <string name="server_enter_password">Introdu parola</string>
     <string name="server_switch_question">Treci la acest server?</string>
@@ -1269,6 +1271,8 @@
     <string name="server_remove_question">Elimini această conexiune?</string>
     <string name="server_remove_body">Canalele recente, opțiunile audio și imaginile salvate ale acesteia se șterg de pe acest televizor. Înregistrările rămân pe server.</string>
     <string name="server_remove_body_active">Redarea se oprește și nicio conexiune nu este utilizată până când alegi una. Canalele recente, opțiunile audio și imaginile salvate ale acesteia se șterg de pe acest televizor. Înregistrările rămân pe server.</string>
+    <string name="server_remove_body_shared">Și alt profil folosește această conexiune, așa că rămâne pe acest televizor. Canalele recente și opțiunile audio ale acestui profil pentru ea se șterg.</string>
+    <string name="server_remove_body_shared_active">Redarea se oprește și nicio conexiune nu este utilizată până când alegi una. Și alt profil folosește această conexiune, așa că rămâne pe acest televizor. Canalele recente și opțiunile audio ale acestui profil pentru ea se șterg.</string>
     <string name="server_add_name">Adaugă un nume</string>
     <string name="server_name_title">Dă un nume acestei conexiuni</string>
     <string name="server_name_body">În Setări apare numele în locul adresei. Lasă câmpul gol pentru a afișa %1$s.</string>

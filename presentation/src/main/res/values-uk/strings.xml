@@ -1289,6 +1289,7 @@
     <string name="server_profile_removed">Підключення %1$s видалено</string>
     <string name="server_profile_already_exists">Таке підключення вже існує</string>
     <string name="server_profile_write_failed">Не вдалося вибрати підключення. Спробуйте ще раз.</string>
+    <string name="user_profile_write_failed">Не вдалося зберегти профіль. Спробуйте ще раз.</string>
     <string name="server_list_title">Підключення</string>
     <string name="server_add">Додати підключення</string>
     <string name="server_add_description">Інший сервер або інший користувач</string>
@@ -1304,6 +1305,7 @@
     <string name="server_name_not_set">Не задано</string>
     <string name="server_remove">Видалити підключення</string>
     <string name="server_remove_description">Видалити це підключення з цього телевізора</string>
+    <string name="server_remove_description_shared">Вилучити це підключення лише з цього профілю</string>
     <string name="server_account">Обліковий запис</string>
     <string name="server_enter_password">Ввести пароль</string>
     <string name="server_switch_question">Перемкнутися на цей сервер?</string>
@@ -1316,6 +1318,8 @@
     <string name="server_remove_question">Видалити це підключення?</string>
     <string name="server_remove_body">Його нещодавні канали, вибрані звукові доріжки та збережені зображення буде видалено з цього телевізора. Записи залишаться на сервері.</string>
     <string name="server_remove_body_active">Відтворення зупиниться, і жодне підключення не використовуватиметься, доки ви не виберете одне. Його нещодавні канали, вибрані звукові доріжки та збережені зображення буде видалено з цього телевізора. Записи залишаться на сервері.</string>
+    <string name="server_remove_body_shared">Це підключення використовує й інший профіль, тому воно залишиться на цьому телевізорі. Нещодавні канали та вибрані звукові доріжки цього профілю для нього буде видалено.</string>
+    <string name="server_remove_body_shared_active">Відтворення зупиниться, і жодне підключення не використовуватиметься, доки ви не виберете одне. Це підключення використовує й інший профіль, тому воно залишиться на цьому телевізорі. Нещодавні канали та вибрані звукові доріжки цього профілю для нього буде видалено.</string>
     <string name="server_add_name">Додати назву</string>
     <string name="server_name_title">Назвати це підключення</string>
     <string name="server_name_body">У налаштуваннях замість адреси відображатиметься назва. Залиште поле порожнім, щоб показувати %1$s.</string>

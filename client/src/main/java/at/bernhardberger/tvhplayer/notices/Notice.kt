@@ -33,6 +33,10 @@ sealed interface Notice {
         override val key = "server-profile-write-failed"
         override val severity = NoticeSeverity.FAILURE
     }
+    data object UserProfileWriteFailed : Notice {
+        override val key = "user-profile-write-failed"
+        override val severity = NoticeSeverity.FAILURE
+    }
     data class ServerProfileRemoved(
         val id: ServerProfileId,
         /** Display-only name from serverProfileDisplayName; never include in diagnostics. */

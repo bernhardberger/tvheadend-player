@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Poistettu: %1$s</string>
     <string name="server_profile_already_exists">Tämä yhteys on jo olemassa</string>
     <string name="server_profile_write_failed">Yhteyttä ei voitu valita. Yritä uudelleen.</string>
+    <string name="user_profile_write_failed">Profiilia ei voitu tallentaa. Yritä uudelleen.</string>
     <string name="server_list_title">Yhteydet</string>
     <string name="server_add">Lisää yhteys</string>
     <string name="server_add_description">Toinen palvelin tai toinen käyttäjä</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Ei asetettu</string>
     <string name="server_remove">Poista yhteys</string>
     <string name="server_remove_description">Poista tämä yhteys tästä TV:stä</string>
+    <string name="server_remove_description_shared">Poista tämä yhteys vain tästä profiilista</string>
     <string name="server_account">Tili</string>
     <string name="server_enter_password">Anna salasana</string>
     <string name="server_switch_question">Vaihdetaanko tähän palvelimeen?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Poistetaanko tämä yhteys?</string>
     <string name="server_remove_body">Sen viimeksi katsotut kanavat, äänivalinnat ja tallennetut kuvat poistetaan tästä TV:stä. Tallenteet säilyvät palvelimella.</string>
     <string name="server_remove_body_active">Toisto pysähtyy eikä mikään yhteys ole käytössä ennen kuin valitset yhden. Sen viimeksi katsotut kanavat, äänivalinnat ja tallennetut kuvat poistetaan tästä TV:stä. Tallenteet säilyvät palvelimella.</string>
+    <string name="server_remove_body_shared">Myös toinen profiili käyttää tätä yhteyttä, joten se säilyy tässä TV:ssä. Tämän profiilin viimeksi katsotut kanavat ja äänivalinnat tälle yhteydelle poistetaan.</string>
+    <string name="server_remove_body_shared_active">Toisto pysähtyy eikä mikään yhteys ole käytössä ennen kuin valitset yhden. Myös toinen profiili käyttää tätä yhteyttä, joten se säilyy tässä TV:ssä. Tämän profiilin viimeksi katsotut kanavat ja äänivalinnat tälle yhteydelle poistetaan.</string>
     <string name="server_add_name">Lisää nimi</string>
     <string name="server_name_title">Nimeä tämä yhteys</string>
     <string name="server_name_body">Asetuksissa näkyy nimi osoitteen sijaan. Jätä kenttä tyhjäksi, niin näkyviin tulee %1$s.</string>

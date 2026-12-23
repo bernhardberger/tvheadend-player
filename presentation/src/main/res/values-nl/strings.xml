@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">%1$s verwijderd</string>
     <string name="server_profile_already_exists">Deze verbinding bestaat al</string>
     <string name="server_profile_write_failed">De verbinding kon niet worden geselecteerd. Probeer het opnieuw.</string>
+    <string name="user_profile_write_failed">Het profiel kon niet worden opgeslagen. Probeer het opnieuw.</string>
     <string name="server_list_title">Verbindingen</string>
     <string name="server_add">Verbinding toevoegen</string>
     <string name="server_add_description">Een andere server of een andere gebruiker</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Niet ingesteld</string>
     <string name="server_remove">Verbinding verwijderen</string>
     <string name="server_remove_description">Deze verbinding van deze tv verwijderen</string>
+    <string name="server_remove_description_shared">Deze verbinding alleen uit dit profiel verwijderen</string>
     <string name="server_account">Account</string>
     <string name="server_enter_password">Wachtwoord invoeren</string>
     <string name="server_switch_question">Overschakelen naar deze server?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Deze verbinding verwijderen?</string>
     <string name="server_remove_body">De bijbehorende recente zenders, audiokeuzes en opgeslagen afbeeldingen worden van deze tv verwijderd. Opnamen blijven op de server staan.</string>
     <string name="server_remove_body_active">Het afspelen stopt en er is geen verbinding in gebruik totdat je er een kiest. De bijbehorende recente zenders, audiokeuzes en opgeslagen afbeeldingen worden van deze tv verwijderd. Opnamen blijven op de server staan.</string>
+    <string name="server_remove_body_shared">Een ander profiel gebruikt deze verbinding ook, dus die blijft op deze tv staan. De recente zenders en audiokeuzes van dit profiel voor deze verbinding worden verwijderd.</string>
+    <string name="server_remove_body_shared_active">Het afspelen stopt en er is geen verbinding in gebruik totdat je er een kiest. Een ander profiel gebruikt deze verbinding ook, dus die blijft op deze tv staan. De recente zenders en audiokeuzes van dit profiel voor deze verbinding worden verwijderd.</string>
     <string name="server_add_name">Naam toevoegen</string>
     <string name="server_name_title">Geef deze verbinding een naam</string>
     <string name="server_name_body">In Instellingen wordt de naam getoond in plaats van het adres. Laat het veld leeg om %1$s te tonen.</string>

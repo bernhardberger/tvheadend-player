@@ -33,6 +33,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -50,7 +52,8 @@ class UpdateFrom05Test {
         val first = (sdk.addAnonymous("first.invalid") as ServerProfileWriteResult.Applied).id
         val second = (sdk.addAnonymous("second.invalid", activate = true) as ServerProfileWriteResult.Applied).id
         val stored = storedBy0513()
-        val data = InMemoryPreferencesDataStore(stored.withConnections(mapOf(1 to first, 2 to second)))
+        val before = stored.withConnections(mapOf(1 to first, 2 to second))
+        val data = InMemoryPreferencesDataStore(before)
 
         val owner = start(data, sdk)
         val profile = owner.userProfiles.first().active!!
@@ -84,6 +87,22 @@ class UpdateFrom05Test {
         assertEquals(ChannelTagId(20), ChannelTagSettingsStore(data).settings.first().activeTagId)
         assertEquals("every stored value is still there, moved or in place, besides the retired active-server copy",
             stored.asMap().size - 1 + TRACK_LISTS, data.data.first().asMap().keys.count { it.name !in PROFILE_RECORDS })
+
+        // Each value is in exactly one place, also for the connection that wasn't in use.
+        val after = data.data.first().asMap().mapKeys { it.key.name }
+        val user = "user:${profile.id}:"
+        before.asMap().mapKeys { it.key.name }.filterKeys { it != "activeServerProfileId" && it !in TRACK_KEYS }
+            .forEach { (name, value) ->
+                val found = listOf(name, user + name).filter { it in after }
+                assertEquals("$name is stored once", 1, found.size)
+                assertEquals("$name keeps its value", value, after[found.single()])
+            }
+        listOf(first, second).forEach { connection ->
+            listOf("lastChannel", "visibleScopes", "activeTag").forEach { name ->
+                assertTrue("$name of $connection moves to the profile", "${user}server:${connection.value}:$name" in after)
+            }
+        }
+        TRACK_KEYS.forEach { assertFalse("$it is retired", it in after) }
 
         val afterFirstStart = data.data.first()
         start(data, sdk)
@@ -126,6 +145,8 @@ class UpdateFrom05Test {
     private companion object {
         /** Four per-server lists in one key each become one key per connection. */
         const val TRACK_LISTS = 4
+        val TRACK_KEYS = setOf("explicit_audio_choices_v1", "channel_subtitle_choices_v1", "recording_audio_choices_v1",
+            "recording_subtitle_choices_v1")
         val PROFILE_RECORDS = setOf("userProfiles", "activeUserProfileId", "fullUserProfileHistory")
     }
 }

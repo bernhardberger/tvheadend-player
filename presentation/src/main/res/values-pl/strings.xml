@@ -1288,6 +1288,7 @@
     <string name="server_profile_removed">Usunięto %1$s</string>
     <string name="server_profile_already_exists">To połączenie już istnieje</string>
     <string name="server_profile_write_failed">Nie udało się wybrać połączenia. Spróbuj ponownie.</string>
+    <string name="user_profile_write_failed">Nie udało się zapisać profilu. Spróbuj ponownie.</string>
     <string name="server_list_title">Połączenia</string>
     <string name="server_add">Dodaj połączenie</string>
     <string name="server_add_description">Inny serwer lub inny użytkownik</string>
@@ -1303,6 +1304,7 @@
     <string name="server_name_not_set">Nie ustawiono</string>
     <string name="server_remove">Usuń połączenie</string>
     <string name="server_remove_description">Usuń to połączenie z tego telewizora</string>
+    <string name="server_remove_description_shared">Usuń to połączenie tylko z tego profilu</string>
     <string name="server_account">Konto</string>
     <string name="server_enter_password">Wpisz hasło</string>
     <string name="server_switch_question">Przełączyć na ten serwer?</string>
@@ -1315,6 +1317,8 @@
     <string name="server_remove_question">Usunąć to połączenie?</string>
     <string name="server_remove_body">Jego ostatnie kanały, wybory dźwięku i zapisane obrazy zostaną usunięte z tego telewizora. Nagrania pozostaną na serwerze.</string>
     <string name="server_remove_body_active">Odtwarzanie zostanie zatrzymane i żadne połączenie nie będzie używane, dopóki jakiegoś nie wybierzesz. Jego ostatnie kanały, wybory dźwięku i zapisane obrazy zostaną usunięte z tego telewizora. Nagrania pozostaną na serwerze.</string>
+    <string name="server_remove_body_shared">Tego połączenia używa też inny profil, więc pozostanie na tym telewizorze. Ostatnie kanały i wybory dźwięku tego profilu dla tego połączenia zostaną usunięte.</string>
+    <string name="server_remove_body_shared_active">Odtwarzanie zostanie zatrzymane i żadne połączenie nie będzie używane, dopóki jakiegoś nie wybierzesz. Tego połączenia używa też inny profil, więc pozostanie na tym telewizorze. Ostatnie kanały i wybory dźwięku tego profilu dla tego połączenia zostaną usunięte.</string>
     <string name="server_add_name">Dodaj nazwę</string>
     <string name="server_name_title">Nazwij to połączenie</string>
     <string name="server_name_body">W ustawieniach zamiast adresu pojawi się nazwa. Pozostaw puste pole, aby wyświetlać %1$s.</string>

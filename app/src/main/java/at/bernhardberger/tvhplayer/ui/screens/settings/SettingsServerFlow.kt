@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileAuthenticationMode
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileId
 import at.bernhardberger.tvheadend.sdk.core.ServerProfileListResult
@@ -18,8 +19,11 @@ import at.bernhardberger.tvheadend.sdk.core.ServerProfileSummary
 import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.notices.NoticeCenter
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
+import at.bernhardberger.tvhplayer.settings.UserProfiles
 import at.bernhardberger.tvhplayer.settings.existingServerProfile
 import at.bernhardberger.tvhplayer.settings.serverProfileDisplayName
+import at.bernhardberger.tvhplayer.settings.shares
+import at.bernhardberger.tvhplayer.settings.usedBy
 import at.bernhardberger.tvhplayer.ui.SettingsSection
 import at.bernhardberger.tvhplayer.ui.components.depth.DepthLevel
 import at.bernhardberger.tvhplayer.ui.components.depth.DepthNavigationState
@@ -51,6 +55,7 @@ internal class ServerSettingsState(
     private val scope: CoroutineScope,
     private val switchScope: CoroutineScope,
     private val notices: () -> NoticeCenter?,
+    private val users: () -> UserProfiles,
     setupState: MutableState<String?>,
     switchingState: MutableState<String?>,
     removingState: MutableState<String?>,
@@ -64,6 +69,8 @@ internal class ServerSettingsState(
     private var pendingEnter by pendingEnterState
 
     private val list get() = owner.profiles.value as? ServerProfileListResult.Available
+    /** The connections the list shows: those the active profile uses. */
+    private val listed get() = (list.usedBy(users().active) as? ServerProfileListResult.Available)?.profiles.orEmpty()
     private val activeId get() = list?.activeId
     var switchingNow by mutableStateOf(false)
         private set
@@ -145,7 +152,7 @@ internal class ServerSettingsState(
     }
 
     private fun remove(profile: ServerProfileSummary) {
-        val remaining = list?.profiles.orEmpty().filterNot { it.id == profile.id }
+        val remaining = listed.filterNot { it.id == profile.id }
         val next = remaining.firstOrNull { it.id == activeId } ?: remaining.firstOrNull()
         leaveServerLevel(navigation, profile.id)
         pendingFocus = next?.let { serverProfileRowId(it.id) }
@@ -165,6 +172,8 @@ internal class ServerSettingsState(
         // the duplicate, otherwise the pending selection can never enter its server level.
         if (list?.profiles?.any { navigation.stack.active.levelId == serverProfileRowId(it.id) } == true)
             navigation.pop()
+        // A login that only another profile uses has no row here; the notice says why nothing was saved.
+        if (listed.none { it.id == id }) return
         pendingFocus = serverProfileRowId(id)
         pendingEnter = true
     }
@@ -173,7 +182,8 @@ internal class ServerSettingsState(
     private fun showIfStored(
         host: String, port: Int, username: String, editing: ServerProfileId?, fromPhone: Boolean,
     ): Boolean {
-        val others = list?.profiles?.filterNot { it.id == editing } ?: return false
+        // Adding a login that only another profile uses is fine: saving shares that connection.
+        val others = if (editing == null) listed else list?.profiles?.filterNot { it.id == editing } ?: return false
         val existing = existingServerProfile(others, host, port, username.ifBlank { null })
         return if (existing == null) false else {
             notices()?.let { it.post(Notice.ServerProfileAlreadyExists, it.context()) }
@@ -316,7 +326,8 @@ internal class ServerSettingsState(
                             removing = null
                             remove(removeTarget)
                         },
-                        onKeep = { removing = null })
+                        onKeep = { removing = null },
+                        shared = users().shares(removeTarget.id))
                 })
             }
             else -> null
@@ -350,6 +361,7 @@ internal fun rememberServerSettingsState(
     val switchScope = koinInject<CoroutineScope>(qualifier = named("application"))
     val notices = koinInjectOrNull()
     val currentInterruption by rememberUpdatedState(interruption)
+    val users by owner.userProfiles.collectAsStateWithLifecycle(initialValue = UserProfiles())
     val currentStop by rememberUpdatedState(stopPlayback)
     val setup = rememberSaveable { mutableStateOf<String?>(null) }
     val switching = rememberSaveable { mutableStateOf<String?>(null) }
@@ -358,7 +370,7 @@ internal fun rememberServerSettingsState(
     val pendingEnter = rememberSaveable { mutableStateOf(false) }
     val state = remember(navigation, owner, scope, switchScope) {
         ServerSettingsState(navigation, owner, { currentInterruption() }, { currentStop() },
-            scope, switchScope, { notices },
+            scope, switchScope, { notices }, { users },
             setup, switching, removing, pendingFocus, pendingEnter)
     }
     DisposableEffect(state) { onDispose { state.closeSetup() } }

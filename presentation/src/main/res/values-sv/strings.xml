@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Tog bort %1$s</string>
     <string name="server_profile_already_exists">Den här anslutningen finns redan</string>
     <string name="server_profile_write_failed">Det gick inte att välja anslutningen. Försök igen.</string>
+    <string name="user_profile_write_failed">Det gick inte att spara profilen. Försök igen.</string>
     <string name="server_list_title">Anslutningar</string>
     <string name="server_add">Lägg till anslutning</string>
     <string name="server_add_description">En annan server eller en annan användare</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Inte angivet</string>
     <string name="server_remove">Ta bort anslutning</string>
     <string name="server_remove_description">Radera den här anslutningen från den här tv:n</string>
+    <string name="server_remove_description_shared">Ta bara bort anslutningen från den här profilen</string>
     <string name="server_account">Konto</string>
     <string name="server_enter_password">Ange lösenord</string>
     <string name="server_switch_question">Byta till den här servern?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Ta bort den här anslutningen?</string>
     <string name="server_remove_body">Dess senaste kanaler, ljudval och sparade bilder raderas från den här tv:n. Inspelningarna finns kvar på servern.</string>
     <string name="server_remove_body_active">Uppspelningen stoppas och ingen anslutning används förrän du väljer en. Dess senaste kanaler, ljudval och sparade bilder raderas från den här tv:n. Inspelningarna finns kvar på servern.</string>
+    <string name="server_remove_body_shared">En annan profil använder också anslutningen, så den finns kvar på den här tv:n. Den här profilens senaste kanaler och ljudval för den raderas.</string>
+    <string name="server_remove_body_shared_active">Uppspelningen stoppas och ingen anslutning används förrän du väljer en. En annan profil använder också anslutningen, så den finns kvar på den här tv:n. Den här profilens senaste kanaler och ljudval för den raderas.</string>
     <string name="server_add_name">Lägg till ett namn</string>
     <string name="server_name_title">Namnge den här anslutningen</string>
     <string name="server_name_body">I Inställningar visas namnet i stället för adressen. Lämna fältet tomt för att visa %1$s.</string>

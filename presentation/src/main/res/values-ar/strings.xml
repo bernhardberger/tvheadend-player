@@ -1380,6 +1380,7 @@
     <string name="server_profile_removed">تمت إزالة %1$s</string>
     <string name="server_profile_already_exists">هذا الاتصال موجود بالفعل</string>
     <string name="server_profile_write_failed">تعذّر اختيار الاتصال. يمكن إعادة المحاولة.</string>
+    <string name="user_profile_write_failed">تعذّر حفظ الملف الشخصي. يمكن إعادة المحاولة.</string>
     <string name="server_list_title">الاتصالات</string>
     <string name="server_add">إضافة اتصال</string>
     <string name="server_add_description">خادم آخر أو مستخدم آخر</string>
@@ -1395,6 +1396,7 @@
     <string name="server_name_not_set">غير محدد</string>
     <string name="server_remove">إزالة الاتصال</string>
     <string name="server_remove_description">حذف هذا الاتصال من هذا التلفزيون</string>
+    <string name="server_remove_description_shared">إزالة هذا الاتصال من هذا الملف الشخصي فقط</string>
     <string name="server_account">الحساب</string>
     <string name="server_enter_password">إدخال كلمة المرور</string>
     <string name="server_switch_question">التبديل إلى هذا الخادم؟</string>
@@ -1407,6 +1409,8 @@
     <string name="server_remove_question">إزالة هذا الاتصال؟</string>
     <string name="server_remove_body">ستُحذف قنواته الأخيرة وخيارات الصوت والصور المحفوظة الخاصة به من هذا التلفزيون. ستبقى التسجيلات على الخادم.</string>
     <string name="server_remove_body_active">سيتوقف التشغيل، ولن يكون أي اتصال قيد الاستخدام حتى يتم اختيار اتصال. ستُحذف قنواته الأخيرة وخيارات الصوت والصور المحفوظة الخاصة به من هذا التلفزيون. ستبقى التسجيلات على الخادم.</string>
+    <string name="server_remove_body_shared">يستخدم ملف شخصي آخر هذا الاتصال أيضًا، لذلك سيبقى على هذا التلفزيون. ستُحذف القنوات الأخيرة وخيارات الصوت الخاصة به في هذا الملف الشخصي.</string>
+    <string name="server_remove_body_shared_active">سيتوقف التشغيل، ولن يكون أي اتصال قيد الاستخدام حتى يتم اختيار اتصال. يستخدم ملف شخصي آخر هذا الاتصال أيضًا، لذلك سيبقى على هذا التلفزيون. ستُحذف القنوات الأخيرة وخيارات الصوت الخاصة به في هذا الملف الشخصي.</string>
     <string name="server_add_name">إضافة اسم</string>
     <string name="server_name_title">تسمية هذا الاتصال</string>
     <string name="server_name_body">تعرض الإعدادات الاسم بدلًا من العنوان. يمكن ترك الحقل فارغًا لعرض %1$s.</string>

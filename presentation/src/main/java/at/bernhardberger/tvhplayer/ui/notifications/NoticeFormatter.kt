@@ -46,6 +46,7 @@ class NoticeFormatter(private val context: Context) {
         is Notice.ServerProfileRemoved ->
             FormattedNotice(context.getString(R.string.server_profile_removed, notice.name))
         Notice.ServerProfileAlreadyExists -> FormattedNotice(context.getString(R.string.server_profile_already_exists))
+        Notice.UserProfileWriteFailed -> FormattedNotice(context.getString(R.string.user_profile_write_failed))
         Notice.ServerProfileWriteFailed -> FormattedNotice(context.getString(R.string.server_profile_write_failed))
         is Notice.ServerConnectionFailed -> FormattedNotice(
             context.getString(R.string.server_connection_failed, notice.name),

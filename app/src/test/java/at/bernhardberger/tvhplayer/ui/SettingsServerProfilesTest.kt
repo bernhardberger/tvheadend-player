@@ -313,7 +313,7 @@ class SettingsServerProfilesTest {
         val state = ServerSettingsState(
             DepthNavigationState(at.bernhardberger.tvhplayer.ui.components.depth.DepthStack(listOf(
                 at.bernhardberger.tvhplayer.ui.components.depth.DepthFrame(SettingsSection.CONNECTION.name)))),
-            profiles, { PlaybackInterruption.NONE }, {}, backgroundScope, backgroundScope, { null },
+            profiles, { PlaybackInterruption.NONE }, {}, backgroundScope, backgroundScope, { null }, { at.bernhardberger.tvhplayer.settings.UserProfiles() },
             mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(false))
         val target = (profiles.profiles.value as ServerProfileListResult.Available).profiles.last()
         state.actions.onUse(target)
@@ -333,7 +333,7 @@ class SettingsServerProfilesTest {
         val reentered = ServerSettingsState(
             DepthNavigationState(at.bernhardberger.tvhplayer.ui.components.depth.DepthStack(listOf(
                 at.bernhardberger.tvhplayer.ui.components.depth.DepthFrame(SettingsSection.CONNECTION.name)))),
-            profiles, { PlaybackInterruption.NONE }, {}, backgroundScope, backgroundScope, { null },
+            profiles, { PlaybackInterruption.NONE }, {}, backgroundScope, backgroundScope, { null }, { at.bernhardberger.tvhplayer.settings.UserProfiles() },
             setup, confirmation, removal, mutableStateOf(null), mutableStateOf(false))
         reentered.actions.onEnterPassword(target)
         reentered.actions.onSetUp(target)
@@ -1121,6 +1121,44 @@ class SettingsServerProfilesTest {
         compose.onNodeWithText("No connection in use. Choose one to watch TV again.").assertIsDisplayed()
         compose.onNodeWithTag(row(2)).assertIsFocused()
         assertEquals(Notice.ServerProfileRemoved(id(1), "Living room"), notices.state.value.candidate?.notice)
+    }
+
+    @Test fun connectionsAreTheProfilesOwnAndASharedOneStaysStoredForTheOther() {
+        stored(active = 1)
+        settings(enter = false)
+        compose.runOnIdle {
+            scope.launch { owner.useUserProfile(checkNotNull(owner.addUserProfile("Second")).id) {} }
+        }
+        settle()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(row(1)).assertIsFocused()
+        compose.onNodeWithTag(row(2)).assertDoesNotExist()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag("settings-row-$SERVER_REMOVE").performSemanticsAction(SemanticsActions.RequestFocus)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(REMOVE_CONFIRM).assertIsFocused()
+        press(Key.DirectionCenter)
+        settle()
+        compose.onNodeWithTag(row(1)).assertDoesNotExist()
+        compose.onNodeWithTag("settings-row-$ADD_SERVER").assertIsFocused()
+        assertEquals(3, (owner.profiles.value as ServerProfileListResult.Available).profiles.size)
+
+        // The other profile's login can be added here too; it is shared, not refused.
+        press(Key.DirectionCenter)
+        type("setup-host", "192.168.1.20")
+        repeat(2) {
+            compose.onNodeWithTag("setup-continue").performSemanticsAction(SemanticsActions.RequestFocus)
+            press(Key.DirectionCenter)
+        }
+        compose.runOnIdle { session.publish(ready()) }
+        settle()
+        compose.onNodeWithTag("setup-start-watching").assertIsFocused()
+        press(Key.DirectionCenter)
+        settle()
+        assertEquals(id(3), activeId)
+        assertEquals(listOf(id(3).value), runBlocking { owner.userProfiles.first().active!!.connectionIds })
+        assertEquals(3, (owner.profiles.value as ServerProfileListResult.Available).profiles.size)
     }
 
     @Test fun anUnreadablePasswordOffersEnterPasswordWithTheUserFilledIn() {

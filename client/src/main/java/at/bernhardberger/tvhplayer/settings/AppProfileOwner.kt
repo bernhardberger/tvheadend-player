@@ -280,10 +280,15 @@ class AppProfileOwner(
         return mutate {
             val list = profileStore.profiles() as? ServerProfileListResult.Available
                 ?: return@mutate SaveServerProfileResult.Unavailable
-            duplicate(list, host, port, null, noticeCenter)?.let {
-                return@mutate SaveServerProfileResult.AlreadyExists(it)
+            val stored = existingServerProfile(list.profiles, host, port, null)
+            if (stored != null && playerSettings.userProfiles.uses(stored)) {
+                postSwitchNotice(noticeCenter, Notice.ServerProfileAlreadyExists)
+                return@mutate SaveServerProfileResult.AlreadyExists(stored)
             }
-            saveResult(refreshAfterWrite(profileStore.addAnonymous(host, port, normalizedLabel, activate = true)))
+            saveResult(refreshAfterWrite(
+                if (stored != null) profileStore.setActive(stored)
+                else profileStore.addAnonymous(host, port, normalizedLabel, activate = true),
+            ))
         }
     }
 
@@ -299,13 +304,29 @@ class AppProfileOwner(
         return mutate {
             val list = profileStore.profiles() as? ServerProfileListResult.Available
                 ?: return@mutate SaveServerProfileResult.Unavailable
-            duplicate(list, host, port, username, noticeCenter)?.let {
-                return@mutate SaveServerProfileResult.AlreadyExists(it)
+            val stored = existingServerProfile(list.profiles, host, port, username)
+            if (stored != null && playerSettings.userProfiles.uses(stored)) {
+                postSwitchNotice(noticeCenter, Notice.ServerProfileAlreadyExists)
+                return@mutate SaveServerProfileResult.AlreadyExists(stored)
             }
             saveResult(refreshAfterWrite(
-                profileStore.addPassword(host, port, username, password, normalizedLabel, activate = true),
+                if (stored != null) attachStored(list, stored, host, port, username, password)
+                else profileStore.addPassword(host, port, username, password, normalizedLabel, activate = true),
             ))
         }
+    }
+
+    /**
+     * Another profile already stores this login, so the active profile shares it. Setup has just
+     * signed in with [password], which also replaces a stored one that is outdated or unreadable.
+     */
+    private suspend fun attachStored(
+        list: ServerProfileListResult.Available, id: ServerProfileId,
+        host: String, port: Int, username: String, password: String,
+    ): ServerProfileWriteResult {
+        val label = list.profiles.first { it.id == id }.label
+        val updated = profileStore.updatePassword(id, host, port, username, password, label)
+        return if (updated is ServerProfileWriteResult.Applied) profileStore.setActive(id) else updated
     }
 
     suspend fun updateAnonymous(id: ServerProfileId, host: String, port: Int, label: String?): SaveServerProfileResult {
@@ -318,7 +339,7 @@ class AppProfileOwner(
                 return@mutate SaveServerProfileResult.AlreadyExists(it)
             }
             saveResult(refreshAfterWrite(
-                profileStore.updateAnonymous(id, host, port, normalizedLabel), list.activeId == id,
+                profileStore.updateAnonymous(id, host, port, normalizedLabel), isInUse(id),
             ))
         }
     }
@@ -340,10 +361,14 @@ class AppProfileOwner(
                 return@mutate SaveServerProfileResult.AlreadyExists(it)
             }
             saveResult(refreshAfterWrite(
-                profileStore.updatePassword(id, host, port, username, password, normalizedLabel), list.activeId == id,
+                profileStore.updatePassword(id, host, port, username, password, normalizedLabel), isInUse(id),
             ))
         }
     }
+
+    /** The SDK's active connection can be one the active profile doesn't use. */
+    private suspend fun isInUse(id: ServerProfileId): Boolean =
+        playerSettings.userProfiles.active()?.currentConnectionId == id.value
 
     /** Labels do not change the connection or require readable credentials. */
     suspend fun rename(id: ServerProfileId, label: String?): ServerProfileWriteResult {
@@ -364,33 +389,41 @@ class AppProfileOwner(
         refreshAfterWrite(profileStore.setActive(id))
     }
 
-    suspend fun addUserProfile(name: String): UserProfile? = mutate { playerSettings.userProfiles.add(name) }
+    /** A failed write says so in a notice and gives [failed]; the profiles stay as they were. */
+    private suspend fun <T> writeUserProfiles(failed: T, write: suspend (UserProfileStore) -> T): T = try {
+        mutate { write(playerSettings.userProfiles) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        postSwitchNotice(noticeCenter, Notice.UserProfileWriteFailed)
+        failed
+    }
 
-    suspend fun renameUserProfile(id: String, name: String): Boolean =
-        mutate { playerSettings.userProfiles.rename(id, name) }
+    /** Null when the name can't be used or the write failed. */
+    suspend fun addUserProfile(name: String): UserProfile? = writeUserProfiles(null) { it.add(name) }
 
-    suspend fun setUserProfileMode(id: String, mode: UserProfileMode) =
-        mutate { playerSettings.userProfiles.setMode(id, mode) }
+    suspend fun renameUserProfile(id: String, name: String): Boolean = writeUserProfiles(false) { it.rename(id, name) }
+
+    suspend fun setUserProfileMode(id: String, mode: UserProfileMode) = writeUserProfiles(Unit) { it.setMode(id, mode) }
 
     suspend fun setSimpleSwitches(
         id: String, pauseAndRewind: Boolean? = null, guide: Boolean? = null, recordings: Boolean? = null,
-    ) = mutate { playerSettings.userProfiles.setSimpleSwitches(id, pauseAndRewind, guide, recordings) }
+    ) = writeUserProfiles(Unit) { it.setSimpleSwitches(id, pauseAndRewind, guide, recordings) }
 
     suspend fun setStartWithUserProfile(id: String?, askAtStartup: Boolean = false) =
-        mutate { playerSettings.userProfiles.setStartWith(id, askAtStartup) }
+        writeUserProfiles(Unit) { it.setStartWith(id, askAtStartup) }
 
-    suspend fun removeUserProfile(id: String): Boolean = mutate {
-        val users = playerSettings.userProfiles
+    suspend fun removeUserProfile(id: String): Boolean = writeUserProfiles(false) write@{ users ->
         val state = users.state.first()
-        val target = state.profiles.firstOrNull { it.id == id } ?: return@mutate false
-        if (state.active?.id == id || state.profiles.size == 1) return@mutate false
+        val target = state.profiles.firstOrNull { it.id == id } ?: return@write false
+        if (state.active?.id == id || state.profiles.size == 1) return@write false
         val otherConnections = state.profiles.filterNot { it.id == id }.flatMap { it.connectionIds }.toSet()
         val unshared = target.connectionIds.toSet() - otherConnections
         if (unshared.isNotEmpty()) {
             val stored = profileStore.profiles() as? ServerProfileListResult.Available
                 ?: run {
-                    postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
-                    return@mutate false
+                    postSwitchNotice(noticeCenter, Notice.UserProfileWriteFailed)
+                    return@write false
                 }
             for (summary in stored.profiles.filter { it.id.value in unshared }) {
                 session.cache.clear(summary)
@@ -398,8 +431,8 @@ class AppProfileOwner(
                     val remaining = profileStore.profiles()
                     if (remaining is ServerProfileListResult.Available) users.reconcile(remaining)
                     mutableProfiles.value = remaining.withActiveConnection(users.active()?.currentConnectionId)
-                    postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
-                    return@mutate false
+                    postSwitchNotice(noticeCenter, Notice.UserProfileWriteFailed)
+                    return@write false
                 }
             }
         }
@@ -554,23 +587,26 @@ class AppProfileOwner(
                             shouldRestoreSwitch(committed, caller, persisted, previousStoredId) {
                                 switchGenerationMatches(configurationGeneration, generation, committed) })
                             withContext(NonCancellable) {
-                                if (user != null || previousId != previousStoredId) {
-                                    // The user selection did not commit. The SDK's prior stored
-                                    // selection can differ from the prior logical connection.
-                                    val rollbackFailed = persisted && (previousStoredId == null ||
-                                        profileStore.setActive(previousStoredId) !is ServerProfileWriteResult.Applied)
-                                    if (persisted && user == null) playerSettings.userProfiles.selectConnection(previousId)
-                                    publishStoredProfiles()
-                                    applyServerProfile(if (rollbackFailed && previousId != null)
-                                        ServerProfileReadResult.Unavailable else previous)
-                                    if (committed) mutableConfigurationGeneration.value += 1
-                                    if (rollbackFailed) postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
-                                    if (caller.isActive) reportSwitch(noticeCenter, onOutcome, failureNotice)
-                                } else {
-                                    restoreSwitch(persisted, previousId, previous,
-                                        caller, onOutcome, failureNotice, committed)
+                                rollBackOrRecover(committed) {
+                                    if (user != null || previousId != previousStoredId) {
+                                        // The user selection did not commit. The SDK's prior stored
+                                        // selection can differ from the prior logical connection.
+                                        val rollbackFailed = persisted && (previousStoredId == null ||
+                                            profileStore.setActive(previousStoredId) !is ServerProfileWriteResult.Applied)
+                                        if (persisted && user == null) playerSettings.userProfiles.selectConnection(previousId)
+                                        publishStoredProfiles()
+                                        applyServerProfile(if (rollbackFailed && previousId != null)
+                                            ServerProfileReadResult.Unavailable else previous)
+                                        if (committed) mutableConfigurationGeneration.value += 1
+                                        if (rollbackFailed) postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
+                                        if (caller.isActive) reportSwitch(noticeCenter, onOutcome, failureNotice)
+                                    } else {
+                                        restoreSwitch(persisted, previousId, previous,
+                                            caller, onOutcome, failureNotice, committed)
+                                    }
                                 }
-                        } else if (committed && caller.isActive)
+                            }
+                        else if (committed && caller.isActive)
                             // The retained outcome: no rollback ran. Generic connection notices stay suppressed
                             // until the switch ends, so this is the only one.
                             reportSwitch(noticeCenter, onOutcome, switchedNotice)
@@ -617,6 +653,15 @@ class AppProfileOwner(
         playbackUserConnection = connection
         mutableProfiles.value = profiles
         mutableServerProfile.value = target
+    }
+
+    /** A rollback whose own reads or writes fail must not leave the trial connected or published. */
+    private suspend fun rollBackOrRecover(committed: Boolean, rollBack: suspend () -> Unit) = try {
+        rollBack()
+    } catch (_: Exception) {
+        recoverServerProfile()
+        if (committed) mutableConfigurationGeneration.value += 1
+        postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
     }
 
     private suspend fun restoreSwitch(
@@ -696,17 +741,24 @@ class AppProfileOwner(
         if (lastUser) session.cache.clear(summary)
         val result = if (lastUser) profileStore.remove(id) else ServerProfileWriteResult.Applied(id)
         if (result is ServerProfileWriteResult.Applied) {
-            try {
+            val detached = try {
                 playerSettings.userProfiles.removeConnection(id, removeConnectionData = lastUser)
+                true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // The SDK deletion is durable even if app-owned cleanup failed.
-            } finally {
-                publishStoredProfiles()
-                noticeCenter()?.let { center ->
-                    center.post(Notice.ServerProfileRemoved(id, serverProfileDisplayName(summary)), center.context())
-                }
+                // The SDK deletion is durable even if app-owned cleanup failed. A shared
+                // connection is only detached here, so without that write nothing was removed.
+                lastUser
+            }
+            publishStoredProfiles()
+            if (!detached) {
+                if (active) recoverServerProfile()
+                postSwitchNotice(noticeCenter, Notice.ServerProfileWriteFailed)
+                return ServerProfileWriteResult.Unavailable
+            }
+            noticeCenter()?.let { center ->
+                center.post(Notice.ServerProfileRemoved(id, serverProfileDisplayName(summary)), center.context())
             }
         } else {
             publishStoredProfiles()

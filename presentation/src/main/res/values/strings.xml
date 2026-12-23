@@ -316,6 +316,7 @@
     <string name="server_profile_removed">Removed %1$s</string>
     <string name="server_profile_already_exists">This connection already exists</string>
     <string name="server_profile_write_failed">The connection couldn’t be selected. Try again.</string>
+    <string name="user_profile_write_failed">The profile couldn’t be saved. Try again.</string>
     <string name="server_list_title">Connections</string>
     <string name="server_add">Add connection</string>
     <string name="server_add_description">Another server or another user</string>
@@ -333,6 +334,7 @@
     <string name="server_name_not_set">Not set</string>
     <string name="server_remove">Remove connection</string>
     <string name="server_remove_description">Delete this connection from this TV</string>
+    <string name="server_remove_description_shared">Remove this connection from this profile only</string>
     <string name="server_account">Account</string>
     <string name="server_enter_password">Enter password</string>
     <string name="server_switch_question">Switch to this server?</string>
@@ -345,6 +347,8 @@
     <string name="server_remove_question">Remove this connection?</string>
     <string name="server_remove_body">This connection’s recent channels, audio choices, and saved pictures are deleted from this TV. Recordings stay on the server.</string>
     <string name="server_remove_body_active">Playback stops, and no connection is in use until you choose one. This connection’s recent channels, audio choices, and saved pictures are deleted from this TV. Recordings stay on the server.</string>
+    <string name="server_remove_body_shared">Another profile uses this connection too, so it stays on this TV. This profile’s recent channels and audio choices for it are deleted.</string>
+    <string name="server_remove_body_shared_active">Playback stops, and no connection is in use until you choose one. Another profile uses this connection too, so it stays on this TV. This profile’s recent channels and audio choices for it are deleted.</string>
     <string name="server_add_name">Add a name</string>
     <string name="server_name_title">Name this connection</string>
     <string name="server_name_body">Settings shows the name instead of the address. Leave it empty to show %1$s.</string>

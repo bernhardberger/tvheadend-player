@@ -1243,6 +1243,7 @@
     <string name="server_profile_removed">Uklonjeno: %1$s</string>
     <string name="server_profile_already_exists">Ova veza već postoji</string>
     <string name="server_profile_write_failed">Vezu nije moguće odabrati. Pokušaj ponovno.</string>
+    <string name="user_profile_write_failed">Profil nije moguće spremiti. Pokušaj ponovno.</string>
     <string name="server_list_title">Veze</string>
     <string name="server_add">Dodaj vezu</string>
     <string name="server_add_description">Drugi poslužitelj ili drugi korisnik</string>
@@ -1258,6 +1259,7 @@
     <string name="server_name_not_set">Nije postavljeno</string>
     <string name="server_remove">Ukloni vezu</string>
     <string name="server_remove_description">Izbriši ovu vezu s ovog TV-a</string>
+    <string name="server_remove_description_shared">Ukloni ovu vezu samo iz ovog profila</string>
     <string name="server_account">Račun</string>
     <string name="server_enter_password">Unesi lozinku</string>
     <string name="server_switch_question">Prebaciti na ovaj poslužitelj?</string>
@@ -1270,6 +1272,8 @@
     <string name="server_remove_question">Ukloniti ovu vezu?</string>
     <string name="server_remove_body">Njezini nedavni kanali, odabiri zvuka i spremljene slike brišu se s ovog TV-a. Snimke ostaju na poslužitelju.</string>
     <string name="server_remove_body_active">Reprodukcija se zaustavlja i nijedna veza nije u upotrebi dok ne odabereš neku. Njezini nedavni kanali, odabiri zvuka i spremljene slike brišu se s ovog TV-a. Snimke ostaju na poslužitelju.</string>
+    <string name="server_remove_body_shared">I drugi profil koristi ovu vezu pa ona ostaje na ovom TV-u. Nedavni kanali i odabiri zvuka ovog profila za tu vezu brišu se.</string>
+    <string name="server_remove_body_shared_active">Reprodukcija se zaustavlja i nijedna veza nije u upotrebi dok ne odabereš neku. I drugi profil koristi ovu vezu pa ona ostaje na ovom TV-u. Nedavni kanali i odabiri zvuka ovog profila za tu vezu brišu se.</string>
     <string name="server_add_name">Dodaj naziv</string>
     <string name="server_name_title">Imenuj ovu vezu</string>
     <string name="server_name_body">U postavkama se prikazuje naziv umjesto adrese. Ostavi polje prazno za prikaz %1$s.</string>

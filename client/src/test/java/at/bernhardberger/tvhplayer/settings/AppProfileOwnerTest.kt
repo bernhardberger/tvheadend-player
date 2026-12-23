@@ -310,6 +310,109 @@ class AppProfileOwnerTest {
         } } }
     }
 
+    @Test fun aRollbackThatThrowsLeavesNothingConnected() {
+        for (switchUser in listOf(false, true)) runTest {
+            val stored = FakeServerProfileStore()
+            val first = (stored.addAnonymous("first.invalid", activate = true) as ServerProfileWriteResult.Applied).id
+            val second = (stored.addAnonymous("second.invalid") as ServerProfileWriteResult.Applied).id
+            var failing = false
+            val store = object : ServerProfileStore by stored {
+                override suspend fun profiles() =
+                    if (failing) throw java.io.IOException("Synthetic read failure") else stored.profiles()
+                override suspend fun setActive(id: ServerProfileId): ServerProfileWriteResult {
+                    if (failing) throw java.io.IOException("Synthetic write failure")
+                    return stored.setActive(id).also { failing = failNext }
+                }
+                var failNext = false
+            }
+            val session = FakeTvheadendSession()
+            val owner = owner(session, store)
+            val target = checkNotNull(owner.addUserProfile("Second"))
+            owner.useUserProfile(target.id) {}
+            val moved = backgroundScope.async { owner.switchActive(second) }
+            runCurrent(); session.publish(readyObservation()); runCurrent()
+            assertEquals(ServerProfileWriteResult.Applied(second), moved.await())
+            store.failNext = true
+            session.publish(SessionObservation.create(sessionState = SessionState.Disconnected))
+            val original = owner.userProfiles.first().profiles.first { it.id != target.id }
+            val attempt = backgroundScope.launch {
+                if (switchUser) assertNull(owner.useUserProfile(original.id) {})
+                else runCatching { owner.switchActive(first) }
+            }
+            runCurrent(); session.publish(readyObservation()); runCurrent()
+            assertTrue(attempt.isCompleted)
+            assertTrue(session.calls.lastIndexOf(FakeSessionCall.DISCONNECT) >
+                session.calls.lastIndexOf(FakeSessionCall.CONNECT))
+            assertEquals(ServerProfileReadResult.Unavailable, owner.serverProfile.value)
+            assertNull(owner.playbackUserConnection)
+            assertNull(owner.liveProfile.value)
+            assertFalse(owner.connectionChanges.isLocked)
+        }
+    }
+
+    @Test fun aSharedConnectionIsDetachedFromOneProfileAndAttachedAgainWithTheTestedPassword() = runTest {
+        val store = FakeServerProfileStore()
+        val shared = (store.addPassword("first.invalid", username = "viewer", password = "synthetic", activate = true)
+            as ServerProfileWriteResult.Applied).id
+        var failWrites = false
+        val data = InMemoryPreferencesDataStore(beforeUpdate = { if (failWrites) throw java.io.IOException("Synthetic write failure") })
+        val session = FakeTvheadendSession()
+        val notices = NoticeCenter({ 0 }, { NoticeContext(0, null) })
+        val owner = AppProfileOwner(session, store, PlayerSettingsStore(data), StandardTestDispatcher(testScheduler),
+            { ServerProfileEditReadResult.Missing }, { notices })
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        checkNotNull(owner.addUserProfile("Second"))
+        suspend fun current() = owner.userProfiles.first().active!!
+
+        failWrites = true
+        assertEquals(ServerProfileWriteResult.Unavailable, owner.remove(shared))
+        assertEquals(Notice.ServerProfileWriteFailed, notices.state.value.candidate?.notice)
+        assertEquals(listOf(shared.value), current().connectionIds)
+        assertEquals(shared, owner.playbackUserConnection?.connectionId)
+        assertEquals(FakeSessionCall.CONNECT, session.calls.last())
+
+        failWrites = false
+        assertEquals(ServerProfileWriteResult.Applied(shared), owner.remove(shared))
+        assertEquals(emptyList<String>(), current().connectionIds)
+        assertEquals(listOf(shared), (owner.profiles.value as ServerProfileListResult.Available).profiles.map { it.id })
+        assertTrue(owner.userProfiles.first().shares(shared))
+
+        assertEquals(SaveServerProfileResult.Applied(shared), owner.addPassword("first.invalid", 9982, "viewer", "changed"))
+        assertEquals(listOf(shared.value), current().connectionIds)
+        assertEquals(1, (store.profiles() as ServerProfileListResult.Available).profiles.size)
+        assertTrue(FakeServerProfileStoreCall.UPDATE_PASSWORD in store.calls)
+        assertEquals(shared, owner.playbackUserConnection?.connectionId)
+    }
+
+    @Test fun aFailedProfileWriteSaysSoAndChangesNothing() = runTest {
+        var failWrites = false
+        val data = InMemoryPreferencesDataStore(beforeUpdate = { if (failWrites) throw java.io.IOException("Synthetic write failure") })
+        val store = FakeServerProfileStore().also { it.addAnonymous("first.invalid", activate = true) }
+        var notices = NoticeCenter({ 0 }, { NoticeContext(0, null) })
+        val owner = AppProfileOwner(FakeTvheadendSession(), store, PlayerSettingsStore(data),
+            StandardTestDispatcher(testScheduler), { ServerProfileEditReadResult.Missing }, { notices })
+        backgroundScope.launch { owner.run() }
+        runCurrent()
+        val other = checkNotNull(owner.addUserProfile("Second"))
+        val before = owner.userProfiles.first()
+        failWrites = true
+        val writes = listOf<suspend () -> Unit>(
+            { assertNull(owner.addUserProfile("Third")) },
+            { assertFalse(owner.renameUserProfile(other.id, "Renamed")) },
+            { owner.setUserProfileMode(other.id, UserProfileMode.SIMPLE) },
+            { owner.setSimpleSwitches(other.id, guide = true) },
+            { owner.setStartWithUserProfile(other.id) },
+            { assertFalse(owner.removeUserProfile(other.id)) },
+        )
+        writes.forEach { write ->
+            notices = NoticeCenter({ 0 }, { NoticeContext(0, null) })
+            write()
+            assertEquals(Notice.UserProfileWriteFailed, notices.state.value.candidate?.notice)
+            assertEquals(before, owner.userProfiles.first())
+        }
+    }
+
     @Test fun activationRevokesPlaybackBeforePublishingTheNewPair() = runTest {
         val stored = FakeServerProfileStore()
         val first = (stored.addAnonymous("first.invalid", activate = true) as ServerProfileWriteResult.Applied).id

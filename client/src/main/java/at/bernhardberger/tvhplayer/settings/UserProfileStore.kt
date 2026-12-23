@@ -54,6 +54,16 @@ data class UserProfiles(
     val askAtStartup: Boolean = false,
 )
 
+/** The connections this profile uses, or all of them before the first profile exists. */
+fun ServerProfileListResult?.usedBy(user: UserProfile?): ServerProfileListResult? =
+    if (this is ServerProfileListResult.Available && user != null)
+        ServerProfileListResult.Available(profiles.filter { it.id.value in user.connectionIds }, activeId)
+    else this
+
+/** True when a profile other than the active one uses the connection too, so removing it here keeps it stored. */
+fun UserProfiles.shares(id: ServerProfileId): Boolean =
+    profiles.any { it.id != active?.id && id.value in it.connectionIds }
+
 data class UserConnection(val userId: String, val connectionId: ServerProfileId) {
     internal val preferencePrefix: String get() = "user:$userId:${profilePreferencePrefix(connectionId)}"
 }
@@ -269,6 +279,8 @@ internal class UserProfileStore(
             })
         }.activeUserProfile())
     }
+
+    suspend fun uses(id: ServerProfileId): Boolean = id.value in active()?.connectionIds.orEmpty()
 
     suspend fun isLastUserOf(id: ServerProfileId): Boolean = dataStore.data.first().let { preferences ->
         val active = preferences[activeUserProfileKey]

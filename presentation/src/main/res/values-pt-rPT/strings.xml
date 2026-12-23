@@ -1163,6 +1163,7 @@
     <string name="server_profile_removed">Ligação removida: %1$s</string>
     <string name="server_profile_already_exists">Esta ligação já existe</string>
     <string name="server_profile_write_failed">Não foi possível selecionar a ligação. Tenta novamente.</string>
+    <string name="user_profile_write_failed">Não foi possível guardar o perfil. Tenta novamente.</string>
     <string name="server_list_title">Ligações</string>
     <string name="server_add">Adicionar ligação</string>
     <string name="server_add_description">Outro servidor ou outro utilizador</string>
@@ -1178,6 +1179,7 @@
     <string name="server_name_not_set">Não definido</string>
     <string name="server_remove">Remover ligação</string>
     <string name="server_remove_description">Eliminar esta ligação desta TV</string>
+    <string name="server_remove_description_shared">Remover esta ligação apenas deste perfil</string>
     <string name="server_account">Conta</string>
     <string name="server_enter_password">Introduzir palavra-passe</string>
     <string name="server_switch_question">Mudar para este servidor?</string>
@@ -1190,6 +1192,8 @@
     <string name="server_remove_question">Remover esta ligação?</string>
     <string name="server_remove_body">Os canais recentes, as opções de áudio e as imagens guardadas desta ligação são eliminados desta TV. As gravações ficam no servidor.</string>
     <string name="server_remove_body_active">A reprodução para e nenhuma ligação é utilizada até escolheres uma. Os canais recentes, as opções de áudio e as imagens guardadas desta ligação são eliminados desta TV. As gravações ficam no servidor.</string>
+    <string name="server_remove_body_shared">Outro perfil também utiliza esta ligação, por isso ela permanece nesta TV. Os canais recentes e as opções de áudio deste perfil para a ligação são eliminados.</string>
+    <string name="server_remove_body_shared_active">A reprodução para e nenhuma ligação é utilizada até escolheres uma. Outro perfil também utiliza esta ligação, por isso ela permanece nesta TV. Os canais recentes e as opções de áudio deste perfil para a ligação são eliminados.</string>
     <string name="server_add_name">Adicionar um nome</string>
     <string name="server_name_title">Dá um nome a esta ligação</string>
     <string name="server_name_body">As Definições mostram o nome em vez do endereço. Deixa o campo vazio para mostrar %1$s.</string>

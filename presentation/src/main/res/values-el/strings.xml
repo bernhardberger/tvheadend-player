@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Καταργήθηκε: %1$s</string>
     <string name="server_profile_already_exists">Αυτή η σύνδεση υπάρχει ήδη</string>
     <string name="server_profile_write_failed">Δεν ήταν δυνατή η επιλογή της σύνδεσης. Δοκίμασε ξανά.</string>
+    <string name="user_profile_write_failed">Δεν ήταν δυνατή η αποθήκευση του προφίλ. Δοκίμασε ξανά.</string>
     <string name="server_list_title">Συνδέσεις</string>
     <string name="server_add">Προσθήκη σύνδεσης</string>
     <string name="server_add_description">Άλλος διακομιστής ή άλλος χρήστης</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Δεν έχει οριστεί</string>
     <string name="server_remove">Κατάργηση σύνδεσης</string>
     <string name="server_remove_description">Διαγραφή αυτής της σύνδεσης από αυτήν την TV</string>
+    <string name="server_remove_description_shared">Κατάργηση αυτής της σύνδεσης μόνο από αυτό το προφίλ</string>
     <string name="server_account">Λογαριασμός</string>
     <string name="server_enter_password">Εισαγωγή κωδικού πρόσβασης</string>
     <string name="server_switch_question">Αλλαγή σε αυτόν τον διακομιστή;</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Κατάργηση αυτής της σύνδεσης;</string>
     <string name="server_remove_body">Τα πρόσφατα κανάλια, οι επιλογές ήχου και οι αποθηκευμένες εικόνες της διαγράφονται από αυτήν την TV. Οι εγγραφές παραμένουν στον διακομιστή.</string>
     <string name="server_remove_body_active">Η αναπαραγωγή σταματά και καμία σύνδεση δεν χρησιμοποιείται μέχρι να επιλέξεις μία. Τα πρόσφατα κανάλια, οι επιλογές ήχου και οι αποθηκευμένες εικόνες της διαγράφονται από αυτήν την TV. Οι εγγραφές παραμένουν στον διακομιστή.</string>
+    <string name="server_remove_body_shared">Αυτή τη σύνδεση τη χρησιμοποιεί και άλλο προφίλ, οπότε παραμένει σε αυτήν την TV. Τα πρόσφατα κανάλια και οι επιλογές ήχου αυτού του προφίλ για τη σύνδεση διαγράφονται.</string>
+    <string name="server_remove_body_shared_active">Η αναπαραγωγή σταματά και καμία σύνδεση δεν χρησιμοποιείται μέχρι να επιλέξεις μία. Αυτή τη σύνδεση τη χρησιμοποιεί και άλλο προφίλ, οπότε παραμένει σε αυτήν την TV. Τα πρόσφατα κανάλια και οι επιλογές ήχου αυτού του προφίλ για τη σύνδεση διαγράφονται.</string>
     <string name="server_add_name">Προσθήκη ονόματος</string>
     <string name="server_name_title">Δώσε όνομα σε αυτήν τη σύνδεση</string>
     <string name="server_name_body">Στις Ρυθμίσεις εμφανίζεται το όνομα αντί για τη διεύθυνση. Άφησέ το κενό για να εμφανίζεται το %1$s.</string>

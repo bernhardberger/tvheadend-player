@@ -1110,6 +1110,7 @@
     <string name="server_profile_removed">已删除%1$s</string>
     <string name="server_profile_already_exists">此连接已存在</string>
     <string name="server_profile_write_failed">无法选择此连接。请重试。</string>
+    <string name="user_profile_write_failed">无法保存此个人资料。请重试。</string>
     <string name="server_list_title">连接</string>
     <string name="server_add">添加连接</string>
     <string name="server_add_description">其他服务器或其他用户</string>
@@ -1125,6 +1126,7 @@
     <string name="server_name_not_set">未设置</string>
     <string name="server_remove">删除连接</string>
     <string name="server_remove_description">从此电视删除此连接</string>
+    <string name="server_remove_description_shared">仅从此个人资料中移除此连接</string>
     <string name="server_account">账号</string>
     <string name="server_enter_password">输入密码</string>
     <string name="server_switch_question">切换到此服务器？</string>
@@ -1137,6 +1139,8 @@
     <string name="server_remove_question">删除此连接？</string>
     <string name="server_remove_body">此连接的最近观看频道、音频选择和已保存图片将从此电视删除。录制内容将保留在服务器上。</string>
     <string name="server_remove_body_active">播放将停止，在选择连接之前不会使用任何连接。此连接的最近观看频道、音频选择和已保存图片将从此电视删除。录制内容将保留在服务器上。</string>
+    <string name="server_remove_body_shared">另一个个人资料也在使用此连接，因此它会保留在此电视上。此个人资料在该连接上的最近观看频道和音频选择将被删除。</string>
+    <string name="server_remove_body_shared_active">播放将停止，在选择连接之前不会使用任何连接。另一个个人资料也在使用此连接，因此它会保留在此电视上。此个人资料在该连接上的最近观看频道和音频选择将被删除。</string>
     <string name="server_add_name">添加名称</string>
     <string name="server_name_title">为此连接命名</string>
     <string name="server_name_body">设置中将显示名称而非地址。留空则显示%1$s。</string>

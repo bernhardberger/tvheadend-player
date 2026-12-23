@@ -1196,6 +1196,7 @@
     <string name="server_profile_removed">Fjernede %1$s</string>
     <string name="server_profile_already_exists">Denne forbindelse findes allerede</string>
     <string name="server_profile_write_failed">Kunne ikke vælge forbindelsen. Prøv igen.</string>
+    <string name="user_profile_write_failed">Kunne ikke gemme profilen. Prøv igen.</string>
     <string name="server_list_title">Forbindelser</string>
     <string name="server_add">Tilføj forbindelse</string>
     <string name="server_add_description">En anden server eller en anden bruger</string>
@@ -1211,6 +1212,7 @@
     <string name="server_name_not_set">Ikke angivet</string>
     <string name="server_remove">Fjern forbindelse</string>
     <string name="server_remove_description">Slet denne forbindelse fra dette tv</string>
+    <string name="server_remove_description_shared">Fjern kun denne forbindelse fra denne profil</string>
     <string name="server_account">Konto</string>
     <string name="server_enter_password">Indtast adgangskode</string>
     <string name="server_switch_question">Skift til denne server?</string>
@@ -1223,6 +1225,8 @@
     <string name="server_remove_question">Fjern denne forbindelse?</string>
     <string name="server_remove_body">Dens seneste kanaler, lydvalg og gemte billeder slettes fra dette tv. Optagelserne bliver på serveren.</string>
     <string name="server_remove_body_active">Afspilningen stopper, og ingen forbindelse er i brug, før du vælger en. Dens seneste kanaler, lydvalg og gemte billeder slettes fra dette tv. Optagelserne bliver på serveren.</string>
+    <string name="server_remove_body_shared">En anden profil bruger også forbindelsen, så den bliver på dette tv. Denne profils seneste kanaler og lydvalg for forbindelsen slettes.</string>
+    <string name="server_remove_body_shared_active">Afspilningen stopper, og ingen forbindelse er i brug, før du vælger en. En anden profil bruger også forbindelsen, så den bliver på dette tv. Denne profils seneste kanaler og lydvalg for forbindelsen slettes.</string>
     <string name="server_add_name">Tilføj et navn</string>
     <string name="server_name_title">Giv denne forbindelse et navn</string>
     <string name="server_name_body">Indstillinger viser navnet i stedet for adressen. Lad feltet være tomt for at vise %1$s.</string>

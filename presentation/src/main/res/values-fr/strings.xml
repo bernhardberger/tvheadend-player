@@ -1243,6 +1243,7 @@
     <string name="server_profile_removed">Supprimé : %1$s</string>
     <string name="server_profile_already_exists">Cette connexion existe déjà</string>
     <string name="server_profile_write_failed">Impossible de sélectionner la connexion. Réessaie.</string>
+    <string name="user_profile_write_failed">Impossible d’enregistrer le profil. Réessaie.</string>
     <string name="server_list_title">Connexions</string>
     <string name="server_add">Ajouter une connexion</string>
     <string name="server_add_description">Un autre serveur ou un autre utilisateur</string>
@@ -1258,6 +1259,7 @@
     <string name="server_name_not_set">Non défini</string>
     <string name="server_remove">Supprimer la connexion</string>
     <string name="server_remove_description">Supprimer cette connexion de ce téléviseur</string>
+    <string name="server_remove_description_shared">Retirer cette connexion de ce profil uniquement</string>
     <string name="server_account">Compte</string>
     <string name="server_enter_password">Saisir le mot de passe</string>
     <string name="server_switch_question">Passer à ce serveur ?</string>
@@ -1270,6 +1272,8 @@
     <string name="server_remove_question">Supprimer cette connexion ?</string>
     <string name="server_remove_body">Ses chaînes récentes, choix audio et images enregistrées sont supprimés de ce téléviseur. Les enregistrements restent sur le serveur.</string>
     <string name="server_remove_body_active">La lecture s’arrête et aucune connexion n’est utilisée tant que tu n’en choisis pas une. Ses chaînes récentes, choix audio et images enregistrées sont supprimés de ce téléviseur. Les enregistrements restent sur le serveur.</string>
+    <string name="server_remove_body_shared">Un autre profil utilise aussi cette connexion, elle reste donc sur ce téléviseur. Les chaînes récentes et les choix audio de ce profil pour cette connexion sont supprimés.</string>
+    <string name="server_remove_body_shared_active">La lecture s’arrête et aucune connexion n’est utilisée tant que tu n’en choisis pas une. Un autre profil utilise aussi cette connexion, elle reste donc sur ce téléviseur. Les chaînes récentes et les choix audio de ce profil pour cette connexion sont supprimés.</string>
     <string name="server_add_name">Ajouter un nom</string>
     <string name="server_name_title">Nommer cette connexion</string>
     <string name="server_name_body">Les paramètres affichent le nom à la place de l’adresse. Laisse le champ vide pour afficher %1$s.</string>

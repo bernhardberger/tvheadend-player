@@ -1150,6 +1150,7 @@
     <string name="server_profile_removed">%1$s 연결을 삭제했습니다</string>
     <string name="server_profile_already_exists">이미 있는 연결입니다</string>
     <string name="server_profile_write_failed">연결을 선택하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="user_profile_write_failed">프로필을 저장하지 못했습니다. 다시 시도해 주세요.</string>
     <string name="server_list_title">연결 목록</string>
     <string name="server_add">연결 추가</string>
     <string name="server_add_description">다른 서버 또는 다른 사용자</string>
@@ -1165,6 +1166,7 @@
     <string name="server_name_not_set">설정되지 않음</string>
     <string name="server_remove">연결 삭제</string>
     <string name="server_remove_description">이 TV에서 이 연결 삭제</string>
+    <string name="server_remove_description_shared">이 프로필에서만 이 연결 제거</string>
     <string name="server_account">계정</string>
     <string name="server_enter_password">비밀번호 입력</string>
     <string name="server_switch_question">이 서버로 전환할까요?</string>
@@ -1177,6 +1179,8 @@
     <string name="server_remove_question">이 연결을 삭제할까요?</string>
     <string name="server_remove_body">이 연결의 최근 채널, 오디오 선택 사항 및 저장된 이미지가 이 TV에서 삭제됩니다. 녹화는 서버에 남아 있습니다.</string>
     <string name="server_remove_body_active">재생이 중지되고 연결을 선택할 때까지 어떤 연결도 사용되지 않습니다. 이 연결의 최근 채널, 오디오 선택 사항 및 저장된 이미지가 이 TV에서 삭제됩니다. 녹화는 서버에 남아 있습니다.</string>
+    <string name="server_remove_body_shared">다른 프로필에서도 이 연결을 사용하므로 이 TV에 남아 있습니다. 이 연결에 대한 이 프로필의 최근 채널과 오디오 선택 사항은 삭제됩니다.</string>
+    <string name="server_remove_body_shared_active">재생이 중지되고 연결을 선택할 때까지 어떤 연결도 사용되지 않습니다. 다른 프로필에서도 이 연결을 사용하므로 이 TV에 남아 있습니다. 이 연결에 대한 이 프로필의 최근 채널과 오디오 선택 사항은 삭제됩니다.</string>
     <string name="server_add_name">이름 추가</string>
     <string name="server_name_title">이 연결의 이름 지정</string>
     <string name="server_name_body">설정에 주소 대신 이름이 표시됩니다. 비워 두면 다음이 표시됩니다: %1$s</string>

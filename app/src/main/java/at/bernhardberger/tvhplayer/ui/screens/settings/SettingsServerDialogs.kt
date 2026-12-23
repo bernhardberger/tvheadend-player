@@ -80,11 +80,17 @@ internal fun RemoveServerDialog(
     active: Boolean,
     onRemove: () -> Unit,
     onKeep: () -> Unit,
+    shared: Boolean = false,
 ) {
     ConfirmationDialog(
         question = stringResource(R.string.server_remove_question),
         subject = ConfirmationSubject.Server(look, name, detail),
-        sentence = stringResource(if (active) R.string.server_remove_body_active else R.string.server_remove_body),
+        sentence = stringResource(when {
+            shared && active -> R.string.server_remove_body_shared_active
+            shared -> R.string.server_remove_body_shared
+            active -> R.string.server_remove_body_active
+            else -> R.string.server_remove_body
+        }),
         safe = ConfirmationChoice(stringResource(R.string.keep), AppR.drawable.ic_check, REMOVE_KEEP),
         action = ConfirmationChoice(
             stringResource(R.string.server_remove), AppR.drawable.ic_delete_outlined, REMOVE_CONFIRM,
