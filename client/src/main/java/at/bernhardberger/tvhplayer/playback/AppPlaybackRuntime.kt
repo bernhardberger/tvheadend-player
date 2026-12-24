@@ -55,7 +55,6 @@ import at.bernhardberger.tvhplayer.settings.FrameRateSwitching
 import at.bernhardberger.tvhplayer.settings.ItemChoices
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
-import at.bernhardberger.tvhplayer.settings.validAudioSyncMillis
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
@@ -64,7 +63,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -81,13 +79,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** App presentation adapter over the released coordinator and app-owned player. */
@@ -277,11 +272,13 @@ class AppPlaybackRuntime(
     )
     val audioPassthroughChangeFailed = audioTracks.audioPassthroughChangeFailed
     val audioAutomatic = audioTracks.audioAutomatic
-    val audioSyncMillis = audioSync.millis
-    // Application-thread state; disk writes serialize independently of playback commands.
-    private val audioSyncWrites = Mutex()
-    private var audioSyncRequest = 0L
-    private var savedAudioSyncMillis: Int? = null
+    private val audioSyncChoices = PlaybackAudioSyncChoices(
+        settings, scope, profileOwner, targetCommands, ::applyAudioSync, ::ownsAudioSyncPlayer,
+        saveFailed = {
+            targetCommands.runIfOpen { noticeCenter.post(Notice.AudioSyncSaveFailed, noticeCenter.context()) }
+        },
+    )
+    val audioSyncMillis = audioSyncChoices.millis
     val tunnelingFallbackActive = audioTracks.tunnelingFallbackActive
     private val subtitleTracks = PlaybackSubtitleTracks(
         player, settings, profileOwner, scope, targetCommands, _activeTarget,
@@ -816,20 +813,11 @@ class AppPlaybackRuntime(
             }
         }
         launch {
-            val storedSettings = settings.playerSettings.onEach { stored ->
-                if (savedAudioSyncMillis == null) {
-                    savedAudioSyncMillis = stored.audioSyncMillis
-                    if (audioSyncRequest == 0L) audioSync.apply(stored.audioSyncMillis)
-                }
-            }
-            combine(storedSettings, audioSyncMillis.map { it == 0 }) { stored, atZero ->
-                // Tunneling only cares about crossing zero, not each step or save.
-                stored.copy(audioSyncMillis = 0) to atZero
-            }.distinctUntilChanged().collect {
+            settings.playerSettings.distinctUntilChanged().collect {
                 targetCommands.serialize(onClosed = {}) {
-                    val latest = settings.playerSettings.first().copy(audioSyncMillis = audioSyncMillis.value)
+                    val latest = settings.playerSettings.first()
                     recordingMarkers.applySettings(recordingMarkSettings(latest, playingRecording()))
-                    audioTracks.applyPlayerSettingsLocked(latest)
+                    audioTracks.applyPlayerSettingsLocked(latest, audioSync.millis.value)
                     audioTracks.applyAudioPassthroughLocked(effectiveAudioPassthrough(
                         latest.audioPassthroughEnabled, audioOutputs.personalOutputConnected.value,
                     ))
@@ -1288,6 +1276,7 @@ class AppPlaybackRuntime(
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
         if (!offerOwnerMatches()) return null
         if (!canContinueRecovery()) return null
+        audioTracks.observeTunnelingSetting(playerSettings.tunnelingEnabled)
         // An explicit first request configures persisted output even when its target is
         // unavailable. Recovery defers all Player configuration until its reads are rechecked.
         if (recoveryFence == null) audioTracks.configureAudioOutputBeforeFirstTargetLocked(effectiveAudioPassthrough(
@@ -1328,6 +1317,9 @@ class AppPlaybackRuntime(
         val subtitleResult = subtitleTracks.loadStoredSubtitlesLocked(liveTarget, canApply = ::canContinueRecovery)
         if (!canContinueRecovery()) return null
         subtitleResult?.let { return it }
+        val syncResult = audioSyncChoices.load(liveTarget, ::canContinueRecovery)
+        if (!canContinueRecovery()) return null
+        syncResult?.let { return it }
         if (!offerOwnerMatches()) return null
         val selection = offer?.selection ?: currentLivePlaybackSelection(session.observation.value, channelId)
         if (selection == null) {
@@ -1393,6 +1385,7 @@ class AppPlaybackRuntime(
                     stopOtherKindBeforeInstall(live = true, expectedPresentationEpoch)
                     stopForFreshDecoder(recoveryFence, liveZap = true)
                     if (!offerOwnerMatches()) return@installTargetForPresentation PlaybackTargetResult.NOT_READY
+                    audioSyncChoices.prepare(liveTarget)
                     installLiveTarget(selection, liveOptions, offer, expectedPresentationEpoch)
                 }
             },
@@ -1426,6 +1419,7 @@ class AppPlaybackRuntime(
                     // From here on Pause and Play address this target itself.
                     heldPause = servedGeneration != null && endLiveSelection(servedGeneration)
                     livePauseController.noteTimeshiftRequestedLocked(epoch.takeIf { timeshiftPeriod > Duration.ZERO })
+                    audioSyncChoices.commit()
                     _activeTarget.value = AppPlaybackTarget.Live(selection.channelId)
                     if (offer != null) forgetRecordingRecoveryLocked()
                     install.committedEpoch = epoch
@@ -1494,7 +1488,10 @@ class AppPlaybackRuntime(
         // Binding does not replace the source. A queued viewer command can still prevent install.
         if (superseded()) return PlaybackTargetResult.NOT_READY
         return when (binding) {
-            is PlaybackBindingResult.Bound -> coordinator.setLiveTarget(binding.binding, options)
+            is PlaybackBindingResult.Bound -> {
+                audioSyncChoices.prepare(AppPlaybackTarget.Live(selection.channelId))
+                coordinator.setLiveTarget(binding.binding, options)
+            }
             PlaybackBindingResult.ObservationExpired -> PlaybackTargetResult.NOT_READY
             PlaybackBindingResult.TargetUnavailable -> PlaybackTargetResult.TARGET_UNAVAILABLE
         }
@@ -1869,6 +1866,7 @@ class AppPlaybackRuntime(
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
         if (requireOriginalOwner && !canInstall()) return null
         val playerSettings = settings.playerSettings.first()
+        audioTracks.observeTunnelingSetting(playerSettings.tunnelingEnabled)
         val markSettings = recordingMarkSettings(playerSettings, recordingId)
         if (!targetCommands.isOpen()) return PlaybackTargetResult.SHUT_DOWN
         if (!canInstall()) return PlaybackTargetResult.NOT_READY
@@ -1925,6 +1923,7 @@ class AppPlaybackRuntime(
         val recordingChannel = recordingObservation.dvrEntry(recordingId)?.channelId
         val choiceResult = audioTracks.loadStoredAudioLocked(target, recordingChannel, ::canInstall)
             ?: subtitleTracks.loadStoredSubtitlesLocked(target, recordingChannel, ::canInstall)
+            ?: audioSyncChoices.load(target, ::canInstall)
         if (choiceResult == PlaybackTargetResult.SHUT_DOWN) return choiceResult
         if (requireOriginalOwner && !canInstall()) return null
         var admission: RecordingPlaybackAdmission? = null
@@ -1972,6 +1971,7 @@ class AppPlaybackRuntime(
                                     audioInterruptions.playWithAudioFocusLocked() == TimeshiftCommandResult.ACCEPTED
                             }
                             player.playWhenReady = continuingPlayWhenReady
+                            audioSyncChoices.prepare(target)
                             val continued = coordinator.continueRecordingTarget(binding.binding)
                             if (playWhenReady && !continued.isStarted) {
                                 audioInterruptions.clearAudioInterruptionLocked()
@@ -1987,6 +1987,7 @@ class AppPlaybackRuntime(
                                 }
                             }
                         } else if (recovery != null) {
+                            audioSyncChoices.prepare(target)
                             coordinator.recoverRecordingTarget(
                                 binding = binding.binding,
                                 position = recovery.positionMs.milliseconds,
@@ -2001,6 +2002,7 @@ class AppPlaybackRuntime(
                                 }
                                 installedFileOrigin?.let { at - it }?.takeIf { it.isFinite() && it.isPositive() }
                             }
+                            audioSyncChoices.prepare(target)
                             if (offset != null) coordinator.setRecordingTarget(binding.binding, position = offset)
                             else coordinator.setRecordingTarget(binding.binding, start)
                         }
@@ -2040,6 +2042,7 @@ class AppPlaybackRuntime(
                         if (intent == playbackRequests.get()) recordingTargetIntent = intent
                     }
                     livePauseController.dropPendingLivePauseLocked()
+                    audioSyncChoices.commit()
                     _activeTarget.value = AppPlaybackTarget.Recording(selection.recordingId)
                     _liveStartUndisturbed.value = false
                     _recordingSelection.value = selection
@@ -2415,6 +2418,7 @@ class AppPlaybackRuntime(
         val result = coordinator.stop()
         if (!targetCommands.isOpen()) return PlaybackStopResult.SHUT_DOWN
         presentationEpoch.publishIfCurrent(epoch) {
+            clearAudioSync()
             _activeTarget.value = null
             frameRate.reset()
             _recordingSelection.value = null
@@ -2451,6 +2455,7 @@ class AppPlaybackRuntime(
             // replacement's installation is the retry it documents.
             coordinator.stop()
             if (!targetCommands.isOpen()) return@withContext
+            clearAudioSync()
             _activeTarget.value = null
             _recordingSelection.value = null
             _recordingAdmission.value = null
@@ -3250,7 +3255,7 @@ class AppPlaybackRuntime(
             }
             when (result.outcome) {
                 PlaybackStopOutcome.STOPPED, PlaybackStopOutcome.RETIRED_AFTER_DEPARTURE,
-                PlaybackStopOutcome.ALREADY_STOPPED -> Unit
+                PlaybackStopOutcome.ALREADY_STOPPED -> clearAudioSync()
                 PlaybackStopOutcome.PLAYER_UNAVAILABLE -> {
                     if (epoch != null && activeTargetEpoch == epoch &&
                         player.currentMediaItem === ownedMediaItem
@@ -3281,6 +3286,7 @@ class AppPlaybackRuntime(
         presentation.endTargetPresentationLocked(epoch)
         activeTargetEpoch = null
         activeLiveSelection = null
+        audioSyncChoices.clear(updateTunneling = false)
         _activeTarget.value = null
         frameRate.reset()
         _recordingSelection.value = null
@@ -3509,6 +3515,7 @@ class AppPlaybackRuntime(
             retiredTargetEpoch = activeTargetEpoch
             retiredForRecovery = recovery != null
             coordinator.stop()
+            if (healthyActiveTarget() == null) clearAudioSync()
         }
     }
 
@@ -3537,6 +3544,7 @@ class AppPlaybackRuntime(
             else if (foreground) player.playWhenReady = previousPlayWhenReady
             return
         }
+        clearAudioSync()
         _activeTarget.value = null
         _recordingSelection.value = null
         _recordingAdmission.value = null
@@ -3572,6 +3580,7 @@ class AppPlaybackRuntime(
         recordingContinuationJob.join()
         declaredFrameDurationJob.join()
         targetCommands.awaitIdle {
+            audioSyncChoices.clear(updateTunneling = false)
             _liveStartUndisturbed.value = false
             restoreKeptAudioLocked()
             backgroundRecordingEpoch = null
@@ -3590,6 +3599,7 @@ class AppPlaybackRuntime(
         }
         audioTracks.joinAudioWrites()
         subtitleTracks.joinWrites()
+        audioSyncChoices.joinWrites()
     }
 
     private suspend fun installTargetForPresentation(
@@ -3637,6 +3647,7 @@ class AppPlaybackRuntime(
             result
         } finally {
             targetInstallationInProgress = false
+            audioSyncChoices.finishInstall()
             // Also on failure or cancellation, so the load control follows the target that stays.
             startupBuffer?.targetInstallFinished(
                 committed = activeTargetEpoch != previousTargetEpoch,
@@ -3731,6 +3742,7 @@ class AppPlaybackRuntime(
             // A failed stop can leave Media3 non-IDLE, but that source is no longer playable.
             // Keep the target epoch so the serialized retirement retry still owns its fence.
             presentationEpoch.publishIfCurrent(expectedPresentationEpoch) {
+                clearAudioSync()
                 presentation.publishFailed(AppPlaybackState.Failed(reason, targetResult, target = target))
                 presentation.publishDiagnostics()
             }
@@ -3741,6 +3753,7 @@ class AppPlaybackRuntime(
             presentation.endTargetPresentationLocked(epoch)
             activeTargetEpoch = null
             livePauseController.dropPendingLivePauseLocked()
+            clearAudioSync()
             _activeTarget.value = null
             frameRate.reset()
             livePauseController.publishLivePause()
@@ -3880,6 +3893,7 @@ class AppPlaybackRuntime(
             if (released != RecordingReleaseResult.RELEASED &&
                 released != RecordingReleaseResult.PLAYER_UNAVAILABLE
             ) backgroundRecordingEpoch = null
+            else clearAudioSync()
         }
     }
 
@@ -3974,34 +3988,22 @@ class AppPlaybackRuntime(
         )
     }
 
-    /** Applies at once and saves for every channel and recording. */
+    /** Applies at once and saves for the channel or recording that received the step. */
     fun setAudioSync(millis: Int) {
-        if (!targetCommands.isOpen()) return
-        val next = millis.validAudioSyncMillis()
-        val request = ++audioSyncRequest
-        audioSync.apply(next)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            audioSyncWrites.withLock {
-                if (request != audioSyncRequest) return@withLock
-                try {
-                    // The first step can precede the settings collector. Preserve the disk
-                    // value for rollback, but don't apply it over the step.
-                    if (savedAudioSyncMillis == null) {
-                        savedAudioSyncMillis = settings.playerSettings.first().audioSyncMillis
-                    }
-                    // A held key can queue more steps while reading or writing.
-                    if (request != audioSyncRequest) return@withLock
-                    settings.setAudioSync(next)
-                    savedAudioSyncMillis = next
-                } catch (_: IOException) {
-                    val saved = savedAudioSyncMillis ?: 0
-                    if (request == audioSyncRequest && audioSyncMillis.value != saved) {
-                        audioSync.apply(saved)
-                        noticeCenter.post(Notice.AudioSyncSaveFailed, noticeCenter.context())
-                    }
-                }
-            }
+        targetCommands.runIfOpen { audioSyncChoices.set(millis) }
+    }
+
+    private fun clearAudioSync() = audioSyncChoices.clear(updateTunneling = ownsAudioSyncPlayer())
+
+    private fun ownsAudioSyncPlayer() = livePlaybackObservation.value != LivePlaybackObservation.Departed &&
+        player.currentMediaItem.let { it == null || it === ownedMediaItem }
+
+    private fun applyAudioSync(millis: Int, updateTunneling: Boolean) {
+        if (audioSync.millis.value != millis) {
+            audioSync.apply(millis)
+            startupBuffer?.audioSyncChanged()
         }
+        if (updateTunneling) audioTracks.applyAudioSyncTunneling(millis)
     }
 
     // A committed UI choice outlives the options sheet, including while another command holds the lock.

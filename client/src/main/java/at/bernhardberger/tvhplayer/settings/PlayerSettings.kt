@@ -115,8 +115,6 @@ data class PlayerSettings(
     val skipLanding: SkipLanding = SkipLanding.END,
     val offerProgramStart: Boolean = true,
     val continueAutomatically: Boolean = false,
-    /** Device-wide correction relative to video. Positive plays sound later. */
-    val audioSyncMillis: Int = 0,
 )
 
 const val AUDIO_SYNC_STEP_MILLIS = 25
@@ -178,6 +176,14 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore, "recording_subtitle_choices_v1", "recording", "choice",
         SubtitleChoice.serializer(), RECORDING_TRACK_CHOICE_LIMIT,
     )
+    internal val channelAudioSyncChoices = ItemChoiceStore(
+        dataStore, "channel_audio_sync_choices_v1", "channel", "choice",
+        Int.serializer(), CHANNEL_TRACK_CHOICE_LIMIT,
+    )
+    internal val recordingAudioSyncChoices = ItemChoiceStore(
+        dataStore, "recording_audio_sync_choices_v1", "recording", "choice",
+        Int.serializer(), RECORDING_TRACK_CHOICE_LIMIT,
+    )
     val channelAspects = ItemChoiceStore(
         dataStore, "channel_aspect_modes_v1", "channel", "mode", AspectRatioMode.serializer(), maxEntries = 256,
     )
@@ -199,6 +205,8 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         subtitleChoices.removeProfile(id.value)
         recordingAudioChoices.removeProfile(id.value)
         recordingSubtitleChoices.removeProfile(id.value)
+        channelAudioSyncChoices.removeProfile(id.value)
+        recordingAudioSyncChoices.removeProfile(id.value)
         channelAspects.removeProfile(id.value)
         channelStreamProfiles.removeProfile(id.value)
         recordingAdBreaks.removeProfile(id.value)
@@ -220,7 +228,6 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         val TIMESHIFT_ENABLED = booleanPreferencesKey("timeshiftEnabled")
         val FRAME_RATE_SWITCHING = stringPreferencesKey("frameRateSwitching")
         val TUNNELING_ENABLED = booleanPreferencesKey("tunnelingEnabled")
-        val AUDIO_SYNC_MILLIS = intPreferencesKey("audioSyncMillis")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audioPassthroughEnabled")
         val KEEP_CHANNEL_MINUTES = intPreferencesKey("keepChannelMinutes")
         val WARM_PLAYBACK_MODE = stringPreferencesKey("warmPlaybackMode")
@@ -331,10 +338,6 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.TUNNELING_ENABLED] = enabled }
     }
 
-    internal suspend fun setAudioSync(millis: Int) {
-        dataStore.edit { it[Keys.AUDIO_SYNC_MILLIS] = millis.validAudioSyncMillis() }
-    }
-
     suspend fun setAudioPassthroughEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.AUDIO_PASSTHROUGH_ENABLED] = enabled }
     }
@@ -425,7 +428,6 @@ class PlayerSettingsStore(private val dataStore: DataStore<Preferences>) {
                 timeshiftEnabled = p[Keys.TIMESHIFT_ENABLED] ?: true,
                 frameRateSwitching = resolveFrameRateSwitching(p[Keys.FRAME_RATE_SWITCHING]),
                 tunnelingEnabled = p[Keys.TUNNELING_ENABLED] ?: false,
-                audioSyncMillis = p[Keys.AUDIO_SYNC_MILLIS].validAudioSyncMillis(),
                 audioPassthroughEnabled = p[Keys.AUDIO_PASSTHROUGH_ENABLED] ?: true,
                 keepChannelMinutes = p[Keys.KEEP_CHANNEL_MINUTES]?.takeIf { it in keepChannelMinuteChoices } ?: 20,
                 warmPlaybackMode = WarmPlaybackMode.entries.firstOrNull { it.name == p[Keys.WARM_PLAYBACK_MODE] }

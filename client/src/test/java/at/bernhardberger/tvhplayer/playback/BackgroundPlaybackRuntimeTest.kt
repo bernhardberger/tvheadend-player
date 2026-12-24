@@ -92,22 +92,27 @@ class BackgroundPlaybackRuntimeTest {
     }
 
     @Test fun recordingsReleaseTheirSourceInBackground() = exercise {
+        useChoiceProfile()
         runtime.enterPlayerScreen(livePlayerOwner = this)
         val selection = requireNotNull(currentRecordingPlaybackSelection(session.observation.value, RECORDING))
         val install = scope.async {
             runtime.playRecording(selection, RecordingPlaybackStart.START_OVER)
         }
         await { install.isCompleted }
+        runtime.setAudioSync(-75)
+        settle()
         val initial = runtime.videoPresentation.value
         assertFalse(initial.resumesReleasedRecording)
         runtime.onAppBackgrounded()
         settle()
         assertNull("background recording must release its source", player.currentMediaItem)
+        assertEquals(0, runtime.audioSyncMillis.value)
         assertEquals(Player.STATE_IDLE, player.playbackState)
         assertNull(runtime.videoPresentation.value.channelStartAtMillis)
         runtime.onAppForegrounded()
         await { player.currentMediaItem != null && runtime.videoPresentation.value.epoch != initial.epoch }
         assertEquals(AppPlaybackTarget.Recording(RECORDING), runtime.activeTarget.value)
+        assertEquals(-75, runtime.audioSyncMillis.value)
         assertTrue(player.playWhenReady)
         assertTrue("the new epoch identifies the released recording's playing continuation",
             runtime.videoPresentation.value.resumesReleasedRecording)
@@ -1441,6 +1446,14 @@ class BackgroundPlaybackRuntimeTest {
         })
         private val profiles = AppProfileOwner(session, FakeServerProfileStore(), settings, work,
             readProfileForEditing = { ServerProfileEditReadResult.Missing }).also { owner -> scope.launch { owner.run() } }
+
+        suspend fun useChoiceProfile() {
+            val id = ServerProfileId.generate()
+            AppProfileOwner::class.java.getDeclaredField("audioProfileId").apply {
+                isAccessible = true; set(profiles, id.value)
+            }
+            settings.useProfile(id)
+        }
         // This stalled stream has no playback to advance. Auto advancement also moves Robolectric's
         // system clock, which can expire SDK watchdogs before the real source-opening thread replies.
         val player = ExoPlayer.Builder(context).setClock(FakeClock(false)).build()

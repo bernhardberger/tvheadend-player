@@ -262,13 +262,23 @@ internal class PlaybackAudioTracks(
         else -> AppTunnelingState.REQUESTED_NOT_ACTIVE
     }
 
-    fun applyPlayerSettingsLocked(value: PlayerSettings) {
+    fun applyPlayerSettingsLocked(value: PlayerSettings, audioSyncMillis: Int) {
         targetCommands.runIfOpen {
             player.trackSelectionParameters = trackPreferences(
                 player.trackSelectionParameters,
                 value.copy(tunnelingEnabled = value.tunnelingEnabled && !_tunnelingFallbackActive.value),
+                audioSyncMillis,
             )
             frameRate.setSwitching(value.frameRateSwitching)
+        }
+    }
+
+    fun applyAudioSyncTunneling(audioSyncMillis: Int) {
+        targetCommands.runIfOpen {
+            val current = player.trackSelectionParameters
+            val requested = storedTunneling == true && !_tunnelingFallbackActive.value && audioSyncMillis == 0
+            val updated = current.withTunneling(requested)
+            if (updated !== current) player.trackSelectionParameters = updated
         }
     }
 

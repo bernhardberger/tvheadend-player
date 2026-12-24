@@ -25,7 +25,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
     @Test fun exhaustedSuppressedLiveRetunesExactlyOnceAfterSuppressionClears() = exercise {
+        useChoiceProfile()
         live(timeshift = false)
+        runtime.setAudioSync(75)
+        settle()
         suppress(true)
         exhaust()
         settle()
@@ -38,6 +41,7 @@ internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
         settle()
         assertEquals(2, connection.subscribeCount)
         assertTrue(player.playWhenReady)
+        assertEquals(75, runtime.audioSyncMillis.value)
     }
 
     @Test fun failedSwitchAllowsFreshExhaustionAndRetirementReportsForRetainedChannel() = exercise {
@@ -634,12 +638,15 @@ internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
 
     @Test fun newerPendingIntentDoesNotDiscardRetirementOfTheOldInstallation() = exercise {
         live(timeshift = false)
+        runtime.setAudioSync(25)
+        assertEquals(25, runtime.audioSyncMillis.value)
         runtime.noteLiveSelection(runtime.notePlaybackIntent())
         runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_BUFFER_EXHAUSTED_RETIREMENT_FAILED)
         await { player.mediaItemCount == 0 && connection.unsubscribeCount > 0 }
         signalPlayIntent()
         settle()
         assertEquals(1, connection.subscribeCount)
+        assertEquals(0, runtime.audioSyncMillis.value)
     }
 
     @Test fun retirementRetryAfterDeparturePreservesReplacementPlayback() = exercise {
@@ -839,14 +846,41 @@ internal class AudioInterruptionCleanupTest : AudioInterruptionFixture() {
     }
 
     @Test fun departedLivePermanentlyWithdrawsAttributionAndDoesNotReclaimReplacement() = exercise {
+        useChoiceProfile()
+        settings.setTunnelingEnabled(true)
         live(timeshift = false)
         assertTrue(runtime.liveStartUndisturbed.value)
+        val failSave = CompletableDeferred<Unit>()
+        beforeSettingsWrite = {
+            failSave.await()
+            throw java.io.IOException("storage full")
+        }
+        runtime.setAudioSync(50)
+        settle()
+        val parameters = player.trackSelectionParameters
         val replacement = androidx.media3.common.MediaItem.fromUri("file:///replacement")
+        val releaseCleanup = CompletableDeferred<Unit>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            commands.serialize(onClosed = {}) { releaseCleanup.await() }
+        }
         player.setMediaItem(replacement)
         player.play()
+        failSave.complete(Unit)
+        scheduler.runCurrent()
+        assertNotNull(runtime.activeTarget.value)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        assertEquals(parameters, player.trackSelectionParameters)
+        assertTrue(notices.state.value.pending.isEmpty())
+        // Returning to zero would re-enable tunneling if the step touched the replacement.
+        runtime.setAudioSync(50)
+        runtime.setAudioSync(0)
+        assertEquals(parameters, player.trackSelectionParameters)
+        releaseCleanup.complete(Unit)
         await { runtime.livePlaybackObservation.value == LivePlaybackObservation.Departed }
         await { runtime.activeTarget.value == null }
         assertFalse(runtime.liveStartUndisturbed.value)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        assertEquals(parameters, player.trackSelectionParameters)
         runtime.onRecoveryRequired(PlaybackRecoveryReason.LIVE_ENDED)
         signalPlayIntent()
         settle()

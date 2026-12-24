@@ -99,8 +99,9 @@ controls, and choose *Audio sync*. If you hear voices after the lips move, press
 Left; if you hear them too soon, press Right. Each press shifts the sound by
 25 ms, up to a second either way, and playback keeps running while you adjust.
 
-The setting stays until you change it and applies to all channels and
-recordings on this device. *Tunneled playback* stays off unless it's at 0 ms.
+The app remembers the adjustment for that channel or recording. *Tunneled
+playback* stays off unless the adjustment is at 0 ms. If sound is out of sync
+everywhere, adjust it in your TV or receiver settings instead.
 
 ## Stats for nerds
 

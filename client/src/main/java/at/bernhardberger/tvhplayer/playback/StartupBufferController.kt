@@ -48,7 +48,7 @@ class StartupBufferController(
     private val settings: PlayerSettingsStore,
     serverIdentity: Flow<String?>,
     private val scope: CoroutineScope,
-    audioSync: PlaybackAudioSync,
+    private val audioSync: PlaybackAudioSync,
 ) : Player.Listener, AnalyticsListener {
     private val window = StartupBufferWindow()
     private var windowTimer: Job? = null
@@ -62,9 +62,8 @@ class StartupBufferController(
     private var windowProfile: String? = null
     private var audioDisabled = false
 
-    private val mutableInEffect = MutableStateFlow(
-        StartupBufferPolicy.inEffect(STARTUP_BUFFER_AUTOMATIC, StartupBufferLearningState(), null),
-    )
+    private var baseEffect = StartupBufferPolicy.inEffect(STARTUP_BUFFER_AUTOMATIC, StartupBufferLearningState(), null)
+    private val mutableInEffect = MutableStateFlow(baseEffect)
 
     /** The buffer the next live start waits for, and whether it is learned. */
     val inEffect: StateFlow<StartupBufferInEffect> = mutableInEffect.asStateFlow()
@@ -74,26 +73,32 @@ class StartupBufferController(
             var bound = false
             combine(
                 settings.playerSettings.map { it.startupBufferMillis }.distinctUntilChanged(),
-                audioSync.millis.map { it.coerceAtLeast(0) }.distinctUntilChanged(),
                 settings.startupBufferLearning,
                 serverIdentity.distinctUntilChanged(),
-            ) { millis, lead, learning, identity ->
+            ) { millis, learning, identity ->
                 // A window measures the setting and server it started with.
-                val changed = millis != settingMillis || identity != profile || lead != videoLeadMillis
+                val changed = millis != settingMillis || identity != profile
                 if (bound && changed) cut()
                 bound = true
                 settingMillis = millis
-                videoLeadMillis = lead
                 profile = identity
-                // Earlier pictures need frames beyond the normal live buffer. Keep the
-                // extra duration out of the server's learned level.
-                val base = StartupBufferPolicy.inEffect(millis, learning, identity)
-                base.copy(millis = base.millis + lead)
-            }.distinctUntilChanged().collect { effect ->
-                liveStartBuffer.duration = effect.millis.milliseconds
-                mutableInEffect.value = effect
+                StartupBufferPolicy.inEffect(millis, learning, identity)
+            }.collect { base ->
+                baseEffect = base
+                audioSyncChanged()
             }
         }
+    }
+
+    /** Update the live load control on the same thread that sets the next target's offset. */
+    internal fun audioSyncChanged() {
+        val lead = audioSync.millis.value.coerceAtLeast(0)
+        if (lead != videoLeadMillis) cut()
+        videoLeadMillis = lead
+        // Earlier pictures need extra frames, but this is not part of the learned level.
+        val effect = baseEffect.copy(millis = baseEffect.millis + lead)
+        liveStartBuffer.duration = effect.millis.milliseconds
+        mutableInEffect.value = effect
     }
 
     /** The kind of the target being installed or active, which decides whether a window is armed. */

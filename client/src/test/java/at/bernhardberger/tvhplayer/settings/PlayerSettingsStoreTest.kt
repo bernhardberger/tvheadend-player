@@ -20,22 +20,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerSettingsStoreTest {
-    @Test fun audioSyncPersistsWithinBothLimitsAndResets() = runTest {
+    @Test fun audioSyncChoicesValidateOffsetsAndAreRemovedWithTheirProfile() = runTest {
         val data = InMemoryPreferencesDataStore()
         val store = PlayerSettingsStore(data)
-        suspend fun restored() = PlayerSettingsStore(data).playerSettings.first().audioSyncMillis
-        assertEquals(0, restored())
-        store.setAudioSync(-25)
-        assertEquals(-25, restored())
-        store.setAudioSync(-1000)
-        assertEquals(-1000, restored())
-        store.setAudioSync(1000)
-        assertEquals(1000, restored())
-        store.setAudioSync(0)
-        assertEquals(0, restored())
-        for (invalid in listOf(1, -1025, Int.MAX_VALUE)) {
-            assertEquals(0, playerSettingsFromPreferences(preferencesOf(intPreferencesKey("audioSyncMillis") to invalid)).audioSyncMillis)
+        store.useProfile(serverId)
+        val reopened = PlayerSettingsStore(data)
+        for ((item, offset) in listOf(-1000, -25, 1000, 1, -1025, Int.MAX_VALUE).withIndex()) {
+            val id = item.toLong()
+            store.channelAudioSyncChoices.set(serverId.value, id, offset)
+            assertEquals(if (item < 3) offset else 0, reopened.channelAudioSyncChoices.read(serverId.value, id).validAudioSyncMillis())
         }
+        store.recordingAudioSyncChoices.set(serverId.value, 1, 25)
+        store.removeProfile(serverId)
+        assertNull(reopened.channelAudioSyncChoices.read(serverId.value, 1))
+        assertNull(reopened.recordingAudioSyncChoices.read(serverId.value, 1))
     }
 
     @Test

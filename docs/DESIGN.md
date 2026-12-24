@@ -1442,9 +1442,9 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
   the picture undimmed. The title and value sit beside the slider, with zero
   at its midpoint and the thumb marking focus. Left plays sound earlier and
   Right later, in 25 ms steps up to 1 second either way. Hold to
-  repeat; holding stops at zero. Each step applies and saves at once for all
-  channels and recordings on this device. The slider stays open until OK or
-  Back returns to Audio sync in the panel. At zero the saved tunneling
+  repeat; holding stops at zero. Each step applies at once and is remembered
+  for that channel or recording; zero forgets the adjustment. OK or Back
+  returns to Audio sync in the panel. At zero the saved tunneling
   preference applies again. The slider shows only its title and value: no key
   hints, end labels or reset button.
 - A choice the player remembers for one channel or one recording lists

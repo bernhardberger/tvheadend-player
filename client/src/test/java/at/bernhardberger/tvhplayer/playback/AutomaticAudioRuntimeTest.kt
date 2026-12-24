@@ -28,12 +28,12 @@ import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.AudioTrackChoice
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -48,7 +48,72 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
+    @OptIn(at.bernhardberger.tvheadend.sdk.playback.ExperimentalTvheadendApi::class)
+    @Test fun livePrepareUsesTheNewChannelsSyncForTunnelingAndStartBuffer() = exercise {
+        useChoiceProfile()
+        settings.setTunnelingEnabled(true)
+        live(timeshift = false)
+        val base = liveStartBuffer.duration
+        runtime.setAudioSync(100)
+        settle()
+        val prepared = mutableListOf<Pair<Boolean, Int>>()
+        beforeCoordinatorPrepare = {
+            prepared += player.trackSelectionParameters.tunnelingRequested to
+                (liveStartBuffer.duration - base).inWholeMilliseconds.toInt()
+        }
+
+        live(timeshift = false, channel = 2)
+        live(timeshift = false)
+
+        assertEquals(listOf(true to 0, false to 100), prepared)
+        assertEquals(base + 100.milliseconds, liveStartBuffer.duration)
+
+        reportedPlaybackState = Player.STATE_READY
+        val retained = player.currentMediaItem
+        failNextPrepare = true
+        val failed = requestLive(2)
+        await { failed.isCompleted }
+        assertFalse(failed.await()?.isStarted == true)
+        assertSame(retained, player.currentMediaItem)
+        assertEquals(100, runtime.audioSyncMillis.value)
+        assertFalse(player.trackSelectionParameters.tunnelingRequested)
+        assertEquals(base + 100.milliseconds, liveStartBuffer.duration)
+    }
+
+    @Test fun channelChangesDoNotDropPendingSyncOrApplyItToAnotherChannel() = exercise {
+        useChoiceProfile()
+        live(timeshift = false)
+        val release = CompletableDeferred<Unit>()
+        beforeSettingsWrite = {
+            beforeSettingsWrite = {}
+            release.await()
+        }
+        runtime.setAudioSync(25)
+        scheduler.runCurrent()
+        runtime.setAudioSync(50)
+
+        live(timeshift = false, channel = 2, configureTimeshift = false)
+        val otherChannelSync = runtime.audioSyncMillis.value
+        runtime.setAudioSync(-25)
+        val returning = requestLive(1)
+        settle()
+        val syncBeforeRelease = runtime.audioSyncMillis.value
+        val installedBeforeRelease = returning.isCompleted
+        release.complete(Unit)
+        await { returning.isCompleted }
+        assertEquals(PlaybackTargetResult.STARTED, returning.await())
+
+        assertTrue("The returning channel installs without waiting for its save", installedBeforeRelease)
+        assertEquals(50, syncBeforeRelease)
+        settle()
+        assertEquals(50, settings.channelAudioSyncChoices.read("test-profile", 1))
+        assertEquals(0, otherChannelSync)
+        live(timeshift = false, channel = 2)
+        assertEquals(-25, runtime.audioSyncMillis.value)
+    }
+
     @Test fun syncAppliesAtOnceAndOnlySuccessfulSavesSurviveRestart() = exercise {
+        useChoiceProfile()
         live(timeshift = false)
         settings.setTunnelingEnabled(true)
         settle()
@@ -69,32 +134,55 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         runtime.setAudioSync(-25)
         settle()
         assertEquals(-25, runtime.audioSyncMillis.value)
-        assertEquals(0, settings.playerSettings.first().audioSyncMillis)
+        assertNull(settings.channelAudioSyncChoices.read("test-profile", 1))
         // Steps held down during a write collapse into one more write.
         for (millis in listOf(-50, -75, -100)) runtime.setAudioSync(millis)
         settle()
         assertEquals(-100, runtime.audioSyncMillis.value)
         allowSave.complete(Unit)
         settle()
-        assertEquals(-100, settings.playerSettings.first().audioSyncMillis)
+        assertEquals(-100, settings.channelAudioSyncChoices.read("test-profile", 1))
         assertEquals(2, writes.size)
+        // Recording 2 is from channel 1, but must not inherit its offset.
+        recording(id = 2)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        runtime.setAudioSync(75)
+        settle()
         recording()
-        assertEquals(-100, runtime.audioSyncMillis.value)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        recording(id = 2)
         beforeSettingsWrite = { throw java.io.IOException("storage full") }
         runtime.setAudioSync(0)
         settle()
-        assertEquals(-100, runtime.audioSyncMillis.value)
+        assertEquals(75, runtime.audioSyncMillis.value)
         assertEquals(Notice.AudioSyncSaveFailed, notices.state.value.pending.single().notice)
         beforeSettingsWrite = {}
         restartPlaybackRuntime()
-        settle()
+        assertEquals(0, runtime.audioSyncMillis.value)
+        live(timeshift = false)
         assertEquals(-100, runtime.audioSyncMillis.value)
         runtime.setAudioSync(0)
         settle()
         assertEquals(0, runtime.audioSyncMillis.value)
+        assertNull(settings.channelAudioSyncChoices.read("test-profile", 1))
+        useChoiceProfile("other-profile")
+        recording(id = 2)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        useChoiceProfile()
+        recording(id = 2, start = RecordingPlaybackStart.RESUME)
+        assertEquals(75, runtime.audioSyncMillis.value)
+        runtime.setAudioSync(0)
+        settle()
+        assertNull(settings.recordingAudioSyncChoices.read("test-profile", 2))
+        stopPlayback()
+        assertEquals(0, runtime.audioSyncMillis.value)
     }
 
     @Test fun syncDoesNotWaitForPlaybackCommandsOrReapplyAnOlderStep() = exercise {
+        runtime.setAudioSync(100)
+        assertEquals(0, runtime.audioSyncMillis.value)
+        useChoiceProfile()
+        live(timeshift = false)
         val release = CompletableDeferred<Unit>()
         val emissions = mutableListOf<Int>()
         scope.launch { runtime.audioSyncMillis.collect { emissions += it } }
@@ -113,6 +201,8 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
     }
 
     @Test fun supersededSyncSaveFailureDoesNotPostANotice() = exercise {
+        useChoiceProfile()
+        live(timeshift = false)
         val fail = CompletableDeferred<Unit>()
         beforeSettingsWrite = {
             fail.await()
@@ -126,7 +216,7 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         scheduler.runCurrent()
 
         assertEquals(50, runtime.audioSyncMillis.value)
-        assertEquals(50, settings.playerSettings.first().audioSyncMillis)
+        assertEquals(50, settings.channelAudioSyncChoices.read("test-profile", 1))
         assertTrue(notices.state.value.pending.isEmpty())
     }
 
@@ -135,9 +225,12 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         recording()
         val chosen = installAudio("en")
         runtime.selectAudio(TrackSelectionOverride(chosen, listOf(0)))
+        runtime.setAudioSync(75)
         settle()
         stopPlayback()
+        assertEquals(0, runtime.audioSyncMillis.value)
         recording(start = RecordingPlaybackStart.RESUME)
+        assertEquals(75, runtime.audioSyncMillis.value)
         val resumed = installAudio("en")
         assertSame(resumed, audioOverride()?.mediaTrackGroup)
         recording(id = 2)
@@ -150,8 +243,14 @@ internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
         recording()
         val restarted = installAudio("en")
         assertSame(restarted, audioOverride()?.mediaTrackGroup)
-        stopPlayback()
         useChoiceProfile("other-profile")
+        runtime.setAudioSync(25)
+        assertEquals(25, runtime.audioSyncMillis.value)
+        settle()
+        assertNull(settings.recordingAudioSyncChoices.read("other-profile", 1))
+        assertEquals(75, settings.recordingAudioSyncChoices.read("test-profile", 1))
+        assertTrue(notices.state.value.pending.isEmpty())
+        stopPlayback()
         recording()
         installAudio("en")
         assertNull(audioOverride())

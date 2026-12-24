@@ -254,6 +254,7 @@ internal open class AudioInterruptionFixture {
         val recoveries = mutableListOf<PlaybackRecoveryReason>()
         /** Fails the SDK's next prepare, after it set the new source: it restores the previous one. */
         var failNextPrepare = false
+        var beforeCoordinatorPrepare: () -> Unit = {}
         private var afterCoordinatorPrepare: () -> Unit = {}
         var failCoordinatorStop = false
         var coordinatorStops = 0
@@ -273,6 +274,7 @@ internal open class AudioInterruptionFixture {
                 player.stop()
             }
             override fun prepare() {
+                beforeCoordinatorPrepare()
                 if (failNextPrepare) {
                     failNextPrepare = false
                     throw IllegalStateException("scripted prepare failure")
@@ -324,7 +326,8 @@ internal open class AudioInterruptionFixture {
             }
         }
         private val audioSync = PlaybackAudioSync()
-        val startupBuffer = StartupBufferController(at.bernhardberger.tvheadend.sdk.media3.TvheadendLiveStartBuffer(),
+        val liveStartBuffer = at.bernhardberger.tvheadend.sdk.media3.TvheadendLiveStartBuffer()
+        val startupBuffer = StartupBufferController(liveStartBuffer,
             settings, profiles.startupBufferIdentity(), scope, audioSync)
         val notices = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) {
             at.bernhardberger.tvhplayer.notices.NoticeContext(0, null)
@@ -428,13 +431,20 @@ internal open class AudioInterruptionFixture {
 
         fun audioDisabled() = C.TRACK_TYPE_AUDIO in player.trackSelectionParameters.disabledTrackTypes
 
-        suspend fun live(timeshift: Boolean, channel: Int = 1, granted: Boolean = timeshift, firstPicture: Boolean = true) {
-            settings.setTimeshiftEnabled(timeshift)
+        fun requestLive(channel: Int, granted: Boolean = false): Deferred<PlaybackTargetResult?> {
             connection.scriptSubscribe(SubscriptionOperationResult.Ok(SubscriptionConfirmation(null, null, null, if (granted) 120 else 0)))
-            val subscriptions = connection.subscribeCount
-            val install = scope.async {
+            return scope.async {
                 runtime.playLive(requireNotNull(currentLivePlaybackSelection(session.observation.value, ChannelId(channel.toLong()))))
             }
+        }
+
+        suspend fun live(
+            timeshift: Boolean, channel: Int = 1, granted: Boolean = timeshift, firstPicture: Boolean = true,
+            configureTimeshift: Boolean = true,
+        ) {
+            if (configureTimeshift) settings.setTimeshiftEnabled(timeshift)
+            val subscriptions = connection.subscribeCount
+            val install = requestLive(channel, granted)
             try {
                 await { connection.subscribeCount > subscriptions }
             } catch (failure: TimeoutCancellationException) {
@@ -572,7 +582,6 @@ internal open class AudioInterruptionFixture {
             runtime.detach()
             audioTracks = null
             outputs = FakeOutputs()
-            audioSync.apply(0)
             runtime = createRuntime()
         }
 

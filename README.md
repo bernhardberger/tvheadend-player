@@ -73,9 +73,10 @@ and decoders. A mobile version might come later, but the TV comes first.
   receiver unchanged.
 - If voices lag behind the picture, open Playback options → Audio sync and
   press Left to hear them earlier. If you hear voices too soon, press Right.
-  Each press moves the sound by 25 ms, up to a second either way, for all
-  channels and recordings on this device. Tunneled playback stays off unless
-  Audio sync is at 0 ms.
+  Each press moves the sound by 25 ms, up to a second either way. The app
+  remembers the adjustment for that channel or recording. Tunneled playback
+  stays off unless Audio sync is at 0 ms. If sound is out of sync everywhere,
+  adjust it in your TV or receiver settings instead.
 - DVB and teletext subtitles work, in your preferred language or following the
   system caption settings.
 - Tunneled playback is there as an experimental setting, off by default, under

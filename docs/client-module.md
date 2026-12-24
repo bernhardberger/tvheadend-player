@@ -165,9 +165,13 @@ presenting video earlier. This leaves the audio output, stream timestamps and
 seek positions unchanged. A nonzero adjustment suspends tunneled playback
 because the hardware controls frame timing in that mode.
 
-`PlayerSettingsStore.playbackSettings` applies each slider step before it
-reaches the disk. While a write is running, only the newest step waits for
-the next one. If a write fails, playback returns to the last saved value.
+`PlaybackAudioSyncChoices` loads the channel or recording's offset for the
+server profile before preparing its stream. A recording never inherits its
+channel's offset. A slider step applies immediately and saves through the
+corresponding `PlayerSettingsStore` item choice; zero removes the entry.
+While a write is running, only the newest step for that item waits. If a
+write fails and the same item is still playing with no newer step, playback
+returns to its last saved value.
 
 When video needs to play earlier, `StartupBufferController` adds that much
 time to the next live start so the frames can arrive in time. For example,

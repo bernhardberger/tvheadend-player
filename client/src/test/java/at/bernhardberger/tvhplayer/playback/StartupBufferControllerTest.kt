@@ -487,7 +487,7 @@ class StartupBufferControllerTest {
         settle()
         harness.liveStart()
         harness.audioSync.apply(25)
-        settle()
+        harness.controller.audioSyncChanged()
         harness.buffering()
         settle()
         assertEquals(StartupBufferLearningState(), harness.learned())
@@ -500,7 +500,7 @@ class StartupBufferControllerTest {
         assertEquals(1000, harness.learned().levelMillis)
         assertEquals(1025.milliseconds, harness.liveStartBuffer.duration)
         harness.audioSync.apply(-25)
-        settle()
+        harness.controller.audioSyncChanged()
         assertEquals(1000.milliseconds, harness.liveStartBuffer.duration)
     }
 

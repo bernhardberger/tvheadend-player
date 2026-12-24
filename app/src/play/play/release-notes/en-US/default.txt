@@ -1,1 +1,1 @@
-When voices don't match the picture, you can now shift the sound: press Menu while watching and choose Audio sync. Left plays it earlier, Right later, in steps of 25 ms up to a second either way. The setting applies to all channels and recordings on this device.
+When voices don't match the picture, you can now shift the sound: press Menu while watching and choose Audio sync. Left plays it earlier, Right later, in steps of 25 ms up to a second either way. The app remembers the adjustment for that channel or recording.

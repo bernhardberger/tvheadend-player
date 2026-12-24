@@ -21,6 +21,7 @@ import at.bernhardberger.tvhplayer.settings.normalizeAudioLanguages
 fun trackPreferences(
     current: TrackSelectionParameters,
     settings: PlayerSettings,
+    audioSyncMillis: Int = 0,
 ): TrackSelectionParameters = current.buildUpon()
     .setPreferredAudioLanguages(*normalizeAudioLanguages(settings.audioLanguages).toTypedArray())
     .setPreferredAudioMimeTypes(*when (settings.audioFormat) {
@@ -42,7 +43,7 @@ fun trackPreferences(
     }
     .build()
     // Tunnelled video is timed by hardware, outside the renderer's release schedule.
-    .withTunneling(settings.tunnelingEnabled && settings.audioSyncMillis == 0)
+    .withTunneling(settings.tunnelingEnabled && audioSyncMillis == 0)
 
 /**
  * The experimental tunnelling request. The default keeps the player's parameters untouched: they
