@@ -60,3 +60,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - Confirm Greek DVB use of *πολυπλεξία* for the multiplex (`error_203_reason`).
 - Review *πίσω από τα ζωντανά* (`player_behind`) for natural TV wording.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

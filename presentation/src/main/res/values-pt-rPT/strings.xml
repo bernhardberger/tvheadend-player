@@ -516,6 +516,11 @@
     <string name="back">Voltar</string>
     <string name="show_password">Mostrar palavra-passe</string>
     <string name="audio_track">Faixa de áudio</string>
+    <string name="audio_sync">Sincronização do áudio</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms de avanço</string>
+    <string name="audio_sync_later">%1$d ms de atraso</string>
+    <string name="audio_sync_save_failed">Não foi possível guardar a sincronização do áudio</string>
     <string name="audio_track_unselected">Escolher faixa de áudio</string>
     <string name="no_audio_tracks">Não há faixas de áudio disponíveis</string>
     <string name="subtitles">Legendas</string>

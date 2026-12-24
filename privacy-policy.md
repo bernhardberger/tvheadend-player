@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-11-29
+Last updated: 2026-12-23
 
 This policy describes Tvheadend Player, an independent open-source Android TV
 client for Tvheadend servers. It is not an official Tvheadend application.
@@ -13,8 +13,9 @@ The app stores the following data in its Android app-private storage:
 - The Tvheadend username and password, each encrypted with AES-GCM using a
   non-exportable Android Keystore key
 - App and playback settings: language, clock format, what OK does in the Guide,
-  channel groups and the selected group, audio and subtitle choices, the
-  selected stream profile, and whether to start playback when the app opens
+  channel groups and the selected group, audio and subtitle choices, the audio
+  sync adjustment for this TV, the selected stream profile, and whether to
+  start playback when the app opens
 - The last-played channel and a short list of recently played channels
 - Accent colors taken from channel logos
 

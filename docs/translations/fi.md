@@ -62,3 +62,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 - Screen-reader phrasing of duration ratios is unverified.
 - The one-line `recording_recorded_of` status needs a capture check at 400 dp.
 - `recording_expires*` use *Vanhenee*; check it against how Finnish TV services word a recording's removal date.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

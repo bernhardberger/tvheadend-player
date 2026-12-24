@@ -31,6 +31,7 @@ import at.bernhardberger.tvheadend.sdk.core.ChannelId
 import at.bernhardberger.tvhplayer.core.GuideWindowBounds
 import at.bernhardberger.tvhplayer.core.ProgrammeCategory
 import at.bernhardberger.tvhplayer.testutil.FixtureArt
+import at.bernhardberger.tvhplayer.testutil.pressKey
 import at.bernhardberger.tvhplayer.ui.components.ListBottomFadeVisible
 import at.bernhardberger.tvhplayer.ui.components.ListTopFadeVisible
 import at.bernhardberger.tvhplayer.ui.components.PanelListBottomFade
@@ -90,6 +91,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import at.bernhardberger.tvhplayer.testutil.VisualCapture
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -119,6 +121,18 @@ class PlaybackPanelCaptureTest {
 
     @Category(VisualCapture::class)
     @Test fun english() = panels("en", 1f)
+
+    @Category(VisualCapture::class)
+    @Config(qualifiers = "de-w960dp-h540dp-land-xhdpi")
+    @Test fun syncGerman() = panels("de", 1.3f)
+
+    @Category(VisualCapture::class)
+    @Config(qualifiers = "ja-w960dp-h540dp-land-xhdpi")
+    @Test fun syncJapanese() = panels("ja", 1f)
+
+    @Category(VisualCapture::class)
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-land-xhdpi")
+    @Test fun syncRtl() = panels("ar-EG", 1f)
 
     @OptIn(ExperimentalTestApi::class)
     @Test fun browseListFadesAndFocus() {
@@ -325,6 +339,7 @@ class PlaybackPanelCaptureTest {
 
     private enum class Surface(val panelTag: String, val width: Dp = PlaybackPanelWidth) {
         MENU("playback-options-overlay"),
+        AUDIO_SYNC("audio-sync-overlay"),
         AUDIO_QUICK_LIST("playback-options-overlay"),
         SUBTITLES_QUICK_LIST("playback-options-overlay"),
         // As the captions key opens it on a programme with subtitles.
@@ -335,6 +350,7 @@ class PlaybackPanelCaptureTest {
     private fun panels(locale: String, fontScale: Float) {
         lateinit var view: View
         var surface by mutableStateOf(Surface.MENU)
+        val audioSync = MutableStateFlow(if (locale == "en") -125 else -1000)
         val player = PlaybackOptionsTrackListTest.player(PlaybackOptionsTrackListTest.orfTracks())
         val withSubtitles = PlaybackOptionsTrackListTest.player(Tracks(PlaybackOptionsTrackListTest.orfTracks().groups +
             listOf("de", "en").map { language ->
@@ -347,10 +363,12 @@ class PlaybackPanelCaptureTest {
                 TVHeadendPlayerTheme {
                     view = LocalView.current
                     when (surface) {
-                        Surface.MENU, Surface.RECORDING_MENU -> PlaybackOptionsSheet(
-                            PlaybackOptionsPage.ROOT, player, false, AspectRatioMode.FIT, PlayerStatsLevel.OFF,
+                        Surface.MENU, Surface.AUDIO_SYNC, Surface.RECORDING_MENU -> PlaybackOptionsSheet(
+                            if (surface == Surface.AUDIO_SYNC) PlaybackOptionsPage.AUDIO_SYNC else PlaybackOptionsPage.ROOT,
+                            player, false, AspectRatioMode.FIT, PlayerStatsLevel.OFF,
                             {}, {}, {}, audioAutomatic = true, onAutomaticAudio = {},
                             recording = surface == Surface.RECORDING_MENU,
+                            audioSyncMillis = audioSync,
                         )
                         Surface.AUDIO_QUICK_LIST, Surface.SUBTITLES_QUICK_LIST, Surface.SUBTITLES_QUICK_LIST_TRACKS -> PlaybackOptionsSheet(
                             if (surface == Surface.AUDIO_QUICK_LIST) {
@@ -367,10 +385,10 @@ class PlaybackPanelCaptureTest {
                 }
             }
         }
-        val cut = Surface.entries.flatMap { next ->
+        val cut = Surface.entries.filter { locale == "en" || it == Surface.AUDIO_SYNC }.flatMap { next ->
             surface = next
             compose.waitForIdle()
-            assertPanelInset(next.panelTag, next.width)
+            if (next != Surface.AUDIO_SYNC) assertPanelInset(next.panelTag, next.width, rtl = locale == "ar-EG")
             val name = "${next.name.lowercase()}-$locale-font$fontScale"
             println("Focus $name: ${focusedNodes()}")
             capture(view, name).recycle()
@@ -388,10 +406,10 @@ class PlaybackPanelCaptureTest {
                 ?: "node ${node.id}"
         }
 
-    private fun assertPanelInset(tag: String, width: Dp) {
+    private fun assertPanelInset(tag: String, width: Dp, rtl: Boolean) {
         val panel = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertEquals("$tag width", width.value, (panel.right - panel.left).value, 0.5f)
-        assertEquals("$tag end inset", 24f, 960f - panel.right.value, 0.5f)
+        assertEquals("$tag end inset", 24f, if (rtl) panel.left.value else 960f - panel.right.value, 0.5f)
         assertEquals("$tag top inset", 24f, panel.top.value, 0.5f)
         assertEquals("$tag bottom inset", 24f, 540f - panel.bottom.value, 0.5f)
         assertEquals(24.dp, PlaybackPanelEdgeInset)

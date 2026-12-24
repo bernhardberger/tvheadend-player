@@ -323,8 +323,12 @@ internal open class AudioInterruptionFixture {
                 player.removeListener(listener)
             }
         }
+        private val audioSync = PlaybackAudioSync()
         val startupBuffer = StartupBufferController(at.bernhardberger.tvheadend.sdk.media3.TvheadendLiveStartBuffer(),
-            settings, profiles.startupBufferIdentity(), scope)
+            settings, profiles.startupBufferIdentity(), scope, audioSync)
+        val notices = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) {
+            at.bernhardberger.tvhplayer.notices.NoticeContext(0, null)
+        }
         var runtime = createRuntime()
             private set
 
@@ -332,7 +336,7 @@ internal open class AudioInterruptionFixture {
             PlaybackRuntimePolicy.fromPlayerSettings(),
             elapsedRealtime = { scheduler.currentTime },
             startupBuffer = startupBuffer, audioOutputs = outputs,
-            noticeCenter = at.bernhardberger.tvhplayer.notices.NoticeCenter({ 0L }) { at.bernhardberger.tvhplayer.notices.NoticeContext(0, null) })
+            noticeCenter = notices, audioSync = audioSync)
         val commands: PlaybackTargetCommandSerialization get() = AppPlaybackRuntime::class.java.getDeclaredField("targetCommands").let {
             it.isAccessible = true; it.get(runtime) as PlaybackTargetCommandSerialization
         }
@@ -568,6 +572,7 @@ internal open class AudioInterruptionFixture {
             runtime.detach()
             audioTracks = null
             outputs = FakeOutputs()
+            audioSync.apply(0)
             runtime = createRuntime()
         }
 

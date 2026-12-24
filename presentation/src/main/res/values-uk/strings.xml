@@ -535,6 +535,11 @@
     <string name="back">Назад</string>
     <string name="show_password">Показати пароль</string>
     <string name="audio_track">Звукова доріжка</string>
+    <string name="audio_sync">Синхронізація звуку</string>
+    <string name="audio_sync_default">0 мс</string>
+    <string name="audio_sync_earlier">На %1$d мс раніше</string>
+    <string name="audio_sync_later">На %1$d мс пізніше</string>
+    <string name="audio_sync_save_failed">Не вдалося зберегти налаштування синхронізації звуку</string>
     <string name="audio_track_unselected">Вибрати звукову доріжку</string>
     <string name="no_audio_tracks">Немає доступних звукових доріжок</string>
     <string name="subtitles">Субтитри</string>

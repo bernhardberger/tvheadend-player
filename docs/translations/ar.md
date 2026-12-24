@@ -70,3 +70,5 @@ Review corrections: past-tense recorded dates, singular TV/GUIDE button, channel
 - Mixed-direction rendering of `server_confirmation_anonymous_detail` and the duration strings is unverified.
 - `recording_expires*` use *ينتهي*, which also reads as "ends"; check for a term that says the recording is removed.
 - Native check of `subtitle_follow_system_short` ("ترجمة النظام"): does it read as the system's caption settings, or as captions the system provides?
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

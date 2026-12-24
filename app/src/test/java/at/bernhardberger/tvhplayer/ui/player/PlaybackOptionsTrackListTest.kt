@@ -33,6 +33,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -60,6 +61,7 @@ import at.bernhardberger.tvhplayer.ui.components.ListBottomFadeVisible
 import at.bernhardberger.tvhplayer.ui.components.PanelListTopFade
 import at.bernhardberger.tvhplayer.ui.components.PanelListBottomFade
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -238,6 +240,54 @@ class PlaybackOptionsTrackListTest {
         assertEquals(listOf(true to 7L, false to 7L), requests)
     }
 
+    @Test fun audioSyncChangesAtOnceAndOkOrBackOnlyClose() {
+        var page by mutableStateOf(PlaybackOptionsPage.ROOT)
+        val millis = MutableStateFlow(-25)
+        val changes = mutableListOf<Int>()
+        compose.setContent {
+            TVHeadendPlayerTheme {
+                PlaybackOptionsSheetContent(
+                    page, emptyList(), emptyList(), false, AspectRatioMode.FIT, PlayerStatsLevel.OFF,
+                    { page = it }, {}, {}, {}, {}, audioSyncMillis = millis,
+                    onAudioSyncChange = { millis.value = it; changes += it },
+                )
+            }
+        }
+        compose.pressKey(Key.DirectionDown)
+        val row = compose.onNodeWithTag("playback-options-sync")
+        row.assertIsFocused().performKeyInput { keyDown(Key.DirectionRight) }
+        val slider = compose.onNodeWithTag("audio-sync-slider")
+        slider.assertIsFocused().performKeyInput {
+            advanceEventTime(3_000)
+            keyUp(Key.DirectionRight)
+        }
+        assertTrue(changes.isEmpty())
+        compose.pressKey(Key.DirectionLeft)
+        repeat(3) { compose.pressKey(Key.DirectionRight) }
+        assertEquals(listOf(-50, -25, 0, 25), changes)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(999f) }
+        compose.pressKey(Key.DirectionRight)
+        assertEquals(1000, changes.last())
+        compose.pressKey(Key.DirectionCenter)
+        compose.onNodeWithTag("playback-options-sync").assertIsFocused()
+        assertEquals(listOf(-50, -25, 0, 25, 1000), changes)
+        // A held key rests at zero; a new press goes past it.
+        compose.pressKey(Key.DirectionCenter)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(-50f) }
+        slider.performKeyInput {
+            keyDown(Key.DirectionRight)
+            advanceEventTime(3_000)
+            keyUp(Key.DirectionRight)
+        }
+        assertEquals(0, changes.last())
+        compose.pressKey(Key.DirectionRight)
+        assertEquals(25, changes.last())
+        compose.changeState { millis.value = -25 }
+        val reverted = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        compose.pressKey(Key.DirectionRight)
+        assertEquals(-25f to 0, reverted to changes.last())
+    }
+
     /**
      * A recording without marked ad breaks shows the row dimmed and focus passes it by; once
      * breaks are marked it opens on the recording's own choice, and its first row goes back
@@ -262,6 +312,8 @@ class PlaybackOptionsTrackListTest {
         val resources = ApplicationProvider.getApplicationContext<Application>().resources
         compose.onNodeWithTag(row).assertIsNotEnabled().assert(hasText(resources.getString(R.string.ad_breaks_none_marked)))
         compose.onNodeWithTag("playback-options-audio").assertIsFocused()
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("playback-options-sync").assertIsFocused()
         compose.pressKey(Key.DirectionDown)
         compose.pressKey(Key.DirectionDown)
         compose.onNodeWithTag("playback-options-stats").assertIsFocused()
@@ -309,6 +361,8 @@ class PlaybackOptionsTrackListTest {
         }
         val root = "playback-options-stream-profile"
         compose.onNodeWithTag(root).assertIsNotEnabled()
+        compose.pressKey(Key.DirectionDown)
+        compose.onNodeWithTag("playback-options-sync").assertIsFocused()
         compose.pressKey(Key.DirectionDown)
         compose.onNodeWithTag("playback-options-display").assertIsFocused()
         compose.pressKey(Key.DirectionDown)

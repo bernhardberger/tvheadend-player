@@ -62,3 +62,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 - Check *Modalità TV*, *riproduzione differita*, passthrough and tunneling for consistent product terms.
 - Time and date articles (alle/dalle, il/al) may need adjustment after seeing formatter output.
 - `schedule_automatic_keep` puts the Keep until heading before its value, which reads awkwardly with the Forever value (*Conserva fino a: Per sempre*); check for a label that fits every value.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

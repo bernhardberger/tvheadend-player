@@ -508,6 +508,11 @@
     <string name="show_password">Passwort anzeigen</string>
 
     <string name="audio_track">Tonspur</string>
+    <string name="audio_sync">Tonversatz</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms früher</string>
+    <string name="audio_sync_later">%1$d ms später</string>
+    <string name="audio_sync_save_failed">Tonversatz konnte nicht gespeichert werden</string>
     <string name="audio_track_unselected">Tonspur auswählen</string>
     <string name="no_audio_tracks">Keine Tonspuren verfügbar</string>
     <string name="subtitles">Untertitel</string>

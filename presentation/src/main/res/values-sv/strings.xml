@@ -497,6 +497,11 @@
     <string name="back">Bakåt</string>
     <string name="show_password">Visa lösenord</string>
     <string name="audio_track">Ljudspår</string>
+    <string name="audio_sync">Ljudsynk</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms tidigare</string>
+    <string name="audio_sync_later">%1$d ms senare</string>
+    <string name="audio_sync_save_failed">Det gick inte att spara ljudsynken</string>
     <string name="audio_track_unselected">Välj ljudspår</string>
     <string name="no_audio_tracks">Inga ljudspår tillgängliga</string>
     <string name="subtitles">Undertexter</string>

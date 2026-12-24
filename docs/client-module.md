@@ -157,6 +157,24 @@ The runtime has no autostart. Startup channel choice stays with the front end
 `core/`). Mobile background audio would be a separate future mode, not a
 policy value of this TV runtime.
 
+### Audio sync
+
+`AppModule` shares one `PlaybackAudioSync` between the video renderers and
+`AppPlaybackRuntime`. A positive `audioSyncMillis` makes sound later by
+presenting video earlier. This leaves the audio output, stream timestamps and
+seek positions unchanged. A nonzero adjustment suspends tunneled playback
+because the hardware controls frame timing in that mode.
+
+`PlayerSettingsStore.playbackSettings` applies each slider step before it
+reaches the disk. While a write is running, only the newest step waits for
+the next one. If a write fails, playback returns to the last saved value.
+
+When video needs to play earlier, `StartupBufferController` adds that much
+time to the next live start so the frames can arrive in time. For example,
+100 ms later audio raises a 500 ms start threshold to 600 ms. The server's
+learned level stays at 500 ms. Changing the adjustment during playback
+doesn't refill the buffer, so the full effect can depend on the next tune.
+
 ### Start-up buffer
 
 `AppModule` creates one SDK `TvheadendLiveStartBuffer` and its

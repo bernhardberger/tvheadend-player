@@ -55,6 +55,7 @@ import at.bernhardberger.tvhplayer.settings.FrameRateSwitching
 import at.bernhardberger.tvhplayer.settings.ItemChoices
 import at.bernhardberger.tvhplayer.settings.PlayerSettings
 import at.bernhardberger.tvhplayer.settings.PlayerSettingsStore
+import at.bernhardberger.tvhplayer.settings.validAudioSyncMillis
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
@@ -63,6 +64,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -79,10 +81,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** App presentation adapter over the released coordinator and app-owned player. */
@@ -101,6 +106,7 @@ class AppPlaybackRuntime(
     private val startupBuffer: StartupBufferController? = null,
     private val audioOutputs: PlaybackAudioOutputs = PlaybackAudioOutputs.None,
     private val clock: Clock = Clock.System,
+    private val audioSync: PlaybackAudioSync = PlaybackAudioSync(),
 ) {
     fun recordingOffersNow(): Instant = clock.now()
 
@@ -271,6 +277,11 @@ class AppPlaybackRuntime(
     )
     val audioPassthroughChangeFailed = audioTracks.audioPassthroughChangeFailed
     val audioAutomatic = audioTracks.audioAutomatic
+    val audioSyncMillis = audioSync.millis
+    // Application-thread state; disk writes serialize independently of playback commands.
+    private val audioSyncWrites = Mutex()
+    private var audioSyncRequest = 0L
+    private var savedAudioSyncMillis: Int? = null
     val tunnelingFallbackActive = audioTracks.tunnelingFallbackActive
     private val subtitleTracks = PlaybackSubtitleTracks(
         player, settings, profileOwner, scope, targetCommands, _activeTarget,
@@ -805,9 +816,18 @@ class AppPlaybackRuntime(
             }
         }
         launch {
-            settings.playerSettings.distinctUntilChanged().collect {
+            val storedSettings = settings.playerSettings.onEach { stored ->
+                if (savedAudioSyncMillis == null) {
+                    savedAudioSyncMillis = stored.audioSyncMillis
+                    if (audioSyncRequest == 0L) audioSync.apply(stored.audioSyncMillis)
+                }
+            }
+            combine(storedSettings, audioSyncMillis.map { it == 0 }) { stored, atZero ->
+                // Tunneling only cares about crossing zero, not each step or save.
+                stored.copy(audioSyncMillis = 0) to atZero
+            }.distinctUntilChanged().collect {
                 targetCommands.serialize(onClosed = {}) {
-                    val latest = settings.playerSettings.first()
+                    val latest = settings.playerSettings.first().copy(audioSyncMillis = audioSyncMillis.value)
                     recordingMarkers.applySettings(recordingMarkSettings(latest, playingRecording()))
                     audioTracks.applyPlayerSettingsLocked(latest)
                     audioTracks.applyAudioPassthroughLocked(effectiveAudioPassthrough(
@@ -3952,6 +3972,36 @@ class AppPlaybackRuntime(
             resumeKeptLive = { resumeKeptLiveLocked(it, livePlayerOwner) },
             notice = { _backgroundNotice.value = it },
         )
+    }
+
+    /** Applies at once and saves for every channel and recording. */
+    fun setAudioSync(millis: Int) {
+        if (!targetCommands.isOpen()) return
+        val next = millis.validAudioSyncMillis()
+        val request = ++audioSyncRequest
+        audioSync.apply(next)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            audioSyncWrites.withLock {
+                if (request != audioSyncRequest) return@withLock
+                try {
+                    // The first step can precede the settings collector. Preserve the disk
+                    // value for rollback, but don't apply it over the step.
+                    if (savedAudioSyncMillis == null) {
+                        savedAudioSyncMillis = settings.playerSettings.first().audioSyncMillis
+                    }
+                    // A held key can queue more steps while reading or writing.
+                    if (request != audioSyncRequest) return@withLock
+                    settings.setAudioSync(next)
+                    savedAudioSyncMillis = next
+                } catch (_: IOException) {
+                    val saved = savedAudioSyncMillis ?: 0
+                    if (request == audioSyncRequest && audioSyncMillis.value != saved) {
+                        audioSync.apply(saved)
+                        noticeCenter.post(Notice.AudioSyncSaveFailed, noticeCenter.context())
+                    }
+                }
+            }
+        }
     }
 
     // A committed UI choice outlives the options sheet, including while another command holds the lock.

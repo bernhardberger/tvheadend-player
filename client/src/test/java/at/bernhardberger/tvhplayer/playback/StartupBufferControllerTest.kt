@@ -47,7 +47,8 @@ class StartupBufferControllerTest {
         }))
         val identity = MutableStateFlow<String?>("server-a")
         val liveStartBuffer = TvheadendLiveStartBuffer(500.milliseconds)
-        val controller = StartupBufferController(liveStartBuffer, settings, identity, scope.backgroundScope)
+        val audioSync = PlaybackAudioSync()
+        val controller = StartupBufferController(liveStartBuffer, settings, identity, scope.backgroundScope, audioSync)
         var playWhenReady = true
         var state = Player.STATE_IDLE
         var trackParameters: TrackSelectionParameters = TrackSelectionParameters.DEFAULT
@@ -478,6 +479,29 @@ class StartupBufferControllerTest {
         settle()
         assertEquals(StartupBufferLearningState("server-a", 1500), harness.learned())
         assertEquals(StartupBufferInEffect(1500, automatic = true), harness.controller.inEffect.value)
+    }
+
+    @Test
+    fun videoLeadIsReservedAtLiveStartButNeverLearnedAsNetworkLatency() = runTest {
+        val harness = Harness(this)
+        settle()
+        harness.liveStart()
+        harness.audioSync.apply(25)
+        settle()
+        harness.buffering()
+        settle()
+        assertEquals(StartupBufferLearningState(), harness.learned())
+        assertEquals(525.milliseconds, harness.liveStartBuffer.duration)
+        repeat(2) {
+            harness.liveStart()
+            harness.buffering()
+            settle()
+        }
+        assertEquals(1000, harness.learned().levelMillis)
+        assertEquals(1025.milliseconds, harness.liveStartBuffer.duration)
+        harness.audioSync.apply(-25)
+        settle()
+        assertEquals(1000.milliseconds, harness.liveStartBuffer.duration)
     }
 
     @Test

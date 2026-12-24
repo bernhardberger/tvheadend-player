@@ -573,6 +573,11 @@
     <string name="back">رجوع</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="audio_track">المسارات الصوتية</string>
+    <string name="audio_sync">مزامنة الصوت</string>
+    <string name="audio_sync_default">٠ مللي ثانية</string>
+    <string name="audio_sync_earlier">متقدم بمقدار %1$d مللي ثانية</string>
+    <string name="audio_sync_later">متأخر بمقدار %1$d مللي ثانية</string>
+    <string name="audio_sync_save_failed">تعذّر حفظ إعداد مزامنة الصوت</string>
     <string name="audio_track_unselected">اختيار المسار الصوتي</string>
     <string name="no_audio_tracks">لا توجد مسارات صوتية متاحة</string>
     <string name="subtitles">الترجمة</string>

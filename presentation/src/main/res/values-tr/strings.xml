@@ -497,6 +497,11 @@
     <string name="back">Geri</string>
     <string name="show_password">Parolayı göster</string>
     <string name="audio_track">Ses parçası</string>
+    <string name="audio_sync">Ses senkronizasyonu</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms önde</string>
+    <string name="audio_sync_later">%1$d ms geride</string>
+    <string name="audio_sync_save_failed">Ses senkronizasyonu ayarı kaydedilemedi</string>
     <string name="audio_track_unselected">Ses parçası seçin</string>
     <string name="no_audio_tracks">Kullanılabilir ses parçası yok</string>
     <string name="subtitles">Altyazılar</string>

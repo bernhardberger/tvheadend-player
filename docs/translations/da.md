@@ -61,3 +61,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - Check *Tv-tilstand*, *Fordybende* (immersive layout) and *Lydgennemgang* (audio passthrough) with Danish AV terminology.
 - `recording_state_missed` may need a shorter native idiom.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

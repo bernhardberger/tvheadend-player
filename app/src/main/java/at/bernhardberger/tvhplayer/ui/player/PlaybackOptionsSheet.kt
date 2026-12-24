@@ -14,6 +14,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -114,6 +116,7 @@ import at.bernhardberger.tvhplayer.core.streamProfilePresentation
 import at.bernhardberger.tvheadend.sdk.core.StreamProfileId
 import at.bernhardberger.tvheadend.sdk.core.StreamProfilesResult
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 internal data class PlaybackOptionTrack(
@@ -190,6 +193,8 @@ internal fun PlaybackOptionsSheet(
     subtitleLanguage: String? = null,
     onSubtitleSelection: ((androidx.media3.common.TrackSelectionOverride?, Boolean, Long?) -> Unit)? = null,
     streamProfile: LiveStreamProfileOption? = null,
+    audioSyncMillis: StateFlow<Int>? = null,
+    onAudioSyncChange: (Int) -> Unit = {},
 ) {
     // What the quick list of this page restores on Back: the selection it opened with.
     val quickListStart = remember(page, quickList != null) { player.trackSelectionParameters }
@@ -236,6 +241,8 @@ internal fun PlaybackOptionsSheet(
         page = page,
         audioTracks = audioTracks,
         subtitleTracks = subtitleTracks,
+        audioSyncMillis = audioSyncMillis,
+        onAudioSyncChange = onAudioSyncChange,
         subtitleSelectedKey = textOverride?.let { override ->
             subtitleChoices.firstOrNull {
                 override.mediaTrackGroup == it.group.mediaTrackGroup &&
@@ -444,6 +451,8 @@ internal fun PlaybackOptionsSheetContent(
     subtitleLanguage: String? = null,
     subtitleSelectedKey: String? = subtitleTracks.firstOrNull(PlaybackOptionTrack::selected)?.key,
     streamProfile: LiveStreamProfileOption? = null,
+    audioSyncMillis: StateFlow<Int>? = null,
+    onAudioSyncChange: (Int) -> Unit = {},
 ) {
     var lastRootPage by remember { mutableStateOf(PlaybackOptionsPage.AUDIO) }
     val liveStreamProfile = streamProfile.takeUnless { recording }
@@ -517,6 +526,7 @@ internal fun PlaybackOptionsSheetContent(
             PlaybackOptionsPage.AUDIO ->
                 if (quickList != null) R.string.audio_quick_list else R.string.audio_track
             PlaybackOptionsPage.SUBTITLES -> R.string.subtitles
+            PlaybackOptionsPage.AUDIO_SYNC -> R.string.audio_sync
             PlaybackOptionsPage.DISPLAY -> R.string.display_mode
             PlaybackOptionsPage.STREAM_PROFILE -> R.string.profile
             PlaybackOptionsPage.AD_BREAKS -> R.string.ad_breaks_setting
@@ -541,6 +551,15 @@ internal fun PlaybackOptionsSheetContent(
         onPageChange(target)
     }
 
+    if (page == PlaybackOptionsPage.AUDIO_SYNC) {
+        AudioSyncOverlay(
+            audioSyncMillis?.collectAsStateWithLifecycle()?.value ?: 0,
+            { audioSyncMillis?.value ?: 0 },
+            onAudioSyncChange,
+        ) { onPageChange(PlaybackOptionsPage.ROOT) }
+        return
+    }
+
     val pageContent: @Composable (PlaybackOptionsPage) -> Unit = { target ->
         Column(
             // Rows and lists own the start/end padding so a scaled focused row can use it.
@@ -550,12 +569,12 @@ internal fun PlaybackOptionsSheetContent(
             when (target) {
                 PlaybackOptionsPage.ROOT -> PlaybackOptionsRoot(
                     audioValue = audioValue,
+                    syncValue = audioSyncLabel(audioSyncMillis?.collectAsStateWithLifecycle()?.value ?: 0),
                     subtitlesValue = subtitlesValue,
                     displayValue = displayValue,
                     streamProfileValue = profileValue,
                     streamProfileAvailable = profileStatus == null,
                     statsLevel = statsLevel,
-                    audioAvailable = true,
                     subtitlesAvailable = subtitleTracks.isNotEmpty(),
                     adBreaksValue = adBreaksValue,
                     adBreaksAvailable = adBreaks?.marked == true,
@@ -607,6 +626,7 @@ internal fun PlaybackOptionsSheetContent(
                         if (recording) R.string.no_subtitles_recording else R.string.no_subtitles_channel
                     ),
                 )
+                PlaybackOptionsPage.AUDIO_SYNC -> Unit // Replaces the entire panel above.
                 PlaybackOptionsPage.DISPLAY -> DisplayOptionsPage(
                     selected = aspectRatio,
                     currentValue = displayValue,
@@ -675,7 +695,7 @@ internal val PlaybackPanelHeaderTop = 26.dp
 /** Start inset of a row's text inside the TV ListItem; the header title lines up with it. */
 internal val PlaybackRowTextInset = 16.dp
 
-/** Padding around non-scrolling rows: the panel padding at the sides and bottom. */
+/** Panel padding at the sides and bottom. */
 private val PanelRowsPadding = PaddingValues(
     start = PlaybackPanelPadding,
     end = PlaybackPanelPadding,
@@ -696,12 +716,12 @@ internal val PlaybackPanelElevation = 6.dp
 @Composable
 private fun PlaybackOptionsRoot(
     audioValue: String,
+    syncValue: String,
     subtitlesValue: String,
     displayValue: String,
     streamProfileValue: String?,
     streamProfileAvailable: Boolean,
     statsLevel: PlayerStatsLevel,
-    audioAvailable: Boolean,
     subtitlesAvailable: Boolean,
     // Null leaves the row out (live TV); unavailable keeps it visible but dimmed.
     adBreaksValue: String?,
@@ -711,13 +731,15 @@ private fun PlaybackOptionsRoot(
 ) {
     val audioFocus = remember { FocusRequester() }
     val subtitlesFocus = remember { FocusRequester() }
+    val syncFocus = remember { FocusRequester() }
     val displayFocus = remember { FocusRequester() }
     val streamProfileFocus = remember { FocusRequester() }
     val adBreaksFocus = remember { FocusRequester() }
     val statsFocus = remember { FocusRequester() }
     val requesters = buildList {
-        if (audioAvailable) add(PlaybackOptionsPage.AUDIO to audioFocus)
+        add(PlaybackOptionsPage.AUDIO to audioFocus)
         if (subtitlesAvailable) add(PlaybackOptionsPage.SUBTITLES to subtitlesFocus)
+        add(PlaybackOptionsPage.AUDIO_SYNC to syncFocus)
         add(PlaybackOptionsPage.DISPLAY to displayFocus)
         if (streamProfileValue != null && streamProfileAvailable) {
             add(PlaybackOptionsPage.STREAM_PROFILE to streamProfileFocus)
@@ -741,15 +763,16 @@ private fun PlaybackOptionsRoot(
         onBack = null,
     )
     Column(
-        modifier = Modifier.fillMaxWidth().padding(PanelRowsPadding).focusGroup(),
+        // Keep the first focused row's scale inside the scrolling viewport.
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(top = TvSpacing4).padding(PanelRowsPadding).focusGroup(),
         verticalArrangement = Arrangement.spacedBy(TvSpacing8),
     ) {
         PlaybackOptionRow(
             label = stringResource(R.string.audio_track),
             supportingLabel = audioValue,
             onClick = { onPageChange(PlaybackOptionsPage.AUDIO) },
-            enabled = audioAvailable,
-            showChevron = audioAvailable,
+            showChevron = true,
             modifier = Modifier
                 .onFocusChanged { if (it.isFocused) focusedPage = PlaybackOptionsPage.AUDIO }
                 .containedFocus(audioFocus, orderedFocus, index = orderedFocus.indexOf(audioFocus))
@@ -765,6 +788,16 @@ private fun PlaybackOptionsRoot(
                 .onFocusChanged { if (it.isFocused) focusedPage = PlaybackOptionsPage.SUBTITLES }
                 .containedFocus(subtitlesFocus, orderedFocus, index = orderedFocus.indexOf(subtitlesFocus))
                 .testTag("playback-options-subtitles"),
+        )
+        PlaybackOptionRow(
+            label = stringResource(R.string.audio_sync),
+            supportingLabel = syncValue,
+            onClick = { onPageChange(PlaybackOptionsPage.AUDIO_SYNC) },
+            showChevron = true,
+            modifier = Modifier
+                .onFocusChanged { if (it.isFocused) focusedPage = PlaybackOptionsPage.AUDIO_SYNC }
+                .containedFocus(syncFocus, orderedFocus, index = orderedFocus.indexOf(syncFocus))
+                .testTag("playback-options-sync"),
         )
             PlaybackOptionRow(
                 label = stringResource(R.string.display_mode),

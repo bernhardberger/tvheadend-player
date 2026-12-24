@@ -31,3 +31,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 ## Open questions
 
 - The plan changes the English source spelling to US; once it does, en-GB needs an override for that string.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). All strings inherit English. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

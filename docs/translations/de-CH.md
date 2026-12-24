@@ -31,3 +31,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0. GPT-6.1 Sol (medium) supplied 
 - Check TTS pronunciation of the inherited `player_scrub_*` speed multipliers.
 
 - Re-derive the key list if German strings with ß change.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). All strings inherit German. None contains ß. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

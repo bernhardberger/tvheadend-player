@@ -65,3 +65,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 - `guide_time_prime_time` (24 characters) exceeds the old soft limit; fit unchecked.
 - Skipping one episode or recording uses *Ignorer* (`context_skip_*`), playback skips use *Passer*; check that the split reads as intended.
 - `schedule_automatic_keep` puts the Keep until heading before its value, which reads awkwardly with the Forever value (*Conserver jusqu’à : Pour toujours*); check for a label that fits every value.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

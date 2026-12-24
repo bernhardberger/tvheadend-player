@@ -61,3 +61,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 - Check whether Polish TV terminology prefers another label than *Pominięte* for missed.
 - `tunneling_setting` exceeds the old 36-character guidance to keep the experimental status; `guide_time_prime_time` is *Pasmo główne*.
 - `autorec_editor_skipped` (an episode the viewer skipped) is *Pominięte*, the same word as `recording_state_missed`; one of the two needs another label.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

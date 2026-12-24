@@ -57,3 +57,5 @@ Existing German strings predate this workflow; they are kept and only changed fo
 ## Open questions
 
 - Check TTS pronunciation of the hyphenated speed multipliers in `player_scrub_*`.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

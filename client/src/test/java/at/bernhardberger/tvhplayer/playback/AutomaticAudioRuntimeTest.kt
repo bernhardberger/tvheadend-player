@@ -23,6 +23,7 @@ import at.bernhardberger.tvheadend.sdk.playback.SubscriptionInfrastructureApi
 import at.bernhardberger.tvheadend.sdk.testing.FakeServerProfileStore
 import at.bernhardberger.tvheadend.sdk.testing.FakePlaybackApi
 import at.bernhardberger.tvheadend.sdk.testing.FakeTvheadendSession
+import at.bernhardberger.tvhplayer.notices.Notice
 import at.bernhardberger.tvhplayer.settings.AppProfileOwner
 import at.bernhardberger.tvhplayer.settings.AudioTrackChoice
 import at.bernhardberger.tvhplayer.settings.InMemoryPreferencesDataStore
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -46,6 +48,88 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal class AutomaticAudioRuntimeTest : AudioInterruptionFixture() {
+    @Test fun syncAppliesAtOnceAndOnlySuccessfulSavesSurviveRestart() = exercise {
+        live(timeshift = false)
+        settings.setTunnelingEnabled(true)
+        settle()
+        assertTrue("Tunnelling is requested at zero offset", player.trackSelectionParameters.tunnelingRequested)
+        runtime.setAudioSync(25)
+        settle()
+        assertFalse("A nonzero offset disables tunnelling", player.trackSelectionParameters.tunnelingRequested)
+        runtime.setAudioSync(0)
+        settle()
+        assertTrue("Returning to zero restores tunnelling", player.trackSelectionParameters.tunnelingRequested)
+
+        val allowSave = CompletableDeferred<Unit>()
+        val writes = mutableListOf<Int>()
+        beforeSettingsWrite = {
+            writes += runtime.audioSyncMillis.value
+            allowSave.await()
+        }
+        runtime.setAudioSync(-25)
+        settle()
+        assertEquals(-25, runtime.audioSyncMillis.value)
+        assertEquals(0, settings.playerSettings.first().audioSyncMillis)
+        // Steps held down during a write collapse into one more write.
+        for (millis in listOf(-50, -75, -100)) runtime.setAudioSync(millis)
+        settle()
+        assertEquals(-100, runtime.audioSyncMillis.value)
+        allowSave.complete(Unit)
+        settle()
+        assertEquals(-100, settings.playerSettings.first().audioSyncMillis)
+        assertEquals(2, writes.size)
+        recording()
+        assertEquals(-100, runtime.audioSyncMillis.value)
+        beforeSettingsWrite = { throw java.io.IOException("storage full") }
+        runtime.setAudioSync(0)
+        settle()
+        assertEquals(-100, runtime.audioSyncMillis.value)
+        assertEquals(Notice.AudioSyncSaveFailed, notices.state.value.pending.single().notice)
+        beforeSettingsWrite = {}
+        restartPlaybackRuntime()
+        settle()
+        assertEquals(-100, runtime.audioSyncMillis.value)
+        runtime.setAudioSync(0)
+        settle()
+        assertEquals(0, runtime.audioSyncMillis.value)
+    }
+
+    @Test fun syncDoesNotWaitForPlaybackCommandsOrReapplyAnOlderStep() = exercise {
+        val release = CompletableDeferred<Unit>()
+        val emissions = mutableListOf<Int>()
+        scope.launch { runtime.audioSyncMillis.collect { emissions += it } }
+        val blocker = scope.launch { commands.serialize(onClosed = {}) { release.await() } }
+        scheduler.runCurrent()
+
+        runtime.setAudioSync(25)
+        scheduler.runCurrent()
+        runtime.setAudioSync(50)
+        val immediate = runtime.audioSyncMillis.value
+        scheduler.runCurrent()
+        release.complete(Unit)
+        blocker.join()
+        scheduler.runCurrent()
+        assertEquals(50 to listOf(0, 25, 50), immediate to emissions)
+    }
+
+    @Test fun supersededSyncSaveFailureDoesNotPostANotice() = exercise {
+        val fail = CompletableDeferred<Unit>()
+        beforeSettingsWrite = {
+            fail.await()
+            throw java.io.IOException("storage full")
+        }
+        runtime.setAudioSync(25)
+        scheduler.runCurrent()
+        runtime.setAudioSync(50)
+        beforeSettingsWrite = {}
+        fail.complete(Unit)
+        scheduler.runCurrent()
+
+        assertEquals(50, runtime.audioSyncMillis.value)
+        assertEquals(50, settings.playerSettings.first().audioSyncMillis)
+        assertTrue(notices.state.value.pending.isEmpty())
+    }
+
     @Test fun recordingAudioSurvivesStopAndContinueWithoutChangingLive() = exercise {
         useChoiceProfile()
         recording()

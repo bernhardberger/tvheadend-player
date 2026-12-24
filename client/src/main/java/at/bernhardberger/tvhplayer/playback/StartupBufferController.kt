@@ -48,6 +48,7 @@ class StartupBufferController(
     private val settings: PlayerSettingsStore,
     serverIdentity: Flow<String?>,
     private val scope: CoroutineScope,
+    audioSync: PlaybackAudioSync,
 ) : Player.Listener, AnalyticsListener {
     private val window = StartupBufferWindow()
     private var windowTimer: Job? = null
@@ -55,6 +56,7 @@ class StartupBufferController(
     private var targetLive = false
     private var player: Player? = null
     private var settingMillis = STARTUP_BUFFER_AUTOMATIC
+    private var videoLeadMillis = 0
     private var profile: String? = null
     private var windowEffect: StartupBufferInEffect? = null
     private var windowProfile: String? = null
@@ -72,15 +74,21 @@ class StartupBufferController(
             var bound = false
             combine(
                 settings.playerSettings.map { it.startupBufferMillis }.distinctUntilChanged(),
+                audioSync.millis.map { it.coerceAtLeast(0) }.distinctUntilChanged(),
                 settings.startupBufferLearning,
                 serverIdentity.distinctUntilChanged(),
-            ) { millis, learning, identity ->
+            ) { millis, lead, learning, identity ->
                 // A window measures the setting and server it started with.
-                if (bound && (millis != settingMillis || identity != profile)) cut()
+                val changed = millis != settingMillis || identity != profile || lead != videoLeadMillis
+                if (bound && changed) cut()
                 bound = true
                 settingMillis = millis
+                videoLeadMillis = lead
                 profile = identity
-                StartupBufferPolicy.inEffect(millis, learning, identity)
+                // Earlier pictures need frames beyond the normal live buffer. Keep the
+                // extra duration out of the server's learned level.
+                val base = StartupBufferPolicy.inEffect(millis, learning, identity)
+                base.copy(millis = base.millis + lead)
             }.distinctUntilChanged().collect { effect ->
                 liveStartBuffer.duration = effect.millis.milliseconds
                 mutableInEffect.value = effect
@@ -238,12 +246,13 @@ class StartupBufferController(
         stopTimer()
         val effect = windowEffect ?: return
         if (!effect.automatic) return
+        val learnedMillis = effect.millis - videoLeadMillis
         val identity = windowProfile ?: return
         scope.launch {
             try {
                 settings.updateStartupBufferLearning { stored ->
                     // Only a window measured at the level still learned moves it.
-                    if (StartupBufferPolicy.learningFor(stored, identity).levelMillis != effect.millis) stored
+                    if (StartupBufferPolicy.learningFor(stored, identity).levelMillis != learnedMillis) stored
                     else StartupBufferPolicy.after(stored, verdict, identity)
                 }
             } catch (_: java.io.IOException) {

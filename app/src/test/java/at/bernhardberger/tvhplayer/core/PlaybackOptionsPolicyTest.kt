@@ -7,18 +7,19 @@ class PlaybackOptionsPolicyTest {
     @Test
     fun allPlaybackCategoriesRemainAvailable() {
         assertEquals(
-            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.DISPLAY, PlaybackOptionsPage.STATS),
+            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.AUDIO_SYNC,
+                PlaybackOptionsPage.DISPLAY, PlaybackOptionsPage.STATS),
             playbackOptionsCategories(),
         )
         assertEquals(
             "a recording's ad breaks sit between the picture and the stats",
-            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.DISPLAY,
-                PlaybackOptionsPage.AD_BREAKS, PlaybackOptionsPage.STATS),
+            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.AUDIO_SYNC,
+                PlaybackOptionsPage.DISPLAY, PlaybackOptionsPage.AD_BREAKS, PlaybackOptionsPage.STATS),
             playbackOptionsCategories(adBreaks = true),
         )
         assertEquals(
-            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.DISPLAY,
-                PlaybackOptionsPage.STREAM_PROFILE, PlaybackOptionsPage.STATS),
+            listOf(PlaybackOptionsPage.AUDIO, PlaybackOptionsPage.SUBTITLES, PlaybackOptionsPage.AUDIO_SYNC,
+                PlaybackOptionsPage.DISPLAY, PlaybackOptionsPage.STREAM_PROFILE, PlaybackOptionsPage.STATS),
             playbackOptionsCategories(streamProfiles = true),
         )
     }

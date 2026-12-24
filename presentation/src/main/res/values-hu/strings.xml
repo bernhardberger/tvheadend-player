@@ -497,6 +497,11 @@
     <string name="back">Vissza</string>
     <string name="show_password">Jelszó megjelenítése</string>
     <string name="audio_track">Hangsáv</string>
+    <string name="audio_sync">Hangszinkron</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms-mal korábban</string>
+    <string name="audio_sync_later">%1$d ms-mal később</string>
+    <string name="audio_sync_save_failed">Nem sikerült menteni a hangszinkron beállítását</string>
     <string name="audio_track_unselected">Hangsáv választása</string>
     <string name="no_audio_tracks">Nincs elérhető hangsáv</string>
     <string name="subtitles">Feliratok</string>

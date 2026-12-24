@@ -60,3 +60,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - Check *Alagutas lejátszás* (`tunneling_setting`) against preferred Android terminology.
 - `channels_layout_immersive` "Teljes képernyős" is just above the old 14-character hint.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

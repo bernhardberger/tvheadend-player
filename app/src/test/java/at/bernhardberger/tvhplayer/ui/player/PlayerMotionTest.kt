@@ -1284,6 +1284,7 @@ class PlayerMotionTest {
     private val rootRowTags = listOf(
         "playback-options-audio",
         "playback-options-subtitles",
+        "playback-options-sync",
         "playback-options-display",
         "playback-options-stats",
     )

@@ -61,3 +61,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 - Confirm *Tv-modus* and *tv-startservice*; `channels_layout_immersive` is *Beeldvullend*.
 - Long accessibility and audio strings keep meaning over length; TV fit unchecked.
 - `recording_keep_until_*` rows read *Tot over 1 week* under the heading; check the idiom.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

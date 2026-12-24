@@ -60,3 +60,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - The plan asks the Czech contact to look over the language.
 - `channels_layout_immersive` "Na celou obrazovku" exceeds the old 14-character hint; `guide_time_prime_time` "Hlavní čas" and appliance label "režim TV přijímače" need review.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

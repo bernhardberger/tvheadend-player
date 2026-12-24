@@ -116,11 +116,13 @@ class PlaybackOptionsSheetTest {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
                 .getString(at.bernhardberger.tvhplayer.presentation.R.string.no_audio_tracks),
         ).assertIsDisplayed()
+        composeRule.onNodeWithTag("playback-options-sync").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("playback-options-display").assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.runOnIdle { tracks = listOf(track("new", "English", selected = true)) }
         composeRule.onNodeWithTag("playback-options-stats").assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionUp) }
+            .performKeyInput { repeat(3) { pressKey(Key.DirectionUp) } }
         composeRule.onNodeWithTag("playback-options-audio").assertIsFocused()
         composeRule.runOnIdle { tracks = emptyList() }
         composeRule.onNodeWithTag("playback-options-audio").assertIsFocused()

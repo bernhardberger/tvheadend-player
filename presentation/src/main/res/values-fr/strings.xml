@@ -516,6 +516,11 @@
     <string name="back">Retour</string>
     <string name="show_password">Afficher le mot de passe</string>
     <string name="audio_track">Piste audio</string>
+    <string name="audio_sync">Synchronisation audio</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms d’avance</string>
+    <string name="audio_sync_later">%1$d ms de retard</string>
+    <string name="audio_sync_save_failed">Impossible d’enregistrer la synchronisation audio</string>
     <string name="audio_track_unselected">Choisir une piste audio</string>
     <string name="no_audio_tracks">Aucune piste audio disponible</string>
     <string name="subtitles">Sous-titres</string>

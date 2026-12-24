@@ -2404,6 +2404,8 @@ fun VideoPlayerScreen(
                 player = player,
                 audioAutomatic = audioAutomatic,
                 onAutomaticAudio = { playbackRuntime.useAutomaticAudio() },
+                audioSyncMillis = playbackRuntime.audioSyncMillis,
+                onAudioSyncChange = playbackRuntime::setAudioSync,
                 subtitlesDefault = liveOptions.subtitlesDefault,
                 onDefaultSubtitles = { playbackRuntime.useDefaultSubtitles() },
                 onSubtitleSelection = { override, off, epoch -> playbackRuntime.selectSubtitles(override, off, epoch) },

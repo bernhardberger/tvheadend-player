@@ -41,7 +41,8 @@ fun trackPreferences(
         }
     }
     .build()
-    .withTunneling(settings.tunnelingEnabled)
+    // Tunnelled video is timed by hardware, outside the renderer's release schedule.
+    .withTunneling(settings.tunnelingEnabled && settings.audioSyncMillis == 0)
 
 /**
  * The experimental tunnelling request. The default keeps the player's parameters untouched: they

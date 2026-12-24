@@ -497,6 +497,11 @@
     <string name="back">Πίσω</string>
     <string name="show_password">Εμφάνιση κωδικού πρόσβασης</string>
     <string name="audio_track">Κομμάτι ήχου</string>
+    <string name="audio_sync">Συγχρονισμός ήχου</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms νωρίτερα</string>
+    <string name="audio_sync_later">%1$d ms αργότερα</string>
+    <string name="audio_sync_save_failed">Δεν ήταν δυνατή η αποθήκευση του συγχρονισμού ήχου</string>
     <string name="audio_track_unselected">Επιλογή κομματιού ήχου</string>
     <string name="no_audio_tracks">Δεν υπάρχουν διαθέσιμα κομμάτια ήχου</string>
     <string name="subtitles">Υπότιτλοι</string>

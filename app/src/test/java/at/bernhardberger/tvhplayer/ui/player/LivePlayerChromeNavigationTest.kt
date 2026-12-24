@@ -194,9 +194,9 @@ class LivePlayerChromeNavigationTest : LivePlayerChromeFixture() {
 
     @Test fun holdBackOverOptionsDetailReturnsOnlyToOptionsRoot() = holdGoesBack({
         key(Key.Menu)
-        compose.onNodeWithTag("playback-options-display").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag("playback-options-sync").performSemanticsAction(SemanticsActions.RequestFocus)
         key(Key.DirectionCenter)
-        assertFalse(exists("playback-options-display"))
+        compose.onNodeWithTag("audio-sync-slider").assertIsFocused()
     }) { assertTrue(exists("playback-options-display")); assertFalse(exists("player-actions")) }
 
     @Test fun holdBackOverQuickListClosesOnlyTheList() = holdGoesBack({

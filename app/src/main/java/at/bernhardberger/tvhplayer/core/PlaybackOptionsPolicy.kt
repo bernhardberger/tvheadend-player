@@ -7,6 +7,7 @@ enum class PlaybackOptionsPage {
     ROOT,
     AUDIO,
     SUBTITLES,
+    AUDIO_SYNC,
     DISPLAY,
     STREAM_PROFILE,
 
@@ -85,6 +86,7 @@ fun playbackOptionsCategories(
 ): List<PlaybackOptionsPage> = buildList {
     add(PlaybackOptionsPage.AUDIO)
     add(PlaybackOptionsPage.SUBTITLES)
+    add(PlaybackOptionsPage.AUDIO_SYNC)
     add(PlaybackOptionsPage.DISPLAY)
     if (streamProfiles) add(PlaybackOptionsPage.STREAM_PROFILE)
     if (adBreaks) add(PlaybackOptionsPage.AD_BREAKS)

@@ -975,6 +975,8 @@ fun RecordingPlayerScreen(
                 player = player,
                 audioAutomatic = audioAutomatic,
                 onAutomaticAudio = { session.useAutomaticAudio() },
+                audioSyncMillis = session.audioSyncMillis,
+                onAudioSyncChange = session::setAudioSync,
                 subtitlesDefault = subtitlesDefault,
                 onDefaultSubtitles = { session.useDefaultSubtitles() },
                 onSubtitleSelection = { override, off, epoch -> session.selectSubtitles(override, off, epoch) },

@@ -60,3 +60,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - Review `profile` 流配置 against the more descriptive 串流配置.
 - Confirm 隧道播放 (`tunneling_setting`) and 电视模式 as product terms.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

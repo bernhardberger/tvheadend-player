@@ -70,3 +70,5 @@ is retained. No human reviewer; remains labeled machine-drafted.
 - *Sürükleyici* (immersive layout) and *Ses geçişi* (audio passthrough) need UI and AV review.
 - Very long connection-field labels may need a shorter term than the current one for port.
 - The one-line `recording_recorded_of` status needs a capture check at 400 dp.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

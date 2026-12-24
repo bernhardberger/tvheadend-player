@@ -20,6 +20,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerSettingsStoreTest {
+    @Test fun audioSyncPersistsWithinBothLimitsAndResets() = runTest {
+        val data = InMemoryPreferencesDataStore()
+        val store = PlayerSettingsStore(data)
+        suspend fun restored() = PlayerSettingsStore(data).playerSettings.first().audioSyncMillis
+        assertEquals(0, restored())
+        store.setAudioSync(-25)
+        assertEquals(-25, restored())
+        store.setAudioSync(-1000)
+        assertEquals(-1000, restored())
+        store.setAudioSync(1000)
+        assertEquals(1000, restored())
+        store.setAudioSync(0)
+        assertEquals(0, restored())
+        for (invalid in listOf(1, -1025, Int.MAX_VALUE)) {
+            assertEquals(0, playerSettingsFromPreferences(preferencesOf(intPreferencesKey("audioSyncMillis") to invalid)).audioSyncMillis)
+        }
+    }
+
     @Test
     fun recordingSkipDefaultsAndEveryChoicePersist() = runTest {
         val dataStore = InMemoryPreferencesDataStore()

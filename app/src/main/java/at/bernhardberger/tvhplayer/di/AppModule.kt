@@ -26,6 +26,7 @@ import at.bernhardberger.tvhplayer.ui.player.PlayerMotion
 import at.bernhardberger.tvhplayer.playback.AppPlaybackRuntime
 import at.bernhardberger.tvhplayer.playback.AndroidPlaybackAudioFocus
 import at.bernhardberger.tvhplayer.playback.AndroidPlaybackAudioOutputs
+import at.bernhardberger.tvhplayer.playback.PlaybackAudioSync
 import at.bernhardberger.tvhplayer.playback.PlaybackRuntimePolicy
 import at.bernhardberger.tvhplayer.playback.StartupBufferController
 import at.bernhardberger.tvhplayer.playback.startupBufferIdentity
@@ -107,10 +108,11 @@ val appModule = module {
             noticeCenter = { get() },
         )
         val audioOutput = TvheadendAudioOutputProvider(androidContext())
+        val audioSync = PlaybackAudioSync()
         val liveStartBuffer = TvheadendLiveStartBuffer(500.milliseconds)
         val loadControl = createTvheadendLoadControl(liveStartBuffer)
         val player = loadControl.configure(ExoPlayer.Builder(androidContext()))
-            .setRenderersFactory(createTvheadendRenderersFactory(androidContext(), audioOutput))
+            .setRenderersFactory(audioSync.wrap(createTvheadendRenderersFactory(androidContext(), audioOutput)))
             .setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
@@ -121,6 +123,7 @@ val appModule = module {
             settings = playerSettings,
             serverIdentity = profileOwner.startupBufferIdentity(),
             scope = applicationScope,
+            audioSync = audioSync,
         ).also { it.attach(player) }
         lateinit var playbackRuntime: AppPlaybackRuntime
         val coordinator = createTvheadendPlaybackCoordinator(
@@ -138,6 +141,7 @@ val appModule = module {
             audioOutput = audioOutput,
             audioFocus = AndroidPlaybackAudioFocus(androidContext(), player.applicationLooper),
             audioOutputs = AndroidPlaybackAudioOutputs(androidContext()),
+            audioSync = audioSync,
             policy = PlaybackRuntimePolicy.fromPlayerSettings(
                 trace = ProfilePlaybackTrace,
                 seekDiagnostics = BuildConfig.DEBUG,

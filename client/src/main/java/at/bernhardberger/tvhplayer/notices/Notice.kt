@@ -61,6 +61,11 @@ sealed interface Notice {
         override val severity = NoticeSeverity.INFO
     }
 
+    data object AudioSyncSaveFailed : Notice {
+        override val key = "audio-sync-save-failed"
+        override val severity = NoticeSeverity.FAILURE
+    }
+
     data object RecordingPlaybackStartFailed : Notice {
         override val key = "recording-playback-start-failed"
         override val severity = NoticeSeverity.FAILURE

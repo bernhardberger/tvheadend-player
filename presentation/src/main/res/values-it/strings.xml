@@ -516,6 +516,11 @@
     <string name="back">Indietro</string>
     <string name="show_password">Mostra password</string>
     <string name="audio_track">Traccia audio</string>
+    <string name="audio_sync">Sincronizzazione audio</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms in anticipo</string>
+    <string name="audio_sync_later">%1$d ms in ritardo</string>
+    <string name="audio_sync_save_failed">Impossibile salvare la sincronizzazione audio</string>
     <string name="audio_track_unselected">Scegli traccia audio</string>
     <string name="no_audio_tracks">Nessuna traccia audio disponibile</string>
     <string name="subtitles">Sottotitoli</string>

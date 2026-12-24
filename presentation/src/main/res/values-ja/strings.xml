@@ -478,6 +478,11 @@
     <string name="back">戻る</string>
     <string name="show_password">パスワードを表示</string>
     <string name="audio_track">音声トラック</string>
+    <string name="audio_sync">音声同期</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms早い</string>
+    <string name="audio_sync_later">%1$d ms遅い</string>
+    <string name="audio_sync_save_failed">音声同期の設定を保存できませんでした</string>
     <string name="audio_track_unselected">音声トラックを選択</string>
     <string name="no_audio_tracks">利用可能な音声トラックはありません</string>
     <string name="subtitles">字幕</string>

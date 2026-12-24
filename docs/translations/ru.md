@@ -61,3 +61,5 @@ Reconciled to frozen source `6d80a8ff` for 0.3.0 by GPT-6.1 Sol (medium), retain
 
 - Confirm *режим ТВ-приставки* and *Погружение* (immersive layout).
 - Review specialist terms *тифлокомментарий* and *туннельное воспроизведение*. Drafted together with Ukrainian.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). GPT-6.2 Sol (medium) drafted all strings. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

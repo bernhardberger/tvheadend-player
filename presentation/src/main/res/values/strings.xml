@@ -637,6 +637,11 @@
 
     <!-- Audio -->
     <string name="audio_track">Audio track</string>
+    <string name="audio_sync">Audio sync</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms earlier</string>
+    <string name="audio_sync_later">%1$d ms later</string>
+    <string name="audio_sync_save_failed">Couldn’t save audio sync</string>
     <string name="audio_track_unselected">Choose audio track</string>
     <string name="no_audio_tracks">No audio tracks available</string>
 

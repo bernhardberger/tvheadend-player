@@ -497,6 +497,11 @@
     <string name="back">Terug</string>
     <string name="show_password">Wachtwoord tonen</string>
     <string name="audio_track">Audiospoor</string>
+    <string name="audio_sync">Audiosynchronisatie</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms eerder</string>
+    <string name="audio_sync_later">%1$d ms later</string>
+    <string name="audio_sync_save_failed">Audiosynchronisatie kon niet worden opgeslagen</string>
     <string name="audio_track_unselected">Audiospoor kiezen</string>
     <string name="no_audio_tracks">Geen audiosporen beschikbaar</string>
     <string name="subtitles">Ondertiteling</string>

@@ -535,6 +535,11 @@
     <string name="back">Wstecz</string>
     <string name="show_password">Pokaż hasło</string>
     <string name="audio_track">Ścieżka dźwiękowa</string>
+    <string name="audio_sync">Synchronizacja dźwięku</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">O %1$d ms wcześniej</string>
+    <string name="audio_sync_later">O %1$d ms później</string>
+    <string name="audio_sync_save_failed">Nie udało się zapisać ustawienia synchronizacji dźwięku</string>
     <string name="audio_track_unselected">Wybierz ścieżkę dźwiękową</string>
     <string name="no_audio_tracks">Brak dostępnych ścieżek dźwiękowych</string>
     <string name="subtitles">Napisy</string>

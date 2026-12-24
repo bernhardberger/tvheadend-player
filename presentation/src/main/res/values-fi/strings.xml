@@ -497,6 +497,11 @@
     <string name="back">Takaisin</string>
     <string name="show_password">Näytä salasana</string>
     <string name="audio_track">Ääniraita</string>
+    <string name="audio_sync">Äänen synkronointi</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">%1$d ms aiemmin</string>
+    <string name="audio_sync_later">%1$d ms myöhemmin</string>
+    <string name="audio_sync_save_failed">Äänen synkronointia ei voitu tallentaa</string>
     <string name="audio_track_unselected">Valitse ääniraita</string>
     <string name="no_audio_tracks">Ääniraitoja ei ole saatavilla</string>
     <string name="subtitles">Tekstitykset</string>

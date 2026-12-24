@@ -516,6 +516,11 @@
     <string name="back">Înapoi</string>
     <string name="show_password">Arată parola</string>
     <string name="audio_track">Pistă audio</string>
+    <string name="audio_sync">Sincronizare audio</string>
+    <string name="audio_sync_default">0 ms</string>
+    <string name="audio_sync_earlier">Cu %1$d ms mai devreme</string>
+    <string name="audio_sync_later">Cu %1$d ms mai târziu</string>
+    <string name="audio_sync_save_failed">Sincronizarea audio nu a putut fi salvată</string>
     <string name="audio_track_unselected">Alege pista audio</string>
     <string name="no_audio_tracks">Nu există piste audio disponibile</string>
     <string name="subtitles">Subtitrări</string>

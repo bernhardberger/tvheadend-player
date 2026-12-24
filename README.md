@@ -71,6 +71,11 @@ and decoders. A mobile version might come later, but the TV comes first.
   and newer it follows the TV's own setting unless you choose otherwise.
 - Audio passthrough is on by default, so surround sound reaches your soundbar or
   receiver unchanged.
+- If voices lag behind the picture, open Playback options → Audio sync and
+  press Left to hear them earlier. If you hear voices too soon, press Right.
+  Each press moves the sound by 25 ms, up to a second either way, for all
+  channels and recordings on this device. Tunneled playback stays off unless
+  Audio sync is at 0 ms.
 - DVB and teletext subtitles work, in your preferred language or following the
   system caption settings.
 - Tunneled playback is there as an experimental setting, off by default, under

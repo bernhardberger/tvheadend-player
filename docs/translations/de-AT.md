@@ -25,3 +25,5 @@ Assessed against frozen source `6d80a8ff` for 0.3.0. No overrides needed; `de-AT
 ## Open questions
 
 - A native Austrian review could find a genuinely regional term; add an override only then.
+
+0.5 playback strings `audio_sync*` (base `271922fb0`, English XML SHA-256 prefix `64811027f8eb`). All strings inherit German without changes. Sonnet 5.6 (medium) reviewed the translation drafts. No human review.

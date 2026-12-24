@@ -1437,6 +1437,16 @@ only the colour and indication rules above apply here. Remote keys follow §6 an
 - The Audio and Subtitle short lists: focus switches the track after 300 ms,
   OK keeps it and closes, Back reverts, and the list closes 5 s after the last
   key and keeps the track. Menu opens the full panel.
+- In the full panel, Audio sync follows Subtitles. It replaces the panel with
+  a compact, opaque card inset 24dp from the top and trailing edges, leaving
+  the picture undimmed. The title and value sit beside the slider, with zero
+  at its midpoint and the thumb marking focus. Left plays sound earlier and
+  Right later, in 25 ms steps up to 1 second either way. Hold to
+  repeat; holding stops at zero. Each step applies and saves at once for all
+  channels and recordings on this device. The slider stays open until OK or
+  Back returns to Audio sync in the panel. At zero the saved tunneling
+  preference applies again. The slider shows only its title and value: no key
+  hints, end labels or reset button.
 - A choice the player remembers for one channel or one recording lists
   `Default (<the setting's current value>)` first; choosing it forgets the
   choice, and the item follows the setting again. The recording player's
