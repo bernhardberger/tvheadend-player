@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.14
+
+- When voices don't match the picture, you can now shift the sound: press Menu while watching and choose *Audio sync*. Left plays it earlier, Right later, in steps of 25 ms up to a second either way. The setting applies to all channels and recordings on this device.
+
 ## 0.5.13
 
 - OK works on the highlighted program right after you enter the Guide from the side menu. Before, it did nothing until you moved to another program and back (#61).

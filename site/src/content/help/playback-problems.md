@@ -92,6 +92,16 @@ Things worth trying:
 - **Settings → Playback → Tunneled playback**: it's experimental and off by
   default. If you turned it on, turn it off again.
 
+## When sound and picture don't match
+
+Open the player's options with the **Menu** key, or with *Settings* in the
+controls, and choose *Audio sync*. If you hear voices after the lips move, press
+Left; if you hear them too soon, press Right. Each press shifts the sound by
+25 ms, up to a second either way, and playback keeps running while you adjust.
+
+The setting stays until you change it and applies to all channels and
+recordings on this device. *Tunneled playback* stays off unless it's at 0 ms.
+
 ## Stats for nerds
 
 The player's options have *Stats for nerds*. It shows a small card that

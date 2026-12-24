@@ -1,3 +1,1 @@
-OK funktioniert jetzt auf der markierten Sendung, sobald du das TV-Programm über das Seitenmenü öffnest. Bisher musstest du dafür erst zu einer anderen Sendung und wieder zurück.
-
-Bei geöffnetem Seitenmenü springt die Markierung mit GUIDE und DVR immer auf die gewählte Seite. Aus den Einstellungen blieb sie im Menü hängen, aus der Senderliste konnte sie verschwinden.
+Wenn Ton und Bild nicht zusammenpassen, kannst du den Ton jetzt verschieben: Drücke beim Fernsehen die Menü-Taste und wähle „Tonversatz“. Links spielt den Ton früher ab, rechts später, in Schritten von 25 ms bis zu einer Sekunde. Die Einstellung gilt für alle Sender und Aufnahmen auf diesem Gerät.
